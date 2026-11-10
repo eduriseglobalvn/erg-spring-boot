@@ -16,6 +16,9 @@ public final class LcmsWorkspaceResponses {
             List<QuestionBankOptionResponse> topics,
             List<QuestionBankQuizOptionResponse> quizzes
     ) {
+        public QuestionBankWorkspaceResponse withQuizzes(List<QuestionBankQuizOptionResponse> visibleQuizzes) {
+            return new QuestionBankWorkspaceResponse(tenantId, questions, subjects, levels, topics, visibleQuizzes);
+        }
     }
 
     public record QuestionBankQuestionRowResponse(
@@ -83,8 +86,19 @@ public final class LcmsWorkspaceResponses {
             String scopeLabel,
             String sourceMode,
             String ownerLabel,
-            String updatedAt
+            String updatedAt,
+            String ownerUserId,
+            String sharing,
+            String sharingNote,
+            boolean ownedByMe
     ) {
+        /** The tenant-wide cached row, marked for the person looking at it. */
+        public QuestionBankQuizOptionResponse forViewer(String viewerUserId) {
+            boolean mine = viewerUserId != null && viewerUserId.equals(ownerUserId);
+            return new QuestionBankQuizOptionResponse(id, title, status, kind, subjectId, levelId, categoryId, questionIds,
+                    questionCount, durationLabel, scopeLabel, sourceMode, ownerLabel, updatedAt, ownerUserId, sharing,
+                    sharingNote, mine);
+        }
     }
 
     public record AccessManagementWorkspaceResponse(

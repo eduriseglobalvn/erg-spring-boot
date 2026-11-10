@@ -37,7 +37,8 @@ class LcmsQuizAuthoringControllerTest {
     @BeforeEach
     void setUp() {
         lcms = org.mockito.Mockito.mock(LcmsOperations.class);
-        controller = new LcmsQuizAuthoringController(lcms);
+        controller = new LcmsQuizAuthoringController(lcms,
+                org.mockito.Mockito.mock(com.erg.ergspringboot.lcms.quiz.sharing.QuizSharingService.class));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(
                         new ErgPrincipal(

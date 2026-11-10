@@ -129,6 +129,13 @@ public class Quiz extends BaseEntity {
     @Column(name = "owner_user_id")
     private String ownerUserId;
 
+    /** PRIVATE, PENDING, SHARED or REJECTED (see QuizSharing); separate from the lifecycle. */
+    @Column(name = "sharing", nullable = false, length = 16)
+    private String sharing = "SHARED";
+
+    @Column(name = "sharing_note")
+    private String sharingNote;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "owner_user_id", referencedColumnName = "id", insertable = false, updatable = false)
     @ToString.Exclude

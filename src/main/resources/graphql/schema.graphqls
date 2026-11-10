@@ -799,6 +799,11 @@ type QuestionBankQuizOption {
   sourceMode: String
   ownerLabel: String
   updatedAt: String
+  ownerUserId: String
+  "PRIVATE, PENDING, SHARED or REJECTED"
+  sharing: String
+  sharingNote: String
+  ownedByMe: Boolean!
 }
 
 type AccessManagementWorkspace {

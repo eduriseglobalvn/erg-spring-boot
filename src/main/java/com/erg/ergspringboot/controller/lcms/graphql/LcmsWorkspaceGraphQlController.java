@@ -33,7 +33,8 @@ public class LcmsWorkspaceGraphQlController {
         ErgPrincipal principal = accessSupport.currentPrincipal();
         accessSupport.assertPermission(principal, "lms.exercise.read", "lms.quiz.read", "content.manage", "*");
         String tenantId = accessSupport.verifiedTenantId(principal, safeInput.tenantId());
-        return queries.questionBankWorkspace(
+        return queries.questionBankWorkspaceFor(
+                principal.userId(),
                 tenantId,
                 safeInput.search(),
                 safeInput.subjectId(),

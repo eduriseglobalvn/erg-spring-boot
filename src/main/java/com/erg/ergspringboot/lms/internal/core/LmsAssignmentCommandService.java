@@ -26,6 +26,7 @@ import com.erg.ergspringboot.lms.persistence.AssignmentResourceRepository;
 import com.erg.ergspringboot.lms.persistence.StudentGroupMemberRepository;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
 import com.erg.ergspringboot.lcms.persistence.quiz.version.QuizVersionRepository;
+import com.erg.ergspringboot.lcms.quiz.sharing.QuizSharingService;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -63,6 +64,7 @@ public class LmsAssignmentCommandService {
     private final LmsAssignmentAccessPolicy policy;
     private final LmsSyncOperationService sync;
     private final ApplicationEventPublisher events;
+    private final QuizSharingService sharing;
 
     @Autowired
     public LmsAssignmentCommandService(
@@ -75,11 +77,12 @@ public class LmsAssignmentCommandService {
             LmsReadCacheInvalidator caches,
             LmsAssignmentAccessPolicy policy,
             ObjectProvider<LmsSyncOperationService> sync,
-            ApplicationEventPublisher events
+            ApplicationEventPublisher events,
+            QuizSharingService sharing
     ) {
         this(assignmentRepository, resourceRepository, recipientRepository,
                 studentGroupMemberRepository, studentRepository, quizVersionRepository, caches, policy,
-                sync == null ? null : sync.getIfAvailable(), events);
+                sync == null ? null : sync.getIfAvailable(), events, sharing);
     }
 
     /** Explicit wiring; {@code sync} is optional (null disables durable idempotency receipts). */
@@ -93,7 +96,8 @@ public class LmsAssignmentCommandService {
             LmsReadCacheInvalidator caches,
             LmsAssignmentAccessPolicy policy,
             LmsSyncOperationService sync,
-            ApplicationEventPublisher events
+            ApplicationEventPublisher events,
+            QuizSharingService sharing
     ) {
         this.assignmentRepository = assignmentRepository;
         this.resourceRepository = resourceRepository;
@@ -104,6 +108,7 @@ public class LmsAssignmentCommandService {
         this.policy = policy;
         this.sync = sync;
         this.events = events;
+        this.sharing = sharing;
     }
 
     public CreateAssignmentResponse create(UserAccessContext access, String idempotencyKey, CreateAssignmentRequest request) {
@@ -126,6 +131,8 @@ public class LmsAssignmentCommandService {
             }
         }
 
+        // A teacher's own quiz stays private: nobody else may assign it.
+        if (sharing != null) request.quizIds().forEach(quizId -> sharing.requireVisible(tenantId, userId, quizId));
         String mode = this.recipients.normalizeMode(request.recipientMode());
         if (blankToNull(request.classId()) != null) policy.ensureClassScope(tenantId, request.classId().trim(), access);
         List<Student> recipients = this.recipients.resolveRecipients(tenantId, mode, request.classId(), request.groupId(), request.studentIds());
@@ -137,7 +144,10 @@ public class LmsAssignmentCommandService {
 
         Assignment assignment = new Assignment();
         assignment.setTenantId(tenantId);
-        assignment.setTitle(blankToNull(request.title()));
+        QuizVersion primary = quizVersionRepository
+                .findByQuizIdAndTenantIdAndIsActiveTrue(request.quizIds().getFirst(), tenantId).orElse(null);
+        String title = blankToNull(request.title());
+        assignment.setTitle(title != null ? title : QuizRunDefaults.title(primary));
         assignment.setAcademicClassId(primaryClassId);
         assignment.setQuizId(request.quizIds().getFirst());
         assignment.setStudentIds(recipients.stream().map(Student::getId).toList());
@@ -145,7 +155,9 @@ public class LmsAssignmentCommandService {
         assignment.setStartAt(request.startAt());
         assignment.setDueAt(request.dueAt());
         assignment.setAttemptLimit(request.attemptLimit());
-        assignment.setMaxDurationMinutes(request.maxDurationMinutes());
+        // The quiz owns its time limit; an explicit value from an older client still wins.
+        assignment.setMaxDurationMinutes(request.maxDurationMinutes() != null
+                ? request.maxDurationMinutes() : QuizRunDefaults.timeLimitMinutes(primary));
         assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
         assignment.setTeacherNote(blankToNull(request.teacherNote()));
         assignment.setStatus(STATUS_ACTIVE);

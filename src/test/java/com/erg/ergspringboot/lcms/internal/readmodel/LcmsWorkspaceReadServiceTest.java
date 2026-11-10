@@ -221,7 +221,11 @@ class LcmsWorkspaceReadServiceTest {
                 "Toàn công ty",
                 "manual",
                 "author-1",
-                null
+                null,
+                "author-1",
+                "SHARED",
+                null,
+                false
         ));
 
         verify(questionRepository).findQuestionBankQuestions("tenant-a", "algebra", "math", null, null, "active", pageRequest);

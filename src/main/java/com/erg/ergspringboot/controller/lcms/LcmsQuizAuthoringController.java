@@ -19,6 +19,8 @@ import com.erg.ergspringboot.lcms.authorization.LcmsQuizCreate;
 import com.erg.ergspringboot.lcms.authorization.LcmsQuizUpdate;
 import com.erg.ergspringboot.lcms.authorization.LcmsQuizPublish;
 import com.erg.ergspringboot.lcms.authorization.LcmsQuizDelete;
+import com.erg.ergspringboot.lcms.quiz.sharing.QuizSharingService;
+import com.erg.ergspringboot.lcms.quiz.sharing.QuizSharingService.SharingResponse;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -39,9 +41,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class LcmsQuizAuthoringController {
 
     private final LcmsOperations lcms;
+    private final QuizSharingService sharing;
 
-    public LcmsQuizAuthoringController(LcmsOperations lcms) {
+    public LcmsQuizAuthoringController(LcmsOperations lcms, QuizSharingService sharing) {
         this.lcms = lcms;
+        this.sharing = sharing;
     }
 
     @PostMapping("/api/v1/lcms/quizzes")
@@ -52,7 +56,9 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
-        return ok("Quiz created", lcms.createQuiz(access.tenantId(), access.userId(), idempotencyKey, body), request);
+        CreateQuizResponse created = lcms.createQuiz(access.tenantId(), access.userId(), idempotencyKey, body);
+        sharing.onCreated(access.tenantId(), created.quizId());
+        return ok("Quiz created", created, request);
     }
 
     @PutMapping("/api/v1/lcms/quizzes/{quizId}/draft")
@@ -64,6 +70,7 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
+        sharing.requireEditable(access.tenantId(), access.userId(), quizId);
         return ok("Draft saved", lcms.saveDraft(access.tenantId(), quizId,
                 idempotencyKey == null || idempotencyKey.isBlank() ? body : body.withIdempotencyKey(idempotencyKey)), request);
     }
@@ -77,6 +84,7 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
+        sharing.requireEditable(access.tenantId(), access.userId(), quizId);
         return ok("Draft saved", lcms.saveDraft(access.tenantId(), quizId,
                 idempotencyKey == null || idempotencyKey.isBlank() ? body : body.withIdempotencyKey(idempotencyKey)), request);
     }
@@ -90,6 +98,7 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
+        sharing.requireEditable(access.tenantId(), access.userId(), quizId);
         return ok("Slide upserted", lcms.upsertSlide(access.tenantId(), quizId,
                 idempotencyKey == null || idempotencyKey.isBlank() ? body : body.withIdempotencyKey(idempotencyKey)), request);
     }
@@ -103,6 +112,7 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
+        sharing.requireEditable(access.tenantId(), access.userId(), quizId);
         return ok("Slides reordered", lcms.reorder(access.tenantId(), quizId,
                 idempotencyKey == null || idempotencyKey.isBlank() ? body : body.withIdempotencyKey(idempotencyKey)), request);
     }
@@ -117,8 +127,9 @@ public class LcmsQuizAuthoringController {
         return ok("Quiz validated", lcms.validateQuiz(access.tenantId(), quizId), request);
     }
 
+    // Teachers publish their own quiz to assign it (it stays private); requireEditable keeps them off anyone else's.
     @PostMapping("/api/v1/lcms/quizzes/{quizId}/publish")
-    @LcmsQuizPublish
+    @LcmsQuizUpdate
     public ApiResponse<PublishResponse> publish(
             @PathVariable String quizId,
             @RequestBody PublishRequest body,
@@ -126,6 +137,7 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
+        sharing.requireEditable(access.tenantId(), access.userId(), quizId);
         return ok(
                 "Quiz published",
                 lcms.publishQuiz(access.tenantId(), quizId, access.userId(), idempotencyKey, body),
@@ -141,6 +153,7 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
+        sharing.requireEditable(access.tenantId(), access.userId(), quizId);
         return ok("Quiz version forked", lcms.forkQuizVersion(access.tenantId(), quizId, versionId, access.userId()), request);
     }
 
@@ -152,6 +165,7 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
+        sharing.requireEditable(access.tenantId(), access.userId(), quizId);
         return ok("Quiz updated", lcms.updateQuiz(access.tenantId(), quizId, body), request);
     }
 
@@ -162,7 +176,30 @@ public class LcmsQuizAuthoringController {
             HttpServletRequest request
     ) {
         UserAccessContext access = UserAccessContext.from(request);
+        sharing.requireEditable(access.tenantId(), access.userId(), quizId);
         return ok("Quiz deleted", lcms.deleteQuiz(access.tenantId(), quizId), request);
+    }
+
+    public record ReviewSharingRequest(Boolean approve, String reason) {}
+
+    /** The owner offers their published quiz to the whole tenant; an admin approves or rejects it. */
+    @PostMapping("/api/v1/lcms/quizzes/{quizId}/sharing/propose")
+    @LcmsQuizUpdate
+    public ApiResponse<SharingResponse> proposeSharing(@PathVariable String quizId, HttpServletRequest request) {
+        UserAccessContext access = UserAccessContext.from(request);
+        return ok("Quiz proposed", sharing.propose(access.tenantId(), access.userId(), quizId), request);
+    }
+
+    @PostMapping("/api/v1/lcms/quizzes/{quizId}/sharing/review")
+    @LcmsQuizPublish
+    public ApiResponse<SharingResponse> reviewSharing(
+            @PathVariable String quizId,
+            @RequestBody ReviewSharingRequest body,
+            HttpServletRequest request
+    ) {
+        UserAccessContext access = UserAccessContext.from(request);
+        boolean approve = body != null && Boolean.TRUE.equals(body.approve());
+        return ok(approve ? "Quiz shared" : "Quiz returned", sharing.review(access.tenantId(), quizId, approve, body == null ? null : body.reason()), request);
     }
 
     private <T> ApiResponse<T> ok(String message, T data, HttpServletRequest request) {

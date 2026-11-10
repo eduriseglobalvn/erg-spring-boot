@@ -48,14 +48,14 @@ class LcmsWorkspaceGraphQlControllerTest {
     @Test
     void questionBankWorkspaceRequiresQuizReadAndUsesPrincipalTenant() {
         authenticate(principal("tenant-a", List.of("lms.quiz.read"), List.of()));
-        when(readService.questionBankWorkspace("tenant-a", "algebra", "math", null, null, "active", "test", false, 0, 25))
+        when(readService.questionBankWorkspaceFor("user-1", "tenant-a", "algebra", "math", null, null, "active", "test", false, 0, 25))
                 .thenReturn(questionBank("tenant-a"));
 
         controller.questionBankWorkspace(new QuestionBankWorkspaceInput(
                 null, "algebra", "math", null, null, "active", "test", false, 0, 25
         ));
 
-        verify(readService).questionBankWorkspace("tenant-a", "algebra", "math", null, null, "active", "test", false, 0, 25);
+        verify(readService).questionBankWorkspaceFor("user-1", "tenant-a", "algebra", "math", null, null, "active", "test", false, 0, 25);
     }
 
     @Test

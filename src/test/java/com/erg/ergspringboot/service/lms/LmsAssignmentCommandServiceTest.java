@@ -78,7 +78,8 @@ class LmsAssignmentCommandServiceTest {
                 assignmentRepository, resourceRepository, recipientRepository,
                 studentGroupMemberRepository, studentRepository, quizVersionRepository,
                 new com.erg.ergspringboot.lms.LmsReadCacheInvalidator(cacheManager, (com.erg.ergspringboot.platform.cache.CacheInvalidationService) null),
-                policy, (com.erg.ergspringboot.platform.sync.LmsSyncOperationService) null, event -> { });
+                policy, (com.erg.ergspringboot.platform.sync.LmsSyncOperationService) null, event -> { },
+                (com.erg.ergspringboot.lcms.quiz.sharing.QuizSharingService) null);
         when(classrooms.findByTenantIdAndId(eq("tenant-a"), anyString())).thenAnswer(invocation -> {
             com.erg.ergspringboot.lms.persistence.Classroom classroom = new com.erg.ergspringboot.lms.persistence.Classroom();
             classroom.setId(invocation.getArgument(1));

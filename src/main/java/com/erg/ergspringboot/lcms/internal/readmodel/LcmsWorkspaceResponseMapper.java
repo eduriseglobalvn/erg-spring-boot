@@ -164,7 +164,11 @@ final class LcmsWorkspaceResponseMapper {
                 "Toàn công ty",
                 sourceMode(option.kind()),
                 blankToDefault(option.ownerUserId(), "Academic team"),
-                option.updatedAt() == null ? null : option.updatedAt().toString()
+                option.updatedAt() == null ? null : option.updatedAt().toString(),
+                option.ownerUserId(),
+                option.sharing() == null ? "SHARED" : option.sharing(),
+                option.sharingNote(),
+                false
         );
     }
 

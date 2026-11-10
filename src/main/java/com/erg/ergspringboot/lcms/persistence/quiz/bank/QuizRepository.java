@@ -162,7 +162,9 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                 q.ownerUserId,
                 q.updatedAt,
                 (select count(v) from QuizVersionQuestion v, QuizVersion qv
-                    where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true)
+                    where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
+                q.sharing,
+                q.sharingNote
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -198,7 +200,9 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                 q.ownerUserId,
                 q.updatedAt,
                 (select count(v) from QuizVersionQuestion v, QuizVersion qv
-                    where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true)
+                    where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
+                q.sharing,
+                q.sharingNote
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -232,7 +236,9 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                 q.ownerUserId,
                 q.updatedAt,
                 (select count(v) from QuizVersionQuestion v, QuizVersion qv
-                    where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true)
+                    where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
+                q.sharing,
+                q.sharingNote
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -266,7 +272,9 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                 q.ownerUserId,
                 q.updatedAt,
                 (select count(v) from QuizVersionQuestion v, QuizVersion qv
-                    where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true)
+                    where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
+                q.sharing,
+                q.sharingNote
             )
             from Quiz q
             where q.tenantId = :tenantId
