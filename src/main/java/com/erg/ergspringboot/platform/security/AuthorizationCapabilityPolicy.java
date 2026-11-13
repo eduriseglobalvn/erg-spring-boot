@@ -2,6 +2,7 @@ package com.erg.ergspringboot.platform.security;
 
 import java.util.List;
 import java.util.Locale;
+import org.springframework.util.AntPathMatcher;
 
 /**
  * Fail-closed capability and scope policy for a verified principal.
@@ -12,7 +13,28 @@ import java.util.Locale;
  */
 public final class AuthorizationCapabilityPolicy {
 
+    private static final AntPathMatcher PATHS = new AntPathMatcher();
+
+    /** The /api/v1/lms calls of the erg-system student portal: quiz runtime, portable exam, students/me (STU-03). */
+    private static final List<String> LEARNER_LMS_PATHS = List.of(
+            "/api/v1/lms/students/me/**",
+            "/api/v1/lms/quizzes/*/package",
+            "/api/v1/lms/attempts",
+            "/api/v1/lms/attempts/import",
+            "/api/v1/lms/attempts/*/draft",
+            "/api/v1/lms/attempts/*/answers/*",
+            "/api/v1/lms/attempts/*/sync",
+            "/api/v1/lms/attempts/*/submit");
+
     public boolean hasWorkspace(ErgPrincipal principal, String requestedPortal) {
+        return hasWorkspace(principal, requestedPortal, null);
+    }
+
+    /**
+     * {@code path} narrows the learner exception to {@link #LEARNER_LMS_PATHS}. Only ErgAuthenticationFilter sees the
+     * path, and it rejects every other learner request before authenticating it, so path-less callers keep the coarse check.
+     */
+    public boolean hasWorkspace(ErgPrincipal principal, String requestedPortal, String path) {
         if (principal == null) {
             return false;
         }
@@ -24,7 +46,9 @@ public final class AuthorizationCapabilityPolicy {
         return WorkspaceCapabilityMapper.fromLegacyPortal(requestedPortal)
                 .map(capability -> workspaces.contains(capability.name())
                         // Learners play quizzes and submit attempts under /api/v1/lms; each endpoint still checks its permission.
-                        || (capability == WorkspaceCapability.TEACHER && workspaces.contains(WorkspaceCapability.STUDENT.name())))
+                        // shortcut: matched by the raw URI; a context path would need stripping before the match.
+                        || (capability == WorkspaceCapability.TEACHER && workspaces.contains(WorkspaceCapability.STUDENT.name())
+                                && (path == null || LEARNER_LMS_PATHS.stream().anyMatch(pattern -> PATHS.match(pattern, path)))))
                 .orElse(false);
     }
 

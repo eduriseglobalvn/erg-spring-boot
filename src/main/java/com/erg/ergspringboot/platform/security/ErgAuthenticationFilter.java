@@ -229,7 +229,7 @@ public class ErgAuthenticationFilter extends OncePerRequestFilter {
         if (requiredPortal == null) {
             return true;
         }
-        return new AuthorizationCapabilityPolicy().hasWorkspace(principal, requiredPortal);
+        return new AuthorizationCapabilityPolicy().hasWorkspace(principal, requiredPortal, request.getRequestURI());
     }
 
     private boolean isLifecycleRestricted(ErgPrincipal principal) {

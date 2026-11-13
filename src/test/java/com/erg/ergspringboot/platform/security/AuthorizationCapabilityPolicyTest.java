@@ -43,6 +43,26 @@ class AuthorizationCapabilityPolicyTest {
     }
 
     @Test
+    void learnerLmsExceptionCoversOnlyTheStudentPortalPaths() {
+        ErgPrincipal learner = principal(
+                List.of("lms.learner"), List.of("lms.quiz.play", "lms.assignment.submit"), List.of(), List.of()
+        );
+        ErgPrincipal teacher = principal(
+                List.of("lms.instructor"), List.of("lms.class.read"), List.of(), List.of()
+        );
+
+        assertThat(policy.hasWorkspace(learner, "lms", "/api/v1/lms/attempts")).isTrue();
+        assertThat(policy.hasWorkspace(learner, "lms", "/api/v1/lms/attempts/a1/answers/q1")).isTrue();
+        assertThat(policy.hasWorkspace(learner, "lms", "/api/v1/lms/quizzes/qz1/package")).isTrue();
+        assertThat(policy.hasWorkspace(learner, "lms", "/api/v1/lms/students/me/assignments")).isTrue();
+        assertThat(policy.hasWorkspace(learner, "lms", "/api/v1/lms/attempts/a1/answers/q1/grade")).isFalse();
+        assertThat(policy.hasWorkspace(learner, "lms", "/api/v1/lms/classes")).isFalse();
+        assertThat(policy.hasWorkspace(learner, "lms", "/api/v1/lms/assignments")).isFalse();
+        assertThat(policy.hasWorkspace(learner, "lms", "/api/lms/attempts")).isFalse();
+        assertThat(policy.hasWorkspace(teacher, "lms", "/api/v1/lms/classes")).isTrue();
+    }
+
+    @Test
     void legacyPortalListCannotGrantAWorkspace() {
         ErgPrincipal principal = principal(
                 List.of("auditor"), List.of("reports.read"), List.of(), List.of("*")

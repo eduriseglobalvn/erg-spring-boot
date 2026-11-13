@@ -45,6 +45,7 @@ public class ProfileController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ProfileResponse> createProfile(@Valid @RequestBody CreateProfileRequest body, HttpServletRequest request) {
+        requireOwnProfileOrManage(body.userId());
         return ApiResponse.success(201, "Profile created", profileService.createProfile(body), request.getRequestURI(), requestId(request));
     }
 
@@ -67,7 +68,7 @@ public class ProfileController {
 
     private void requireOwnProfileOrManage(String userId) {
         ErgPrincipal principal = SecurityUtils.requirePrincipal();
-        if (!userId.equals(principal.userId()) && !principal.permissions().contains("users.manage")) {
+        if (!principal.userId().equals(userId) && !principal.permissions().contains("users.manage")) {
             throw new ForbiddenException("You can only access your own profile");
         }
     }
