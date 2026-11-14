@@ -18,6 +18,8 @@ public final class LeaderboardXp {
 
     static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     static final int STREAK_BONUS_DAYS = 7;
+    /** Supplementary work (extra sets for some students) adds at most this much XP a week. */
+    static final int SUPPLEMENTARY_WEEKLY_XP_CAP = 50;
 
     /** COURSE: the school year, 1 Sep - 31 Aug (the class has no course entity yet). */
     public enum Period { WEEK, MONTH, TERM, COURSE }
@@ -105,6 +107,14 @@ public final class LeaderboardXp {
             total += withStreakBonus(week.getValue(), streak(activeDays, sunday.isAfter(today) ? today : sunday));
         }
         return total;
+    }
+
+    /** XP a supplementary hand-in still earns once {@code used} (keyed by student and week) is counted; updates {@code used}. */
+    static int capSupplementary(Map<String, Integer> used, String studentWeek, int earned) {
+        int before = used.getOrDefault(studentWeek, 0);
+        int granted = Math.max(0, Math.min(earned, SUPPLEMENTARY_WEEKLY_XP_CAP - before));
+        used.put(studentWeek, before + granted);
+        return granted;
     }
 
     static int withStreakBonus(int xp, int streak) {

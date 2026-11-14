@@ -147,13 +147,15 @@ public class StudentTierService {
         Map<String, Instant> last = new HashMap<>();
         Map<String, Set<LocalDate>> days = new HashMap<>();
         List<String> states = LmsStatePolicy.completedAttemptStates().stream().toList();
+        Map<String, Integer> supplementaryUsed = new HashMap<>();
         jdbc.query(ClassLeaderboardService.HAND_INS + " and submitted_at < :until", Map.of("tenantId", tenantId, "studentIds", ids,
                 "states", states, "since", yearStart.atStartOfDay(LeaderboardXp.ZONE).toOffsetDateTime(), "until", until.toOffsetDateTime()), rs -> {
             String id = rs.getString("student_id");
             OffsetDateTime at = rs.getObject("submitted_at", OffsetDateTime.class);
             LocalDate week = at.atZoneSameInstant(LeaderboardXp.ZONE).toLocalDate().with(DayOfWeek.MONDAY);
-            weekly.computeIfAbsent(id, k -> new HashMap<>()).merge(week,
-                    LeaderboardXp.handInXp((Integer) rs.getObject("total_questions"), rs.getBoolean("before_deadline")), Integer::sum);
+            int earned = LeaderboardXp.handInXp((Integer) rs.getObject("total_questions"), rs.getBoolean("before_deadline"));
+            if (rs.getBoolean("supplementary")) earned = LeaderboardXp.capSupplementary(supplementaryUsed, id + "|" + week, earned);
+            weekly.computeIfAbsent(id, k -> new HashMap<>()).merge(week, earned, Integer::sum);
             counts.merge(id, 1, Integer::sum);
             last.merge(id, at.toInstant(), (a, b) -> a.isAfter(b) ? a : b);
         });

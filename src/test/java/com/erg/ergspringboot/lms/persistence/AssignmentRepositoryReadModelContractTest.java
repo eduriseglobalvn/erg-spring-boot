@@ -146,6 +146,27 @@ class AssignmentRepositoryReadModelContractTest {
         assertStudentDashboardRecipientQuery(pendingCount.getAnnotation(Query.class).value());
     }
 
+    @Test
+    void teacherProgressRecipientsReadTheRecipientSnapshotForEveryMode() throws Exception {
+        Method recipients = AssignmentRepository.class.getMethod(
+                "findAssignmentRecipients", String.class, String.class, Pageable.class);
+        Method missingLate = AssignmentRepository.class.getMethod(
+                "findAssignmentMissingLateStudents", String.class, String.class, Pageable.class,
+                java.util.Collection.class);
+
+        for (Method method : new Method[] {recipients, missingLate}) {
+            Query query = method.getAnnotation(Query.class);
+            for (String jpql : new String[] {query.value(), query.countQuery()}) {
+                // group/students-mode assignments used to return no rows because only class mode joined students.
+                assertThat(jpql)
+                        .contains("from AssignmentRecipient recipient")
+                        .contains("recipient.studentId = student.id")
+                        .contains("from AssignmentRecipient anyRecipient")
+                        .doesNotContain("and student.academicClassId = assignment.academicClassId\n                    where");
+            }
+        }
+    }
+
     private void assertStudentDashboardRecipientQuery(String query) {
         assertThat(query)
                 .contains("left join AssignmentRecipient recipient")

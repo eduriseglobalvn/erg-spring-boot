@@ -18,6 +18,33 @@ import org.springframework.data.repository.query.Param;
 
 public interface AssignmentRepository extends JpaRepository<Assignment, String> {
 
+    /**
+     * JPQL condition: {@code student} received {@code assignment}. Reads the snapshot in
+     * assignment_recipients (class, group and student modes); assignments created before that table
+     * existed fall back to the current class roster, and only in class mode.
+     */
+    String RECIPIENT_OF_ASSIGNMENT = """
+                      and (
+                          exists (
+                              select recipient.id
+                              from AssignmentRecipient recipient
+                              where recipient.tenantId = assignment.tenantId
+                                and recipient.assignmentId = assignment.id
+                                and recipient.studentId = student.id
+                          )
+                          or (
+                              lower(coalesce(assignment.recipientMode, 'class')) = 'class'
+                              and student.academicClassId = assignment.academicClassId
+                              and not exists (
+                                  select anyRecipient.id
+                                  from AssignmentRecipient anyRecipient
+                                  where anyRecipient.tenantId = assignment.tenantId
+                                    and anyRecipient.assignmentId = assignment.id
+                              )
+                          )
+                      )
+            """;
+
     List<Assignment> findByTenantIdAndAssignedByOrderByCreatedAtDesc(String tenantId, String assignedBy);
 
     List<Assignment> findByTenantIdAndAcademicClassIdOrderByCreatedAtDesc(String tenantId, String academicClassId);
@@ -172,10 +199,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                     from Assignment assignment
                     join Student student
                         on student.tenantId = assignment.tenantId
-                        and student.academicClassId = assignment.academicClassId
                     where assignment.tenantId = :tenantId
                       and assignment.id = :assignmentId
-                      and lower(coalesce(assignment.recipientMode, 'class')) = 'class'
+                    """ + RECIPIENT_OF_ASSIGNMENT + """
                     order by student.fullName asc, student.studentCode asc
                     """,
             countQuery = """
@@ -183,10 +209,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                     from Assignment assignment
                     join Student student
                         on student.tenantId = assignment.tenantId
-                        and student.academicClassId = assignment.academicClassId
                     where assignment.tenantId = :tenantId
                       and assignment.id = :assignmentId
-                      and lower(coalesce(assignment.recipientMode, 'class')) = 'class'
+                    """ + RECIPIENT_OF_ASSIGNMENT + """
                     """
     )
     Page<RecipientProgressProjection> findAssignmentRecipients(
@@ -234,10 +259,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                     from Assignment assignment
                     join Student student
                         on student.tenantId = assignment.tenantId
-                        and student.academicClassId = assignment.academicClassId
                     where assignment.tenantId = :tenantId
                       and assignment.id = :assignmentId
-                      and lower(coalesce(assignment.recipientMode, 'class')) = 'class'
+                    """ + RECIPIENT_OF_ASSIGNMENT + """
                       and assignment.dueAt is not null
                       and assignment.dueAt < CURRENT_TIMESTAMP
                       and not exists (
@@ -257,10 +281,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                     from Assignment assignment
                     join Student student
                         on student.tenantId = assignment.tenantId
-                        and student.academicClassId = assignment.academicClassId
                     where assignment.tenantId = :tenantId
                       and assignment.id = :assignmentId
-                      and lower(coalesce(assignment.recipientMode, 'class')) = 'class'
+                    """ + RECIPIENT_OF_ASSIGNMENT + """
                       and assignment.dueAt is not null
                       and assignment.dueAt < CURRENT_TIMESTAMP
                       and not exists (
@@ -299,7 +322,8 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                         assignment.recipientMode,
                         assignment.createdAt,
                         assignment.updatedAt,
-                        assignment.title
+                        assignment.title,
+                        assignment.supplementary
                     )
                     from Assignment assignment
                     where assignment.tenantId = :tenantId
@@ -335,7 +359,8 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                         assignment.recipientMode,
                         assignment.createdAt,
                         assignment.updatedAt,
-                        assignment.title
+                        assignment.title,
+                        assignment.supplementary
                     )
                     from Assignment assignment
                     where assignment.tenantId = :tenantId
@@ -362,6 +387,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
             select new com.erg.ergspringboot.lms.persistence.projection.TeacherHomeworkSummaryProjection(
                 count(distinct case when lower(assignment.status) = 'active' then assignment.id else null end),
                 count(distinct case when lower(assignment.status) = 'active'
+                    and assignment.supplementary = false
                     and assignment.dueAt is not null
                     and assignment.dueAt < CURRENT_TIMESTAMP
                     then assignment.id else null end),

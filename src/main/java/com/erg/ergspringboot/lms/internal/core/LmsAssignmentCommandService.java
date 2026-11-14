@@ -147,6 +147,7 @@ public class LmsAssignmentCommandService {
         assignment.setAttemptLimit(request.attemptLimit());
         assignment.setMaxDurationMinutes(request.maxDurationMinutes());
         assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
+        assignment.setSupplementary(Boolean.TRUE.equals(request.supplementary()));
         assignment.setTeacherNote(blankToNull(request.teacherNote()));
         assignment.setStatus(STATUS_ACTIVE);
         assignment.setAssignedBy(userId);

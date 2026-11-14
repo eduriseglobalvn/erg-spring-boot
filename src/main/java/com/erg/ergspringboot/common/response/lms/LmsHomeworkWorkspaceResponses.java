@@ -59,7 +59,8 @@ public final class LmsHomeworkWorkspaceResponses {
             List<AssignmentResourceResponse> resources,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
-            String title
+            String title,
+            boolean supplementary
     ) {
     }
 

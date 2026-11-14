@@ -79,4 +79,15 @@ class LeaderboardXpTest {
         // Week 1: 100 x 1.2 = 120; week 2: the streak ending 12 Nov is only 2 days (10-11 Nov... 12 is today), so 50.
         assertThat(LeaderboardXp.courseXp(xp, days, LocalDate.of(2026, 11, 12))).isEqualTo(170);
     }
+
+    @Test
+    void supplementaryHandInsAddAtMostTheWeeklyCap() {
+        java.util.Map<String, Integer> used = new java.util.HashMap<>();
+        // 50 XP a week per student: 40 + 10 of the next 40, then nothing; a new week or another student starts fresh.
+        assertThat(LeaderboardXp.capSupplementary(used, "s1|2026-11-09", 40)).isEqualTo(40);
+        assertThat(LeaderboardXp.capSupplementary(used, "s1|2026-11-09", 40)).isEqualTo(10);
+        assertThat(LeaderboardXp.capSupplementary(used, "s1|2026-11-09", 40)).isZero();
+        assertThat(LeaderboardXp.capSupplementary(used, "s1|2026-11-16", 40)).isEqualTo(40);
+        assertThat(LeaderboardXp.capSupplementary(used, "s2|2026-11-09", 50)).isEqualTo(50);
+    }
 }

@@ -55,9 +55,9 @@ public class ClassLeaderboardService {
 
     /** First hand-in of each assignment (a retake earns nothing more), from {@code since}. */
     static final String HAND_INS = """
-            select student_id, submitted_at, total_questions, before_deadline from (
+            select student_id, submitted_at, total_questions, before_deadline, supplementary from (
                 select distinct on (a.student_id, a.assignment_id)
-                    a.student_id, a.submitted_at, a.total_questions,
+                    a.student_id, a.submitted_at, a.total_questions, asg.supplementary,
                     (not a.late and (asg.due_at is null or a.submitted_at <= asg.due_at)) as before_deadline
                 from lms_attempts a
                 join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
@@ -189,11 +189,14 @@ public class ClassLeaderboardService {
             // Course XP is the sum of weekly XP, each week with its own streak bonus (spec 5.2).
             Map<String, Map<LocalDate, Integer>> weekly = new HashMap<>();
             Map<String, Map<LocalDate, Integer>> weeklyYesterday = new HashMap<>();
+            Map<String, Integer> supplementaryUsed = new HashMap<>();
             jdbc.query(HAND_INS, Map.of("tenantId", tenantId, "studentIds", ids, "states", LmsStatePolicy.completedAttemptStates(),
                     "since", (course ? current.start() : previous.start()).toOffsetDateTime()), rs -> {
                 ZonedDateTime at = rs.getObject("submitted_at", java.time.OffsetDateTime.class).atZoneSameInstant(LeaderboardXp.ZONE);
-                int earned = LeaderboardXp.handInXp((Integer) rs.getObject("total_questions"), rs.getBoolean("before_deadline"));
                 String studentId = rs.getString("student_id");
+                int earned = LeaderboardXp.handInXp((Integer) rs.getObject("total_questions"), rs.getBoolean("before_deadline"));
+                if (rs.getBoolean("supplementary")) earned = LeaderboardXp.capSupplementary(supplementaryUsed,
+                        studentId + "|" + at.toLocalDate().with(java.time.DayOfWeek.MONDAY), earned);
                 if (!at.isBefore(current.start())) {
                     submitted.merge(studentId, 1, Integer::sum);
                     boolean beforeToday = at.isBefore(todayStart);

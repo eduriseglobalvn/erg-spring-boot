@@ -25,8 +25,27 @@ public final class AssignmentRequests {
             Integer attemptLimit,
             Integer maxDurationMinutes,
             String teacherNote,
-            Boolean offlineAllowed
+            Boolean offlineAllowed,
+            Boolean supplementary
     ) {
+        public CreateAssignmentRequest(
+                String title,
+                List<String> quizIds,
+                String recipientMode,
+                String classId,
+                String groupId,
+                List<String> studentIds,
+                OffsetDateTime startAt,
+                OffsetDateTime dueAt,
+                Integer attemptLimit,
+                Integer maxDurationMinutes,
+                String teacherNote,
+                Boolean offlineAllowed
+        ) {
+            this(title, quizIds, recipientMode, classId, groupId, studentIds, startAt, dueAt,
+                    attemptLimit, maxDurationMinutes, teacherNote, offlineAllowed, null);
+        }
+
         public CreateAssignmentRequest(
                 String title,
                 List<String> quizIds,
@@ -41,7 +60,7 @@ public final class AssignmentRequests {
                 String teacherNote
         ) {
             this(title, quizIds, recipientMode, classId, groupId, studentIds, startAt, dueAt,
-                    attemptLimit, maxDurationMinutes, teacherNote, null);
+                    attemptLimit, maxDurationMinutes, teacherNote, null, null);
         }
     }
 

@@ -68,6 +68,10 @@ public class Assignment extends BaseEntity {
     @Column(name = "recipient_mode")
     private String recipientMode;
 
+    /** Extra work for some students: kept out of the main average and overdue lists, its XP capped per week. */
+    @Column(name = "supplementary", nullable = false)
+    private boolean supplementary;
+
     private String title;
 
     @Column(name = "attempt_limit")

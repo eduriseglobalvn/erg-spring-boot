@@ -138,6 +138,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                       and assignment.dueAt is not null
                       and assignment.dueAt < CURRENT_TIMESTAMP
                       and (assignment.recipientMode is null or upper(assignment.recipientMode) = 'CLASS')
+                      and assignment.supplementary = false
                       and completedAttempt.id is null
                     order by assignment.dueAt asc, student.fullName asc, student.studentCode asc
                     """,
@@ -158,6 +159,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                       and assignment.dueAt is not null
                       and assignment.dueAt < CURRENT_TIMESTAMP
                       and (assignment.recipientMode is null or upper(assignment.recipientMode) = 'CLASS')
+                      and assignment.supplementary = false
                       and completedAttempt.id is null
                     """
     )
@@ -185,6 +187,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                 and lower(overdueAssignment.status) = 'active'
                 and overdueAssignment.dueAt is not null
                 and overdueAssignment.dueAt < CURRENT_TIMESTAMP
+                and overdueAssignment.supplementary = false
             left join Attempt completedAttempt
                 on completedAttempt.tenantId = student.tenantId
                 and completedAttempt.assignmentId = overdueAssignment.id
@@ -196,6 +199,10 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                 and lower(lowScoreAttempt.status) in :completedStates
                 and lowScoreAttempt.percent is not null
                 and lowScoreAttempt.percent < :lowScoreThreshold
+                and not exists (select extra.id from Assignment extra
+                    where extra.tenantId = lowScoreAttempt.tenantId
+                      and extra.id = lowScoreAttempt.assignmentId
+                      and extra.supplementary = true)
             where student.tenantId = :tenantId
               and student.academicClassId = :academicClassId
             """)

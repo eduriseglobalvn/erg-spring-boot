@@ -401,7 +401,8 @@ class LmsReadModelServiceTest {
                 "CLASS",
                 now.minusDays(1),
                 now,
-                null
+                null,
+                false
         );
         PageRequest clampedPage = PageRequest.of(
                 2,
@@ -525,7 +526,8 @@ class LmsReadModelServiceTest {
                         "CLASS",
                         now.minusDays(2),
                         now,
-                        null
+                        null,
+                        false
                 ),
                 new AssignmentCardProjection(
                         "assignment-2",
@@ -538,7 +540,8 @@ class LmsReadModelServiceTest {
                         "CLASS",
                         now.minusDays(1),
                         now,
-                        null
+                        null,
+                        false
                 )
         );
         when(assignmentRepository.findClassAssignmentCards("erg", "class-1", null, assignmentPage))
@@ -694,7 +697,8 @@ class LmsReadModelServiceTest {
                 "CLASS",
                 now.minusDays(1),
                 now,
-                null
+                null,
+                false
         );
         when(assignmentRepository.findTeacherAssignmentCards("erg", "teacher-1", "active", clampedPage))
                 .thenReturn(new PageImpl<>(List.of(assignment), clampedPage, 101));

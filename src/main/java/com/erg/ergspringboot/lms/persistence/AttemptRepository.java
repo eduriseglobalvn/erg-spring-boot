@@ -436,6 +436,7 @@ public interface AttemptRepository extends JpaRepository<Attempt, String> {
                 and assignment.id = attempt.assignmentId
             where attempt.tenantId = :tenantId
               and assignment.academicClassId = :academicClassId
+              and assignment.supplementary = false
               and lower(attempt.status) in :completedStates
             """)
     ClassScoreSummaryProjection summarizeClassWorkspaceScores(String tenantId, String academicClassId, java.util.Collection<String> completedStates);
@@ -464,6 +465,7 @@ public interface AttemptRepository extends JpaRepository<Attempt, String> {
                   or attempt.classId = :academicClassId
                   or (attempt.classId is null and assignment.academicClassId = :academicClassId)
               )
+              and (assignment.id is null or assignment.supplementary = false)
               and lower(attempt.status) in :completedStates
             """ + LatestHandedInAttempt.OF_ATTEMPT)
     StudentDashboardScoreSummaryProjection summarizeStudentDashboardScores(String tenantId,
