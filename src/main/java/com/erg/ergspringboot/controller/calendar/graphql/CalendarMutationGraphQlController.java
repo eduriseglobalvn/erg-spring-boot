@@ -6,7 +6,6 @@ import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarEv
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarExcelImportRequest;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CreateRoomRequest;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.DeleteTeacherScheduleRequest;
-import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarBatchPayload;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarBulkPayload;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarDeletePayload;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarEventPayload;
@@ -21,7 +20,6 @@ import com.erg.ergspringboot.calendar.CalendarCommandPort;
 import com.erg.ergspringboot.calendar.authorization.CalendarCreate;
 import com.erg.ergspringboot.calendar.authorization.CalendarDelete;
 import com.erg.ergspringboot.calendar.authorization.CalendarImport;
-import com.erg.ergspringboot.calendar.authorization.CalendarPublish;
 import com.erg.ergspringboot.calendar.authorization.CalendarUpdate;
 import com.erg.ergspringboot.calendar.CalendarScopeService;
 import java.util.List;
@@ -105,26 +103,6 @@ public class CalendarMutationGraphQlController {
         return calendar.deleteTeacherSchedule(
                 tenantId, input.teacherUserId(), schoolIds,
                 input.dateFrom(), input.dateTo(), resolveUserId(principal));
-    }
-
-    @MutationMapping
-    @CalendarPublish
-    public CalendarBatchPayload publishTeachingScheduleBatch(@Argument String batchId) {
-        ErgPrincipal principal = accessSupport.currentPrincipal();
-        accessSupport.assertPermission(principal, "lms.schedule.publish", "lms.schedule.manage", "lms.manage", "*");
-        String tenantId = accessSupport.verifiedTenantId(principal, null);
-        scopeService.requireBatch(principal, tenantId, batchId);
-        return calendar.publish(tenantId, batchId, resolveUserId(principal));
-    }
-
-    @MutationMapping
-    @CalendarDelete
-    public CalendarBatchPayload cancelTeachingScheduleBatch(@Argument String batchId) {
-        ErgPrincipal principal = accessSupport.currentPrincipal();
-        accessSupport.assertPermission(principal, "lms.schedule.delete", "lms.schedule.manage", "lms.manage", "*");
-        String tenantId = accessSupport.verifiedTenantId(principal, null);
-        scopeService.requireBatch(principal, tenantId, batchId);
-        return calendar.cancel(tenantId, batchId, resolveUserId(principal));
     }
 
     @MutationMapping

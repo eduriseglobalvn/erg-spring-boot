@@ -87,8 +87,13 @@ public final class CalendarRequests {
             String eventId,
             String roomId,
             String roomName,
-            String note
-    ) {}
+            String note,
+            Integer expectedVersion
+    ) {
+        public CalendarEventUpdateRequest(String tenantId, String eventId, String roomId, String roomName, String note) {
+            this(tenantId, eventId, roomId, roomName, note, null);
+        }
+    }
 
     public record CalendarEventDeleteRequest(
             String tenantId,

@@ -169,7 +169,7 @@ public class CalendarRestController {
         ErgPrincipal principal = getRequiredPrincipal();
         String tenantId = verifiedTenantId(principal, body.tenantId());
         CalendarEventUpdateRequest input = new CalendarEventUpdateRequest(
-                tenantId, eventId, body.roomId(), body.roomName(), body.note());
+                tenantId, eventId, body.roomId(), body.roomName(), body.note(), body.expectedVersion());
         scopeService.requireEvent(principal, tenantId, eventId);
         return ok("Event updated", calendar.update(tenantId, input, principal.userId()), request);
     }

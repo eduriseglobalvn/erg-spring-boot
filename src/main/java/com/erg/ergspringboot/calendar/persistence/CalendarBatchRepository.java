@@ -5,6 +5,9 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,6 +16,13 @@ public interface CalendarBatchRepository extends JpaRepository<CalendarBatch, St
     Optional<CalendarBatch> findByTenantIdAndIdempotencyKey(String tenantId, String idempotencyKey);
 
     Optional<CalendarBatch> findByTenantIdAndId(String tenantId, String id);
+
+    /** SELECT ... FOR UPDATE: publish, cancel, rename and draft saves of one batch run one after another. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from CalendarBatch b where b.tenantId = :tenantId and b.id = :id")
+    Optional<CalendarBatch> lockByTenantIdAndId(@Param("tenantId") String tenantId, @Param("id") String id);
+
+    List<CalendarBatch> findByTenantIdAndSchoolId(String tenantId, String schoolId);
 
     @Query(
             value = """

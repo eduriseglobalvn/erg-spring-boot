@@ -163,7 +163,7 @@ public interface CalendarEventRepository extends JpaRepository<CalendarEvent, St
             String tenantId, String schoolId, String roomName, OffsetDateTime endAt, OffsetDateTime startAt, String status);
 
     @Modifying
-    @Query("UPDATE CalendarEvent e SET e.status = :status, e.updatedBy = :updatedBy, e.updatedAt = :updatedAt " +
+    @Query("UPDATE CalendarEvent e SET e.status = :status, e.updatedBy = :updatedBy, e.updatedAt = :updatedAt, e.recordVersion = e.recordVersion + 1 " +
            "WHERE e.tenantId = :tenantId AND e.id IN :ids")
     int updateStatusBatch(
             @Param("tenantId") String tenantId,
@@ -174,7 +174,7 @@ public interface CalendarEventRepository extends JpaRepository<CalendarEvent, St
 
     /** Transitions only rows still in {@code fromStatus}, so a concurrent cancel is never undone. */
     @Modifying
-    @Query("UPDATE CalendarEvent e SET e.status = :status, e.updatedBy = :updatedBy, e.updatedAt = :updatedAt " +
+    @Query("UPDATE CalendarEvent e SET e.status = :status, e.updatedBy = :updatedBy, e.updatedAt = :updatedAt, e.recordVersion = e.recordVersion + 1 " +
            "WHERE e.tenantId = :tenantId AND e.id IN :ids AND e.status = :fromStatus")
     int updateStatusBatchFromStatus(
             @Param("tenantId") String tenantId,
@@ -183,4 +183,14 @@ public interface CalendarEventRepository extends JpaRepository<CalendarEvent, St
             @Param("status") String status,
             @Param("updatedBy") String updatedBy,
             @Param("updatedAt") OffsetDateTime updatedAt);
+
+    /** Drops the teacher links of a batch's draft events before the drafts are replaced. */
+    @Modifying
+    @Query("DELETE FROM CalendarEventTeacher t WHERE t.tenantId = :tenantId AND t.eventId IN "
+            + "(SELECT e.id FROM CalendarEvent e WHERE e.tenantId = :tenantId AND e.batchId = :batchId AND e.status = 'DRAFT')")
+    int deleteDraftTeachersByBatch(@Param("tenantId") String tenantId, @Param("batchId") String batchId);
+
+    @Modifying
+    @Query("DELETE FROM CalendarEvent e WHERE e.tenantId = :tenantId AND e.batchId = :batchId AND e.status = 'DRAFT'")
+    int deleteDraftsByBatch(@Param("tenantId") String tenantId, @Param("batchId") String batchId);
 }

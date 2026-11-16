@@ -31,8 +31,11 @@ class CalendarAuthorizationPolicyContractTest {
         assertThat(lcmsQuery).contains("@CalendarRead");
         assertThat(lmsQuery).contains("@CalendarSelfRead");
         assertThat(mutation)
-                .contains("@CalendarCreate", "@CalendarUpdate", "@CalendarDelete",
-                        "@CalendarPublish", "@CalendarImport");
+                .contains("@CalendarCreate", "@CalendarUpdate", "@CalendarDelete", "@CalendarImport");
+        // publish / cancel / rename of batches moved with the versioned lifecycle mutations
+        assertThat(Files.readString(Path.of(
+                "src/main/java/com/erg/ergspringboot/calendar/internal/graphql/TeachingScheduleGraphQlController.java")))
+                .contains("@CalendarPublish", "@CalendarDelete", "@CalendarUpdate");
     }
 
     @Test
