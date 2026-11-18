@@ -1,0 +1,20 @@
+# src/main/java/com/erg/ergspringboot/lms/internal/readmodel/LmsAssignmentProgressQueryUseCase.java
+
+- LmsAssignmentProgressQueryUseCase · class · L22-L70 — @Service public class LmsAssignmentProgressQueryUseCase
+- LmsAssignmentProgressQueryUseCase · method · L27-L29 — @Autowired public LmsAssignmentProgressQueryUseCase(LmsAttemptQueryPort attempts, LmsAssignmentQueryPort assignments, AssignmentResourceRepository resources)
+- summary · method · L31-L33 — public AssignmentProgressProjection summary(String tenantId, String assignmentId)
+- workspace · method · L35-L54 — @Cacheable(cacheNames = "lmsAssignmentProgress", key = "{#tenantId, #assignmentId, #attemptStatus, #page, #size}", unless = "#result == null") public AssignmentProgressWorkspaceResponse workspace(String tenantId, String assignmentId, String attemptStatus, Integer page, Integer size)
+- detail · method · L56-L56 — private AssignmentDetailResponse detail(AssignmentDetailProjection p, List<AssignmentResourceProjection> source)
+- summary · method · L57-L57 — private AssignmentProgressSummaryResponse summary(AssignmentProgressProjection p)
+- attemptPage · method · L58-L58 — private PageResponse<AssignmentAttemptSummaryResponse> attemptPage(Page<AttemptSummaryProjection> p)
+- recipientPage · method · L59-L59 — private PageResponse<RecipientProgressResponse> recipientPage(Page<RecipientProgressProjection> p, Map<String,AttemptScoreProjection> latest, Map<String,AttemptScoreProjection> best, Map<String,MissingLateStudentProjection> missing)
+- missingPage · method · L60-L60 — private PageResponse<MissingLateStudentResponse> missingPage(Page<MissingLateStudentProjection> p)
+- score · method · L61-L61 — private AssignmentAttemptScoreResponse score(AttemptScoreProjection x)
+- latest · method · L62-L62 — private Map<String,AttemptScoreProjection> latest(String t,String a,List<String> ids)
+- best · method · L63-L63 — private Map<String,AttemptScoreProjection> best(String t,String a,List<String> ids)
+- missingMap · method · L64-L64 — private Map<String,MissingLateStudentProjection> missingMap(Page<MissingLateStudentProjection> p)
+- latest · method · L65-L65 — private AttemptScoreProjection latest(AttemptScoreProjection a,AttemptScoreProjection b)
+- best · method · L66-L66 — private AttemptScoreProjection best(AttemptScoreProjection a,AttemptScoreProjection b)
+- percent · method · L67-L67 — private int percent(Double value)
+- page · method · L68-L68 — private <T> PageResponse<T> page(List<T> items,Page<?> p)
+- require · method · L69-L69 — private String require(String value,String field)

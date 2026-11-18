@@ -1,0 +1,22 @@
+# src/main/java/com/erg/ergspringboot/platform/graphql/GraphQlGuardFilter.java
+
+- GraphQlGuardFilter · class · L30-L262 — @Component public class GraphQlGuardFilter extends OncePerRequestFilter
+- GraphQlGuardFilter · method · L40-L50 — public GraphQlGuardFilter( ObjectMapper objectMapper, ErgGraphQlProperties properties, GraphQlRateLimiter rateLimiter, @Value("${spring.graphql.http.path:/graphql}") String graphQlPath )
+- shouldNotFilter · method · L52-L55 — @Override protected boolean shouldNotFilter(HttpServletRequest request)
+- doFilterInternal · method · L57-L136 — @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException
+- rateLimitKey · method · L142-L159 — private GraphQlRateLimitKey rateLimitKey(HttpServletRequest request)
+- stablePart · method · L161-L163 — private String stablePart(String value, String fallback)
+- normalizePath · method · L165-L171 — private String normalizePath(String path)
+- writeError · method · L173-L183 — private void writeError(HttpServletResponse response, int status, String code, String message) throws IOException
+- parsePayload · method · L185-L196 — private JsonNode parsePayload(HttpServletRequest request, byte[] body) throws IOException
+- readRequestBody · method · L198-L215 — private byte[] readRequestBody(InputStream input, int maxBytes) throws IOException
+- text · method · L217-L220 — private String text(JsonNode node, String field)
+- CachedBodyRequest · class · L222-L261 — private static class CachedBodyRequest extends HttpServletRequestWrapper
+- CachedBodyRequest · method · L226-L229 — CachedBodyRequest(HttpServletRequest request, byte[] body)
+- getInputStream · method · L231-L255 — @Override public ServletInputStream getInputStream()
+- {anonymous} · class · L234-L254 — new ServletInputStream()
+- isFinished · method · L235-L238 — @Override public boolean isFinished()
+- isReady · method · L240-L243 — @Override public boolean isReady()
+- setReadListener · method · L245-L248 — @Override public void setReadListener(ReadListener listener)
+- read · method · L250-L253 — @Override public int read()
+- getReader · method · L257-L260 — @Override public BufferedReader getReader()

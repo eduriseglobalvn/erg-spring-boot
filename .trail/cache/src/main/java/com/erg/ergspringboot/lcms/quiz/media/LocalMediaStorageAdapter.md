@@ -1,0 +1,21 @@
+# src/main/java/com/erg/ergspringboot/lcms/quiz/media/LocalMediaStorageAdapter.java
+
+- LocalMediaStorageAdapter · class · L27-L219 — public class LocalMediaStorageAdapter implements MediaStorageAdapter
+- LocalMediaStorageAdapter · method · L37-L44 — public LocalMediaStorageAdapter( @Value("${erg.quiz.media.public-base-url:/api/v1/lcms/media/blob}") String publicBaseUrl, @Value("${erg.quiz.media.upload-base-url:/api/v1/lcms/media/upload}") String uploadBaseUrl, @Value("${erg.quiz.media.signing-secret:${SECRET_MEDIA_URL_SIGNING_KEY:${SECRET_AUTH__JWT_SECRET:}}}") String signingSecret )
+- LocalMediaStorageAdapter · method · L46-L48 — LocalMediaStorageAdapter(String publicBaseUrl, String uploadBaseUrl)
+- LocalMediaStorageAdapter · method · L50-L52 — LocalMediaStorageAdapter(String publicBaseUrl, String uploadBaseUrl, String signingSecret, Clock clock)
+- LocalMediaStorageAdapter · method · L54-L65 — LocalMediaStorageAdapter( String publicBaseUrl, String uploadBaseUrl, String signingSecret, Clock clock, Path storageRoot )
+- storageKey · method · L67-L71 — @Override public String storageKey(String tenantId, String sha256, String mimeType)
+- presignUpload · method · L73-L79 — @Override public String presignUpload(String storageKey, String mimeType, long byteSize)
+- isAuthorizedUpload · method · L81-L102 — @Override public boolean isAuthorizedUpload(String uploadUrl, String tenantId, String mimeType, long byteSize)
+- publicUrl · method · L104-L107 — @Override public String publicUrl(String storageKey)
+- headObject · method · L109-L119 — @Override public Optional<StoredObject> headObject(String storageKey)
+- storeAuthorizedUpload · method · L121-L146 — @Override public boolean storeAuthorizedUpload(String uploadUrl, String tenantId, String mimeType, byte[] bytes)
+- resolve · method · L148-L152 — private Path resolve(String storageKey)
+- sha256 · method · L154-L160 — private String sha256(byte[] bytes)
+- mimeType · method · L162-L169 — private String mimeType(String storageKey)
+- extension · method · L171-L183 — private String extension(String mimeType)
+- trimTrailingSlash · method · L185-L191 — private String trimTrailingSlash(String value)
+- tenantFrom · method · L193-L199 — private String tenantFrom(String storageKey)
+- sign · method · L201-L210 — private String sign(String tenantId, String storageKey, String mimeType, long byteSize, long expires)
+- parseQuery · method · L212-L218 — private Map<String, String> parseQuery(String rawQuery)

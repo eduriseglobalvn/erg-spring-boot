@@ -1,0 +1,23 @@
+# src/main/java/com/erg/ergspringboot/lcms/LcmsCommandPort.java
+
+- LcmsCommandPort · interface · L14-L40 — public interface LcmsCommandPort
+- createQuestion · method · L15-L15 — SaveQuestionResponse createQuestion(String tenantId, String userId, SaveQuestionRequest request);
+- updateQuestion · method · L16-L16 — SaveQuestionResponse updateQuestion(String tenantId, String questionId, SaveQuestionRequest request);
+- archiveQuestion · method · L17-L17 — DeleteQuestionResponse archiveQuestion(String tenantId, String questionId);
+- createQuiz · method · L18-L18 — CreateQuizResponse createQuiz(String tenantId, String userId, String idempotencyKey, CreateQuizRequest request);
+- saveDraft · method · L19-L19 — SaveDraftResponse saveDraft(String tenantId, String quizId, SaveDraftRequest request);
+- upsertSlide · method · L20-L20 — SaveDraftResponse upsertSlide(String tenantId, String quizId, SlideUpsertRequest request);
+- reorder · method · L21-L21 — SaveDraftResponse reorder(String tenantId, String quizId, ReorderRequest request);
+- validateQuiz · method · L22-L22 — ValidationResultResponse validateQuiz(String tenantId, String quizId);
+- publishQuiz · method · L23-L23 — PublishResponse publishQuiz(String tenantId, String quizId, String userId, String idempotencyKey, PublishRequest request);
+- forkQuizVersion · method · L24-L24 — ForkResponse forkQuizVersion(String tenantId, String quizId, String versionId, String userId);
+- deleteQuiz · method · L25-L25 — DeleteQuizResponse deleteQuiz(String tenantId, String quizId);
+- presignMedia · method · L26-L26 — MediaPresignResponse presignMedia(String tenantId, String userId, MediaPresignRequest request);
+- maxMediaUploadBytes · method · L27-L27 — long maxMediaUploadBytes();
+- storeSignedMediaUpload · method · L28-L28 — boolean storeSignedMediaUpload(String uploadUrl, String tenantId, String mimeType, byte[] bytes);
+- commitMedia · method · L29-L29 — MediaCommitResponse commitMedia(String tenantId, MediaCommitRequest request);
+- exportActiveBundle · method · L30-L30 — LcmsQuizBundleResponse exportActiveBundle(String tenantId, String quizId);
+- exportVersionBundle · method · L31-L31 — LcmsQuizBundleResponse exportVersionBundle(String tenantId, String quizVersionId);
+- exportPackageManifest · method · L32-L32 — LcmsQuizPackageManifest exportPackageManifest(String tenantId, String packageId);
+- packageUpdates · method · L33-L38 — LcmsQuizPackageUpdateFeedResponse packageUpdates( String tenantId, String quizId, String releaseChannel, Integer currentVersionNumber, String runtimeVersion);
+- revokeBundle · method · L39-L39 — LcmsQuizBundleResponse.RevokeResponse revokeBundle(String tenantId, String packageId, String reason);

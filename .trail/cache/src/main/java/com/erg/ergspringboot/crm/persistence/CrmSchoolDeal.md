@@ -1,0 +1,6 @@
+# src/main/java/com/erg/ergspringboot/crm/persistence/CrmSchoolDeal.java
+
+- CrmSchoolDeal · class · L21-L125 — @Entity @Table( name = "crm_school_deals", indexes = { @Index(name = "idx_crm_school_deals_school", columnList = "school_id"), @Index(name = "idx_crm_school_deals_owner_stage", columnList = "owner_user_id, stage"), @Index(name = "idx_crm_school_deals_created", columnList = "owner_user_id, created_at") } ) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class CrmSchoolDeal extends BaseEntity
+- RevenueLine · struct · L97-L108 — @JsonIgnoreProperties(ignoreUnknown = true) public record RevenueLine( String id, String program, String packageName, Integer classCount, Integer studentsPerClass, BigDecimal pricePerStudent, BigDecimal discountRate, Integer durationMonths )
+- CostLine · struct · L110-L120 — @JsonIgnoreProperties(ignoreUnknown = true) public record CostLine( String id, String category, String description, Integer quantity, BigDecimal unitCost, Integer durationMonths, Boolean requiredForHandover )
+- ChecklistItem · struct · L122-L124 — @JsonIgnoreProperties(ignoreUnknown = true) public record ChecklistItem(String id, String label, Boolean done)

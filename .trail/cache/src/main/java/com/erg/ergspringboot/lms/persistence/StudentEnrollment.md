@@ -1,0 +1,3 @@
+# src/main/java/com/erg/ergspringboot/lms/persistence/StudentEnrollment.java
+
+- StudentEnrollment · class · L15-L53 — @Entity @Table(name = "lms_student_enrollments", indexes = { @Index(name = "idx_lms_enrollment_tenant_school", columnList = "tenant_id, school_id"), @Index(name = "idx_lms_enrollment_tenant_student", columnList = "tenant_id, student_id"), @Index(name = "idx_lms_enrollment_tenant_class", columnList = "tenant_id, class_id") }) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class StudentEnrollment extends BaseEntity

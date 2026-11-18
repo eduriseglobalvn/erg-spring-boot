@@ -1,0 +1,56 @@
+# src/test/java/com/erg/ergspringboot/calendar/internal/support/CalendarConflictServiceTest.java
+
+- CalendarConflictServiceTest · class · L34-L1114 — @ExtendWith(MockitoExtension.class) @MockitoSettings(strictness = Strictness.LENIENT) class CalendarConflictServiceTest
+- setUp · method · L53-L56 — @BeforeEach void setUp()
+- createEvent · method · L62-L75 — private CalendarEvent createEvent(String id, String tenantId, String schoolId, String classId, String roomName, OffsetDateTime startAt, OffsetDateTime endAt)
+- createEvent · method · L77-L80 — private CalendarEvent createEvent(String id, String tenantId, String classId, OffsetDateTime startAt, OffsetDateTime endAt)
+- createTeacher · method · L82-L87 — private CalendarEventTeacher createTeacher(String eventId, String teacherUserId)
+- EmptyOrNullInputTest · class · L93-L197 — @Nested class EmptyOrNullInputTest
+- shouldReturnEmptyListWhenCandidateEventsIsNull · method · L96-L103 — @Test void shouldReturnEmptyListWhenCandidateEventsIsNull()
+- shouldReturnEmptyListWhenCandidateEventsIsEmpty · method · L105-L112 — @Test void shouldReturnEmptyListWhenCandidateEventsIsEmpty()
+- shouldReturnEmptyListWhenCandidateEventsContainsOnlyNull · method · L114-L122 — @Test void shouldReturnEmptyListWhenCandidateEventsContainsOnlyNull()
+- shouldIgnoreNullTeacherEntries · method · L124-L148 — @Test void shouldIgnoreNullTeacherEntries()
+- shouldIgnoreTeacherWithNullEventId · method · L150-L175 — @Test void shouldIgnoreTeacherWithNullEventId()
+- shouldHandleEventWithNullIdGracefully · method · L177-L196 — @Test void shouldHandleEventWithNullIdGracefully()
+- ClassOverlapTest · class · L203-L248 — @Nested class ClassOverlapTest
+- shouldDetectClassTimeConflictWithExistingEvent · method · L206-L228 — @Test void shouldDetectClassTimeConflictWithExistingEvent()
+- shouldNotDetectClassConflictWhenNoOverlapInDb · method · L230-L247 — @Test void shouldNotDetectClassConflictWhenNoOverlapInDb()
+- TeacherOverlapTest · class · L254-L380 — @Nested class TeacherOverlapTest
+- shouldDetectTeacherTimeConflictWithExistingEvent · method · L257-L296 — @Test void shouldDetectTeacherTimeConflictWithExistingEvent()
+- shouldNotFlagSelfAsTeacherConflict · method · L298-L331 — @Test void shouldNotFlagSelfAsTeacherConflict()
+- shouldDetectConflictsForMultipleTeachers · method · L333-L379 — @Test void shouldDetectConflictsForMultipleTeachers()
+- RoomOverlapTest · class · L386-L477 — @Nested class RoomOverlapTest
+- shouldDetectRoomTimeConflictWithExistingEvent · method · L389-L415 — @Test void shouldDetectRoomTimeConflictWithExistingEvent()
+- shouldSkipRoomConflictWhenRoomNameIsNull · method · L417-L433 — @Test void shouldSkipRoomConflictWhenRoomNameIsNull()
+- shouldSkipRoomConflictWhenRoomNameIsBlank · method · L435-L451 — @Test void shouldSkipRoomConflictWhenRoomNameIsBlank()
+- shouldDetectRoomConflictCaseInsensitively · method · L453-L476 — @Test void shouldDetectRoomConflictCaseInsensitively()
+- CrossTenantIsolationTest · class · L483-L541 — @Nested class CrossTenantIsolationTest
+- shouldNotDetectConflictsForDifferentTenant · method · L486-L510 — @Test void shouldNotDetectConflictsForDifferentTenant()
+- shouldNotDetectTeacherConflictForDifferentTenant · method · L512-L540 — @Test void shouldNotDetectTeacherConflictForDifferentTenant()
+- CrossRowConflictTest · class · L547-L784 — @Nested class CrossRowConflictTest
+- shouldDetectClassConflictBetweenTwoEventsInSameBatch · method · L550-L578 — @Test void shouldDetectClassConflictBetweenTwoEventsInSameBatch()
+- shouldDetectRoomConflictBetweenTwoEventsInSameBatch · method · L580-L606 — @Test void shouldDetectRoomConflictBetweenTwoEventsInSameBatch()
+- shouldDetectTeacherConflictBetweenTwoEventsInSameBatch · method · L608-L639 — @Test void shouldDetectTeacherConflictBetweenTwoEventsInSameBatch()
+- shouldNotDetectCrossRowConflictWhenEventsDoNotOverlap · method · L641-L664 — @Test void shouldNotDetectCrossRowConflictWhenEventsDoNotOverlap()
+- shouldDetectMultipleConflictTypesForSamePair · method · L666-L699 — @Test void shouldDetectMultipleConflictTypesForSamePair()
+- shouldNotDetectCrossRowClassConflictWhenDifferentClassSameTime · method · L701-L724 — @Test void shouldNotDetectCrossRowClassConflictWhenDifferentClassSameTime()
+- shouldNotDetectCrossRowRoomConflictWhenDifferentRoomSameTime · method · L726-L749 — @Test void shouldNotDetectCrossRowRoomConflictWhenDifferentRoomSameTime()
+- shouldHandleMoreThanTwoEventsInBatch · method · L751-L783 — @Test void shouldHandleMoreThanTwoEventsInBatch()
+- OverlapBoundaryTest · class · L790-L870 — @Nested class OverlapBoundaryTest
+- shouldNotDetectConflictWhenOneEventEndsExactlyWhenAnotherStarts · method · L793-L817 — @Test void shouldNotDetectConflictWhenOneEventEndsExactlyWhenAnotherStarts()
+- shouldDetectOverlapWhenOneEventIsInsideAnother · method · L819-L844 — @Test void shouldDetectOverlapWhenOneEventIsInsideAnother()
+- shouldNotOverlapWhenEventHasNullStartOrEnd · method · L846-L869 — @Test void shouldNotOverlapWhenEventHasNullStartOrEnd()
+- MixedDetectionTest · class · L876-L904 — @Nested class MixedDetectionTest
+- shouldCombineDbAndCrossRowConflicts · method · L879-L903 — @Test void shouldCombineDbAndCrossRowConflicts()
+- ResolveConflictsByDeletionTest · class · L910-L1113 — @Nested class ResolveConflictsByDeletionTest
+- shouldReturnEmptyWhenConflictsIsNull · method · L913-L921 — @Test void shouldReturnEmptyWhenConflictsIsNull()
+- shouldReturnEmptyWhenConflictsIsEmpty · method · L923-L931 — @Test void shouldReturnEmptyWhenConflictsIsEmpty()
+- shouldOnlyProcessTeacherTimeConflicts · method · L933-L947 — @Test void shouldOnlyProcessTeacherTimeConflicts()
+- shouldSkipConflictWhenExistingEventIdIsNull · method · L949-L961 — @Test void shouldSkipConflictWhenExistingEventIdIsNull()
+- shouldSkipConflictWhenExistingEventIdIsBlank · method · L963-L975 — @Test void shouldSkipConflictWhenExistingEventIdIsBlank()
+- shouldResolveTeacherTimeConflictWhenEventExistsAndSchoolIsManaged · method · L977-L997 — @Test void shouldResolveTeacherTimeConflictWhenEventExistsAndSchoolIsManaged()
+- shouldSkipWhenExistingEventNotFoundInDb · method · L999-L1014 — @Test void shouldSkipWhenExistingEventNotFoundInDb()
+- shouldSkipWhenEventSchoolIsNotInManagedSchoolIds · method · L1016-L1036 — @Test void shouldSkipWhenEventSchoolIsNotInManagedSchoolIds()
+- shouldSkipWhenManagedSchoolIdsIsNull · method · L1038-L1059 — @Test void shouldSkipWhenManagedSchoolIdsIsNull()
+- shouldResolveMultipleTeacherConflicts · method · L1061-L1088 — @Test void shouldResolveMultipleTeacherConflicts()
+- shouldLoadExistingEventsInOneTenantScopedBatch · method · L1090-L1112 — @Test void shouldLoadExistingEventsInOneTenantScopedBatch()

@@ -1,0 +1,15 @@
+# src/main/java/com/erg/ergspringboot/learningcontent/internal/LearningContentService.java
+
+- LearningContentService · class · L37-L147 — @Service @Transactional(value = "postgresTransactionManager") public class LearningContentService
+- LearningContentService · method · L46-L63 — public LearningContentService( ContentItemRepository contentItemRepository, ContentAssetRepository contentAssetRepository, ContentItemAssetRepository contentItemAssetRepository, TopicContentItemRepository topicContentItemRepository, CurriculumTopicLookupRepository curriculumTopicLookupRepository, ObjectProvider<LmsSyncOperationService> sync )
+- listContentItems · method · L65-L68 — @Transactional(value = "postgresTransactionManager", readOnly = true) public ContentItemListResponse listContentItems(String tenantId, String topicId, Integer limit)
+- createContentItem · method · L70-L73 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public ContentItem createContentItem(String tenantId, String userId, CreateContentItemRequest request)
+- createGoogleSlidesLecture · method · L75-L82 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public GoogleSlidesLectureResponse createGoogleSlidesLecture( String tenantId, String userId, CreateGoogleSlidesLectureRequest request )
+- updateContentItem · method · L84-L92 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public ContentItem updateContentItem( String tenantId, String contentItemId, String userId, UpdateContentItemRequest request )
+- deleteContentItem · method · L94-L97 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public void deleteContentItem(String tenantId, String contentItemId)
+- createContentAsset · method · L99-L102 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public ContentAsset createContentAsset(String tenantId, String userId, CreateContentAssetRequest request)
+- updateContentAsset · method · L104-L112 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public ContentAsset updateContentAsset( String tenantId, String contentAssetId, String userId, UpdateContentAssetRequest request )
+- attachContentAsset · method · L114-L122 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public ContentItemAsset attachContentAsset( String tenantId, String contentItemId, String userId, AttachContentAssetRequest request )
+- placeContentItem · method · L124-L132 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public TopicContentItem placeContentItem( String tenantId, String topicId, String userId, PlaceContentItemRequest request )
+- removePlacement · method · L134-L137 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public void removePlacement(String tenantId, String topicId, String placementId)
+- reorderPlacements · method · L139-L146 — @CacheEvict(cacheNames = "learningResourceLibrary", allEntries = true) public List<TopicContentItem> reorderPlacements( String tenantId, String topicId, List<ReorderTopicContentItemRequest> requests )

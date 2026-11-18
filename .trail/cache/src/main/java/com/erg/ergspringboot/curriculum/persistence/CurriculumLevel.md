@@ -1,0 +1,3 @@
+# src/main/java/com/erg/ergspringboot/curriculum/persistence/CurriculumLevel.java
+
+- CurriculumLevel · class · L20-L77 — @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) @Entity @Table( name = "curriculum_levels", indexes = { @Index(name = "idx_curriculum_levels_tenant_status_sort", columnList = "tenant_id, status, sort_order"), @Index(name = "idx_curriculum_levels_tenant_subject_status", columnList = "tenant_id, subject_id, status"), @Index(name = "idx_curriculum_levels_tenant_code", columnList = "tenant_id, code"), @Index(name = "idx_curriculum_levels_tenant_updated", columnList = "tenant_id, updated_at") } ) public class CurriculumLevel extends BaseEntity

@@ -1,0 +1,6 @@
+# src/main/java/com/erg/ergspringboot/users/persistence/organization/UserAccessScopeRepository.java
+
+- UserAccessScopeRepository · interface · L11-L41 — public interface UserAccessScopeRepository extends JpaRepository<UserAccessScope, String>
+- findByUserIdOrderByCreatedAtAsc · method · L13-L13 — List<UserAccessScope> findByUserIdOrderByCreatedAtAsc(String userId);
+- findAccessManagementScopeOptions · method · L15-L27 — @Query(""" select distinct new com.erg.ergspringboot.users.persistence.organization.projection.ScopeOptionProjection( e.id, e.name, e.type ) from UserAccessScope s join s.user u join s.educationUnit e where u.tenantId = :tenantId order by lower(e.name) asc, e.id asc """) List<ScopeOptionProjection> findAccessManagementScopeOptions(@Param("tenantId") String tenantId);
+- findAccessManagementScopeOptions · method · L29-L40 — @Query(""" select distinct new com.erg.ergspringboot.users.persistence.organization.projection.ScopeOptionProjection( e.id, e.name, e.type ) from UserAccessScope s join s.user u join s.educationUnit e where u.tenantId = :tenantId order by lower(e.name) asc, e.id asc """) List<ScopeOptionProjection> findAccessManagementScopeOptions( @Param("tenantId") String tenantId, Pageable pageable);

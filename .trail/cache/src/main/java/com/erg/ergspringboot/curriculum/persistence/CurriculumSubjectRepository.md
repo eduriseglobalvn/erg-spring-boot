@@ -1,0 +1,11 @@
+# src/main/java/com/erg/ergspringboot/curriculum/persistence/CurriculumSubjectRepository.java
+
+- CurriculumSubjectRepository · interface · L12-L42 — public interface CurriculumSubjectRepository extends JpaRepository<CurriculumSubject, String>
+- findByTenantIdAndId · method · L14-L14 — Optional<CurriculumSubject> findByTenantIdAndId(String tenantId, String id);
+- findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc · method · L16-L16 — List<CurriculumSubject> findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(String tenantId, String status);
+- findByTenantIdOrderBySortOrderAscNameAsc · method · L18-L18 — List<CurriculumSubject> findByTenantIdOrderBySortOrderAscNameAsc(String tenantId);
+- findByTenantIdOrderBySortOrderAscNameAsc · method · L20-L20 — List<CurriculumSubject> findByTenantIdOrderBySortOrderAscNameAsc(String tenantId, Pageable pageable);
+- findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc · method · L22-L22 — List<CurriculumSubject> findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(String tenantId, String status, Pageable pageable);
+- existsByTenantIdAndCodeIgnoreCase · method · L24-L24 — boolean existsByTenantIdAndCodeIgnoreCase(String tenantId, String code);
+- findAssessmentOptions · method · L26-L32 — @Query(""" select new com.erg.ergspringboot.curriculum.persistence.projection.QuestionBankOptionProjection(s.id, s.name, null, null, s.code) from CurriculumSubject s where s.tenantId = :tenantId and (:status is null or lower(s.status) = lower(:status)) order by s.sortOrder asc, lower(s.name) asc, s.id asc """) List<QuestionBankOptionProjection> findAssessmentOptions(@Param("tenantId") String tenantId, @Param("status") String status);
+- findAssessmentOptions · method · L34-L41 — @Query(""" select new com.erg.ergspringboot.curriculum.persistence.projection.QuestionBankOptionProjection(s.id, s.name, null, null, s.code) from CurriculumSubject s where s.tenantId = :tenantId and (:status is null or lower(s.status) = lower(:status)) order by s.sortOrder asc, lower(s.name) asc, s.id asc """) List<QuestionBankOptionProjection> findAssessmentOptions( @Param("tenantId") String tenantId, @Param("status") String status, Pageable pageable);

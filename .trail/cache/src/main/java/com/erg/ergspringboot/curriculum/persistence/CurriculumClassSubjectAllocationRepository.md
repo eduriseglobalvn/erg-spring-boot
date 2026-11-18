@@ -1,0 +1,7 @@
+# src/main/java/com/erg/ergspringboot/curriculum/persistence/CurriculumClassSubjectAllocationRepository.java
+
+- CurriculumClassSubjectAllocationRepository · interface · L10-L31 — public interface CurriculumClassSubjectAllocationRepository extends JpaRepository<CurriculumClassSubjectAllocation, String>
+- findByTenantIdAndSchoolIdAndAcademicYearOrderByAcademicClassIdAscSubjectIdAsc · method · L12-L13 — List<CurriculumClassSubjectAllocation> findByTenantIdAndSchoolIdAndAcademicYearOrderByAcademicClassIdAscSubjectIdAsc( String tenantId, String schoolId, String academicYear);
+- deleteScope · method · L16-L20 — @Modifying(flushAutomatically = true, clearAutomatically = true) @Query("delete from CurriculumClassSubjectAllocation a " + "where a.tenantId = :tenantId and a.schoolId = :schoolId and a.academicYear = :academicYear") int deleteScope(@Param("tenantId") String tenantId, @Param("schoolId") String schoolId, @Param("academicYear") String academicYear);
+- existingClassIds · method · L23-L26 — @Query(value = "select id from academic_classes where tenant_id = :tenantId and school_id = :schoolId and id in (:ids)", nativeQuery = true) List<String> existingClassIds(@Param("tenantId") String tenantId, @Param("schoolId") String schoolId, @Param("ids") Collection<String> ids);
+- existingSubjectIds · method · L29-L30 — @Query(value = "select id from lms_subjects where tenant_id = :tenantId and id in (:ids)", nativeQuery = true) List<String> existingSubjectIds(@Param("tenantId") String tenantId, @Param("ids") Collection<String> ids);

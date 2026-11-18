@@ -1,0 +1,21 @@
+# src/test/java/com/erg/ergspringboot/service/lms/LmsAttemptRulesTest.java
+
+- LmsAttemptRulesTest · class · L38-L285 — class LmsAttemptRulesTest
+- setUp · method · L47-L58 — @BeforeEach void setUp()
+- startAttemptRejectsPastDueAssignmentBeforeCreatingAttempt · method · L60-L71 — @Test void startAttemptRejectsPastDueAssignmentBeforeCreatingAttempt()
+- startAttemptRejectsNewAttemptWhenLimitIsReached · method · L73-L86 — @Test void startAttemptRejectsNewAttemptWhenLimitIsReached()
+- pagedStudentAssignmentsUseCanonicalLmsStudentIdForRecipientJoin · method · L88-L109 — @Test void pagedStudentAssignmentsUseCanonicalLmsStudentIdForRecipientJoin()
+- scoresResolveTheCallersStudentBeforeLookingUpAssignmentsAndAttempts · method · L111-L134 — @Test void scoresResolveTheCallersStudentBeforeLookingUpAssignmentsAndAttempts()
+- startAttemptReplaysExistingAttemptForIdempotencyKey · method · L136-L149 — @Test void startAttemptReplaysExistingAttemptForIdempotencyKey()
+- startAttemptEvictsAttemptReadCachesAfterPersistingNewAttempt · method · L151-L162 — @Test void startAttemptEvictsAttemptReadCachesAfterPersistingNewAttempt()
+- runtimeDraftAnswerAndSyncDoNotPersistBeforeSubmit · method · L164-L189 — @Test void runtimeDraftAnswerAndSyncDoNotPersistBeforeSubmit()
+- submitAttemptRejectsWhenMaxDurationAndGraceAreExceeded · method · L191-L212 — @Test void submitAttemptRejectsWhenMaxDurationAndGraceAreExceeded()
+- submitAttemptEvictsAttemptReadCachesAfterProjectionRefresh · method · L214-L230 — @Test void submitAttemptEvictsAttemptReadCachesAfterProjectionRefresh()
+- readModel · method · L232-L235 — private LmsStudentReadModelUseCase readModel()
+- verifyAttemptReadCachesCleared · method · L237-L239 — private void verifyAttemptReadCachesCleared()
+- verifyAttemptReadCachesNotCleared · method · L241-L243 — private void verifyAttemptReadCachesNotCleared()
+- assignment · method · L245-L254 — private Assignment assignment()
+- attempt · method · L256-L268 — private Attempt attempt()
+- quiz · method · L270-L276 — private Quiz quiz()
+- startRequest · method · L278-L280 — private StartAttemptRequest startRequest()
+- access · method · L282-L284 — private UserAccessContext access()

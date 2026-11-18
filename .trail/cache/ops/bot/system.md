@@ -1,0 +1,22 @@
+# ops/bot/system.go
+
+- run · function · L19-L27 — func run(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error)
+- Container · struct · L29-L31 — Container
+- Healthy · method · L33-L35 — func (c Container) Healthy() bool
+- Docker · struct · L37-L37 — Docker
+- Containers · method · L39-L62 — func (d Docker) Containers(ctx context.Context) ([]Container, error)
+- Resolve · method · L65-L81 — func (d Docker) Resolve(ctx context.Context, name string) (Container, error)
+- Stat · struct · L83-L83 — Stat
+- Stats · method · L85-L99 — func (d Docker) Stats(ctx context.Context) map[string]Stat
+- Inspect · struct · L101-L106 — Inspect
+- Inspect · method · L108-L121 — func (d Docker) Inspect(ctx context.Context, name string) (Inspect, error)
+- Logs · method · L123-L133 — func (d Docker) Logs(ctx context.Context, name string, tail int, since string) (string, error)
+- Restart · method · L135-L141 — func (d Docker) Restart(ctx context.Context, name string) error
+- WaitHealthy · method · L144-L160 — func (d Docker) WaitHealthy(ctx context.Context, name string, limit time.Duration) (Inspect, error)
+- Prom · struct · L162-L165 — Prom
+- Sample · struct · L167-L170 — Sample
+- Query · method · L172-L209 — func (p Prom) Query(ctx context.Context, expr string) ([]Sample, error)
+- Scalar · method · L212-L218 — func (p Prom) Scalar(ctx context.Context, expr string) (float64, bool)
+- Alert · struct · L220-L223 — Alert
+- ActiveAlerts · function · L225-L248 — func ActiveAlerts(ctx context.Context, client *http.Client, base string) ([]Alert, error)
+- firstLine · function · L250-L259 — func firstLine(s string) string

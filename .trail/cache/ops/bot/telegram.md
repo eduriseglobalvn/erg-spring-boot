@@ -1,0 +1,21 @@
+# ops/bot/telegram.go
+
+- TG · struct · L14-L17 — TG
+- User · struct · L19-L22 — User
+- Chat · struct · L23-L26 — Chat
+- Message · struct · L27-L32 — Message
+- Callback · struct · L33-L38 — Callback
+- Update · struct · L39-L43 — Update
+- Button · struct · L45-L48 — Button
+- NewTG · function · L50-L52 — func NewTG(token string) *TG
+- call · method · L54-L65 — func (t *TG) call(ctx context.Context, method string, body any, out any) error
+- do · method · L67-L89 — func (t *TG) do(req *http.Request, method string, out any) error
+- Updates · method · L91-L97 — func (t *TG) Updates(ctx context.Context, offset int64) ([]Update, error)
+- keyboard · function · L99-L101 — func keyboard(rows [][]Button) map[string]any
+- Send · method · L104-L115 — func (t *TG) Send(ctx context.Context, chat int64, html string, buttons [][]Button) error
+- SendDocument · method · L117-L139 — func (t *TG) SendDocument(ctx context.Context, chat int64, name string, content []byte, caption string) error
+- AnswerCallback · method · L141-L143 — func (t *TG) AnswerCallback(ctx context.Context, id, text string)
+- EditText · method · L145-L149 — func (t *TG) EditText(ctx context.Context, chat, messageID int64, html string)
+- SetCommands · method · L151-L157 — func (t *TG) SetCommands(ctx context.Context, cmds [][2]string) error
+- splitMessage · function · L160-L193 — func splitMessage(s string, limit int) []string
+- bytesLines · function · L195-L208 — func bytesLines(s string) []string

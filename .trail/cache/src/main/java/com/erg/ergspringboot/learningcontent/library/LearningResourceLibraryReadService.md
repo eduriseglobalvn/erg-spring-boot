@@ -1,0 +1,20 @@
+# src/main/java/com/erg/ergspringboot/learningcontent/library/LearningResourceLibraryReadService.java
+
+- LearningResourceLibraryReadService · class · L34-L378 — @Service @Transactional(value = "postgresTransactionManager", readOnly = true) public class LearningResourceLibraryReadService
+- LearningResourceLibraryReadService · method · L50-L62 — public LearningResourceLibraryReadService( CurriculumSubjectRepository subjectRepository, CurriculumLevelRepository levelRepository, CurriculumTopicRepository topicRepository, TopicContentItemRepository placementRepository, ContentItemRepository contentItemRepository )
+- learningResourceLibrary · method · L64-L131 — @Cacheable( cacheNames = "learningResourceLibrary", key = "{#tenantId, #educationUnitId, #userId, #contentManager, #academicYear, #subjectId, #gradeId, #categoryId, #sectionId, #topicId, #status, #visibility, #page, #size}" ) public LearningResourceLibraryResponse learningResourceLibrary( String tenantId, String educationUnitId, String userId, boolean contentManager, String academicYear, String subjectId, String gradeId, String categoryId, String sectionId, String topicId, String status, String visibility, Integer page, Integer size )
+- loadSubjects · method · L133-L144 — private List<CurriculumSubject> loadSubjects(String tenantId, String status, String subjectId)
+- loadLevels · method · L146-L167 — private List<CurriculumLevel> loadLevels( String tenantId, String status, List<String> subjectIds, String levelId )
+- loadTopics · method · L169-L190 — private List<CurriculumTopic> loadTopics( String tenantId, String status, List<String> levelIds, String topicId )
+- rejectOversizedTaxonomy · method · L192-L198 — private void rejectOversizedTaxonomy(String nodeType, List<?> nodes)
+- resourceCountsByNode · method · L200-L232 — private Map<String, Long> resourceCountsByNode( String tenantId, List<CurriculumSubject> subjects, List<CurriculumLevel> levels, List<CurriculumTopic> topics )
+- taxonomyNodes · method · L234-L295 — private List<LearningResourceTaxonomyNodeResponse> taxonomyNodes( List<CurriculumSubject> subjects, List<CurriculumLevel> levels, List<CurriculumTopic> topics, Map<String, Long> resourceCounts )
+- resources · method · L297-L335 — private PageResponse<LearningResourceCardResponse> resources( String tenantId, String subjectId, String categoryId, String topicId, String status, String visibility, String viewerId, int page, int size, Map<String, CurriculumLevel> levelsById, Map<String, CurriculumTopic> topicsById )
+- card · method · L337-L343 — private LearningResourceCardResponse card(LearningResourceCardProjection card)
+- requiredTenant · method · L345-L348 — private String requiredTenant(String tenantId)
+- normalized · method · L350-L353 — private String normalized(String value)
+- firstNonBlank · method · L355-L358 — private String firstNonBlank(String first, String second)
+- blankToNull · method · L360-L362 — private String blankToNull(String value)
+- safePage · method · L364-L366 — private int safePage(Integer page)
+- safeSize · method · L368-L373 — private int safeSize(Integer size)
+- valueOrZero · method · L375-L377 — private int valueOrZero(Integer value)

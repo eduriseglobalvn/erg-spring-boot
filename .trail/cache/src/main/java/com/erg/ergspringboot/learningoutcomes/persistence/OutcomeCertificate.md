@@ -1,0 +1,3 @@
+# src/main/java/com/erg/ergspringboot/learningoutcomes/persistence/OutcomeCertificate.java
+
+- OutcomeCertificate · class · L15-L68 — @Entity @Table(name = "outcome_certificates", indexes = { @Index(name = "idx_outcome_certificates_tenant_learner", columnList = "tenant_id, learner_id, issued_at"), @Index(name = "idx_outcome_certificates_tenant_path", columnList = "tenant_id, learning_path_id, status"), @Index(name = "ux_outcome_certificates_verification", columnList = "tenant_id, verification_id", unique = true) }) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class OutcomeCertificate extends BaseEntity

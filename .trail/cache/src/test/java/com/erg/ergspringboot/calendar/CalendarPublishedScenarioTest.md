@@ -1,0 +1,4 @@
+# src/test/java/com/erg/ergspringboot/calendar/CalendarPublishedScenarioTest.java
+
+- CalendarPublishedScenarioTest · class · L24-L70 — @ApplicationModuleTest( module = "notifications", mode = ApplicationModuleTest.BootstrapMode.STANDALONE, verifyAutomatically = false) @ActiveProfiles("test") // The module owns its entities (notifications.persistence), so the standalone slice scans them, but the // slice runs no Flyway (FlywayConfig is outside the module) and the consumer under test never touches them. @TestPropertySource(properties = "spring.jpa.properties.jakarta.persistence.schema-generation.database.action=none") @Sql(scripts = "classpath:db/fixtures/h2_spring_modulith_event_publication.sql") class CalendarPublishedScenarioTest
+- publishedEventEventuallyEnqueuesOneIdempotentNotification · method · L57-L69 — @Test void publishedEventEventuallyEnqueuesOneIdempotentNotification(Scenario scenario)

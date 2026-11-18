@@ -1,0 +1,43 @@
+{
+  "lists": [
+    {
+      "id": "default",
+      "name": "Changes",
+      "comment": ""
+    }
+  ],
+  "active": "default",
+  "files": {
+    "contracts/graphql/schema.graphqls.sha256": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/CalendarScopeService.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/internal/batch/CalendarBatchLifecycleUseCase.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/internal/bulk/CalendarBulkCreateUseCase.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/internal/mutation/CalendarEventMutationUseCase.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/internal/readmodel/CalendarEventResponseAssembler.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/internal/readmodel/CalendarWorkspaceQueryUseCase.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/internal/support/CalendarConflictService.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/persistence/CalendarBatch.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/persistence/CalendarBatchRepository.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/persistence/CalendarConflict.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/persistence/CalendarConflictRepository.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/persistence/CalendarEvent.java": "default",
+    "src/main/java/com/erg/ergspringboot/calendar/persistence/CalendarEventRepository.java": "default",
+    "src/main/java/com/erg/ergspringboot/common/request/calendar/CalendarRequests.java": "default",
+    "src/main/java/com/erg/ergspringboot/common/response/calendar/CalendarResponses.java": "default",
+    "src/main/java/com/erg/ergspringboot/config/persistence/JpaRegistrationCatalog.java": "default",
+    "src/main/java/com/erg/ergspringboot/controller/calendar/graphql/CalendarMutationGraphQlController.java": "default",
+    "src/main/java/com/erg/ergspringboot/controller/calendar/rest/CalendarRestController.java": "default",
+    "src/main/java/com/erg/ergspringboot/platform/graphql/ErgGraphQlExceptionResolver.java": "default",
+    "src/main/resources/application.yml": "default",
+    "src/main/resources/graphql/modules/00-shell.graphqls": "default",
+    "src/main/resources/graphql/modules/40-mutation-social.graphqls": "default",
+    "src/main/resources/graphql/modules/50-calendar.graphqls": "default",
+    "src/main/resources/graphql/schema.graphqls": "default",
+    "src/test/java/com/erg/ergspringboot/calendar/CalendarAuthorizationPolicyContractTest.java": "default",
+    "src/test/java/com/erg/ergspringboot/calendar/internal/command/CalendarCommandUseCaseTest.java": "default",
+    "src/test/java/com/erg/ergspringboot/calendar/internal/support/CalendarConflictServiceTest.java": "default",
+    "src/test/java/com/erg/ergspringboot/controller/calendar/graphql/CalendarMutationGraphQlControllerTest.java": "default",
+    "src/test/java/com/erg/ergspringboot/platform/graphql/ErgGraphQlExceptionResolverTest.java": "default",
+    "src/test/resources/performance/graphql-performance-catalog.yaml": "default"
+  }
+}

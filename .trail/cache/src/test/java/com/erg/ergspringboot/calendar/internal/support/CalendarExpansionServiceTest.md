@@ -1,0 +1,34 @@
+# src/test/java/com/erg/ergspringboot/calendar/internal/support/CalendarExpansionServiceTest.java
+
+- CalendarExpansionServiceTest · class · L28-L690 — class CalendarExpansionServiceTest
+- setUp · method · L32-L35 — @BeforeEach void setUp()
+- CalculateDatesTest · class · L41-L178 — @Nested class CalculateDatesTest
+- shouldAdvanceToNextMondayWhenApplyFromIsWednesday · method · L44-L57 — @Test void shouldAdvanceToNextMondayWhenApplyFromIsWednesday()
+- shouldAdvanceToNextSundayWhenApplyFromIsSaturday · method · L59-L72 — @Test void shouldAdvanceToNextSundayWhenApplyFromIsSaturday()
+- shouldReturnApplyFromWhenItMatchesTargetWeekday · method · L74-L85 — @Test void shouldReturnApplyFromWhenItMatchesTargetWeekday()
+- shouldReturnMultipleWeeks · method · L87-L105 — @Test void shouldReturnMultipleWeeks()
+- shouldSupportAllWeekdays · method · L107-L119 — @Test void shouldSupportAllWeekdays()
+- shouldAdvanceAcrossWeekBoundaryWhenTargetDayAlreadyPassed · method · L121-L134 — @Test void shouldAdvanceAcrossWeekBoundaryWhenTargetDayAlreadyPassed()
+- shouldThrowWhenRepeatWeeksIsZero · method · L136-L141 — @Test void shouldThrowWhenRepeatWeeksIsZero()
+- shouldThrowWhenRepeatWeeksIsNegative · method · L143-L148 — @Test void shouldThrowWhenRepeatWeeksIsNegative()
+- shouldThrowWhenWeekdayIsBelowOne · method · L150-L155 — @Test void shouldThrowWhenWeekdayIsBelowOne()
+- shouldThrowWhenWeekdayIsAboveSeven · method · L157-L162 — @Test void shouldThrowWhenWeekdayIsAboveSeven()
+- shouldHandleLargeRepeatWeeks · method · L164-L177 — @Test void shouldHandleLargeRepeatWeeks()
+- BuildTitleTest · class · L184-L218 — @Nested class BuildTitleTest
+- shouldCombineSubjectAndClassWhenBothPresent · method · L187-L191 — @Test void shouldCombineSubjectAndClassWhenBothPresent()
+- shouldReturnClassNameWhenSubjectIsNull · method · L193-L197 — @Test void shouldReturnClassNameWhenSubjectIsNull()
+- shouldReturnUnknownClassWhenBothAreNull · method · L199-L203 — @Test void shouldReturnUnknownClassWhenBothAreNull()
+- shouldReturnClassNameWhenSubjectNameIsBlank · method · L205-L209 — @Test void shouldReturnClassNameWhenSubjectNameIsBlank()
+- shouldReturnUnknownClassWhenClassNameIsNullAndSubjectIsPresent · method · L211-L217 — @Test void shouldReturnUnknownClassWhenClassNameIsNullAndSubjectIsPresent()
+- ExpandTest · class · L224-L689 — @Nested class ExpandTest
+- setUp · method · L240-L269 — @BeforeEach void setUp()
+- shouldGenerateSingleEventForOneClassOneWeek · method · L271-L330 — @Test void shouldGenerateSingleEventForOneClassOneWeek()
+- shouldGenerateEventsForMultipleClassesAndWeeks · method · L332-L390 — @Test void shouldGenerateEventsForMultipleClassesAndWeeks()
+- shouldCreateEventsWithoutSubjectWhenSubjectIdIsUnknown · method · L392-L420 — @Test void shouldCreateEventsWithoutSubjectWhenSubjectIdIsUnknown()
+- shouldCreateEventsWithoutClassNameWhenClassIdIsUnknown · method · L422-L449 — @Test void shouldCreateEventsWithoutClassNameWhenClassIdIsUnknown()
+- shouldAssignBothMainAndAssistantTeachers · method · L451-L512 — @Test void shouldAssignBothMainAndAssistantTeachers()
+- shouldHandleNullTeacherIdsGracefully · method · L514-L539 — @Test void shouldHandleNullTeacherIdsGracefully()
+- shouldHandleEventIdGenerationForTeacherAssignments · method · L541-L578 — @Test void shouldHandleEventIdGenerationForTeacherAssignments()
+- shouldGenerateDistinctEventIdsPerEvent · method · L580-L620 — @Test void shouldGenerateDistinctEventIdsPerEvent()
+- shouldUseVietnamTimeZoneInDateTimeOffsets · method · L622-L654 — @Test void shouldUseVietnamTimeZoneInDateTimeOffsets()
+- shouldPopulateAllBooleanAndNumericFields · method · L656-L688 — @Test void shouldPopulateAllBooleanAndNumericFields()

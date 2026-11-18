@@ -1,0 +1,30 @@
+# src/main/java/com/erg/ergspringboot/exception/auth/AuthFailure.java
+
+- AuthFailure · class · L6-L90 — public abstract class AuthFailure extends ApiException
+- AuthFailure · method · L8-L10 — protected AuthFailure(HttpStatus status, String code, String message)
+- InvalidCredentials · class · L12-L16 — public static final class InvalidCredentials extends AuthFailure
+- InvalidCredentials · method · L13-L15 — public InvalidCredentials()
+- EmailExists · class · L18-L22 — public static final class EmailExists extends AuthFailure
+- EmailExists · method · L19-L21 — public EmailExists()
+- EmailNotVerified · class · L24-L28 — public static final class EmailNotVerified extends AuthFailure
+- EmailNotVerified · method · L25-L27 — public EmailNotVerified()
+- TooManyAttempts · class · L30-L34 — public static final class TooManyAttempts extends AuthFailure
+- TooManyAttempts · method · L31-L33 — public TooManyAttempts()
+- IpBlocked · class · L36-L40 — public static final class IpBlocked extends AuthFailure
+- IpBlocked · method · L37-L39 — public IpBlocked()
+- GeoBlocked · class · L42-L46 — public static final class GeoBlocked extends AuthFailure
+- GeoBlocked · method · L43-L45 — public GeoBlocked()
+- AccountLocked · class · L48-L52 — public static final class AccountLocked extends AuthFailure
+- AccountLocked · method · L49-L51 — public AccountLocked()
+- AccountDisabled · class · L54-L58 — public static final class AccountDisabled extends AuthFailure
+- AccountDisabled · method · L55-L57 — public AccountDisabled()
+- LoginInProgress · class · L60-L64 — public static final class LoginInProgress extends AuthFailure
+- LoginInProgress · method · L61-L63 — public LoginInProgress()
+- DeviceLimitExceeded · class · L66-L70 — public static final class DeviceLimitExceeded extends AuthFailure
+- DeviceLimitExceeded · method · L67-L69 — public DeviceLimitExceeded()
+- PortalForbidden · class · L72-L76 — public static final class PortalForbidden extends AuthFailure
+- PortalForbidden · method · L73-L75 — public PortalForbidden()
+- AccountActivationRequired · class · L78-L82 — public static final class AccountActivationRequired extends AuthFailure
+- AccountActivationRequired · method · L79-L81 — public AccountActivationRequired()
+- InvalidToken · class · L84-L88 — public static final class InvalidToken extends AuthFailure
+- InvalidToken · method · L85-L87 — public InvalidToken()

@@ -1,0 +1,28 @@
+# src/main/java/com/erg/ergspringboot/lcms/internal/quiz/support/JsonbSchemaMigrator.java
+
+- JsonbSchemaMigrator · class · L22-L235 — public final class JsonbSchemaMigrator
+- SchemaMigration · interface · L27-L31 — public interface SchemaMigration
+- fromVersion · method · L28-L28 — int fromVersion();
+- apply · method · L30-L30 — Map<String, Object> apply(Map<String, Object> payload);
+- ReadStatus · enum · L33-L46 — public enum ReadStatus
+- ReadStatus · method · L43-L45 — ReadStatus(String metricSuffix)
+- MigrationReadResult · struct · L49-L62 — public record MigrationReadResult( Map<String, Object> payload, ReadStatus status, int sourceVersion, int targetVersion, String metricLabel )
+- usable · method · L56-L61 — public boolean usable()
+- UnsupportedFutureVersionException · class · L64-L68 — private static final class UnsupportedFutureVersionException extends IllegalStateException
+- UnsupportedFutureVersionException · method · L65-L67 — private UnsupportedFutureVersionException(String message)
+- JsonbSchemaMigrator · method · L74-L78 — private JsonbSchemaMigrator(String blobType, int targetVersion, Map<Integer, SchemaMigration> steps)
+- forType · method · L80-L82 — public static Builder forType(String blobType)
+- migrateToLatest · method · L90-L114 — public Map<String, Object> migrateToLatest(Map<String, Object> payload)
+- readSafely · method · L122-L144 — public MigrationReadResult readSafely(Map<String, Object> payload)
+- blobType · method · L146-L148 — public String blobType()
+- targetVersion · method · L150-L152 — public int targetVersion()
+- readVersion · method · L154-L172 — private int readVersion(Map<String, Object> payload)
+- result · method · L174-L176 — private MigrationReadResult result(Map<String, Object> payload, ReadStatus status, int sourceVersion)
+- metricLabel · method · L178-L184 — private String metricLabel(ReadStatus status)
+- Builder · class · L186-L234 — public static final class Builder
+- Builder · method · L190-L192 — private Builder(String blobType)
+- step · method · L195-L209 — public Builder step(int fromVersion, UnaryOperator<Map<String, Object>> transform)
+- {anonymous} · class · L197-L207 — new SchemaMigration()
+- fromVersion · method · L198-L201 — @Override public int fromVersion()
+- apply · method · L203-L206 — @Override public Map<String, Object> apply(Map<String, Object> payload)
+- build · method · L215-L233 — public JsonbSchemaMigrator build()

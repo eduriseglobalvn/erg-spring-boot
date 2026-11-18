@@ -1,0 +1,22 @@
+# src/main/java/com/erg/ergspringboot/elearning/internal/engagement/StudentDiscussionReader.java
+
+- StudentDiscussionReader · class · L23-L210 — final class StudentDiscussionReader
+- StudentDiscussionReader · method · L28-L31 — StudentDiscussionReader(JdbcTemplate jdbc, NamedParameterJdbcTemplate namedJdbc)
+- classPosts · method · L33-L46 — List<StudentDiscussionPostResponse> classPosts(String tenantId, String actorUserId, String classId, int size, int offset)
+- reactionCounts · method · L48-L51 — List<StudentDiscussionReactionCountResponse> reactionCounts(String tenantId, String targetType, String targetId)
+- postById · method · L53-L65 — StudentDiscussionPostResponse postById(String tenantId, String actorUserId, String id)
+- assemblePosts · method · L67-L95 — private List<StudentDiscussionPostResponse> assemblePosts(String tenantId, String actorUserId, List<PostRow> posts)
+- assembleComments · method · L97-L107 — private List<StudentDiscussionCommentResponse> assembleComments( List<CommentRow> rows, Map<TargetKey, List<StudentDiscussionReactionCountResponse>> counts, Map<TargetKey, String> viewer )
+- toComment · method · L109-L121 — private StudentDiscussionCommentResponse toComment( CommentRow row, Map<String, List<CommentRow>> children, Map<TargetKey, List<StudentDiscussionReactionCountResponse>> counts, Map<TargetKey, String> viewer )
+- commentById · method · L123-L133 — StudentDiscussionCommentResponse commentById(String tenantId, String actorUserId, String id)
+- reactionCounts · method · L135-L160 — private Map<TargetKey, List<StudentDiscussionReactionCountResponse>> reactionCounts(String tenantId, List<TargetKey> targets)
+- viewerReactions · method · L162-L175 — private Map<TargetKey, String> viewerReactions(String tenantId, String actorUserId, List<TargetKey> targets)
+- mapPost · method · L177-L182 — private PostRow mapPost(ResultSet rs, int row) throws SQLException
+- mapComment · method · L184-L188 — private CommentRow mapComment(ResultSet rs, int row) throws SQLException
+- parseJsonList · method · L190-L195 — private List<String> parseJsonList(String value)
+- initials · method · L197-L201 — private String initials(String name)
+- PostRow · struct · L203-L204 — private record PostRow(String id, String authorId, String authorName, String academicClassId, String className, String title, String content, OffsetDateTime createdAt, String attachmentIdsJson, String assignmentId)
+- CommentRow · struct · L205-L206 — private record CommentRow(String id, String postId, String parentId, String authorId, String authorName, String content, OffsetDateTime createdAt, String attachmentIdsJson)
+- TargetKey · struct · L207-L207 — private record TargetKey(String type, String id)
+- ReactionCountRow · struct · L208-L208 — private record ReactionCountRow(TargetKey target, StudentDiscussionReactionCountResponse count)
+- ViewerReactionRow · struct · L209-L209 — private record ViewerReactionRow(TargetKey target, String reaction)

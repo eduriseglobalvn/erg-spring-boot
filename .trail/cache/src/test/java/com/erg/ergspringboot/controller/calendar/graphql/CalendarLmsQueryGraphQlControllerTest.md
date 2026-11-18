@@ -1,0 +1,22 @@
+# src/test/java/com/erg/ergspringboot/controller/calendar/graphql/CalendarLmsQueryGraphQlControllerTest.java
+
+- CalendarLmsQueryGraphQlControllerTest · class · L27-L334 — @ExtendWith(MockitoExtension.class) class CalendarLmsQueryGraphQlControllerTest
+- setUp · method · L35-L40 — @BeforeEach void setUp()
+- tearDown · method · L42-L45 — @AfterEach void tearDown()
+- MyTeachingCalendar · class · L51-L304 — @Nested class MyTeachingCalendar
+- succeedsWithReadSelfPermission · method · L58-L83 — @Test void succeedsWithReadSelfPermission()
+- succeedsWithManagePermission · method · L85-L110 — @Test void succeedsWithManagePermission()
+- usesPrincipalUserIdAsTeacherUserId · method · L112-L137 — @Test void usesPrincipalUserIdAsTeacherUserId()
+- rejectsMissingPermission · method · L139-L148 — @Test void rejectsMissingPermission()
+- rejectsDeniedPermission · method · L150-L160 — @Test void rejectsDeniedPermission()
+- rejectsDeniedSpecificPermission · method · L162-L171 — @Test void rejectsDeniedSpecificPermission()
+- rejectsUnauthenticatedAccess · method · L173-L178 — @Test void rejectsUnauthenticatedAccess()
+- rejectsPrincipalWithoutUserId · method · L180-L189 — @Test void rejectsPrincipalWithoutUserId()
+- rejectsPrincipalWithBlankUserId · method · L191-L200 — @Test void rejectsPrincipalWithBlankUserId()
+- rejectsTenantSpoofing · method · L202-L214 — @Test void rejectsTenantSpoofing()
+- usesPrincipalTenantIdWhenRequestTenantIdIsNull · method · L216-L241 — @Test void usesPrincipalTenantIdWhenRequestTenantIdIsNull()
+- wildcardPrincipalSucceeds · method · L243-L265 — @Test void wildcardPrincipalSucceeds()
+- handlesNullInputGracefully · method · L267-L296 — @Test void handlesNullInputGracefully()
+- rejectsNullInputWithoutAuthentication · method · L298-L303 — @Test void rejectsNullInputWithoutAuthentication()
+- authenticate · method · L310-L313 — private void authenticate(ErgPrincipal principal)
+- principal · method · L315-L333 — private ErgPrincipal principal( String tenantId, String userId, List<String> permissions, List<String> deniedPermissions )

@@ -1,0 +1,21 @@
+# src/main/java/com/erg/ergspringboot/lms/internal/readmodel/LmsClassWorkspaceReadUseCase.java
+
+- LmsClassWorkspaceReadUseCase · class · L18-L50 — @Service public class LmsClassWorkspaceReadUseCase
+- LmsClassWorkspaceReadUseCase · method · L23-L26 — public LmsClassWorkspaceReadUseCase(ClassroomRepository classrooms, StudentRepository students, AssignmentRepository assignments, AssignmentResourceRepository resources, AttemptRepository attempts)
+- schoolClasses · method · L27-L27 — public Page<ClassWorkspaceProjection> schoolClasses(String tenant,String school,String status,Pageable page)
+- query · method · L28-L38 — public ClassWorkspaceResponse query(String tenantId,String classId,String schoolId,String studentStatus,Integer page,Integer size,String assignmentStatus,Integer assignmentPage,Integer assignmentSize,boolean includeScore,boolean includeRisk)
+- classInfo · method · L39-L39 — private ClassInfoResponse classInfo(ClassWorkspaceProjection p)
+- studentPage · method · L40-L40 — private PageResponse<StudentRosterItemResponse> studentPage(Page<StudentRosterProjection> p)
+- assignmentPage · method · L41-L41 — private PageResponse<AssignmentSummaryItemResponse> assignmentPage(Page<AssignmentCardProjection> p,String tenant)
+- resourceDtos · method · L42-L42 — private List<AssignmentResourceResponse> resourceDtos(List<AssignmentResourceProjection> rs)
+- resourceMap · method · L43-L43 — private Map<String,List<AssignmentResourceProjection>> resourceMap(String tenant,List<AssignmentCardProjection> cards)
+- score · method · L44-L44 — private ClassScoreSummaryResponse score(ClassScoreSummaryProjection p)
+- risk · method · L45-L45 — private ClassRiskSummaryResponse risk(ClassRiskSummaryProjection p)
+- bound · method · L46-L46 — private int bound(Long v)
+- percent · method · L46-L46 — private int percent(Double v)
+- page · method · L47-L47 — private <T> PageResponse<T> page(List<T> items,Page<?> p)
+- limit · method · L48-L48 — private int limit(Integer size,int max)
+- safe · method · L48-L48 — private int safe(Integer page,int fallback)
+- blank · method · L49-L49 — private String blank(String v)
+- normalize · method · L49-L49 — private String normalize(String v)
+- require · method · L49-L49 — private String require(String v,String f)

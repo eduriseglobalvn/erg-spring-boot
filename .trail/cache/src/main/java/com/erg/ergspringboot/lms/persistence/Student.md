@@ -1,0 +1,3 @@
+# src/main/java/com/erg/ergspringboot/lms/persistence/Student.java
+
+- Student · class · L20-L92 — @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) @Entity @Table( name = "lms_students", indexes = { @Index(name = "idx_lms_students_tenant_school", columnList = "tenant_id, school_id"), @Index(name = "idx_lms_students_tenant_academic_class", columnList = "tenant_id, academic_class_id"), @Index(name = "idx_lms_students_tenant_auth_user", columnList = "tenant_id, auth_user_id"), @Index(name = "idx_lms_students_tenant_code", columnList = "tenant_id, student_code") } ) public class Student extends BaseEntity

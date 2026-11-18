@@ -1,0 +1,63 @@
+# src/test/java/com/erg/ergspringboot/calendar/internal/readmodel/CalendarReadUseCaseTest.java
+
+- CalendarReadUseCaseTest · class · L66-L1357 — @ExtendWith(MockitoExtension.class) @MockitoSettings(strictness = Strictness.LENIENT) class CalendarReadUseCaseTest
+- setUp · method · L101-L154 — @BeforeEach void setUp()
+- event · method · L160-L180 — private CalendarEvent event(String id, String schoolId, String classId, String subjectId, String levelId, OffsetDateTime start, OffsetDateTime end, String status)
+- assignment · method · L182-L192 — private CalendarEventTeacher assignment(String eventId, String teacherUserId, String role, String displayName, String colorKey)
+- principal · method · L194-L197 — private ErgPrincipal principal(List<String> permissions, List<String> deniedPermissions)
+- stubLcmsWorkspaceEvents · method · L199-L207 — private void stubLcmsWorkspaceEvents(List<String> schoolIds, List<CalendarEvent> events)
+- stubTeacherWorkspaceEvents · method · L209-L217 — private void stubTeacherWorkspaceEvents(String teacherUserId, List<CalendarEvent> events)
+- LcmsTeachingCalendarWorkspaceTest · class · L223-L484 — @Nested class LcmsTeachingCalendarWorkspaceTest
+- shouldFilterEventsBySchoolIdAndDateRange · method · L226-L316 — @Test void shouldFilterEventsBySchoolIdAndDateRange()
+- shouldApplyTeacherFilter · method · L318-L385 — @Test void shouldApplyTeacherFilter()
+- shouldApplyClassFilter · method · L387-L426 — @Test void shouldApplyClassFilter()
+- shouldReturnEmptyResultsWhenNoEventsMatch · method · L428-L452 — @Test void shouldReturnEmptyResultsWhenNoEventsMatch()
+- shouldUseDefaultStatusesWhenStatusListIsNull · method · L454-L483 — @Test void shouldUseDefaultStatusesWhenStatusListIsNull()
+- TeacherTeachingCalendarWorkspaceTest · class · L490-L581 — @Nested class TeacherTeachingCalendarWorkspaceTest
+- shouldReturnSelfScopedTeacherEvents · method · L493-L526 — @Test void shouldReturnSelfScopedTeacherEvents()
+- shouldFilterTeacherEventsBySchoolId · method · L528-L561 — @Test void shouldFilterTeacherEventsBySchoolId()
+- shouldReturnEmptyWhenTeacherHasNoEvents · method · L563-L580 — @Test void shouldReturnEmptyWhenTeacherHasNoEvents()
+- BuildEventResponseTest · class · L587-L749 — @Nested class BuildEventResponseTest
+- shouldMapAllFieldsCorrectly · method · L590-L636 — @Test void shouldMapAllFieldsCorrectly()
+- shouldUseDisplayNameSnapshotWhenAvailable · method · L638-L656 — @Test void shouldUseDisplayNameSnapshotWhenAvailable()
+- shouldResolveTeacherNameFromReferenceMapWhenSnapshotIsNull · method · L658-L693 — @Test void shouldResolveTeacherNameFromReferenceMapWhenSnapshotIsNull()
+- shouldHandleNullTimestamps · method · L695-L717 — @Test void shouldHandleNullTimestamps()
+- shouldComputeColorGroupFromSubjectIdHash · method · L719-L733 — @Test void shouldComputeColorGroupFromSubjectIdHash()
+- shouldReturnDefaultColorGroupWhenSubjectIdIsNull · method · L735-L748 — @Test void shouldReturnDefaultColorGroupWhenSubjectIdIsNull()
+- BuildFilterOptionsTest · class · L755-L852 — @Nested class BuildFilterOptionsTest
+- shouldComputeCountsAndLabels · method · L758-L838 — @Test void shouldComputeCountsAndLabels()
+- shouldReturnEmptyOptionsForEmptyEvents · method · L840-L851 — @Test void shouldReturnEmptyOptionsForEmptyEvents()
+- BuildLaneSummariesTest · class · L858-L1002 — @Nested class BuildLaneSummariesTest
+- shouldBuildSchoolLaneSummaries · method · L861-L884 — @Test void shouldBuildSchoolLaneSummaries()
+- shouldBuildClassLaneSummaries · method · L886-L908 — @Test void shouldBuildClassLaneSummaries()
+- shouldBuildSubjectLaneSummaries · method · L910-L932 — @Test void shouldBuildSubjectLaneSummaries()
+- shouldBuildTeacherLaneSummaries · method · L934-L971 — @Test void shouldBuildTeacherLaneSummaries()
+- shouldDefaultToSchoolModeWhenViewModeIsNull · method · L973-L987 — @Test void shouldDefaultToSchoolModeWhenViewModeIsNull()
+- shouldReturnEmptyListForNullEvents · method · L989-L994 — @Test void shouldReturnEmptyListForNullEvents()
+- shouldReturnEmptyListForEmptyEvents · method · L996-L1001 — @Test void shouldReturnEmptyListForEmptyEvents()
+- BuildCatalogTest · class · L1008-L1120 — @Nested class BuildCatalogTest
+- catalogRepositoryReadsStayOnRequestTransactionThread · method · L1011-L1026 — @Test void catalogRepositoryReadsStayOnRequestTransactionThread()
+- shouldRejectCatalogAboveFiveHundredOptions · method · L1028-L1040 — @Test void shouldRejectCatalogAboveFiveHundredOptions()
+- shouldAggregateAllReferenceData · method · L1042-L1094 — @Test void shouldAggregateAllReferenceData()
+- shouldReturnEmptyCatalogForNullSchoolIds · method · L1096-L1107 — @Test void shouldReturnEmptyCatalogForNullSchoolIds()
+- shouldReturnEmptyCatalogForEmptySchoolIds · method · L1109-L1119 — @Test void shouldReturnEmptyCatalogForEmptySchoolIds()
+- BuildPermissionsTest · class · L1126-L1215 — @Nested class BuildPermissionsTest
+- shouldGrantFullAccessForWildcardPermission · method · L1129-L1139 — @Test void shouldGrantFullAccessForWildcardPermission()
+- shouldGrantManagePermissionsForLmsScheduleManage · method · L1141-L1151 — @Test void shouldGrantManagePermissionsForLmsScheduleManage()
+- shouldGrantViewAggregateForLmsScheduleRead · method · L1153-L1163 — @Test void shouldGrantViewAggregateForLmsScheduleRead()
+- shouldDenyWhenPermissionIsExplicitlyDenied · method · L1165-L1177 — @Test void shouldDenyWhenPermissionIsExplicitlyDenied()
+- shouldDenyAllWhenWildcardIsDenied · method · L1179-L1191 — @Test void shouldDenyAllWhenWildcardIsDenied()
+- shouldReturnAllFalseForNullPrincipal · method · L1193-L1202 — @Test void shouldReturnAllFalseForNullPrincipal()
+- shouldReturnAllFalseForPrincipalWithNoPermissions · method · L1204-L1214 — @Test void shouldReturnAllFalseForPrincipalWithNoPermissions()
+- EmptyResultsHandlingTest · class · L1221-L1289 — @Nested class EmptyResultsHandlingTest
+- lcmsWorkspaceWithNoEventsShouldReturnEmptyStructures · method · L1224-L1249 — @Test void lcmsWorkspaceWithNoEventsShouldReturnEmptyStructures()
+- teacherWorkspaceWithNoEventsShouldReturnEmptyStructures · method · L1251-L1271 — @Test void teacherWorkspaceWithNoEventsShouldReturnEmptyStructures()
+- buildEventResponseWithEmptyTeachersListShouldSucceed · method · L1273-L1288 — @Test void buildEventResponseWithEmptyTeachersListShouldSucceed()
+- buildRefMapsWithNames · method · L1295-L1312 — private CalendarReferenceMaps buildRefMapsWithNames( String schoolId, String schoolName, String classId, String className, String subjectId, String subjectName, String levelId, String levelName)
+- buildEmptyRefMaps · method · L1314-L1316 — private CalendarReferenceMaps buildEmptyRefMaps()
+- createSchool · method · L1318-L1323 — private EducationUnit createSchool(String id, String name)
+- createClass · method · L1325-L1330 — private Classroom createClass(String id, String name)
+- createSubject · method · L1332-L1337 — private Subject createSubject(String id, String name)
+- createLevel · method · L1339-L1344 — private Level createLevel(String id, String name)
+- mapById · method · L1346-L1350 — private static Map<String, CalendarLaneSummaryResponse> mapById(List<CalendarLaneSummaryResponse> items)
+- mapByIdFromFilter · method · L1352-L1356 — private static Map<String, CalendarFilterOptionResponse> mapByIdFromFilter(List<CalendarFilterOptionResponse> items)

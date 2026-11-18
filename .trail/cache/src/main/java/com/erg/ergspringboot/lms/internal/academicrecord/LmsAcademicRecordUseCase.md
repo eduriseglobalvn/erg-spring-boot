@@ -1,0 +1,20 @@
+# src/main/java/com/erg/ergspringboot/lms/internal/academicrecord/LmsAcademicRecordUseCase.java
+
+- LmsAcademicRecordUseCase · class · L24-L259 — @Service public class LmsAcademicRecordUseCase implements LmsAcademicRecordOperations
+- LmsAcademicRecordUseCase · method · L32-L34 — public LmsAcademicRecordUseCase(JdbcTemplate jdbc)
+- LmsAcademicRecordUseCase · method · L36-L39 — @Autowired public LmsAcademicRecordUseCase(JdbcTemplate jdbc, ObjectProvider<LmsSyncOperationService> sync)
+- LmsAcademicRecordUseCase · method · L41-L44 — private LmsAcademicRecordUseCase(JdbcTemplate jdbc, LmsSyncOperationService sync)
+- attendanceWorkspace · method · L46-L65 — @Transactional(readOnly = true) public AttendanceWorkspaceResponse attendanceWorkspace(String tenantId, String classId, String subjectId, String fromValue, String toValue)
+- gradebookWorkspace · method · L67-L89 — @Transactional(readOnly = true) public GradebookWorkspaceResponse gradebookWorkspace(String tenantId, String classId, String subjectId)
+- upsertAttendance · method · L91-L134 — @Transactional public AttendanceRecordResponse upsertAttendance(AttendanceCommand command)
+- upsertGradebookScore · method · L136-L194 — @Transactional public GradebookScoreResponse upsertGradebookScore(GradebookScoreCommand command)
+- attendanceByNaturalKey · method · L196-L207 — private List<AttendanceRecordResponse> attendanceByNaturalKey(AttendanceCommand command, LocalDate date)
+- gradeByNaturalKey · method · L209-L218 — private List<GradebookScoreResponse> gradeByNaturalKey(GradebookScoreCommand command)
+- date · method · L220-L223 — private LocalDate date(String value, String field)
+- required · method · L225-L230 — private String required(String value, String field, int max)
+- stale · method · L232-L236 — private SyncConflictException stale(AttendanceCommand command, String entityType, String entityId, long actual)
+- stale · method · L238-L242 — private SyncConflictException stale(GradebookScoreCommand command, String entityType, String entityId, long actual)
+- reserve · method · L244-L247 — private LmsSyncOperationService.Receipt reserve(String tenant, String account, String operationId, String key, String entityType, String entityId, Object payload, Long expected)
+- complete · method · L249-L251 — private void complete(LmsSyncOperationService.Receipt receipt, Object result, long version)
+- abandon · method · L253-L255 — private void abandon(LmsSyncOperationService.Receipt receipt)
+- serverTime · method · L257-L257 — private OffsetDateTime serverTime()

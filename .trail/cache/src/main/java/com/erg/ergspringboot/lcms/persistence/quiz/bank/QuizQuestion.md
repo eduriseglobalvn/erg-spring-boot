@@ -1,0 +1,3 @@
+# src/main/java/com/erg/ergspringboot/lcms/persistence/quiz/bank/QuizQuestion.java
+
+- QuizQuestion · class · L22-L73 — @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) @Entity @Table( name = "lms_quiz_questions", uniqueConstraints = { @UniqueConstraint(name = "uq_lms_quiz_questions_quiz_question", columnNames = {"tenant_id", "quiz_id", "question_id"}) }, indexes = { @Index(name = "idx_lms_quiz_questions_quiz_order", columnList = "tenant_id, quiz_id, order_index"), @Index(name = "idx_lms_quiz_questions_question", columnList = "tenant_id, question_id") } ) public class QuizQuestion extends BaseEntity

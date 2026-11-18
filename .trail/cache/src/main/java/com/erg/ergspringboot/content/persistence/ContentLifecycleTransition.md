@@ -1,0 +1,3 @@
+# src/main/java/com/erg/ergspringboot/content/persistence/ContentLifecycleTransition.java
+
+- ContentLifecycleTransition · class · L14-L62 — @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) @Entity @Table(name = "content_lifecycle_transitions", indexes = { @Index(name = "idx_content_lifecycle_resource", columnList = "tenant_id, resource_kind, resource_id, created_at"), @Index(name = "idx_content_lifecycle_idempotency", columnList = "tenant_id, resource_kind, resource_id, idempotency_key") }) public class ContentLifecycleTransition extends BaseEntity

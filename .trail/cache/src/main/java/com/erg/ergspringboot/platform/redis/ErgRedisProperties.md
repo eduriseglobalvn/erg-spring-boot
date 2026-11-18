@@ -1,0 +1,23 @@
+# src/main/java/com/erg/ergspringboot/platform/redis/ErgRedisProperties.java
+
+- ErgRedisProperties · class · L9-L117 — @Validated @ConfigurationProperties("erg.redis") public class ErgRedisProperties
+- getState · method · L19-L21 — public Endpoint getState()
+- getCache · method · L23-L25 — public Endpoint getCache()
+- isStateUrlValid · method · L27-L30 — @AssertTrue(message = "erg.redis.state.url must be configured when erg.redis.state.enabled=true") public boolean isStateUrlValid()
+- isCacheUrlValid · method · L32-L35 — @AssertTrue(message = "erg.redis.cache.url must be configured when erg.redis.cache.enabled=true") public boolean isCacheUrlValid()
+- Endpoint · class · L37-L116 — public static final class Endpoint
+- Endpoint · method · L45-L50 — Endpoint(Duration connectTimeout, Duration commandTimeout, int poolSize, int minIdle)
+- isEnabled · method · L52-L54 — public boolean isEnabled()
+- setEnabled · method · L56-L58 — public void setEnabled(boolean enabled)
+- getUrl · method · L60-L62 — public String getUrl()
+- setUrl · method · L64-L66 — public void setUrl(String url)
+- getConnectTimeout · method · L68-L70 — public Duration getConnectTimeout()
+- setConnectTimeout · method · L72-L74 — public void setConnectTimeout(Duration connectTimeout)
+- getCommandTimeout · method · L76-L78 — public Duration getCommandTimeout()
+- setCommandTimeout · method · L80-L82 — public void setCommandTimeout(Duration commandTimeout)
+- getPoolSize · method · L84-L86 — public int getPoolSize()
+- setPoolSize · method · L88-L93 — public void setPoolSize(int poolSize)
+- getMinIdle · method · L95-L97 — public int getMinIdle()
+- setMinIdle · method · L99-L104 — public void setMinIdle(int minIdle)
+- hasUrl · method · L106-L108 — boolean hasUrl()
+- requirePositive · method · L110-L115 — private static Duration requirePositive(Duration value, String name)

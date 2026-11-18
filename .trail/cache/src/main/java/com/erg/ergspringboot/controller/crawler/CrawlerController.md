@@ -1,0 +1,23 @@
+# src/main/java/com/erg/ergspringboot/controller/crawler/CrawlerController.java
+
+- CrawlerController · class · L19-L122 — @RestController @org.springframework.context.annotation.Profile("prototype") @RequestMapping({"/api/v1/crawler", "/api/crawler"}) public class CrawlerController
+- CrawlerController · method · L26-L28 — public CrawlerController(ModuleWorkflowService workflows)
+- job · method · L30-L33 — @PostMapping({"/crawl", "/smart-detect", "/smart-selector/analyze", "/auto-crawl", "/quick-add", "/url/run", "/sitemap/parse"}) public ApiResponse<Map<String, Object>> job(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest request)
+- jobStatus · method · L35-L38 — @GetMapping({"/crawl/{jobId}", "/history/{jobId}"}) public ApiResponse<Map<String, Object>> jobStatus(@PathVariable String jobId, HttpServletRequest request)
+- stream · method · L40-L43 — @GetMapping(value = {"/crawl/{jobId}/stream", "/stream"}, produces = MediaType.TEXT_EVENT_STREAM_VALUE) public String stream(@PathVariable(required = false) String jobId)
+- reads · method · L45-L48 — @GetMapping({"/pipeline-status", "/active-pipelines", "/cron-presets", "/scheduler-status", "/ai-quota", "/quality-stats", "/dedup-stats", "/sitemap/discover", "/history", "/stats"}) public ApiResponse<Map<String, Object>> reads(HttpServletRequest request)
+- configs · method · L50-L53 — @GetMapping("/configs") public ApiResponse<List<Map<String, Object>>> configs(HttpServletRequest request)
+- createConfig · method · L55-L58 — @PostMapping({"/configs", "/configs/test-batch"}) public ApiResponse<Map<String, Object>> createConfig(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest request)
+- updateConfig · method · L60-L63 — @PatchMapping("/configs/{id}") public ApiResponse<Map<String, Object>> updateConfig(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest request)
+- deleteConfig · method · L65-L68 — @DeleteMapping("/configs/{id}") public ApiResponse<Map<String, Object>> deleteConfig(@PathVariable String id, HttpServletRequest request)
+- legacyRss · method · L70-L73 — @GetMapping({"/rss", "/rss/peek/{id}"}) public ApiResponse<Map<String, Object>> legacyRss(HttpServletRequest request)
+- legacyRssCreate · method · L75-L78 — @PostMapping({"/rss", "/rss/preview", "/rss/create-selective", "/rss/trigger", "/rss/sync/{id}"}) public ApiResponse<Map<String, Object>> legacyRssCreate(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest request)
+- legacyRssUpdate · method · L80-L83 — @PatchMapping("/rss/{id}") public ApiResponse<Map<String, Object>> legacyRssUpdate(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest request)
+- legacyRssDelete · method · L85-L88 — @DeleteMapping("/rss/{id}") public ApiResponse<Map<String, Object>> legacyRssDelete(@PathVariable String id, HttpServletRequest request)
+- blacklist · method · L90-L93 — @GetMapping("/blacklist") public ApiResponse<List<Map<String, Object>>> blacklist(HttpServletRequest request)
+- createBlacklist · method · L95-L98 — @PostMapping("/blacklist") public ApiResponse<Map<String, Object>> createBlacklist(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest request)
+- updateBlacklist · method · L100-L103 — @PatchMapping("/blacklist/{id}") public ApiResponse<Map<String, Object>> updateBlacklist(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest request)
+- deleteBlacklist · method · L105-L108 — @DeleteMapping("/blacklist/{id}") public ApiResponse<Map<String, Object>> deleteBlacklist(@PathVariable String id, HttpServletRequest request)
+- ok · method · L110-L112 — private <T> ApiResponse<T> ok(String message, T data, HttpServletRequest request)
+- requestId · method · L114-L116 — private String requestId(HttpServletRequest request)
+- last · method · L118-L121 — private String last(HttpServletRequest request)

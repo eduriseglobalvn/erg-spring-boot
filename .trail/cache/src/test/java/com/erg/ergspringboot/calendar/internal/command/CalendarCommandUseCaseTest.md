@@ -1,0 +1,58 @@
+# src/test/java/com/erg/ergspringboot/calendar/internal/command/CalendarCommandUseCaseTest.java
+
+- CalendarCommandUseCaseTest · class · L88-L1114 — @ExtendWith(MockitoExtension.class) class CalendarCommandUseCaseTest
+- setUp · method · L133-L148 — @BeforeEach void setUp()
+- createRow · method · L154-L161 — private CalendarBulkRowRequest createRow(String clientRowId, List<String> classIds)
+- createBulkRequest · method · L163-L168 — private CalendarBulkCreateRequest createBulkRequest(String resolveMode)
+- createBulkRequestNoIdempotency · method · L170-L175 — private CalendarBulkCreateRequest createBulkRequestNoIdempotency()
+- createEvent · method · L177-L197 — private CalendarEvent createEvent(String id)
+- createTeacherAssignment · method · L199-L206 — private CalendarEventTeacher createTeacherAssignment(String eventId, String teacherUserId, String role)
+- createBatch · method · L208-L222 — private CalendarBatch createBatch(String status)
+- mockTypedQuery · method · L224-L230 — @SuppressWarnings("unchecked") private <T> TypedQuery<T> mockTypedQuery(List<T> result)
+- mockReferenceData · method · L232-L259 — private void mockReferenceData()
+- mockLockQuery · method · L261-L266 — private void mockLockQuery(boolean acquired)
+- PreviewTest · class · L272-L350 — @Nested class PreviewTest
+- rejectsRoomOutsideTenantSchoolScope · method · L275-L284 — @Test void rejectsRoomOutsideTenantSchoolScope()
+- shouldGeneratePreviewWithExpansionAndConflictDetection · method · L286-L319 — @Test void shouldGeneratePreviewWithExpansionAndConflictDetection()
+- shouldReturnInvalidPreviewWhenConflictsHaveErrorSeverity · method · L321-L349 — @Test void shouldReturnInvalidPreviewWhenConflictsHaveErrorSeverity()
+- CreateSuccessTest · class · L356-L411 — @Nested class CreateSuccessTest
+- shouldCreateBatchAndPersistEventsSuccessfully · method · L359-L400 — @Test void shouldCreateBatchAndPersistEventsSuccessfully()
+- shouldThrowWhenLockNotAcquired · method · L402-L410 — @Test void shouldThrowWhenLockNotAcquired()
+- CreateIdempotencyTest · class · L417-L463 — @Nested class CreateIdempotencyTest
+- shouldRejectReusedIdempotencyKeyWithDifferentPayload · method · L420-L432 — @Test void shouldRejectReusedIdempotencyKeyWithDifferentPayload()
+- shouldReturnExistingBatchWhenIdempotencyKeyMatches · method · L434-L462 — @Test void shouldReturnExistingBatchWhenIdempotencyKeyMatches()
+- CreateConflictRejectTest · class · L469-L537 — @Nested class CreateConflictRejectTest
+- shouldRequireOverrideBeforeCreatingBatchWithWarnings · method · L472-L497 — @Test void shouldRequireOverrideBeforeCreatingBatchWithWarnings()
+- shouldReturnErrorConflictsWhenResolveModeIsReject · method · L499-L536 — @Test void shouldReturnErrorConflictsWhenResolveModeIsReject()
+- CreateDeleteConflictingTest · class · L543-L702 — @Nested class CreateDeleteConflictingTest
+- shouldResolveConflictsByDeletionAndProceedToPersist · method · L546-L594 — @Test void shouldResolveConflictsByDeletionAndProceedToPersist()
+- shouldReturnRemainingConflictsWhenResolutionIncomplete · method · L596-L645 — @Test void shouldReturnRemainingConflictsWhenResolutionIncomplete()
+- shouldNotCancelExistingLessonsWhenUnapprovedWarningsBlockTheBatch · method · L647-L676 — @Test void shouldNotCancelExistingLessonsWhenUnapprovedWarningsBlockTheBatch()
+- shouldRejectWhenAnotherImportHoldsASharedTeacherLock · method · L678-L701 — @Test void shouldRejectWhenAnotherImportHoldsASharedTeacherLock()
+- PublishBatchTest · class · L708-L823 — @Nested class PublishBatchTest
+- shouldPublishBatchAndEmitDurableModuleEvent · method · L711-L747 — @Test void shouldPublishBatchAndEmitDurableModuleEvent()
+- shouldNotRevivePreviouslyCancelledEventsWhenPublishing · method · L749-L766 — @Test void shouldNotRevivePreviouslyCancelledEventsWhenPublishing()
+- shouldRejectPublishingWhenANewBlockingConflictAppeared · method · L768-L781 — @Test void shouldRejectPublishingWhenANewBlockingConflictAppeared()
+- shouldRejectPublishingAnEmptyBatch · method · L783-L794 — @Test void shouldRejectPublishingAnEmptyBatch()
+- shouldThrowWhenBatchNotFound · method · L796-L802 — @Test void shouldThrowWhenBatchNotFound()
+- shouldRejectCancellingAnAlreadyCancelledBatch · method · L804-L813 — @Test void shouldRejectCancellingAnAlreadyCancelledBatch()
+- shouldThrowWhenBatchNotInDraftStatus · method · L815-L822 — @Test void shouldThrowWhenBatchNotInDraftStatus()
+- CancelBatchTest · class · L829-L862 — @Nested class CancelBatchTest
+- shouldCancelBatchAndUpdateEventStatuses · method · L832-L853 — @Test void shouldCancelBatchAndUpdateEventStatuses()
+- shouldThrowWhenBatchNotFound · method · L855-L861 — @Test void shouldThrowWhenBatchNotFound()
+- UpdateEventTest · class · L868-L924 — @Nested class UpdateEventTest
+- shouldUpdateAllProvidedFields · method · L871-L890 — @Test void shouldUpdateAllProvidedFields()
+- shouldKeepExistingValuesWhenFieldsAreNull · method · L892-L912 — @Test void shouldKeepExistingValuesWhenFieldsAreNull()
+- shouldThrowWhenEventNotFound · method · L914-L923 — @Test void shouldThrowWhenEventNotFound()
+- DeleteEventTest · class · L930-L959 — @Nested class DeleteEventTest
+- shouldCancelSingleEvent · method · L933-L948 — @Test void shouldCancelSingleEvent()
+- shouldThrowWhenEventNotFound · method · L950-L958 — @Test void shouldThrowWhenEventNotFound()
+- DeleteTeacherScheduleTest · class · L965-L1032 — @Nested class DeleteTeacherScheduleTest
+- shouldCancelAllEventsForTeacherInDateRange · method · L968-L995 — @Test void shouldCancelAllEventsForTeacherInDateRange()
+- shouldReturnZeroWhenNoEventsFound · method · L997-L1013 — @Test void shouldReturnZeroWhenNoEventsFound()
+- shouldRejectMissingReversedOrUnboundedDateRanges · method · L1015-L1031 — @Test void shouldRejectMissingReversedOrUnboundedDateRanges()
+- CreateRoomTest · class · L1038-L1113 — @Nested class CreateRoomTest
+- shouldCreateNewRoom · method · L1041-L1064 — @Test void shouldCreateNewRoom()
+- shouldReturnExistingRoomWhenFoundByName · method · L1066-L1083 — @Test void shouldReturnExistingRoomWhenFoundByName()
+- shouldTrimRoomNameAndMatchExisting · method · L1085-L1100 — @Test void shouldTrimRoomNameAndMatchExisting()
+- shouldThrowWhenRoomNameIsBlank · method · L1102-L1112 — @Test void shouldThrowWhenRoomNameIsBlank()

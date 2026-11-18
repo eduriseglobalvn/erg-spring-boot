@@ -1,0 +1,21 @@
+# src/test/java/com/erg/ergspringboot/controller/lms/graphql/LmsHomeworkWorkspaceGraphQlControllerTest.java
+
+- LmsHomeworkWorkspaceGraphQlControllerTest · class · L33-L284 — @ExtendWith(MockitoExtension.class) class LmsHomeworkWorkspaceGraphQlControllerTest
+- setUp · method · L44-L50 — @BeforeEach void setUp()
+- tearDown · method · L52-L55 — @AfterEach void tearDown()
+- teacherHomeworkWorkspaceUsesPrincipalTenantAndTeacherId · method · L57-L67 — @Test void teacherHomeworkWorkspaceUsesPrincipalTenantAndTeacherId()
+- teacherHomeworkWorkspaceRejectsTenantSpoofingBeforeServiceCall · method · L69-L77 — @Test void teacherHomeworkWorkspaceRejectsTenantSpoofingBeforeServiceCall()
+- teacherHomeworkWorkspaceRejectsMissingPermissionBeforeServiceCall · method · L79-L87 — @Test void teacherHomeworkWorkspaceRejectsMissingPermissionBeforeServiceCall()
+- teacherHomeworkWorkspaceRejectsDeniedPermissionEvenWhenGranted · method · L89-L102 — @Test void teacherHomeworkWorkspaceRejectsDeniedPermissionEvenWhenGranted()
+- assignmentProgressWorkspaceUsesPrincipalTenantWhenPolicyAllows · method · L104-L120 — @Test void assignmentProgressWorkspaceUsesPrincipalTenantWhenPolicyAllows()
+- assignmentProgressWorkspaceRejectsTenantSpoofingBeforeServiceCall · method · L122-L134 — @Test void assignmentProgressWorkspaceRejectsTenantSpoofingBeforeServiceCall()
+- assignmentProgressWorkspaceRejectsMissingPermissionBeforeServiceCall · method · L136-L148 — @Test void assignmentProgressWorkspaceRejectsMissingPermissionBeforeServiceCall()
+- assignmentProgressWorkspaceRejectsDeniedPermissionEvenWithWildcardGrant · method · L150-L162 — @Test void assignmentProgressWorkspaceRejectsDeniedPermissionEvenWithWildcardGrant()
+- assignmentProgressWorkspaceChecksSharedAssignmentPolicyBeforeQuerying · method · L164-L178 — @Test void assignmentProgressWorkspaceChecksSharedAssignmentPolicyBeforeQuerying()
+- studentGroupsUsesPrincipalTenantAndManagedClassScope · method · L180-L195 — @Test void studentGroupsUsesPrincipalTenantAndManagedClassScope()
+- studentGroupsRejectsClassOutsideManagedScopeBeforeServiceCall · method · L197-L210 — @Test void studentGroupsRejectsClassOutsideManagedScopeBeforeServiceCall()
+- authenticate · method · L212-L216 — private void authenticate(ErgPrincipal principal)
+- principal · method · L218-L225 — private ErgPrincipal principal( String userId, String tenantId, List<String> permissions, List<String> deniedPermissions )
+- principal · method · L227-L246 — private ErgPrincipal principal( String userId, String tenantId, List<String> permissions, List<String> deniedPermissions, Map<String, Object> attributes )
+- response · method · L248-L258 — private TeacherHomeworkWorkspaceResponse response(String tenantId, String teacherId)
+- assignmentProgressResponse · method · L260-L283 — private AssignmentProgressWorkspaceResponse assignmentProgressResponse( String tenantId, String classId, String assignedBy )

@@ -1,0 +1,21 @@
+# src/main/java/com/erg/ergspringboot/controller/users/AdminEmployeeController.java
+
+- AdminEmployeeController · class · L45-L216 — @RestController @RequestMapping("/api/v1/admin/users") public class AdminEmployeeController
+- AdminEmployeeController · method · L52-L58 — public AdminEmployeeController( UserOperations users, EmployeeOperations employees )
+- listUsers · method · L60-L72 — @GetMapping({"", "/"}) @UsersManage public ResponseEntity<ApiResponse<EmployeeListResponse>> listUsers( @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer limit, @RequestParam(required = false) String search, @RequestParam(required = false) String status, @RequestParam(required = false) String role, HttpServletRequest request )
+- securityFeed · method · L74-L85 — @GetMapping("/security-feed") @UsersManage public ResponseEntity<ApiResponse<SecurityFeedPageResponse>> securityFeed( @RequestParam(required = false) String userId, @RequestParam(required = false) String sourceType, @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer limit, HttpServletRequest request )
+- createUser · method · L87-L97 — @PostMapping @UsersManage public ResponseEntity<ApiResponse<EmployeeCreatedResponse>> createUser( @Valid @RequestBody CreateEmployeeRequest body, HttpServletRequest request )
+- getEmployee · method · L99-L106 — @GetMapping("/{userId}") @UsersManage public ResponseEntity<ApiResponse<EmployeeDetailResponse>> getEmployee( @PathVariable String userId, HttpServletRequest request )
+- updateEmployee · method · L108-L116 — @PatchMapping("/{userId}") @UsersManage public ResponseEntity<ApiResponse<EmployeeDetailResponse>> updateEmployee( @PathVariable String userId, @Valid @RequestBody UpdateEmployeeRequest body, HttpServletRequest request )
+- updateStatus · method · L118-L126 — @PutMapping("/{userId}/status") @UsersManage public ResponseEntity<ApiResponse<UserResponse>> updateStatus( @PathVariable String userId, @Valid @RequestBody AdminUpdateUserStatusRequest body, HttpServletRequest request )
+- assignRoles · method · L128-L136 — @PostMapping("/{userId}/roles") @UsersManage public ResponseEntity<ApiResponse<UserResponse>> assignRoles( @PathVariable String userId, @Valid @RequestBody AdminAssignRolesRequest body, HttpServletRequest request )
+- resetCredential · method · L138-L146 — @PostMapping("/{userId}/reset-credential") @UsersManage public ResponseEntity<ApiResponse<CredentialDeliveryResponse>> resetCredential( @PathVariable String userId, @Valid @RequestBody CredentialDeliveryRequest body, HttpServletRequest request )
+- activity · method · L148-L157 — @GetMapping("/{userId}/activity") @UsersManage public ResponseEntity<ApiResponse<ActivityListResponse>> activity( @PathVariable String userId, @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer limit, HttpServletRequest request )
+- securityEvents · method · L159-L168 — @GetMapping("/{userId}/security-events") @UsersManage public ResponseEntity<ApiResponse<SecurityEventPageResponse>> securityEvents( @PathVariable String userId, @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer limit, HttpServletRequest request )
+- sessions · method · L170-L177 — @GetMapping("/{userId}/sessions") @UsersManage public ResponseEntity<ApiResponse<SessionListResponse>> sessions( @PathVariable String userId, HttpServletRequest request )
+- revokeSession · method · L179-L187 — @PostMapping("/{userId}/sessions/revoke") @UsersManage public ResponseEntity<ApiResponse<RevokeSessionResponse>> revokeSession( @PathVariable String userId, @Valid @RequestBody RevokeEmployeeSessionRequest body, HttpServletRequest request )
+- ok · method · L189-L191 — private <T> ResponseEntity<ApiResponse<T>> ok(T data, HttpServletRequest request)
+- tenantId · method · L193-L199 — private String tenantId()
+- principal · method · L201-L204 — private ErgPrincipal principal()
+- requestId · method · L206-L208 — private String requestId(HttpServletRequest request)
+- auditContext · method · L210-L215 — private UserAuditContext auditContext(HttpServletRequest request)

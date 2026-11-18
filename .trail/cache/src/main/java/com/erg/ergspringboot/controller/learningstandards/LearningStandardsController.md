@@ -1,0 +1,14 @@
+# src/main/java/com/erg/ergspringboot/controller/learningstandards/LearningStandardsController.java
+
+- LearningStandardsController · class · L31-L119 — @RestController @RequestMapping("/api/v1/learning-standards") public class LearningStandardsController
+- LearningStandardsController · method · L36-L38 — public LearningStandardsController(LearningStandardsOperations operations)
+- createPackage · method · L40-L48 — @PostMapping("/packages") @LearningStandardsWrite public ApiResponse<PackageResponse> createPackage( @Valid @RequestBody CreatePackageRequest body, @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey, HttpServletRequest request)
+- packages · method · L50-L55 — @GetMapping("/packages") @LearningStandardsRead public ApiResponse<List<PackageResponse>> packages( @RequestParam(required = false) String status, HttpServletRequest request)
+- packageById · method · L57-L61 — @GetMapping("/packages/{packageId}") @LearningStandardsRead public ApiResponse<PackageResponse> packageById(@PathVariable String packageId, HttpServletRequest request)
+- validatePackage · method · L63-L72 — @PostMapping("/packages/{packageId}/validate") @LearningStandardsWrite public ApiResponse<PackageResponse> validatePackage( @PathVariable String packageId, @Valid @RequestBody ValidatePackageRequest body, @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey, HttpServletRequest request)
+- launchPackage · method · L74-L79 — @GetMapping("/packages/{packageId}/launch") @LearningStandardsLaunch public ApiResponse<PackageResponse> launchPackage(@PathVariable String packageId, HttpServletRequest request)
+- createLtiRegistration · method · L81-L89 — @PostMapping("/lti/registrations") @LearningStandardsWrite public ApiResponse<LtiRegistrationResponse> createLtiRegistration( @Valid @RequestBody CreateLtiRegistrationRequest body, @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey, HttpServletRequest request)
+- launchLti · method · L91-L100 — @PostMapping("/lti/registrations/{registrationId}/launch") @LearningStandardsLaunch public ApiResponse<LtiLaunchResponse> launchLti( @PathVariable String registrationId, @Valid @RequestBody LtiLaunchRequest body, @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey, HttpServletRequest request)
+- ingestXapi · method · L102-L110 — @PostMapping("/xapi/statements") @LearningStandardsWrite public ApiResponse<XapiStatementResponse> ingestXapi( @Valid @RequestBody XapiStatementRequest body, @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey, HttpServletRequest request)
+- correlation · method · L112-L114 — private String correlation(HttpServletRequest request)
+- ok · method · L116-L118 — private <T> ApiResponse<T> ok(String message, T data, HttpServletRequest request)

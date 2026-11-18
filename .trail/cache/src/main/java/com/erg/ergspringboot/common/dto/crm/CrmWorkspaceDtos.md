@@ -1,0 +1,21 @@
+# src/main/java/com/erg/ergspringboot/common/dto/crm/CrmWorkspaceDtos.java
+
+- CrmWorkspaceDtos · class · L15-L183 — public final class CrmWorkspaceDtos
+- CrmWorkspaceDtos · method · L17-L18 — private CrmWorkspaceDtos()
+- WorkspaceResponse · struct · L20-L27 — public record WorkspaceResponse( List<LeadResponse> leads, List<OpportunityResponse> opportunities, List<FollowUpResponse> followUps, List<HandoverResponse> handovers, WorkspacePage page )
+- WorkspacePage · struct · L30-L31 — public record WorkspacePage(int page, int size, long totalSchools, boolean hasMore)
+- LeadResponse · struct · L33-L59 — public record LeadResponse( String id, String schoolId, String schoolName, String district, String province, String segment, String contactName, String contactRole, String phone, String source, String ownerName, String status, int probability, int expectedStudents, int expectedClasses, LocalDate nextFollowUpAt, OffsetDateTime lastTouchAt, String notes, List<String> risks, long version )
+- empty · method · L55-L58 — public static LeadResponse empty(String id, String schoolId, String status, long version)
+- UpdateLeadStatusRequest · struct · L61-L65 — public record UpdateLeadStatusRequest( @NotBlank String status, @NotNull @Min(0) Long expectedVersion )
+- RevenueLine · struct · L67-L77 — public record RevenueLine( @NotBlank String id, @NotBlank String program, @NotBlank String packageName, @Min(0) int classCount, @Min(0) int studentsPerClass, @DecimalMin("0") BigDecimal pricePerStudent, @DecimalMin("0") @DecimalMax("1") BigDecimal discountRate, @Min(0) int durationMonths )
+- CostLine · struct · L79-L88 — public record CostLine( @NotBlank String id, @NotBlank String category, @NotBlank String description, @Min(0) int quantity, @DecimalMin("0") BigDecimal unitCost, @Min(0) int durationMonths, boolean requiredForHandover )
+- CreateOpportunityRequest · struct · L90-L100 — public record CreateOpportunityRequest( @NotBlank String leadId, @NotBlank @Size(max = 100) String code, @NotBlank String stage, @NotBlank String academicYear, @NotBlank String contractTerm, @NotBlank String startMonth, @NotNull List<@Valid RevenueLine> revenueLines, @NotNull List<@Valid CostLine> costLines )
+- UpdateOpportunityRequest · struct · L102-L111 — public record UpdateOpportunityRequest( @NotBlank String stage, @NotBlank String academicYear, @NotBlank String contractTerm, @NotBlank String startMonth, @NotNull List<@Valid RevenueLine> revenueLines, @NotNull List<@Valid CostLine> costLines, @NotNull @Min(0) Long expectedVersion )
+- OpportunityResponse · struct · L113-L126 — public record OpportunityResponse( String id, String leadId, String code, String stage, String academicYear, String contractTerm, String startMonth, String ownerName, List<RevenueLine> revenueLines, List<CostLine> costLines, long version )
+- CreateFollowUpRequest · struct · L128-L135 — public record CreateFollowUpRequest( @NotBlank String leadId, String opportunityId, @NotBlank String type, @NotBlank @Size(max = 500) String title, @NotNull LocalDate dueAt )
+- UpdateFollowUpCompletionRequest · struct · L137-L141 — public record UpdateFollowUpCompletionRequest( boolean done, @NotNull @Min(0) Long expectedVersion )
+- FollowUpResponse · struct · L143-L153 — public record FollowUpResponse( String id, String leadId, String type, String title, LocalDate dueAt, String ownerName, boolean done, long version )
+- HandoverChecklistItem · struct · L155-L160 — public record HandoverChecklistItem( @NotBlank String id, @NotBlank String label, boolean done )
+- CreateHandoverRequest · struct · L162-L167 — public record CreateHandoverRequest( @NotBlank String leadId, @NotBlank String opportunityId, @NotNull List<@Valid HandoverChecklistItem> checklist )
+- ApproveHandoverRequest · struct · L169-L170 — public record ApproveHandoverRequest(@NotNull @Min(0) Long expectedVersion)
+- HandoverResponse · struct · L172-L182 — public record HandoverResponse( String id, String leadId, String opportunityId, String requestedBy, OffsetDateTime requestedAt, String status, List<HandoverChecklistItem> checklist, long version )

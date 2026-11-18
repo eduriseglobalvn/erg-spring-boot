@@ -1,0 +1,3 @@
+# src/main/java/com/erg/ergspringboot/learningcontent/persistence/ContentAsset.java
+
+- ContentAsset · class · L17-L75 — @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) @Entity @Table( name = "content_assets", indexes = { @Index(name = "idx_content_assets_tenant_status", columnList = "tenant_id, status, updated_at"), @Index(name = "idx_content_assets_tenant_checksum", columnList = "tenant_id, checksum_sha256") } ) @AttributeOverride(name = "id", column = @Column(name = "id", length = 96, nullable = false, updatable = false)) public class ContentAsset extends BaseEntity

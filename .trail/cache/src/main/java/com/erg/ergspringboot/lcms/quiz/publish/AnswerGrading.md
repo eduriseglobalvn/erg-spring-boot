@@ -1,0 +1,23 @@
+# src/main/java/com/erg/ergspringboot/lcms/quiz/publish/AnswerGrading.java
+
+- AnswerGrading · class · L18-L230 — final class AnswerGrading
+- AnswerGrading · method · L22-L23 — private AnswerGrading()
+- zero · method · L25-L27 — static GradeResult zero()
+- allOrNothing · method · L29-L31 — static GradeResult allOrNothing(boolean correct, BigDecimal max)
+- ratioResult · method · L33-L42 — static GradeResult ratioResult(long right, int total, BigDecimal max)
+- scaled · method · L44-L46 — static BigDecimal scaled(BigDecimal max, double ratio)
+- pairRatio · method · L49-L73 — static GradeResult pairRatio(Object rawAnswer, Map<String, Object> key, BigDecimal max)
+- positionalAssignments · method · L76-L87 — private static Map<String, Object> positionalAssignments(Object rawAnswer, List<Map<String, Object>> expected)
+- pointInRegion · method · L89-L98 — static boolean pointInRegion(Map<String, Object> region, double x, double y)
+- answerValue · method · L100-L120 — @SuppressWarnings("unchecked") static Object answerValue(Object rawAnswer, String field)
+- answerAlias · method · L122-L143 — @SuppressWarnings("unchecked") private static Object answerAlias(Map<String, Object> answer, String field)
+- firstText · method · L145-L154 — @SuppressWarnings("unchecked") private static Object firstText(Object value)
+- answerMap · method · L156-L162 — @SuppressWarnings("unchecked") static Map<String, Object> answerMap(Object value)
+- mapList · method · L164-L175 — @SuppressWarnings("unchecked") static List<Map<String, Object>> mapList(Object value)
+- stringList · method · L177-L187 — static List<String> stringList(Object value)
+- firstBlankAnswers · method · L189-L195 — static List<String> firstBlankAnswers(Object value)
+- normalizeText · method · L197-L202 — static String normalizeText(String value)
+- string · method · L204-L206 — static String string(Object value)
+- doubleValue · method · L208-L220 — static Double doubleValue(Object value)
+- blank · method · L223-L225 — static boolean blank(Object value)
+- emptyList · method · L227-L229 — static boolean emptyList(Object value)

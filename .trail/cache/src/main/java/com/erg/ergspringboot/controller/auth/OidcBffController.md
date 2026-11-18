@@ -1,0 +1,20 @@
+# src/main/java/com/erg/ergspringboot/controller/auth/OidcBffController.java
+
+- OidcBffController · class · L36-L212 — @RestController @RequestMapping("/api/v1/auth") @ConditionalOnProperty(name = "erg.auth.bff-enabled", havingValue = "true") public class OidcBffController
+- OidcBffController · method · L51-L53 — public OidcBffController()
+- OidcBffController · method · L55-L59 — @org.springframework.beans.factory.annotation.Autowired public OidcBffController( @org.springframework.beans.factory.annotation.Value("${erg.auth.legacy-portal-sunset:}") String legacySunset)
+- OidcBffController · method · L61-L63 — OidcBffController(Clock clock)
+- OidcBffController · method · L66-L69 — OidcBffController(Clock clock, LocalDate legacySunset)
+- setMeterRegistry · method · L71-L74 — @org.springframework.beans.factory.annotation.Autowired(required = false) void setMeterRegistry(MeterRegistry meters)
+- login · method · L76-L104 — @GetMapping("/login") public ResponseEntity<Void> login( @RequestParam(defaultValue = DEFAULT_PORTAL) String portal, @RequestParam(defaultValue = "/") String returnTo, HttpSession session )
+- session · method · L106-L109 — @GetMapping("/session") public BffSessionResponse session()
+- toSessionResponse · method · L111-L139 — static BffSessionResponse toSessionResponse(ErgPrincipal principal)
+- csrf · method · L141-L144 — @GetMapping("/csrf") public Map<String, String> csrf(CsrfToken csrfToken)
+- logout · method · L152-L159 — public ResponseEntity<Void> logout(HttpServletRequest request)
+- sanitizeReturnTo · method · L161-L164 — static String sanitizeReturnTo(String returnTo)
+- sanitizePortal · method · L166-L170 — static String sanitizePortal(String portal)
+- withConfiguredSunset · method · L172-L175 — private LegacyNamespacePolicy.LegacyAlias withConfiguredSunset(LegacyNamespacePolicy.LegacyAlias alias)
+- safe · method · L177-L179 — private static List<String> safe(List<String> values)
+- safeProfile · method · L181-L196 — private static Map<String, Object> safeProfile(Map<String, Object> attributes)
+- recordLegacyAlias · method · L198-L206 — private void recordLegacyAlias(LegacyNamespacePolicy.LegacyAlias alias)
+- sunsetHeader · method · L208-L211 — private String sunsetHeader(LocalDate sunset)

@@ -18,7 +18,6 @@ import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import com.erg.ergspringboot.utils.IdGenerator;
-import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -33,9 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StudentCredentialResetService {
 
-    private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-    private static final int PASSWORD_LENGTH = 10;
-    private static final SecureRandom RANDOM = new SecureRandom();
+    static final String RESET_PASSWORD = "erg2026";
 
     private final ClassroomRepository classrooms;
     private final StudentRepository students;
@@ -86,10 +83,8 @@ public class StudentCredentialResetService {
         if (!StudentAccountPolicy.isStudentOnly(user, assignments.findActiveForUser(user.getId(), tenantId, now), now)) {
             throw new ForbiddenException("Only student accounts can be reset here.");
         }
-        // Owner rule 17/11/2026: a student's password is the username itself. Usernames under 6 characters
-        // (older accounts) are too short for a password, so those still get a random one.
-        String username = user.getUsername() == null ? "" : user.getUsername().trim().toLowerCase();
-        String password = username.length() >= 6 ? username : generate();
+        // Owner rule 18/11/2026: a reset always sets the shared default password (replaces "password = username").
+        String password = RESET_PASSWORD;
         user.setPasswordHash(passwords.hash(password));
         user.setMustChangePassword(false);
         users.save(user);
@@ -113,9 +108,4 @@ public class StudentCredentialResetService {
         return new StudentCredentialResetResponse(student.getId(), user.getUsername(), password);
     }
 
-    private static String generate() {
-        StringBuilder out = new StringBuilder(PASSWORD_LENGTH);
-        for (int i = 0; i < PASSWORD_LENGTH; i++) out.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
-        return out.toString();
-    }
 }

@@ -1,0 +1,22 @@
+# src/main/java/com/erg/ergspringboot/enterpriseconnectors/internal/EnterpriseConnectorService.java
+
+- EnterpriseConnectorService · class · L67-L395 — @Service public class EnterpriseConnectorService implements EnterpriseConnectorPort
+- EnterpriseConnectorService · method · L88-L103 — @Autowired public EnterpriseConnectorService( EnterpriseConnectorRepository connectors, EnterpriseConnectorRunRepository runs, EnterpriseConnectorCommandReceiptRepository receipts, EnterpriseConnectorProviderRegistry registry, ApplicationEventPublisher events, AuditOperations audit, @Qualifier("postgresTransactionManager") PlatformTransactionManager transactionManager)
+- register · method · L105-L150 — @Override @Transactional("postgresTransactionManager") public ConnectorResponse register(UserAccessContext access, RegisterConnectorRequest request, String idempotencyKey, String correlationId)
+- connectors · method · L152-L159 — @Override @Transactional(readOnly = true, transactionManager = "postgresTransactionManager") public List<ConnectorResponse> connectors(UserAccessContext access)
+- connectorById · method · L161-L167 — @Override @Transactional(readOnly = true, transactionManager = "postgresTransactionManager") public ConnectorResponse connectorById(UserAccessContext access, String connectorId)
+- dryRun · method · L176-L211 — @Override public SyncPreviewResponse dryRun(UserAccessContext access, String connectorId, RunRequest request, String idempotencyKey, String correlationId)
+- sync · method · L213-L231 — @Override public SyncRunResponse sync(UserAccessContext access, String connectorId, RunRequest request, String idempotencyKey, String correlationId)
+- retry · method · L239-L274 — @Override public SyncRunResponse retry(UserAccessContext access, String connectorId, String runId, RetryRequest request, String idempotencyKey, String correlationId)
+- deprovision · method · L276-L318 — @Override public DeprovisionResponse deprovision(UserAccessContext access, String connectorId, DeprovisionRequest request, String idempotencyKey, String correlationId)
+- callAndRecordSync · method · L320-L338 — private EnterpriseConnectorRun callAndRecordSync(UserAccessContext access, String tenant, Claim claim, String cursor, String correlationId, String key, String action)
+- apply · method · L341-L348 — private void apply(EnterpriseConnectorRun run, EnterpriseConnectorProviderPort.SyncResult result)
+- provider · method · L350-L352 — private EnterpriseConnectorProviderPort provider(EnterpriseConnector connector)
+- descriptor · method · L354-L357 — private EnterpriseConnectorProviderPort.ConnectorDescriptor descriptor(EnterpriseConnector connector)
+- publish · method · L359-L361 — private void publish(EnterpriseConnectorEvent event)
+- publishSync · method · L363-L370 — private void publishSync(UserAccessContext access, EnterpriseConnector connector, EnterpriseConnectorRun run, String correlationId)
+- findConnector · method · L372-L375 — private EnterpriseConnector findConnector(String tenant, String id)
+- findRun · method · L377-L380 — private EnterpriseConnectorRun findRun(String tenant, String id)
+- assertVersion · method · L382-L386 — private void assertVersion(EnterpriseConnector connector, Long expected)
+- now · method · L388-L390 — private OffsetDateTime now()
+- correlation · method · L392-L394 — private String correlation(String value, String fallback)
