@@ -1,7 +1,0 @@
-# src/main/java/com/erg/ergspringboot/lms/persistence/LevelRepository.java
-
-- LevelRepository · interface · L10-L32 — public interface LevelRepository extends JpaRepository<Level, String>
-- findByTenantIdAndSubjectIdAndStatusIgnoreCaseOrderByOrderAscNameAsc · method · L12-L12 — List<Level> findByTenantIdAndSubjectIdAndStatusIgnoreCaseOrderByOrderAscNameAsc(String tenantId, String subjectId, String status);
-- findByTenantIdAndSubjectIdInAndStatusIgnoreCaseOrderByOrderAscNameAsc · method · L14-L14 — List<Level> findByTenantIdAndSubjectIdInAndStatusIgnoreCaseOrderByOrderAscNameAsc(String tenantId, java.util.Set<String> subjectIds, String status);
-- findByTenantIdAndSubjectIdInAndStatusIgnoreCaseOrderByOrderAscNameAsc · method · L16-L17 — List<Level> findByTenantIdAndSubjectIdInAndStatusIgnoreCaseOrderByOrderAscNameAsc( String tenantId, java.util.Set<String> subjectIds, String status, Pageable pageable);
-- findQuestionBankLevelOptions · method · L19-L31 — @Query(""" select new com.erg.ergspringboot.curriculum.persistence.projection.QuestionBankOptionProjection(l.id, l.name, l.subjectId, null, l.code) from Level l where l.tenantId = :tenantId and (:subjectId is null or l.subjectId = :subjectId) and (:status is null or lower(l.status) = lower(:status)) order by l.order asc nulls last, lower(l.name) asc, l.id asc """) List<QuestionBankOptionProjection> findQuestionBankLevelOptions( @Param("tenantId") String tenantId, @Param("subjectId") String subjectId, @Param("status") String status );

@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/notifications/persistence/NotificationDeliveryAttemptEntity.java
-
-- NotificationDeliveryAttemptEntity · class · L13-L71 — @Entity @Table( name = "notification_delivery_attempts", indexes = { @Index(name = "idx_notification_delivery_notification", columnList = "notification_id, created_at"), @Index(name = "idx_notification_delivery_status", columnList = "tenant_id, status, created_at") } ) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class NotificationDeliveryAttemptEntity extends BaseEntity

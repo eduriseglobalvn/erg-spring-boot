@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/learningcontent/persistence/ContentItem.java
-
-- ContentItem · class · L14-L63 — @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) @Entity @Table( name = "content_items", indexes = { @Index(name = "idx_content_items_tenant_status_sort", columnList = "tenant_id, status, updated_at"), @Index(name = "idx_content_items_tenant_type_status", columnList = "tenant_id, content_type, status"), @Index(name = "idx_content_items_tenant_owner", columnList = "tenant_id, owner_id") } ) @AttributeOverride(name = "id", column = @Column(name = "id", length = 96, nullable = false, updatable = false)) public class ContentItem extends BaseEntity

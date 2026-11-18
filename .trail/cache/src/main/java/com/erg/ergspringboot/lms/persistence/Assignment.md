@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/lms/persistence/Assignment.java
-
-- Assignment · class · L21-L96 — @Entity @Table( name = "lms_assignments", indexes = { @Index(name = "idx_lms_assignments_tenant_academic_class", columnList = "tenant_id, academic_class_id"), @Index(name = "idx_lms_assignments_tenant_assigned_by", columnList = "tenant_id, assigned_by"), @Index(name = "idx_lms_assignments_tenant_quiz", columnList = "tenant_id, quiz_id") } ) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class Assignment extends BaseEntity

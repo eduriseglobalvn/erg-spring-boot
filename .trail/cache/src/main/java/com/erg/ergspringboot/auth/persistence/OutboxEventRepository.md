@@ -1,8 +1,0 @@
-# src/main/java/com/erg/ergspringboot/auth/persistence/OutboxEventRepository.java
-
-- OutboxEventRepository · interface · L13-L47 — public interface OutboxEventRepository extends JpaRepository<OutboxEvent, String>
-- findByTenantIdAndIdempotencyKey · method · L14-L14 — Optional<OutboxEvent> findByTenantIdAndIdempotencyKey(String tenantId, String idempotencyKey);
-- findDueForUpdate · method · L16-L24 — @Query(value = """ select * from outbox_events where (status in ('pending', 'retry') and available_at <= :now) or (status = 'processing' and lease_until < :now) order by available_at asc, created_at asc for update skip locked limit :limit """, nativeQuery = true) List<OutboxEvent> findDueForUpdate(@Param("now") OffsetDateTime now, @Param("limit") int limit);
-- markLockedBy · method · L27-L29 — @Modifying @Query(value = "update outbox_events set locked_by = :workerId where id in (:ids)", nativeQuery = true) int markLockedBy(@Param("ids") Collection<String> ids, @Param("workerId") String workerId);
-- renewLease · method · L32-L38 — @Modifying @Query(value = """ update outbox_events set lease_until = :leaseUntil where id = :id and locked_by = :workerId and status = 'processing' """, nativeQuery = true) int renewLease(@Param("id") String id, @Param("workerId") String workerId, @Param("leaseUntil") OffsetDateTime leaseUntil);
-- findLeasedForUpdate · method · L41-L46 — @Query(value = """ select * from outbox_events where id = :id and locked_by = :workerId and status = 'processing' for update """, nativeQuery = true) Optional<OutboxEvent> findLeasedForUpdate(@Param("id") String id, @Param("workerId") String workerId);

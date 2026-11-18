@@ -1,9 +1,0 @@
-# src/main/java/com/erg/ergspringboot/platform/cache/CacheCoordinationConfiguration.java
-
-- CacheCoordinationConfiguration · class · L13-L68 — @Configuration(proxyBeanMethods = false) public class CacheCoordinationConfiguration
-- localCacheGenerationService · method · L16-L20 — @Bean @ConditionalOnProperty(prefix = "erg.redis.state", name = "enabled", havingValue = "false", matchIfMissing = true) CacheGenerationService localCacheGenerationService()
-- localCacheInvalidationPublisher · method · L22-L26 — @Bean @ConditionalOnProperty(prefix = "erg.redis.state", name = "enabled", havingValue = "false", matchIfMissing = true) CacheInvalidationPublisher localCacheInvalidationPublisher()
-- redisCacheGenerationService · method · L28-L34 — @Bean @ConditionalOnProperty(prefix = "erg.redis.state", name = "enabled", havingValue = "true") RedisCacheGenerationService redisCacheGenerationService( @Qualifier("stateStringRedisTemplate") StringRedisTemplate redis )
-- redisCacheInvalidationPublisher · method · L36-L43 — @Bean @ConditionalOnProperty(prefix = "erg.redis.state", name = "enabled", havingValue = "true") CacheInvalidationPublisher redisCacheInvalidationPublisher( @Qualifier("stateStringRedisTemplate") StringRedisTemplate redis, ObjectMapper mapper )
-- cacheInvalidationService · method · L45-L51 — @Bean CacheInvalidationService cacheInvalidationService( CacheGenerationService generations, CacheInvalidationPublisher publisher )
-- cacheInvalidationListenerContainer · method · L53-L67 — @Bean @ConditionalOnProperty(prefix = "erg.redis.state", name = "enabled", havingValue = "true") RedisMessageListenerContainer cacheInvalidationListenerContainer( @Qualifier("stateRedisConnectionFactory") RedisConnectionFactory connectionFactory, ObjectMapper mapper, RedisCacheGenerationService generations, ErgTieredCacheManager cacheManager )

@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/notifications/persistence/NotificationDeviceRegistrationEntity.java
-
-- NotificationDeviceRegistrationEntity · class · L14-L87 — @Entity @Table( name = "notification_device_registrations", indexes = { @Index(name = "idx_notification_devices_user_active", columnList = "tenant_id, user_id, portal, enabled, last_seen_at"), @Index(name = "idx_notification_devices_stale", columnList = "enabled, last_seen_at, token_updated_at") } ) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class NotificationDeviceRegistrationEntity extends BaseEntity

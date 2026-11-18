@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/curriculum/persistence/CurriculumSubject.java
-
-- CurriculumSubject · class · L18-L66 — @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) @Entity @Table( name = "curriculum_subjects", indexes = { @Index(name = "idx_curriculum_subjects_tenant_status_sort", columnList = "tenant_id, status, sort_order"), @Index(name = "idx_curriculum_subjects_tenant_code", columnList = "tenant_id, code"), @Index(name = "idx_curriculum_subjects_tenant_updated", columnList = "tenant_id, updated_at") } ) public class CurriculumSubject extends BaseEntity

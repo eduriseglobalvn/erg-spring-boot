@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/learningoutcomes/persistence/LearningPathCompletion.java
-
-- LearningPathCompletion · class · L16-L59 — @Entity @Table(name = "learning_path_completions", indexes = { @Index(name = "idx_learning_path_completions_tenant_learner", columnList = "tenant_id, learner_id, evaluated_at"), @Index(name = "idx_learning_path_completions_tenant_path", columnList = "tenant_id, learning_path_id, status") }) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class LearningPathCompletion extends BaseEntity

@@ -1,9 +1,0 @@
-# src/main/java/com/erg/ergspringboot/learningstandards/LearningStandardsRequests.java
-
-- LearningStandardsRequests · class · L10-L51 — public final class LearningStandardsRequests
-- LearningStandardsRequests · method · L11-L12 — private LearningStandardsRequests()
-- CreatePackageRequest · struct · L14-L23 — public record CreatePackageRequest( @NotBlank @Size(max = 255) String title, @NotBlank @Size(max = 32) String standard, @NotBlank @Size(max = 96) String packageVersion, @NotBlank @Size(max = 255) String artifactKey, @NotBlank @Size(max = 64) String artifactSha256, @NotNull @Positive @Max(536_870_912) Long byteSize, @NotBlank @Size(max = 64) String manifestSha256, @NotBlank @Size(max = 255) String launchPath)
-- ValidatePackageRequest · struct · L25-L28 — public record ValidatePackageRequest( @NotNull Long expectedVersion, @NotBlank @Size(max = ScormPackageValidator.MAX_MANIFEST_CHARS) String manifestXml)
-- CreateLtiRegistrationRequest · struct · L30-L36 — public record CreateLtiRegistrationRequest( @NotBlank @Size(max = 255) String issuer, @NotBlank @Size(max = 255) String clientId, @NotBlank @Size(max = 255) String deploymentId, @NotBlank @Size(max = 16_384) String publicKeyPem, @NotBlank @Size(max = 255) String allowedTargetHost)
-- LtiLaunchRequest · struct · L38-L41 — public record LtiLaunchRequest( @NotBlank @Size(max = 64_000) String signedToken, @NotBlank @Size(max = 255) String nonce)
-- XapiStatementRequest · struct · L43-L50 — public record XapiStatementRequest( @NotBlank @Size(max = 96) String statementId, @NotBlank @Size(max = XapiStatementPolicy.MAX_FIELD_LENGTH) String actorId, @NotBlank @Size(max = XapiStatementPolicy.MAX_FIELD_LENGTH) String verb, @NotBlank @Size(max = XapiStatementPolicy.MAX_FIELD_LENGTH) String objectId, @NotBlank @Size(max = 64) String payloadSha256, @Size(max = 64) String occurredAt)

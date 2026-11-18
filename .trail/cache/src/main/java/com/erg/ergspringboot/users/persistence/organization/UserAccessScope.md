@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/users/persistence/organization/UserAccessScope.java
-
-- UserAccessScope · class · L21-L54 — @Entity @Table( name = "user_access_scopes", indexes = { @Index(name = "idx_user_access_scopes_user", columnList = "user_id"), @Index(name = "idx_user_access_scopes_education_unit", columnList = "education_unit_id"), @Index(name = "idx_user_access_scopes_user_education_unit", columnList = "user_id, education_unit_id") } ) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class UserAccessScope extends BaseEntity

@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/enterpriseconnectors/persistence/EnterpriseConnectorRun.java
-
-- EnterpriseConnectorRun · class · L14-L54 — @Entity @Table(name = "enterprise_connector_runs", indexes = { @Index(name = "idx_enterprise_connector_runs_tenant_connector", columnList = "tenant_id, connector_id, created_at"), @Index(name = "idx_enterprise_connector_runs_tenant_status", columnList = "tenant_id, status, updated_at") }) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class EnterpriseConnectorRun extends BaseEntity

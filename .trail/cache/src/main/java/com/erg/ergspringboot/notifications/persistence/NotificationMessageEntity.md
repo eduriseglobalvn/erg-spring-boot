@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/notifications/persistence/NotificationMessageEntity.java
-
-- NotificationMessageEntity · class · L17-L80 — @Entity @Table( name = "notification_messages", indexes = { @Index(name = "idx_notification_messages_tenant_created", columnList = "tenant_id, created_at"), @Index(name = "idx_notification_messages_source", columnList = "tenant_id, source_type, source_id"), @Index(name = "idx_notification_messages_created_by", columnList = "created_by") } ) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class NotificationMessageEntity extends BaseEntity

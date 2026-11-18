@@ -1,3 +1,0 @@
-# src/main/java/com/erg/ergspringboot/crm/persistence/CrmSchoolActivity.java
-
-- CrmSchoolActivity · class · L16-L68 — @Entity @Table( name = "crm_school_activities", indexes = { @Index(name = "idx_crm_school_activities_school", columnList = "school_id"), @Index(name = "idx_crm_school_activities_deal", columnList = "deal_id"), @Index(name = "idx_crm_school_activities_actor", columnList = "actor_user_id"), @Index(name = "idx_crm_school_activities_follow_up", columnList = "next_follow_up_at") } ) @Data @NoArgsConstructor @AllArgsConstructor @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true) public class CrmSchoolActivity extends BaseEntity
