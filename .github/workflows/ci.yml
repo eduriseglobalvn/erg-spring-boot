@@ -87,9 +87,10 @@ jobs:
         # failsafe append an excludes file to the pom's own patterns, so this shard excludes the other three's files.
         run: |
           cd src/test/java
-          find . -name '*.java' | sed 's|^\./||' | LC_ALL=C sort \
-            | awk -v s="$SHARD" '(NR - 1) % 4 != s - 1' > "$RUNNER_TEMP/other-shards.txt"
-          echo "Shard $SHARD excludes $(wc -l < "$RUNNER_TEMP/other-shards.txt") of $(find . -name '*.java' | wc -l) test files."
+          # Setting an excludes file drops surefire's default **/*$* exclude; without it @Nested classes run in every shard.
+          { echo '**/*$*'; find . -name '*.java' | sed 's|^\./||' | LC_ALL=C sort \
+            | awk -v s="$SHARD" '(NR - 1) % 4 != s - 1'; } > "$RUNNER_TEMP/other-shards.txt"
+          echo "Shard $SHARD excludes $(($(wc -l < "$RUNNER_TEMP/other-shards.txt") - 1)) of $(find . -name '*.java' | wc -l) test files."
       - name: Verify
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/erg
