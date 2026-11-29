@@ -178,5 +178,14 @@ wait_healthy $P-nginx-1
 # The frontend's nginx resolved "nginx" once at start; the recreate above may have given it a new address.
 docker restart "$FE" >/dev/null 2>&1 || true
 docker logs $P-backend-1 2>&1 | grep -E 'Successfully applied|is up to date' | cut -c1-200
+# Housekeeping after every deploy of either stack, so the disk needs no cron job: drop backend images that no
+# container runs and no stack names as its current or rollback image, dangling layers, and build cache older
+# than a week (newer cache keeps the next build fast). A failure here never fails the deploy.
+KEEP=$(docker ps -a --format '{{.Image}}'; grep -hE '^ERG_(APP|ROLLBACK)_IMAGE=' /opt/erg/ops/docker/.env.production /opt/erg-stg/ops/docker/.env.staging 2>/dev/null | cut -d= -f2-)
+{
+  docker images erg-spring --format '{{.Repository}}:{{.Tag}}' | grep -vxF -f <(echo "$KEEP") | xargs -r docker rmi
+  docker image prune -f
+  docker builder prune -f --filter until=168h
+} >/dev/null 2>&1 || true
 log "deployed $SHA (previous image: ${PREVIOUS:-none}, backup: $DUMP)"
 notify "✅ Deploy ${SHA:0:7} xong sau $((SECONDS / 60)) phút, backend và nginx đã healthy. Bản trước: ${PREVIOUS:-không có} (quay lại bằng /rollback)."
