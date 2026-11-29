@@ -12,15 +12,12 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Rules;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
 import com.erg.ergspringboot.lms.internal.quiz.runtime.GradingEngine;
+import com.erg.ergspringboot.platform.realtime.RealtimeSink;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.socket.TextMessage;
-import org.springframework.web.socket.WebSocketMessage;
-import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -33,23 +30,24 @@ class GameRoomManagerTest {
             new GradingEngine(), new GameBalance(), mapper, mock(GameSnapshotStore.class), writer);
     private long now = 5_000_000L;
 
-    private static final class Wire {
+    private static final class Wire implements RealtimeSink {
         final List<JsonNode> received = new ArrayList<>();
+        final ObjectMapper mapper;
         boolean closed;
-        final WebSocketSession session = mock(WebSocketSession.class);
+        Conn conn;
 
-        Wire(ObjectMapper mapper) throws Exception {
-            org.mockito.Mockito.when(session.getAttributes()).thenReturn(new HashMap<>());
-            org.mockito.Mockito.when(session.isOpen()).thenReturn(true);
-            org.mockito.Mockito.doAnswer(call -> {
-                WebSocketMessage<?> message = call.getArgument(0);
-                received.add(mapper.readTree(((TextMessage) message).getPayload()));
-                return null;
-            }).when(session).sendMessage(any());
-            org.mockito.Mockito.doAnswer(call -> {
-                closed = true;
-                return null;
-            }).when(session).close(any());
+        Wire(ObjectMapper mapper) {
+            this.mapper = mapper;
+        }
+
+        @Override
+        public void send(String frameJson) {
+            received.add(mapper.readTree(frameJson));
+        }
+
+        @Override
+        public void close() {
+            closed = true;
         }
 
         List<String> types() {
@@ -91,7 +89,8 @@ class GameRoomManagerTest {
     }
 
     private void send(Room room, Wire wire, String json) {
-        manager.onMessage(room, (Conn) wire.session.getAttributes().get("conn"), json);
+        JsonNode tree = mapper.readTree(json);
+        manager.onMessage(room, wire.conn, tree.path("type").asString(""), tree.path("data"));
     }
 
     @Test
@@ -100,8 +99,8 @@ class GameRoomManagerTest {
         Room room = room();
         Wire host = new Wire(mapper);
         Wire student = new Wire(mapper);
-        manager.connect(host.session, room, "teacher");
-        manager.connect(student.session, room, "s1");
+        host.conn = manager.connect(host, room, "teacher");
+        student.conn = manager.connect(student, room, "s1");
         assertThat(student.last("room.state").path("screen").asString("")).isEqualTo("LOBBY");
         manager.locked(room, at -> manager.tick(room, at));
         assertThat(host.last("room.lobby").path("classSize").asInt()).isEqualTo(1);
@@ -148,7 +147,7 @@ class GameRoomManagerTest {
 
         // The student opens a second socket: the old socket is closed.
         Wire second = new Wire(mapper);
-        manager.connect(second.session, room, "s1");
+        second.conn = manager.connect(second, room, "s1");
         assertThat(student.closed).isTrue();
         assertThat(student.last("error").path("code").asString("")).isEqualTo("REPLACED");
         assertThat(second.last("room.state").path("me").path("stars").asInt()).isEqualTo(110);
@@ -180,7 +179,7 @@ class GameRoomManagerTest {
         Room second = room();
         assertThat(first.code).matches("\\d{4}").isNotEqualTo(second.code);
         Wire stranger = new Wire(mapper);
-        manager.connect(stranger.session, first, "not-in-class");
+        stranger.conn = manager.connect(stranger, first, "not-in-class");
         assertThat(stranger.last("error").path("code").asString("")).isEqualTo("NOT_IN_CLASS");
         assertThat(stranger.closed).isTrue();
         verify(writer, never()).enqueue(any());
@@ -188,7 +187,7 @@ class GameRoomManagerTest {
 
     private Wire join(Room room, String userId) throws Exception {
         Wire wire = new Wire(mapper);
-        manager.connect(wire.session, room, userId);
+        wire.conn = manager.connect(wire, room, userId);
         return wire;
     }
 

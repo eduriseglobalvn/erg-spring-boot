@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.lms.internal.game;
 
+import com.erg.ergspringboot.platform.realtime.RealtimeSink;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -9,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
-import org.springframework.web.socket.WebSocketSession;
 
 /** In-memory state of a game room. Public mutable fields on purpose: Jackson snapshots them to Redis. */
 public final class GameModel {
@@ -29,8 +29,8 @@ public final class GameModel {
 
     public record FeedItem(long at, String text, String tone) { }
 
-    /** One live socket; {@code session} is a concurrent decorator so any thread may send. */
-    public record Conn(String userId, boolean host, WebSocketSession session) { }
+    /** One live subscriber of the room topic; {@code sink} may be written from any thread. */
+    public record Conn(String userId, boolean host, RealtimeSink sink) { }
 
     /** A serialized message waiting to be written once the room lock is released. */
     public record Out(Conn conn, String json) { }

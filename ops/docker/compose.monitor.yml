@@ -199,7 +199,27 @@ services:
     networks:
       - data
 
+  # Web UI over Docker: containers of both stacks, logs, restart/stop. It holds the Docker socket, which is root on
+  # this host, so it only listens on 127.0.0.1; from outside it is reached through the Cloudflare tunnel
+  # (docker.erg.edu.vn -> localhost:9000) behind Cloudflare Access, plus its own login.
+  # First start: create the admin within 5 minutes (ssh -L 9000:localhost:9000, then http://localhost:9000),
+  # otherwise Portainer locks the setup page until the container is restarted.
+  portainer:
+    image: portainer/portainer-ce:2.39.9-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    networks:
+      - edge
+    ports:
+      - "127.0.0.1:9000:9000"
+
 volumes:
+  portainer-data:
   alertmanager-data:
   prometheus-data:
   loki-data:

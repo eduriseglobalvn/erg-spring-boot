@@ -1,6 +1,9 @@
 name: deploy-production
 
-# Merge to main -> CI green -> this deploys that commit to the ERG server. No script to run by hand.
+# Merge to staging -> CI green -> that commit goes to the staging stack. Merge staging into main -> CI green ->
+# the same code goes to production. Both stacks are on the ERG server. No script to run by hand.
+# - The CI run on that push is short (under a minute) when its tree already passed CI in the pull request:
+#   ci.yml job tested-before skips the tests, so this deploy starts right after the merge.
 # - It runs at any hour. The server builds the image itself and the switch drops requests for about a minute.
 # - "Run workflow" deploys again by hand, optionally a chosen commit.
 # - The job reaches the server through the Cloudflare tunnel with a key that can only run
@@ -11,13 +14,18 @@ on:
   workflow_run:
     workflows: ['erg-spring-ci']
     types: [completed]
-    branches: [main]
+    branches: [main, staging]
   schedule:
     - cron: '35 14 * * *' # 21:35 Asia/Ho_Chi_Minh: catches a commit skipped because another deploy held the lock
   workflow_dispatch:
     inputs:
+      environment:
+        description: 'Which stack to deploy'
+        type: choice
+        options: [production, staging]
+        default: production
       sha:
-        description: 'Commit to deploy (40 hex). Empty = newest main commit whose CI passed.'
+        description: 'Commit to deploy (40 hex). Empty = newest commit on the branch of that stack whose CI passed.'
         required: false
         default: ''
 
@@ -26,7 +34,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: deploy-production
+  group: deploy-${{ (github.event.workflow_run.head_branch == 'staging' || inputs.environment == 'staging') && 'staging' || 'production' }}
   cancel-in-progress: false
 
 env:
@@ -39,15 +47,19 @@ env:
 
 jobs:
   deploy:
-    # Forks never deploy; a CI run only counts when it was a green push to main (not a pull request).
+    # Forks never deploy; a CI run only counts when it was a green push to main or staging (not a pull request).
     if: >-
       github.repository == 'eduriseglobalvn/erg-spring-boot' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'main'))
+        (github.event.workflow_run.head_branch == 'main' || github.event.workflow_run.head_branch == 'staging')))
     runs-on: ubuntu-latest
-    environment: production
+    # Each environment holds its own DEPLOY_SSH_KEY; the staging key is refused by the server for production targets.
+    environment: ${{ (github.event.workflow_run.head_branch == 'staging' || inputs.environment == 'staging') && 'staging' || 'production' }}
+    env:
+      DEPLOY_BRANCH: ${{ (github.event.workflow_run.head_branch == 'staging' || inputs.environment == 'staging') && 'staging' || 'main' }}
+      TARGET_SUFFIX: ${{ (github.event.workflow_run.head_branch == 'staging' || inputs.environment == 'staging') && '-stg' || '' }}
     timeout-minutes: 75
     steps:
       - name: Pick the commit
@@ -56,17 +68,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_SHA: ${{ inputs.sha }}
+          # The commit of the CI run that started this deploy. Asking the API for "the newest green run" right
+          # after CI finishes can still return the previous commit.
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          sha=$INPUT_SHA
+          sha=${INPUT_SHA:-$RUN_SHA}
           if [ -z "$sha" ]; then
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_WORKFLOW_FILE/runs?branch=main&event=push&status=success&per_page=1" \
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_WORKFLOW_FILE/runs?branch=$DEPLOY_BRANCH&event=push&status=success&per_page=1" \
               --jq '.workflow_runs[0].head_sha // empty')
           fi
-          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No deployable commit: need a 40-hex sha or a green CI run on main"; exit 1; }
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No deployable commit: need a 40-hex sha or a green CI run on $DEPLOY_BRANCH"; exit 1; }
           if [ -n "$INPUT_SHA" ]; then
-            # A hand-typed sha must be on main and have a green ci.yml push run: no deploying a side branch or red build.
-            rel=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)
-            case "$rel" in identical|behind) ;; *) echo "::error::$sha is not an ancestor of main (compare status: $rel)"; exit 1;; esac
+            # A hand-typed sha must be on the stack's branch and have a green ci.yml push run: no deploying a side branch or red build.
+            rel=$(gh api "repos/$GITHUB_REPOSITORY/compare/$DEPLOY_BRANCH...$sha" --jq .status)
+            case "$rel" in identical|behind) ;; *) echo "::error::$sha is not an ancestor of $DEPLOY_BRANCH (compare status: $rel)"; exit 1;; esac
             green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_WORKFLOW_FILE/runs?head_sha=$sha&event=push&status=success&per_page=1" --jq .total_count)
             [ "$green" -ge 1 ] || { echo "::error::$sha has no successful $CI_WORKFLOW_FILE run"; exit 1; }
           fi
@@ -80,7 +95,7 @@ jobs:
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
-          [ -n "$DEPLOY_SSH_KEY" ] || { echo "::error::Secret DEPLOY_SSH_KEY is not set in the production environment"; exit 1; }
+          [ -n "$DEPLOY_SSH_KEY" ] || { echo "::error::Secret DEPLOY_SSH_KEY is not set in this GitHub environment"; exit 1; }
           # cloudflared from Cloudflare's signed apt repository (same source as the server's bootstrap).
           curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
           echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' \
@@ -97,16 +112,16 @@ jobs:
         env:
           SHA: ${{ steps.pick.outputs.sha }}
         run: |
-          deployed=$(ssh erg-prod "status $DEPLOY_TARGET")
+          deployed=$(ssh erg-prod "status $DEPLOY_TARGET$TARGET_SUFFIX")
           if [ "$deployed" = "$SHA" ]; then
             echo "### ${SHA:0:7} is already running on the server. Nothing to do." >> "$GITHUB_STEP_SUMMARY"; exit 0
           fi
           set +e
-          git archive --format=tar "$SHA" | ssh erg-prod "deploy $DEPLOY_TARGET $SHA"
+          git archive --format=tar "$SHA" | ssh erg-prod "deploy $DEPLOY_TARGET$TARGET_SUFFIX $SHA"
           code=$?
           set -e
-          if [ "$code" = 75 ]; then # another deploy held the lock
-            echo "### The server postponed ${SHA:0:7}: another deploy was running. The 21:35 run retries." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          if [ "$code" = 75 ]; then # another deploy held the lock for an hour: nothing was deployed, so this run is red
+            echo "::error::The server did not deploy ${SHA:0:7}: another deploy held the lock. The 21:35 run retries."; exit 75
           fi
           [ "$code" = 0 ] || { echo "::error::Deploy of ${SHA:0:7} failed on the server (exit $code). The server reported the step to Telegram and rolled back if it had switched."; exit "$code"; }
           echo "### Deployed ${SHA:0:7} (was ${deployed:0:7})." >> "$GITHUB_STEP_SUMMARY"

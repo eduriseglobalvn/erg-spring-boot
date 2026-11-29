@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 324
+  route-count: 325
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -492,6 +492,14 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
+    - route: GET /api/v1/timekeeping/approvals/{requestId}/form => com.erg.ergspringboot.timekeeping.web.TimekeepingApprovalController.form
+      classification: persistent-read
+      statement-budget: 8
+      row-budget: 10
+      payload-budget-bytes: 2621440
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
     - route: GET /api/v1/timekeeping/me/clock => com.erg.ergspringboot.timekeeping.web.TimekeepingSelfController.clock
       classification: persistent-read
       statement-budget: 0
@@ -577,6 +585,14 @@ rest:
       statement-budget: 6
       row-budget: 300
       payload-budget-bytes: 131072
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: GET /api/v1/timekeeping/requests/{id}/form => com.erg.ergspringboot.timekeeping.web.TimekeepingRequestController.form
+      classification: persistent-read
+      statement-budget: 8
+      row-budget: 10
+      payload-budget-bytes: 2621440
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
@@ -2012,6 +2028,14 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
+    - route: POST /api/v1/timekeeping/requests/{id}/form => com.erg.ergspringboot.timekeeping.web.TimekeepingRequestController.attachForm
+      classification: persistent-write
+      statement-budget: 12
+      row-budget: 100
+      payload-budget-bytes: 2621440
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
     - route: POST /api/v1/timekeeping/requests/{id}/remind => com.erg.ergspringboot.timekeeping.web.TimekeepingRequestController.remind
       classification: persistent-write
       statement-budget: 10
@@ -2214,6 +2238,14 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
+    - route: PUT /api/v1/lcms/quizzes/{quizId}/sharing => com.erg.ergspringboot.controller.lcms.LcmsQuizAuthoringController.share
+      classification: persistent-write
+      statement-budget: 8
+      row-budget: 10
+      payload-budget-bytes: 4096
+      state-owner: postgresql
+      cache-policy: post-commit-tenant-generation
+      pagination-policy: not-applicable
     - route: PUT /api/v1/lcms/schools/{schoolId} => com.erg.ergspringboot.controller.lcms.SchoolCommandController.replace
       classification: persistent-write
       statement-budget: 25

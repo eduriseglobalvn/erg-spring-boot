@@ -133,6 +133,13 @@ public final class LmsRuntimeDtos {
             OffsetDateTime startedAt,
             OffsetDateTime serverTimeAtStart, OffsetDateTime serverTime // serverTime: the clock now, for a resumed countdown
     ) {
+        /** The same snapshot carrying the deadline in force now (the teacher may have given more time since the start). */
+        public AttemptPolicySnapshotResponse withDeadlineAt(OffsetDateTime deadline) {
+            return new AttemptPolicySnapshotResponse(assignmentId, quizId, quizVersionId, packageId, packageHash, teacherId,
+                    questionCount, durationMinutes, deadline, attemptLimit, gradingMode, quizVersion, offlineAllowed,
+                    startedAt, serverTimeAtStart, serverTime);
+        }
+
         public static AttemptPolicySnapshotResponse from(Map<String, Object> source) {
             if (source == null || source.isEmpty()) {
                 return null;

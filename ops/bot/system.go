@@ -37,8 +37,13 @@ func (c Container) Healthy() bool {
 type Docker struct{ project string }
 
 func (d Docker) Containers(ctx context.Context) ([]Container, error) {
+	return d.ContainersOf(ctx, d.project)
+}
+
+// ContainersOf lists another compose project; only the watchdog uses it, for the projects in BOT_WATCH_PROJECTS.
+func (d Docker) ContainersOf(ctx context.Context, project string) ([]Container, error) {
 	out, err := run(ctx, 20*time.Second, "docker", "ps", "-a",
-		"--filter", "label=com.docker.compose.project="+d.project, "--format", "{{json .}}")
+		"--filter", "label=com.docker.compose.project="+project, "--format", "{{json .}}")
 	if err != nil {
 		return nil, fmt.Errorf("docker ps: %v: %s", err, firstLine(out))
 	}

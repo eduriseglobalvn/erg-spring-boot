@@ -3,7 +3,7 @@ name: erg-spring-ci
 on:
   pull_request:
   push:
-    branches: [main, 'codex/**']
+    branches: [main, staging, 'codex/**']
     tags: ['v*']
   schedule:
     - cron: '30 2 * * *'
@@ -11,12 +11,56 @@ on:
 
 permissions:
   contents: read
+  actions: read # list the tree artifacts of earlier runs
 
 jobs:
+  # A push to staging/main (or the staging -> main pull request) usually carries a tree that already passed
+  # this whole workflow in its pull request. Every job below waits on this one and is skipped when the exact
+  # same tree has a green run, so the run ends green in under a minute and deploy.yml starts at once.
+  # The nightly schedule and "Run workflow" always run everything. Undo: delete this job and the
+  # `needs: tested-before` / `if: needs.tested-before...` lines below, and the record-tree job.
+  tested-before:
+    name: Same tree already passed CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hit: ${{ steps.find.outputs.hit }}
+    steps:
+      - name: Look for a green run of this exact tree
+        id: find
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Any API error leaves hit unset, so the full CI runs: failing closed costs minutes, never a check.
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) || exit 0
+          # Only runs of this repository (never a fork's), whose artifact is still there.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ci-passed-tree-$tree&per_page=30" \
+            --jq '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id] | unique | .[]') || exit 0
+          for id in $runs; do
+            ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
+              --jq 'select(.conclusion == "success" and .path == ".github/workflows/ci.yml") | .html_url') || continue
+            if [ -n "$ok" ]; then
+              echo "hit=true" >> "$GITHUB_OUTPUT"
+              echo "### Tree ${tree:0:7} already passed CI in $ok. Tests skipped." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "Tree ${tree:0:7} has no green run yet: running the full CI."
+
   verify:
-    name: Compile, architecture and integration
+    # Split in 4 by test class file (round robin over the sorted list), each shard on its own runner and Postgres.
+    # Undo: drop the matrix and the two -D...excludesFile flags; one job runs every test again (~9 min).
+    name: Compile, architecture and integration (${{ matrix.shard }}/4)
+    needs: tested-before
+    if: needs.tested-before.outputs.hit != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:17
@@ -35,12 +79,28 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Pick this shard's test classes
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        # Each file lands in exactly one shard, and a new test file joins one with no edit here. Surefire and
+        # failsafe append an excludes file to the pom's own patterns, so this shard excludes the other three's files.
+        run: |
+          cd src/test/java
+          # Setting an excludes file drops surefire's default **/*$* exclude; without it @Nested classes run in every shard.
+          { echo '**/*$*'; find . -name '*.java' | sed 's|^\./||' | LC_ALL=C sort \
+            | awk -v s="$SHARD" '(NR - 1) % 4 != s - 1'; } > "$RUNNER_TEMP/other-shards.txt"
+          echo "Shard $SHARD excludes $(($(wc -l < "$RUNNER_TEMP/other-shards.txt") - 1)) of $(find . -name '*.java' | wc -l) test files."
       - name: Verify
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/erg
           SPRING_DATASOURCE_USERNAME: erg
           SPRING_DATASOURCE_PASSWORD: erg
-        run: ./mvnw -B -ntp verify
+        run: >-
+          ./mvnw -B -ntp
+          -Dsurefire.excludesFile="$RUNNER_TEMP/other-shards.txt"
+          -Dfailsafe.excludesFile="$RUNNER_TEMP/other-shards.txt"
+          verify
       - name: Report failing tests as annotations
         if: failure()
         shell: bash
@@ -50,14 +110,26 @@ jobs:
             reason=$(grep -o -m1 -E '<(failure|error) message="[^"]{0,400}' "$f" | sed -E 's/^<(failure|error) message="//' | tr -d '\r\n%')
             echo "::error title=Test failed::$(basename "$f" .xml | sed 's/^TEST-//') :: $reason"
           done
+
+  image:
+    # Runs on every pull request now (was: push to main only), so the staging -> main pull request has proven it
+    # before the main push skips the rerun.
+    name: Production image builds
+    needs: tested-before
+    if: needs.tested-before.outputs.hit != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Destructive-script host guard (P1-4)
         run: pwsh -NoProfile -File scripts/postgres-target-guard.test.ps1
-      - name: Production image builds (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Build the jvm-runtime image
         run: docker build --target jvm-runtime .
 
   database-safety-gates:
     name: Tenant RLS and migration gates (mandatory, Docker)
+    needs: tested-before
+    if: needs.tested-before.outputs.hit != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -87,6 +159,8 @@ jobs:
 
   portal-suites:
     name: Portal contract — ${{ matrix.portal }}
+    needs: tested-before
+    if: needs.tested-before.outputs.hit != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -154,6 +228,8 @@ jobs:
 
   openapi-contract:
     name: OpenAPI contract lock and compatibility
+    needs: tested-before
+    if: needs.tested-before.outputs.hit != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -202,6 +278,8 @@ jobs:
 
   dependency-and-secret-scan:
     name: Dependency and secret scan
+    needs: tested-before
+    if: needs.tested-before.outputs.hit != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -220,6 +298,29 @@ jobs:
         with:
           name: dependency-report
           path: reports
+
+  # The proof tested-before looks for: written only when every gate above passed on this tree.
+  record-tree:
+    name: Record the tested tree
+    needs: [verify, image, database-safety-gates, portal-suites, openapi-contract, dependency-and-secret-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write the tree id
+        id: tree
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          [[ $tree =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no tree for $GITHUB_SHA"; exit 1; }
+          echo "$tree" > "$RUNNER_TEMP/tree.txt"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-passed-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tree.txt
+          retention-days: 30
 
   k6-smoke:
     name: k6 smoke (benchmark environment only)

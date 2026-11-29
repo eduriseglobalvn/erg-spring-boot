@@ -16,7 +16,8 @@ type Config struct {
 	TOTPSecret   string // base32; empty means actions only need a confirm button
 	PromURL      string
 	AMURL        string
-	Project      string // docker compose project, containers are <project>-<service>-1
+	Project      string   // docker compose project, containers are <project>-<service>-1
+	Watch        []string // other compose projects (staging) whose containers are watched but never acted on
 	DockerDir    string
 	EnvFile      string
 	BackupScript string
@@ -55,6 +56,7 @@ func LoadConfig() (Config, error) {
 		PromURL:      env("BOT_PROMETHEUS_URL", "http://127.0.0.1:9090"),
 		AMURL:        env("BOT_ALERTMANAGER_URL", "http://127.0.0.1:9093"),
 		Project:      env("BOT_COMPOSE_PROJECT", "erg"),
+		Watch:        strings.Fields(strings.ReplaceAll(offIsEmpty(env("BOT_WATCH_PROJECTS", "erg-stg,erg-fe-stg")), ",", " ")),
 		DockerDir:    env("BOT_DOCKER_DIR", "/opt/erg/ops/docker"),
 		BackupScript: env("BOT_BACKUP_SCRIPT", "/opt/erg/ops/backup/backup.sh"),
 		BackupLog:    env("BOT_BACKUP_LOG", "/opt/erg/ops/backup/backup.log"),

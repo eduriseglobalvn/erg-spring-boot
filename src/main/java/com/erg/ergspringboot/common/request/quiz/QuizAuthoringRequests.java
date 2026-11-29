@@ -35,6 +35,12 @@ public final class QuizAuthoringRequests {
     ) {
     }
 
+    /** {@code shared}: true shares the quiz with the tenant's other teachers, false makes it private again. */
+    public record QuizSharingRequest(
+            Boolean shared
+    ) {
+    }
+
     /** Full-document autosave (PUT). {@code docVersion} must equal the server's current value. */
     public record SaveDraftRequest(
             Long docVersion,
