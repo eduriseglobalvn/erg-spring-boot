@@ -102,6 +102,22 @@ func TestWatchdogNotifiesOnceAndOnRecovery(t *testing.T) {
 	}
 }
 
+func TestWatchdogNamesStagingAndNeverRestartsIt(t *testing.T) {
+	b := &Bot{audit: &Audit{path: t.TempDir() + "/a.log"}}
+	states := map[string]*svcState{"erg-stg-backend-1": {restarts: 0}}
+	t0 := time.Now()
+	down := inProject("erg-stg", []Container{{Name: "erg-stg-backend-1", Service: "backend", State: "exited", Status: "Exited (1)"}})
+	b.watchOnce(context.Background(), down, states, t0, false)
+	// Past the 3 minutes at which production's backend would be restarted: staging only gets the one message.
+	msgs := b.watchOnce(context.Background(), down, states, t0.Add(4*time.Minute), false)
+	if len(msgs) != 1 || !strings.Contains(msgs[0], "erg-stg/backend") {
+		t.Fatalf("want one message naming erg-stg/backend, got %v", msgs)
+	}
+	if len(states["erg-stg-backend-1"].autoFixes) != 0 {
+		t.Fatal("staging backend was auto-restarted")
+	}
+}
+
 func TestStripTimestamps(t *testing.T) {
 	in := "2026-11-05T05:31:10.123456789Z WARNING: x\n2026-11-05T07:03:51.006Z 2026-11-05T07:03:51.006Z  WARN 1 y"
 	want := "05:31:10 WARNING: x\n2026-11-05T07:03:51.006Z  WARN 1 y"
