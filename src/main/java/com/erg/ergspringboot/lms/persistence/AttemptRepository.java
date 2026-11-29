@@ -25,6 +25,10 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
             + "and a.studentId = :studentId and lower(a.status) = 'in_progress'")
     Optional<Attempt> findInProgress(String tenantId, String assignmentId, String quizId, String studentId);
 
+    @Query("select a from Attempt a where a.tenantId = :tenantId and a.assignmentId = :assignmentId "
+            + "and lower(a.status) = 'in_progress'")
+    List<Attempt> findInProgressByAssignment(String tenantId, String assignmentId);
+
     Optional<Attempt> findFirstByTenantIdAndAssignmentIdAndQuizIdAndStudentIdAndStartIdempotencyKey(
             String tenantId,
             String assignmentId,

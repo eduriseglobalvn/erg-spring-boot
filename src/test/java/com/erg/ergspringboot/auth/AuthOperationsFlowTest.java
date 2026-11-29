@@ -30,6 +30,7 @@ import com.erg.ergspringboot.common.response.auth.AuthResponses.AuthResponse;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.IpSecurityStatusResponse;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.LoginAttemptResponse;
 import com.erg.ergspringboot.exception.auth.AuthFailure;
+import com.erg.ergspringboot.platform.realtime.RealtimeHub;
 import com.erg.ergspringboot.users.persistence.auth.AuthLoginAttempt;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.User;
@@ -103,7 +104,7 @@ class AuthOperationsFlowTest {
         authService = new AuthOperations(
                 loginFlow,
                 refreshFlow,
-                new AuthSessionLifecycleUseCase(sessionRepository),
+                new AuthSessionLifecycleUseCase(sessionRepository, org.mockito.Mockito.mock(RealtimeHub.class)),
                 new AuthSecurityQueryUseCase(loginAttemptRepository),
                 null);
         lenient().when(userRepository.lockIdForSessionMutation(any(String.class)))

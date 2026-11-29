@@ -65,6 +65,14 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, String
 
     Optional<AuthSession> findBySessionIdAndUserIdAndTenantId(String sessionId, String userId, String tenantId);
 
+    /** Those of {@code sessionIds} still usable: not revoked, not expired, user ACTIVE (same rule as SessionService). */
+    @Query("""
+            select s.sessionId from AuthSession s join s.user u
+            where s.sessionId in :sessionIds and s.revokedAt is null and s.expiresAt > current_timestamp
+              and upper(u.status) = 'ACTIVE'
+            """)
+    List<String> findLiveSessionIds(@Param("sessionIds") Collection<String> sessionIds);
+
     @Query("""
             select s from AuthSession s
             where s.userId in :userIds and s.tenantId = :tenantId and s.revokedAt is null and s.expiresAt > current_timestamp
