@@ -18,17 +18,19 @@ public record QuestionBankQuizOptionProjection(
         Long publishedQuestionCount,
         /** "teacher" for a quiz a teacher built for their own classes. */
         String portal,
-        String ownerName
+        String ownerName,
+        /** Set while the owning teacher shares the quiz with the tenant's other teachers. */
+        OffsetDateTime sharedAt
 ) {
     public QuestionBankQuizOptionProjection(String id, String title, String status, String kind, String subjectId,
             String levelId, String categoryId, List<String> questionIds, String ownerUserId, OffsetDateTime updatedAt,
             Long publishedQuestionCount) {
         this(id, title, status, kind, subjectId, levelId, categoryId, questionIds, ownerUserId, updatedAt,
-                publishedQuestionCount, null, null);
+                publishedQuestionCount, null, null, null);
     }
 
     public QuestionBankQuizOptionProjection(String id, String title, String status, String kind, String subjectId,
             String levelId, String categoryId, List<String> questionIds, String ownerUserId, OffsetDateTime updatedAt) {
-        this(id, title, status, kind, subjectId, levelId, categoryId, questionIds, ownerUserId, updatedAt, null, null, null);
+        this(id, title, status, kind, subjectId, levelId, categoryId, questionIds, ownerUserId, updatedAt, null, null, null, null);
     }
 }

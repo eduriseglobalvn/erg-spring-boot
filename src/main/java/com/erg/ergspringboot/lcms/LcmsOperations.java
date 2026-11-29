@@ -34,6 +34,7 @@ public class LcmsOperations {
     public ForkResponse forkQuizVersion(String tenantId, String quizId, String versionId, String userId) { return commands.forkQuizVersion(tenantId, quizId, versionId, userId); }
     public UpdateQuizResponse updateQuiz(String tenantId, String quizId, UpdateQuizRequest request) { return commands.updateQuiz(tenantId, quizId, request); }
     public DeleteQuizResponse deleteQuiz(String tenantId, String quizId) { return commands.deleteQuiz(tenantId, quizId); }
+    public QuizSharingResponse shareQuiz(String tenantId, String quizId, boolean shared) { return commands.shareQuiz(tenantId, quizId, shared); }
     public MediaPresignResponse presignMedia(String tenantId, String userId, MediaPresignRequest request) { return commands.presignMedia(tenantId, userId, request); }
     public long maxMediaUploadBytes() { return commands.maxMediaUploadBytes(); }
     public boolean isSignedMediaUploadAuthorized(String uploadUrl, String tenantId, String mimeType, long byteSize) { return commands.isSignedMediaUploadAuthorized(uploadUrl, tenantId, mimeType, byteSize); }

@@ -66,6 +66,7 @@ public class LcmsCommandUseCase implements LcmsCommandPort {
     @Override public ForkResponse forkQuizVersion(String tenantId, String quizId, String versionId, String userId) { ownership.requireOwn(tenantId, quizId); return publishing.fork(tenantId, quizId, versionId, userId); }
     @Override public UpdateQuizResponse updateQuiz(String tenantId, String quizId, UpdateQuizRequest request) { ownership.requireOwn(tenantId, quizId); return quizzes.update(tenantId, quizId, request); }
     @Override public DeleteQuizResponse deleteQuiz(String tenantId, String quizId) { ownership.requireOwn(tenantId, quizId); return quizzes.delete(tenantId, quizId); }
+    @Override public QuizSharingResponse shareQuiz(String tenantId, String quizId, boolean shared) { return new QuizSharingResponse(quizId, ownership.share(tenantId, quizId, shared)); }
     @Override public MediaPresignResponse presignMedia(String tenantId, String userId, MediaPresignRequest request) { return media.presign(tenantId, userId, request); }
     @Override public long maxMediaUploadBytes() { return MediaService.MAX_IMAGE_BYTES; }
     @Override public boolean isSignedMediaUploadAuthorized(String uploadUrl, String tenantId, String mimeType, long byteSize) { return media.isSignedUploadAuthorized(uploadUrl, tenantId, mimeType, byteSize); }

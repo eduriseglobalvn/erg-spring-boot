@@ -911,6 +911,9 @@ type QuestionBankQuizOption {
   sourceMode: String
   ownerLabel: String
   updatedAt: String
+  ownerUserId: String
+  "True while the owning teacher shares this quiz with the tenant's other teachers."
+  shared: Boolean!
 }
 
 type AccessManagementWorkspace {

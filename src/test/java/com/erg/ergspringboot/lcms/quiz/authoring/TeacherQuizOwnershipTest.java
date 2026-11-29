@@ -104,6 +104,46 @@ class TeacherQuizOwnershipTest {
     }
 
     @Test
+    void anotherTeacherSeesASharedQuizButNotAPrivateOne() {
+        signIn("teacher-1", false);
+        Quiz quiz = quiz("teacher", "teacher-2");
+        assertThatThrownBy(() -> ownership.requireVisible("tenant-1", "quiz-1")).isInstanceOf(ResourceNotFoundException.class);
+        quiz.setSharedAt(java.time.OffsetDateTime.now());
+        ownership.requireVisible("tenant-1", "quiz-1");
+    }
+
+    @Test
+    void aSharedQuizStillOnlyChangesForItsOwner() {
+        signIn("teacher-1", false);
+        quiz("teacher", "teacher-2").setSharedAt(java.time.OffsetDateTime.now());
+        assertThatThrownBy(() -> ownership.requireOwn("tenant-1", "quiz-1")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> ownership.share("tenant-1", "quiz-1", false)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void theOwnerSharesAndUnsharesTheirQuiz() {
+        signIn("teacher-1", false);
+        Quiz quiz = quiz("teacher", "teacher-1");
+
+        assertThat(ownership.share("tenant-1", "quiz-1", true)).isTrue();
+        assertThat(quiz.getSharedAt()).isNotNull();
+        assertThat(ownership.share("tenant-1", "quiz-1", false)).isFalse();
+        assertThat(quiz.getSharedAt()).isNull();
+        // unsharing only clears the flag: the quiz is not retired, so work already assigned keeps its version
+        assertThat(quiz.getDeletedAt()).isNull();
+        verify(quizzes, org.mockito.Mockito.times(2)).save(quiz);
+    }
+
+    @Test
+    void theTrainingOfficeCannotShareATeachersQuizNorASystemQuiz() {
+        signIn("pdt-1", true);
+        quiz("teacher", "teacher-1");
+        assertThatThrownBy(() -> ownership.share("tenant-1", "quiz-1", true)).isInstanceOf(ForbiddenException.class);
+        quiz("lcms", "pdt-1");
+        assertThatThrownBy(() -> ownership.share("tenant-1", "quiz-1", true)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
     void theTrainingOfficeMayChangeAnyQuiz() {
         signIn("pdt-1", true);
 

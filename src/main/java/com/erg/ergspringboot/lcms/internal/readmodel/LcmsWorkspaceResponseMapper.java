@@ -187,7 +187,9 @@ final class LcmsWorkspaceResponseMapper {
                 "teacher".equals(option.portal()) ? "Giáo viên" : "Toàn công ty",
                 sourceMode(option.kind()),
                 blankToDefault(option.ownerName(), blankToDefault(option.ownerUserId(), "Academic team")),
-                option.updatedAt() == null ? null : option.updatedAt().toString()
+                option.updatedAt() == null ? null : option.updatedAt().toString(),
+                option.ownerUserId(),
+                option.sharedAt() != null
         );
     }
 
