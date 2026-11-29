@@ -48,7 +48,7 @@ Stack thứ hai trên cùng server, để thử trước khi lên production. Lu
 
 `deploy.sh` chạy cùng các bước cho cả hai, chọn bằng `ERG_ENV=staging` (do `ci-entry.sh` đặt). Khoá deploy của nhánh `staging` ghi `ci-entry.sh staging` trong `authorized_keys` nên không chạm được production.
 
-`.env.staging` cùng các tên biến với `.env.production`, khác ở: `ERG_HTTP_PORT=8180`, `POSTGRES_CONTAINER_MEMORY=1g`, `POSTGRES_SHARED_BUFFERS=256MB`, `POSTGRES_EFFECTIVE_CACHE_SIZE=768MB`, `BACKEND_CONTAINER_MEMORY=1536m`, CORS trỏ về host `-stg`, và mật khẩu/khoá riêng. Không có `GRAFANA_PASSWORD`.
+`.env.staging` cùng các tên biến với `.env.production`, khác ở: `ERG_HTTP_PORT=8180`, `POSTGRES_CONTAINER_MEMORY=2g`, `BACKEND_CONTAINER_MEMORY=1536m`, CORS trỏ về host `-stg`, và mật khẩu/khoá riêng. Không có `GRAFANA_PASSWORD`. Postgres staging vẫn chạy `shared_buffers=3GB` của `compose.yml` (test `PostgresPerformanceDockerConfigTest` giữ cố định các tham số này); bộ nhớ chỉ bị chiếm khi dữ liệu được đọc vào, nên giới hạn 2 GB đủ chừng nào database staging còn nhỏ hơn 2 GB. Khi nó lớn hơn thì thêm file compose ghi đè `command` của Postgres cho staging.
 
 ## Production
 
