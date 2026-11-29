@@ -20,7 +20,9 @@ spring:
     exclude: ${SPRING_AUTOCONFIGURE_EXCLUDE:org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration}
   threads:
     virtual:
-      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:false}
+      # Production has run with this on; blocking DB calls no longer hold one of 200 platform threads each.
+      # The Hikari pool (DB__MAX_OPEN_CONNS) is now the real concurrency limit for database work.
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:true}
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     driver-class-name: org.postgresql.Driver
@@ -148,11 +150,14 @@ server:
     # connection alive. Just above the 15MB media limit so legitimately-sized rejects drain
     # cleanly, but an oversized upload gets its connection reset instead of buffered.
     max-swallow-size: ${SERVER_TOMCAT_MAX_SWALLOW_SIZE:16MB}
-    # Make Tomcat sizing explicit/overridable. Defaults match Tomcat's built-in values
-    # (max=200, accept-count=100) so behaviour is unchanged until ops tunes them.
+    # threads.max only applies with virtual threads off (with them on, each request gets its own virtual thread).
     threads:
       max: ${SERVER_TOMCAT_THREADS_MAX:200}
-    accept-count: ${SERVER_TOMCAT_ACCEPT_COUNT:100}
+    # Every open WebSocket holds one connection for its lifetime and shares this cap with HTTP keep-alive
+    # (Tomcat default 8192). The backlog absorbs a class reconnecting together after a restart; Linux caps it
+    # at net.core.somaxconn (65535 on the production host).
+    max-connections: ${SERVER_TOMCAT_MAX_CONNECTIONS:20000}
+    accept-count: ${SERVER_TOMCAT_ACCEPT_COUNT:1024}
     # Default 100 closes every keep-alive connection after 100 requests; behind nginx keepalive that is constant reconnect churn.
     max-keep-alive-requests: ${SERVER_TOMCAT_MAX_KEEP_ALIVE_REQUESTS:10000}
   error:
