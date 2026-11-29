@@ -77,7 +77,7 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                     and (:categoryId is null or q.categoryId = :categoryId)
                     and (:status is null or lower(q.status) = :status)
                     and (:kind is null or lower(q.kind) = :kind)
-                    and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId)
+                    and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId or q.sharedAt is not null)
                     order by q.updatedAt desc, q.id asc
                     """,
             countQuery = """
@@ -91,7 +91,7 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                     and (:categoryId is null or q.categoryId = :categoryId)
                     and (:status is null or lower(q.status) = :status)
                     and (:kind is null or lower(q.kind) = :kind)
-                    and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId)
+                    and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId or q.sharedAt is not null)
                     """
     )
     Page<QuizSummaryProjection> findQuizSummaries(
@@ -128,7 +128,7 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                     and (:categoryId is null or q.categoryId = :categoryId)
                     and (:status is null or lower(q.status) = :status)
                     and (:kind is null or lower(q.kind) = :kind)
-                    and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId)
+                    and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId or q.sharedAt is not null)
                     order by q.updatedAt desc, q.id asc
                     """,
             countQuery = """
@@ -141,7 +141,7 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                     and (:categoryId is null or q.categoryId = :categoryId)
                     and (:status is null or lower(q.status) = :status)
                     and (:kind is null or lower(q.kind) = :kind)
-                    and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId)
+                    and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId or q.sharedAt is not null)
                     """
     )
     Page<QuizSummaryProjection> findQuizSummariesWithoutSearch(
@@ -170,7 +170,8 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                 (select count(v) from QuizVersionQuestion v, QuizVersion qv
                     where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
                 q.portal,
-                (select u.fullName from User u where u.id = q.ownerUserId)
+                (select u.fullName from User u where u.id = q.ownerUserId),
+                q.sharedAt
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -181,7 +182,7 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
             and (:categoryId is null or q.categoryId = :categoryId)
             and lower(q.status) = :status
             and (:kind is null or lower(q.kind) = :kind)
-            and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId)
+            and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId or q.sharedAt is not null)
             order by q.updatedAt desc, q.id asc
             """)
     List<QuestionBankQuizOptionProjection> findQuestionBankQuizOptions(
@@ -211,7 +212,8 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                 (select count(v) from QuizVersionQuestion v, QuizVersion qv
                     where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
                 q.portal,
-                (select u.fullName from User u where u.id = q.ownerUserId)
+                (select u.fullName from User u where u.id = q.ownerUserId),
+                q.sharedAt
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -221,7 +223,7 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
             and (:categoryId is null or q.categoryId = :categoryId)
             and lower(q.status) = :status
             and (:kind is null or lower(q.kind) = :kind)
-            and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId)
+            and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId or q.sharedAt is not null)
             order by q.updatedAt desc, q.id asc
             """)
     List<QuestionBankQuizOptionProjection> findQuestionBankQuizOptionsWithoutSearch(
@@ -250,7 +252,8 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                 (select count(v) from QuizVersionQuestion v, QuizVersion qv
                     where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
                 q.portal,
-                (select u.fullName from User u where u.id = q.ownerUserId)
+                (select u.fullName from User u where u.id = q.ownerUserId),
+                q.sharedAt
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -260,7 +263,7 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
             and (:levelId is null or q.levelId = :levelId)
             and (:categoryId is null or q.categoryId = :categoryId)
             and (:kind is null or lower(q.kind) = :kind)
-            and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId)
+            and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId or q.sharedAt is not null)
             order by q.updatedAt desc, q.id asc
             """)
     List<QuestionBankQuizOptionProjection> findQuestionBankQuizOptionsWithoutStatus(
@@ -289,7 +292,8 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                 (select count(v) from QuizVersionQuestion v, QuizVersion qv
                     where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
                 q.portal,
-                (select u.fullName from User u where u.id = q.ownerUserId)
+                (select u.fullName from User u where u.id = q.ownerUserId),
+                q.sharedAt
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -298,7 +302,7 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
             and (:levelId is null or q.levelId = :levelId)
             and (:categoryId is null or q.categoryId = :categoryId)
             and (:kind is null or lower(q.kind) = :kind)
-            and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId)
+            and (:viewerUserId is null or q.portal is null or q.portal <> 'teacher' or q.ownerUserId = :viewerUserId or q.sharedAt is not null)
             order by q.updatedAt desc, q.id asc
             """)
     List<QuestionBankQuizOptionProjection> findQuestionBankQuizOptionsWithoutStatusAndSearch(

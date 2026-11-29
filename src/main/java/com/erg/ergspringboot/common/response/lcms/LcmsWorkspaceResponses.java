@@ -100,7 +100,9 @@ public final class LcmsWorkspaceResponses {
             String scopeLabel,
             String sourceMode,
             String ownerLabel,
-            String updatedAt
+            String updatedAt,
+            String ownerUserId,
+            boolean shared
     ) {
     }
 

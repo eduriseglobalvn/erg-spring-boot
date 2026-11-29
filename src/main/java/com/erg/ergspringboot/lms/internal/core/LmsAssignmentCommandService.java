@@ -22,6 +22,7 @@ import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.platform.sync.LmsSyncOperationService;
 import com.erg.ergspringboot.lms.persistence.AssignmentRecipientRepository;
 import com.erg.ergspringboot.lms.persistence.AssignmentRepository;
+import com.erg.ergspringboot.lms.internal.attempt.AttemptRealtimeChannel;
 import com.erg.ergspringboot.lms.persistence.AttemptRepository;
 import com.erg.ergspringboot.lms.persistence.AssignmentResourceRepository;
 import com.erg.ergspringboot.lms.persistence.StudentGroupMemberRepository;
@@ -70,6 +71,7 @@ public class LmsAssignmentCommandService {
     private final ApplicationEventPublisher events;
     private AssignmentRecipientLogins recipientLogins;
     private AttemptRepository attemptRepository;
+    private AttemptRealtimeChannel attemptDeadlines;
 
     @Autowired
     public LmsAssignmentCommandService(
@@ -119,6 +121,12 @@ public class LmsAssignmentCommandService {
     }
 
     /** Optional: without it every assignment write drops the tenant's student dashboards, as before. */
+    /** Optional: pushes a changed deadline to running attempts; absent in slim test contexts. */
+    @Autowired(required = false)
+    public void setAttemptDeadlines(AttemptRealtimeChannel attemptDeadlines) {
+        this.attemptDeadlines = attemptDeadlines;
+    }
+
     @Autowired(required = false)
     public void setRecipientLogins(AssignmentRecipientLogins recipientLogins) {
         this.recipientLogins = recipientLogins;
@@ -246,6 +254,9 @@ public class LmsAssignmentCommandService {
         }
         assignmentRepository.save(assignment);
         evictAssignmentReads(tenantId, recipientLogins(tenantId, assignmentId));
+        if (attemptDeadlines != null && (request.dueAt() != null || request.maxDurationMinutes() != null)) {
+            attemptDeadlines.timingChanged(tenantId, assignment);
+        }
     }
 
     public void delete(UserAccessContext access, String assignmentId) {

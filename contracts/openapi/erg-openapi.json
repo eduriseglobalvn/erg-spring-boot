@@ -4452,6 +4452,32 @@
         },
         "type": "object"
       },
+      "ApiResponseQuizSharingResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/QuizSharingResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseRecentPunch": {
         "properties": {
           "data": {
@@ -13514,6 +13540,25 @@
           "version": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "QuizSharingRequest": {
+        "properties": {
+          "shared": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "QuizSharingResponse": {
+        "properties": {
+          "quizId": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -22728,6 +22773,46 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseSaveDraftResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lcms-quiz-authoring-controller"
+        ]
+      }
+    },
+    "/api/v1/lcms/quizzes/{quizId}/sharing": {
+      "put": {
+        "operationId": "share",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quizId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuizSharingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseQuizSharingResponse"
                 }
               }
             },

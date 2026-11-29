@@ -10,9 +10,9 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Screen;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
 import com.erg.ergspringboot.lms.internal.quiz.runtime.GradingEngine;
+import com.erg.ergspringboot.platform.realtime.RealtimeSink;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -28,15 +28,11 @@ import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.socket.CloseStatus;
-import org.springframework.web.socket.TextMessage;
-import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Owns every live room: the in-memory map, the WebSocket fan-out, the 250 ms clock and the Redis snapshots.
+ * Owns every live room: the in-memory map, the fan-out to the {@code game:<roomId>} topic, the 250 ms clock and the Redis snapshots.
  *
  * <p>Each room is handled one message at a time under its own lock; messages are only collected under the lock
  * and written after it is released, so a slow client cannot stall a room. Postgres is never touched here.
@@ -50,7 +46,6 @@ public class GameRoomManager {
     private static final Logger LOG = LoggerFactory.getLogger(GameRoomManager.class);
     private static final long ENDED_KEEP_MS = 10 * 60_000L;
     private static final long SNAPSHOT_EVERY_MS = 3_000L;
-    private static final int MAX_MESSAGE_CHARS = 16_384;
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final Map<String, String> codes = new ConcurrentHashMap<>();
@@ -141,25 +136,17 @@ public class GameRoomManager {
 
     private void flush(List<Out> out) {
         for (Out message : out) {
-            try {
-                if (message.json() == null) {
-                    message.conn().session().close(CloseStatus.POLICY_VIOLATION);
-                } else {
-                    message.conn().session().sendMessage(new TextMessage(message.json()));
-                }
-            } catch (IOException | RuntimeException failure) {
-                LOG.debug("Game socket write failed: {}", failure.toString());
-            }
+            if (message.json() == null) message.conn().sink().close();
+            else message.conn().sink().send(message.json());
         }
     }
 
     // ---- sockets --------------------------------------------------------------------------------------------
 
-    /** Attaches a socket; a newer connection of the same user replaces (kicks) the older one. */
-    public void connect(WebSocketSession raw, Room room, String userId) {
+    /** Attaches a subscriber; a newer connection of the same user replaces (kicks) the older one. */
+    public Conn connect(RealtimeSink sink, Room room, String userId) {
         boolean host = userId.equals(room.hostUserId);
-        Conn conn = new Conn(userId, host, new ConcurrentWebSocketSessionDecorator(raw, 5_000, 128 * 1024));
-        raw.getAttributes().put("conn", conn);
+        Conn conn = new Conn(userId, host, sink);
         locked(room, now -> {
             try {
                 if (!host) engine.join(room, userId, now);
@@ -176,6 +163,7 @@ public class GameRoomManager {
             send(room, conn, "room.state", GameViews.state(room, conn, now));
             room.lobbyDirty = true;
         });
+        return conn;
     }
 
     public void disconnect(Room room, Conn conn) {
@@ -184,15 +172,10 @@ public class GameRoomManager {
         });
     }
 
-    public void onMessage(Room room, Conn conn, String text) {
-        if (text.length() > MAX_MESSAGE_CHARS) {
-            locked(room, now -> send(room, conn, "error", Map.of("code", "TOO_LARGE", "message", "Message too large")));
-            return;
-        }
+    public void onMessage(Room room, Conn conn, String type, JsonNode data) {
         locked(room, now -> {
             try {
-                JsonNode tree = mapper.readTree(text);
-                handle(room, conn, tree.path("type").asString(""), tree.path("data"), now);
+                handle(room, conn, type, data, now);
             } catch (GameException rejected) {
                 send(room, conn, "error", error(rejected));
             } catch (RuntimeException failure) {
@@ -357,10 +340,15 @@ public class GameRoomManager {
 
     private String envelope(Room room, String type, Object data) {
         Map<String, Object> message = new LinkedHashMap<>();
+        message.put("topic", topic(room));
         message.put("type", type);
         message.put("seq", ++room.seq);
         message.put("data", data);
         return mapper.writeValueAsString(message);
+    }
+
+    static String topic(Room room) {
+        return GameRealtimeChannel.PREFIX + ":" + room.id;
     }
 
     private void send(Room room, Conn conn, String type, Object data) {

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** REST side of the classroom games; the live play happens on {@code /ws/games/{roomId}}. */
+/** REST side of the classroom games; the live play happens on topic {@code game:<roomId>} of the shared {@code /ws} socket. */
 @RestController
 @RequestMapping("/api/v1/lms/games")
 public class LmsGameController {

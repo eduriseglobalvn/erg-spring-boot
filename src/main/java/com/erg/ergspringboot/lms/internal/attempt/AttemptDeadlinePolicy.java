@@ -37,18 +37,21 @@ final class AttemptDeadlinePolicy {
     }
 
     /**
-     * The later of the start-snapshot deadline and the live assignment deadline (a teacher extending dueAt lifts running
-     * attempts, shortening never cuts them), capped by the attempt's own snapshot duration. Legacy attempts use the live one.
+     * The deadline in force now: the later of the start-snapshot deadline and the live assignment deadline. A teacher
+     * giving more time (later dueAt, longer duration, no limit) lifts running attempts at once; less time only applies
+     * to attempts started afterwards. An attempt started without any limit is never cut. Legacy attempts (no snapshot
+     * deadline key) and corrupt snapshots use the live deadline.
      */
     OffsetDateTime effectiveDeadline(Attempt attempt, Assignment assignment) {
-        OffsetDateTime snapshot = snapshotDeadline(attempt);
         OffsetDateTime live = deadline(assignment, attempt.getStartedAt());
-        if (snapshot == null) return live;
-        OffsetDateTime result = live != null && live.isAfter(snapshot) ? live : snapshot;
-        Integer minutes = snapshotInteger(attempt, "durationMinutes");
-        if (minutes == null || minutes <= 0 || attempt.getStartedAt() == null) return result;
-        OffsetDateTime cap = attempt.getStartedAt().plusMinutes(minutes);
-        return result.isAfter(cap) ? cap : result;
+        Map<String, Object> snapshot = map(attempt.getPolicySnapshot());
+        if (!snapshot.containsKey("deadlineAt")) return live;
+        Object frozen = snapshot.get("deadlineAt");
+        if (frozen == null || frozen.toString().isBlank()) return null;
+        OffsetDateTime started = snapshotDeadline(attempt);
+        if (started == null) return live;
+        if (live == null) return null;
+        return live.isAfter(started) ? live : started;
     }
 
     boolean isExpired(Attempt attempt, Assignment assignment, OffsetDateTime now) {
@@ -74,18 +77,6 @@ final class AttemptDeadlinePolicy {
         } catch (RuntimeException invalid) {
             // P3-6: a corrupt snapshot is a server bug; make it visible and keep the bounded live deadline.
             log.warn("Attempt {} has an unparseable policy snapshot deadlineAt; using the assignment deadline", attempt.getId());
-            return null;
-        }
-    }
-
-    private Integer snapshotInteger(Attempt attempt, String key) {
-        Object value = map(attempt.getPolicySnapshot()).get(key);
-        if (value instanceof Number number) return number.intValue();
-        if (value == null || value.toString().isBlank()) return null;
-        try {
-            return Integer.valueOf(value.toString());
-        } catch (NumberFormatException invalid) {
-            log.warn("Attempt {} has an unparseable policy snapshot {}; ignoring it", attempt.getId(), key);
             return null;
         }
     }

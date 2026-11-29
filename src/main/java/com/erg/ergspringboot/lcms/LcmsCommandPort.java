@@ -24,6 +24,8 @@ public interface LcmsCommandPort {
     ForkResponse forkQuizVersion(String tenantId, String quizId, String versionId, String userId);
     UpdateQuizResponse updateQuiz(String tenantId, String quizId, UpdateQuizRequest request);
     DeleteQuizResponse deleteQuiz(String tenantId, String quizId);
+    /** Owner-only: shares a teacher's quiz with the tenant's other teachers, or makes it private again. */
+    QuizSharingResponse shareQuiz(String tenantId, String quizId, boolean shared);
     MediaPresignResponse presignMedia(String tenantId, String userId, MediaPresignRequest request);
     long maxMediaUploadBytes();
     boolean isSignedMediaUploadAuthorized(String uploadUrl, String tenantId, String mimeType, long byteSize);

@@ -2,6 +2,7 @@ package com.erg.ergspringboot.controller.lcms;
 
 import com.erg.ergspringboot.common.request.quiz.QuizAuthoringRequests.CreateQuizRequest;
 import com.erg.ergspringboot.common.request.quiz.QuizAuthoringRequests.PublishRequest;
+import com.erg.ergspringboot.common.request.quiz.QuizAuthoringRequests.QuizSharingRequest;
 import com.erg.ergspringboot.common.request.quiz.QuizAuthoringRequests.ReorderRequest;
 import com.erg.ergspringboot.common.request.quiz.QuizAuthoringRequests.SaveDraftRequest;
 import com.erg.ergspringboot.common.request.quiz.QuizAuthoringRequests.SlideUpsertRequest;
@@ -11,6 +12,7 @@ import com.erg.ergspringboot.common.response.quiz.QuizAuthoringResponses.CreateQ
 import com.erg.ergspringboot.common.response.quiz.QuizAuthoringResponses.DeleteQuizResponse;
 import com.erg.ergspringboot.common.response.quiz.QuizAuthoringResponses.ForkResponse;
 import com.erg.ergspringboot.common.response.quiz.QuizAuthoringResponses.PublishResponse;
+import com.erg.ergspringboot.common.response.quiz.QuizAuthoringResponses.QuizSharingResponse;
 import com.erg.ergspringboot.common.response.quiz.QuizAuthoringResponses.SaveDraftResponse;
 import com.erg.ergspringboot.common.response.quiz.QuizAuthoringResponses.UpdateQuizResponse;
 import com.erg.ergspringboot.common.response.quiz.QuizAuthoringResponses.ValidationResultResponse;
@@ -153,6 +155,21 @@ public class LcmsQuizAuthoringController {
     ) {
         UserAccessContext access = UserAccessContext.from(request);
         return ok("Quiz updated", lcms.updateQuiz(access.tenantId(), quizId, body), request);
+    }
+
+    /** Owner-only toggle; the body is {@code {"shared": true|false}}. */
+    @PutMapping("/api/v1/lcms/quizzes/{quizId}/sharing")
+    @LcmsQuizUpdate
+    public ApiResponse<QuizSharingResponse> share(
+            @PathVariable String quizId,
+            @RequestBody QuizSharingRequest body,
+            HttpServletRequest request
+    ) {
+        if (body == null || body.shared() == null) {
+            throw new com.erg.ergspringboot.exception.BadRequestException("shared is required");
+        }
+        UserAccessContext access = UserAccessContext.from(request);
+        return ok("Quiz sharing updated", lcms.shareQuiz(access.tenantId(), quizId, body.shared()), request);
     }
 
     @DeleteMapping("/api/v1/lcms/quizzes/{quizId}")
