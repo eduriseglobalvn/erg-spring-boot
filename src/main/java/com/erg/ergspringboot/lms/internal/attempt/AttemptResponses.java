@@ -4,6 +4,7 @@ import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.AttemptPolicySnapshot
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.AttemptResponse;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.AttemptSubmitResponse;
 import com.erg.ergspringboot.lms.persistence.Attempt;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -26,6 +27,15 @@ final class AttemptResponses {
                 a.getPackageHash(), a.getStatus(), out, value(a.getScore()), value(a.getMaxScore()), value(a.getPercent()),
                 Boolean.TRUE.equals(a.getPassed()), a.getStartedAt(), a.getSubmittedAt(), a.getUpdatedAt(),
                 AttemptPolicySnapshotResponse.from(a.getPolicySnapshot()));
+    }
+
+    /** {@link #of(Attempt)} with {@code policySnapshot.deadlineAt} set to the deadline in force now, for the countdown. */
+    static AttemptResponse of(Attempt a, OffsetDateTime deadline) {
+        AttemptResponse r = of(a);
+        if (r.policySnapshot() == null) return r;
+        return new AttemptResponse(r.id(), r.assignmentId(), r.quizId(), r.studentId(), r.packageId(), r.packageHash(),
+                r.status(), r.answers(), r.score(), r.maxScore(), r.percent(), r.passed(), r.startedAt(), r.submittedAt(),
+                r.updatedAt(), r.policySnapshot().withDeadlineAt(deadline));
     }
 
     private static double value(Double value) {

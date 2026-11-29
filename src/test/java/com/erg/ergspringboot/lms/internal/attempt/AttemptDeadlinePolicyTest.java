@@ -54,10 +54,53 @@ class AttemptDeadlinePolicyTest {
     void attemptOwnDurationStillCapsAnExtendedDeadline() {
         Assignment assignment = new Assignment();
         assignment.setDueAt(DUE.plusDays(1));
+        assignment.setMaxDurationMinutes(30);
         Attempt attempt = new Attempt();
         attempt.setStartedAt(DUE.minusMinutes(30));
         attempt.setPolicySnapshot(Map.of("deadlineAt", DUE.toString(), "durationMinutes", 30));
 
         assertThat(new AttemptDeadlinePolicy(Duration.ZERO).effectiveDeadline(attempt, assignment)).isEqualTo(DUE);
+    }
+
+    @Test
+    void longerDurationLiftsARunningAttemptAndShorterOneDoesNotCutIt() {
+        Assignment assignment = new Assignment();
+        Attempt attempt = new Attempt();
+        attempt.setStartedAt(DUE.minusMinutes(30));
+        attempt.setPolicySnapshot(Map.of("deadlineAt", DUE.toString(), "durationMinutes", 30));
+        var policy = new AttemptDeadlinePolicy(Duration.ZERO);
+
+        assignment.setMaxDurationMinutes(45);
+        assertThat(policy.effectiveDeadline(attempt, assignment)).isEqualTo(DUE.plusMinutes(15));
+        assignment.setMaxDurationMinutes(10);
+        assertThat(policy.effectiveDeadline(attempt, assignment)).isEqualTo(DUE);
+        // 0 is how the teacher removes the limit: running attempts get unlimited time.
+        assignment.setMaxDurationMinutes(0);
+        assertThat(policy.effectiveDeadline(attempt, assignment)).isNull();
+    }
+
+    @Test
+    void attemptStartedWithoutALimitIsNeverCutByALaterOne() {
+        Assignment assignment = new Assignment();
+        assignment.setMaxDurationMinutes(20);
+        Attempt attempt = new Attempt();
+        attempt.setStartedAt(DUE.minusHours(1));
+        java.util.HashMap<String, Object> snapshot = new java.util.HashMap<>();
+        snapshot.put("deadlineAt", null);
+        attempt.setPolicySnapshot(snapshot);
+
+        var policy = new AttemptDeadlinePolicy(Duration.ZERO);
+        assertThat(policy.effectiveDeadline(attempt, assignment)).isNull();
+        assertThat(policy.isExpired(attempt, assignment, DUE)).isFalse();
+    }
+
+    @Test
+    void legacyAttemptWithoutSnapshotUsesTheLiveDeadline() {
+        Assignment assignment = new Assignment();
+        assignment.setMaxDurationMinutes(20);
+        Attempt attempt = new Attempt();
+        attempt.setStartedAt(DUE);
+
+        assertThat(new AttemptDeadlinePolicy(Duration.ZERO).effectiveDeadline(attempt, assignment)).isEqualTo(DUE.plusMinutes(20));
     }
 }
