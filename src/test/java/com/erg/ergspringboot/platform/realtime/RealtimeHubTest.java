@@ -4,15 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.platform.realtime.RealtimeChannel.Caller;
+import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.JsonNode;
@@ -56,8 +60,12 @@ class RealtimeHubTest {
         final WebSocketSession session = mock(WebSocketSession.class);
 
         Client(String id) throws Exception {
+            this(id, null);
+        }
+
+        Client(String id, ErgPrincipal principal) throws Exception {
             Map<String, Object> attributes = new HashMap<>();
-            attributes.put(RealtimeHub.CALLER, new Caller(null, null));
+            attributes.put(RealtimeHub.CALLER, new Caller(principal, null));
             when(session.getId()).thenReturn(id);
             when(session.getAttributes()).thenReturn(attributes);
             when(session.isOpen()).thenReturn(true);
@@ -123,5 +131,27 @@ class RealtimeHubTest {
         assertThat(client.received).hasSize(before);
         hub.afterConnectionClosed(client.session, CloseStatus.NORMAL);
         assertThat(events).doesNotContain("close:x");
+    }
+
+    @Test
+    void pingsLiveSocketsAndClosesSilentOnes() throws Exception {
+        Client client = new Client("s3");
+        long now = System.currentTimeMillis();
+        hub.sweep(now);
+        verify(client.session).sendMessage(any(PingMessage.class));
+        verify(client.session, never()).close(any());
+        hub.sweep(now + RealtimeHub.DEAD_AFTER_MS + 1_000);
+        verify(client.session).close(CloseStatus.SESSION_NOT_RELIABLE);
+    }
+
+    @Test
+    void capsSocketsPerUser() throws Exception {
+        ErgPrincipal user = mock(ErgPrincipal.class);
+        when(user.userId()).thenReturn("u1");
+        for (int i = 0; i < RealtimeHub.MAX_SOCKETS_PER_USER; i++) new Client("u" + i, user);
+        Client extra = new Client("extra", user);
+        verify(extra.session).close(any());
+        extra.send("{\"op\":\"ping\"}");
+        assertThat(extra.received).isEmpty();
     }
 }

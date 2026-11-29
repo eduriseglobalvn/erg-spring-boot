@@ -7,14 +7,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
@@ -37,6 +41,13 @@ public class RealtimeHub extends TextWebSocketHandler {
     private static final Logger LOG = LoggerFactory.getLogger(RealtimeHub.class);
     private static final int MAX_FRAME_CHARS = 16_384;
     private static final int MAX_TOPICS_PER_SOCKET = 16;
+    // Tomcat's default 8 KB text buffer would close the socket (1009) before our own size check could answer.
+    private static final int TEXT_BUFFER_BYTES = 64 * 1024;
+    static final int MAX_SOCKETS_PER_USER = 10;
+    // Browsers answer protocol pings themselves, even in throttled background tabs; nginx drops a socket
+    // silent for 60 s and Cloudflare for 100 s, so ping well inside both and reap sockets that stop answering.
+    static final long PING_EVERY_MS = 25_000;
+    static final long DEAD_AFTER_MS = 80_000;
     private static final String PONG = "{\"op\":\"pong\"}";
 
     private final Map<String, RealtimeChannel> channels;
@@ -86,14 +97,44 @@ public class RealtimeHub extends TextWebSocketHandler {
             session.close(CloseStatus.POLICY_VIOLATION);
             return;
         }
+        String userId = caller.principal() == null ? null : caller.principal().userId();
+        if (userId != null && sockets.values().stream().filter(s -> userId.equals(s.userId)).count() >= MAX_SOCKETS_PER_USER) {
+            session.close(CloseStatus.POLICY_VIOLATION.withReason("Too many sockets"));
+            return;
+        }
+        session.setTextMessageSizeLimit(TEXT_BUFFER_BYTES);
         WebSocketSession out = new ConcurrentWebSocketSessionDecorator(session, 5_000, 256 * 1024);
-        sockets.put(session.getId(), new Socket(out, caller, new ConcurrentHashMap<>()));
+        sockets.put(session.getId(), new Socket(out, caller, userId, new ConcurrentHashMap<>(), new AtomicLong(System.currentTimeMillis())));
+    }
+
+    @Override
+    protected void handlePongMessage(WebSocketSession session, PongMessage message) {
+        Socket socket = sockets.get(session.getId());
+        if (socket != null) socket.seenAt.set(System.currentTimeMillis());
+    }
+
+    @Scheduled(fixedDelay = PING_EVERY_MS, initialDelay = PING_EVERY_MS)
+    void pingAll() {
+        sweep(System.currentTimeMillis());
+    }
+
+    /** Pings every socket and closes the ones that sent nothing (not even a pong) for {@link #DEAD_AFTER_MS}. */
+    void sweep(long now) {
+        for (Socket socket : sockets.values()) {
+            try {
+                if (now - socket.seenAt.get() > DEAD_AFTER_MS) socket.out.close(CloseStatus.SESSION_NOT_RELIABLE);
+                else socket.out.sendMessage(new PingMessage());
+            } catch (IOException | RuntimeException failure) {
+                LOG.debug("Realtime ping failed: {}", failure.toString());
+            }
+        }
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         Socket socket = sockets.get(session.getId());
         if (socket == null) return;
+        socket.seenAt.set(System.currentTimeMillis());
         String payload = message.getPayload();
         if (payload.length() > MAX_FRAME_CHARS) {
             error(socket, null, "TOO_LARGE", "Message too large");
@@ -204,7 +245,7 @@ public class RealtimeHub extends TextWebSocketHandler {
         }
     }
 
-    private record Socket(WebSocketSession out, Caller caller, Map<String, Sub> subs) { }
+    private record Socket(WebSocketSession out, Caller caller, String userId, Map<String, Sub> subs, AtomicLong seenAt) { }
 
     private final class Sub implements RealtimeSink {
         final Socket socket;
