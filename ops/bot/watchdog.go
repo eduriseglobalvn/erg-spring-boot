@@ -33,6 +33,7 @@ func (b *Bot) watchdog(ctx context.Context) {
 			states[b.cfg.Project+"-"+svc+"-1"] = &svcState{restarts: -1}
 		}
 	}
+	others := map[string]map[string]*svcState{}
 	var dockerDown spell
 	var pr probes
 	first := true
@@ -51,6 +52,14 @@ func (b *Bot) watchdog(ctx context.Context) {
 			log.Printf("watchdog: %v", err)
 		} else {
 			msgs = append(msgs, b.watchOnce(ctx, list, states, now, first)...)
+			for _, project := range b.cfg.Watch {
+				if other, err := b.docker.ContainersOf(ctx, project); err == nil {
+					if others[project] == nil {
+						others[project] = map[string]*svcState{}
+					}
+					msgs = append(msgs, b.watchOnce(ctx, inProject(project, other), others[project], now, first)...)
+				}
+			}
 			first = false
 		}
 		// The probes are for what container health cannot see. While backend or nginx is itself reported
@@ -61,6 +70,15 @@ func (b *Bot) watchdog(ctx context.Context) {
 		b.notify(ctx, strings.Join(msgs, "\n"))
 		sleep(ctx, watchEvery)
 	}
+}
+
+// inProject names the containers of a watched project (staging) as <project>/<service>, so its messages cannot be
+// read as production's. The new name also keeps the automatic backend restart, which matches "backend", away from it.
+func inProject(project string, list []Container) []Container {
+	for i := range list {
+		list[i].Service = project + "/" + list[i].Service
+	}
+	return list
 }
 
 func healthy(list []Container, service string) bool {
