@@ -2,6 +2,7 @@ package com.erg.ergspringboot.platform.realtime;
 
 import com.erg.ergspringboot.platform.realtime.RealtimeChannel.Caller;
 import java.io.IOException;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,14 +73,24 @@ public class RealtimeHub extends TextWebSocketHandler {
 
     /** {@link #publish} once the current transaction commits, so clients never see a change that rolled back. */
     public void publishAfterCommit(String topic, String type, Object data) {
+        afterCommit(() -> publish(topic, type, data));
+    }
+
+    /** {@link #closeSessions} once the revoking transaction commits (a rolled-back logout keeps its sockets). */
+    public void closeSessionsAfterCommit(Collection<String> sessionIds) {
+        Set<String> ids = Set.copyOf(sessionIds);
+        afterCommit(() -> closeSessions(ids));
+    }
+
+    private static void afterCommit(Runnable action) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            publish(topic, type, data);
+            action.run();
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                publish(topic, type, data);
+                action.run();
             }
         });
     }
@@ -98,13 +109,32 @@ public class RealtimeHub extends TextWebSocketHandler {
             return;
         }
         String userId = caller.principal() == null ? null : caller.principal().userId();
+        String sessionId = caller.principal() == null ? null : caller.principal().sessionId();
         if (userId != null && sockets.values().stream().filter(s -> userId.equals(s.userId)).count() >= MAX_SOCKETS_PER_USER) {
             session.close(CloseStatus.POLICY_VIOLATION.withReason("Too many sockets"));
             return;
         }
         session.setTextMessageSizeLimit(TEXT_BUFFER_BYTES);
         WebSocketSession out = new ConcurrentWebSocketSessionDecorator(session, 5_000, 256 * 1024);
-        sockets.put(session.getId(), new Socket(out, caller, userId, new ConcurrentHashMap<>(), new AtomicLong(System.currentTimeMillis())));
+        sockets.put(session.getId(), new Socket(out, caller, userId, sessionId, new ConcurrentHashMap<>(), new AtomicLong(System.currentTimeMillis())));
+    }
+
+    /** Login sessions that hold at least one open socket. */
+    public Set<String> openSessionIds() {
+        return sockets.values().stream().map(Socket::sessionId).filter(id -> id != null).collect(Collectors.toSet());
+    }
+
+    /** Closes every socket opened by these login sessions (logged out, revoked or expired). */
+    public void closeSessions(Collection<String> sessionIds) {
+        if (sessionIds.isEmpty()) return;
+        for (Socket socket : sockets.values()) {
+            if (socket.sessionId == null || !sessionIds.contains(socket.sessionId)) continue;
+            try {
+                socket.out.close(CloseStatus.POLICY_VIOLATION.withReason("Session ended"));
+            } catch (IOException | RuntimeException failure) {
+                LOG.debug("Realtime close failed: {}", failure.toString());
+            }
+        }
     }
 
     @Override
@@ -245,7 +275,7 @@ public class RealtimeHub extends TextWebSocketHandler {
         }
     }
 
-    private record Socket(WebSocketSession out, Caller caller, String userId, Map<String, Sub> subs, AtomicLong seenAt) { }
+    private record Socket(WebSocketSession out, Caller caller, String userId, String sessionId, Map<String, Sub> subs, AtomicLong seenAt) { }
 
     private final class Sub implements RealtimeSink {
         final Socket socket;

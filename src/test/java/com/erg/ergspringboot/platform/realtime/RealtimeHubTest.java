@@ -154,4 +154,21 @@ class RealtimeHubTest {
         extra.send("{\"op\":\"ping\"}");
         assertThat(extra.received).isEmpty();
     }
+
+    @Test
+    void closesOnlyTheSocketsOfEndedSessions() throws Exception {
+        Client ended = new Client("e1", principal("u1", "session-a"));
+        Client live = new Client("e2", principal("u1", "session-b"));
+        assertThat(hub.openSessionIds()).containsExactlyInAnyOrder("session-a", "session-b");
+        hub.closeSessions(List.of("session-a"));
+        verify(ended.session).close(any());
+        verify(live.session, never()).close(any());
+    }
+
+    private static ErgPrincipal principal(String userId, String sessionId) {
+        ErgPrincipal principal = mock(ErgPrincipal.class);
+        when(principal.userId()).thenReturn(userId);
+        when(principal.sessionId()).thenReturn(sessionId);
+        return principal;
+    }
 }

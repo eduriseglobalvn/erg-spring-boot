@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.auth.internal.session;
 
 import com.erg.ergspringboot.exception.auth.AuthFailure;
+import com.erg.ergspringboot.platform.realtime.RealtimeHub;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
 import java.time.OffsetDateTime;
@@ -16,9 +17,11 @@ public class AuthSessionLifecycleUseCase {
     private static final String DEFAULT_TENANT = "erg";
 
     private final AuthSessionRepository sessions;
+    private final RealtimeHub realtime;
 
-    public AuthSessionLifecycleUseCase(AuthSessionRepository sessions) {
+    public AuthSessionLifecycleUseCase(AuthSessionRepository sessions, RealtimeHub realtime) {
         this.sessions = sessions;
+        this.realtime = realtime;
     }
 
     @Transactional
@@ -28,6 +31,8 @@ public class AuthSessionLifecycleUseCase {
         session.setRevokedAt(now());
         session.setRevokedReason("logout");
         sessions.save(session);
+        // Other revocation paths are caught by RealtimeSessionGuard within 20 s; a logout closes its sockets now.
+        realtime.closeSessionsAfterCommit(List.of(sessionId));
     }
 
     @Transactional
@@ -35,6 +40,7 @@ public class AuthSessionLifecycleUseCase {
         List<AuthSession> activeSessions = activeAccountSessions(
                 userId, firstNonBlank(tenantId, DEFAULT_TENANT));
         revokeSessions(activeSessions, now(), "logout_all");
+        realtime.closeSessionsAfterCommit(activeSessions.stream().map(AuthSession::getSessionId).toList());
         return activeSessions.size();
     }
 
