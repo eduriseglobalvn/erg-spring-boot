@@ -222,7 +222,9 @@ class LcmsWorkspaceReadServiceTest {
                 "Toàn công ty",
                 "manual",
                 "author-1",
-                null
+                null,
+                "author-1",
+                false
         ));
 
         verify(questionRepository).findQuestionBankQuestions("tenant-a", "algebra", "math", null, null, "active", pageRequest);
@@ -295,7 +297,7 @@ class LcmsWorkspaceReadServiceTest {
         org.mockito.Mockito.verifyNoInteractions(quizRepository, quizDraftRepository);
 
         QuestionBankQuizOptionProjection quiz = new QuestionBankQuizOptionProjection("quiz-1", "Q", "active", "test", null, null,
-                null, List.of(), "author-1", OffsetDateTime.parse("2026-01-01T00:00:00Z"), 0L, null, null);
+                null, List.of(), "author-1", OffsetDateTime.parse("2026-01-01T00:00:00Z"), 0L, null, null, null);
         when(quizRepository.findQuestionBankQuizOptionsWithoutStatusAndSearch("tenant-a", null, null, null, null, null, PageRequest.of(0, 3)))
                 .thenReturn(List.of(quiz, quiz, quiz));
 
