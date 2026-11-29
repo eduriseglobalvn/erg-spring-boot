@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,6 +30,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -70,6 +72,9 @@ class TimekeepingRequestControllerIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
 
+    /** The first bytes of any .docx (a zip): the server checks for them. */
+    private static final byte[] DOCX = {0x50, 0x4B, 0x03, 0x04, 0x14, 0x00};
+
     private Fixture f;
 
     @BeforeEach
@@ -94,6 +99,11 @@ class TimekeepingRequestControllerIT {
                 .andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(body, "$.data.id");
 
+        // A leave needs its Word form before submit (the UI uploads it first).
+        mvc.perform(as(multipart(REQUESTS + "/" + id + "/form")
+                .file(new MockMultipartFile("file", "don.docx", MediaType.APPLICATION_OCTET_STREAM_VALUE, DOCX)), f.teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.formFileName").value("don.docx"));
         mvc.perform(as(post(REQUESTS + "/" + id + "/submit"), f.teacher()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
