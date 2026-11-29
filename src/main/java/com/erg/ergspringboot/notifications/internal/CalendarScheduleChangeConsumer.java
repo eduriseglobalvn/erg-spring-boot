@@ -71,7 +71,8 @@ public class CalendarScheduleChangeConsumer {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(CalendarHolidayCancelled event) {
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(event.tenantId(), null, "system"))) {
-            notifications.enqueueAll(HolidayCancelNotificationComposer.compose(event, calendar.findCancelledEvents(event.tenantId(), event.calendarEventIds())));
+            var cancelled = calendar.findCancelledEvents(event.tenantId(), event.calendarEventIds());
+            notifications.enqueueAll(HolidayCancelNotificationComposer.compose(event, cancelled));
         }
     }
 
