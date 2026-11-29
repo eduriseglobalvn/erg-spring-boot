@@ -3,7 +3,7 @@ name: erg-spring-ci
 on:
   pull_request:
   push:
-    branches: [main, 'codex/**']
+    branches: [main, staging, 'codex/**']
     tags: ['v*']
   schedule:
     - cron: '30 2 * * *'
