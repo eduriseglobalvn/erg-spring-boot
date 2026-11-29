@@ -8,11 +8,20 @@
 # Migrations are forward-only: a failed rehearsal stops before production is touched.
 set -Eeuo pipefail
 SHA=${1:?usage: deploy.sh <git-sha> (source tar on stdin)}
-ROOT=/opt/erg
+# ERG_ENV=staging (set by ci-entry.sh for the *-stg targets) deploys the second stack on the same machine:
+# its own compose project, volumes, env file and port. It has no monitoring stack; production's watches the host.
+case ${ERG_ENV:-production} in
+  production) ROOT=/opt/erg P=erg ENV_NAME=.env.production LABEL=Production FE=erg-system-fe ;;
+  staging) ROOT=/opt/erg-stg P=erg-stg ENV_NAME=.env.staging LABEL=Staging FE=erg-system-fe-stg ;;
+  *) echo "deploy.sh: ERG_ENV must be production or staging" >&2; exit 64 ;;
+esac
 DOCKER_DIR=$ROOT/ops/docker
-ENV_FILE=$DOCKER_DIR/.env.production
+ENV_FILE=$DOCKER_DIR/$ENV_NAME
+export ERG_SPRING_ENV_FILE=$ENV_NAME # compose.native.yml's env_file for the backend
 IMAGE=erg-spring:$SHA-jvm
-C="docker compose --env-file $ENV_FILE -f $DOCKER_DIR/compose.yml -f $DOCKER_DIR/compose.native.yml -f $DOCKER_DIR/compose.monitor.yml"
+C="docker compose -p $P --env-file $ENV_FILE -f $DOCKER_DIR/compose.yml -f $DOCKER_DIR/compose.native.yml"
+RECREATE=nginx
+if [ "$P" = erg ]; then C="$C -f $DOCKER_DIR/compose.monitor.yml"; RECREATE="nginx alertmanager prometheus grafana node-exporter"; fi
 STEP=start SWITCHED=0
 log() { STEP=$*; echo "=== [$(date -u +%H:%M:%S)] $*"; }
 wait_healthy() {
@@ -31,20 +40,20 @@ notify() {
   local token chat
   token=$(envval TELEGRAM_BOT_TOKEN); chat=$(envval TELEGRAM_CHAT_ID)
   [ -n "$token" ] && [ -n "$chat" ] || return 0
-  curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=$1" \
+  curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=[$LABEL] $1" \
     <<<"url = \"https://api.telegram.org/bot$token/sendMessage\"" || true
 }
 on_error() {
   [ "$BASHPID" = "$$" ] || return 0 # a failure inside $(...) is reported once, by the main shell
   trap - ERR
-  local state="Production chưa bị đụng, vẫn chạy bản cũ."
+  local state="$LABEL chưa bị đụng, vẫn chạy bản cũ."
   if [ "$SWITCHED" = 1 ]; then
-    state="Production ĐÃ bắt đầu chuyển sang bản mới và chưa ổn: xem /logs backend, cân nhắc /rollback."
+    state="$LABEL ĐÃ bắt đầu chuyển sang bản mới và chưa ổn: xem /logs backend, cân nhắc /rollback."
     # Back to the image that was running. Migrations are forward-only and stay applied; the rehearsal
     # above already proved the new schema starts, and the previous image ignores newer migrations.
     if [ -n "${PREVIOUS:-}" ] && [ "$PREVIOUS" != "$IMAGE" ]; then
       sed -i "s|^ERG_APP_IMAGE=.*|ERG_APP_IMAGE=$PREVIOUS|" "$ENV_FILE"
-      if $C up -d --no-deps backend && wait_healthy erg-backend-1; then
+      if $C up -d --no-deps backend && wait_healthy $P-backend-1; then
         state="Bản mới không ổn nên đã TỰ QUAY LẠI $PREVIOUS, backend healthy. Migration của bản mới vẫn nằm trong database."
       else
         state="Bản mới không ổn và quay lại $PREVIOUS cũng KHÔNG healthy: cần người xử lý ngay (/logs backend)."
@@ -64,8 +73,9 @@ c4444892486cacdd43119d3dde018ffcede47c132abe6546833b3c3c8c5e2369
 3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2
 e4a24e57bbcd91378ccd19bf08ba96e29d8bf5f1acfc55f61c5c2697c1ad1e0b"
 check_secrets() {
-  local name value bad=0
-  for name in POSTGRES_PASSWORD POSTGRES_RUNTIME_PASSWORD REDIS_STATE_PASSWORD REDIS_CACHE_PASSWORD GRAFANA_PASSWORD ERG_BOOTSTRAP_ADMIN_PASSWORD; do
+  local name value bad=0 grafana=GRAFANA_PASSWORD
+  [ "${P:-erg}" = erg ] || grafana= # staging has no Grafana
+  for name in POSTGRES_PASSWORD POSTGRES_RUNTIME_PASSWORD REDIS_STATE_PASSWORD REDIS_CACHE_PASSWORD $grafana ERG_BOOTSTRAP_ADMIN_PASSWORD; do
     value=$(envval "$name")
     if [ -z "$value" ]; then
       echo "$name is empty in $ENV_FILE" >&2; bad=1
@@ -76,7 +86,7 @@ check_secrets() {
   return $bad
 }
 if ! check_secrets; then
-  notify "⛔ Deploy ${SHA:0:7} bị từ chối: mật khẩu Postgres/Redis/Grafana/admin trong .env.production trống hoặc còn giá trị mẫu. Production chưa bị đụng."
+  notify "⛔ Deploy ${SHA:0:7} bị từ chối: mật khẩu Postgres/Redis/Grafana/admin trong $ENV_NAME trống hoặc còn giá trị mẫu. $LABEL chưa bị đụng."
   echo "Deploy stopped before touching anything." >&2; exit 1
 fi
 
@@ -85,7 +95,7 @@ notify "🚀 Bắt đầu deploy ${SHA:0:7}. Backend sẽ ngắt khoảng 1 phú
 log "unpack $SHA"
 rm -rf "$ROOT/src" && mkdir -p "$ROOT/src" && tar xf - -C "$ROOT/src"
 # Deploy files come from the commit; secrets (.env.production) stay on the server.
-tar cf - -C "$ROOT/src/ops/docker" --exclude='.env.production' --exclude='.env.dev' . | tar xf - -C "$DOCKER_DIR"
+tar cf - -C "$ROOT/src/ops/docker" --exclude='.env.production' --exclude='.env.staging' --exclude='.env.dev' . | tar xf - -C "$DOCKER_DIR"
 # Prometheus, Grafana and Loki run as non-root users and must read their configs; only secrets are private.
 chmod -R u=rwX,go=rX "$DOCKER_DIR" && chmod 600 "$ENV_FILE" && chmod 750 "$DOCKER_DIR/deploy.sh" && chmod -R o-rwx "$ROOT/src"
 [ -f "$DOCKER_DIR/.env.dev" ] && chmod 600 "$DOCKER_DIR/.env.dev"
@@ -95,7 +105,7 @@ ensure_env() { # $1 name, $2 value used only when the name is missing or empty
   grep -q "^$1=." "$ENV_FILE" && return 0
   sed -i "/^$1=\$/d" "$ENV_FILE"
   [ -n "$(tail -c1 "$ENV_FILE")" ] && echo >> "$ENV_FILE"
-  echo "$1=$2" >> "$ENV_FILE"; log "added $1 to .env.production"
+  echo "$1=$2" >> "$ENV_FILE"; log "added $1 to $ENV_NAME"
 }
 ensure_env SECRET_QUIZ_PACKAGE_SIGNING_KEY "$(openssl rand -hex 32)"
 ensure_env QUIZ_PACKAGE_PUBLIC_KEY_ID quiz-pkg-1
@@ -113,22 +123,22 @@ DOCKER_BUILDKIT=1 nice -n 10 docker build -q --target jvm-runtime \
 
 # A new server has no containers yet: bring up the empty database and Redis so the backup and the
 # rehearsal below run exactly as on any later deploy (the rehearsal then applies every migration from V1).
-if ! docker inspect erg-postgres-1 >/dev/null 2>&1; then
+if ! docker inspect $P-postgres-1 >/dev/null 2>&1; then
   log "first install: start postgres and redis"
   $C up -d postgres redis-state redis-cache
-  wait_healthy erg-postgres-1
+  wait_healthy $P-postgres-1
 fi
 
 log "back up postgres"
 install -d -m 700 "$ROOT/backups"
 DUMP=$ROOT/backups/erg-pre-$SHA-$(date -u +%Y%m%dT%H%M%SZ).dump
-docker exec erg-postgres-1 pg_dump -U erg -d erg --format=custom > "$DUMP"
-docker exec erg-postgres-1 pg_dumpall -U erg --roles-only --no-role-passwords > "$ROOT/backups/roles.sql"
+docker exec $P-postgres-1 pg_dump -U erg -d erg --format=custom > "$DUMP"
+docker exec $P-postgres-1 pg_dumpall -U erg --roles-only --no-role-passwords > "$ROOT/backups/roles.sql"
 chmod 600 "$DUMP" "$ROOT/backups/roles.sql"
 find "$ROOT/backups" -name 'erg-pre-*.dump' -mtime +30 -delete
 
 log "rehearse on a restored copy"
-N=erg-rehearsal PW=$(openssl rand -hex 16)
+N=$P-rehearsal PW=$(openssl rand -hex 16)
 cleanup() { docker rm -f -v $N-pg $N-redis $N-app >/dev/null 2>&1 || true; docker network rm $N >/dev/null 2>&1 || true; }
 cleanup; trap cleanup EXIT
 docker network create --internal $N >/dev/null
@@ -152,21 +162,21 @@ wait_healthy $N-app
 docker logs $N-app 2>&1 | grep -E 'Successfully applied|is up to date|Started ' | cut -c1-200
 cleanup; trap - EXIT
 
-log "switch production to $IMAGE"
-PREVIOUS=$(docker inspect -f '{{.Config.Image}}' erg-backend-1 2>/dev/null || true)
-SWITCHED=1 # from here .env.production names the new image, even if the container is not replaced yet
+log "switch $LABEL to $IMAGE"
+PREVIOUS=$(docker inspect -f '{{.Config.Image}}' $P-backend-1 2>/dev/null || true)
+SWITCHED=1 # from here the env file names the new image, even if the container is not replaced yet
 sed -i "s|^ERG_APP_IMAGE=.*|ERG_APP_IMAGE=$IMAGE|" "$ENV_FILE"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$IMAGE" ] && sed -i "s|^ERG_ROLLBACK_IMAGE=.*|ERG_ROLLBACK_IMAGE=$PREVIOUS|" "$ENV_FILE"
 $C config --quiet
 $C up -d --no-deps backend
-wait_healthy erg-backend-1
+wait_healthy $P-backend-1
 # Start whatever is not running yet (first install, a new service in this commit); never recreates a running one.
 $C up -d --no-recreate
 # Single-file bind mounts keep the old inode after the unpack, so these must be recreated to see new config.
-$C up -d --no-deps --force-recreate nginx alertmanager prometheus grafana node-exporter
-wait_healthy erg-nginx-1
+$C up -d --no-deps --force-recreate $RECREATE
+wait_healthy $P-nginx-1
 # The frontend's nginx resolved "nginx" once at start; the recreate above may have given it a new address.
-docker restart erg-system-fe >/dev/null 2>&1 || true
-docker logs erg-backend-1 2>&1 | grep -E 'Successfully applied|is up to date' | cut -c1-200
+docker restart "$FE" >/dev/null 2>&1 || true
+docker logs $P-backend-1 2>&1 | grep -E 'Successfully applied|is up to date' | cut -c1-200
 log "deployed $SHA (previous image: ${PREVIOUS:-none}, backup: $DUMP)"
 notify "✅ Deploy ${SHA:0:7} xong sau $((SECONDS / 60)) phút, backend và nginx đã healthy. Bản trước: ${PREVIOUS:-không có} (quay lại bằng /rollback)."
