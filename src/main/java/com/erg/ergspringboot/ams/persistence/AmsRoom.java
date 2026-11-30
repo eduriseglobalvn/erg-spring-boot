@@ -4,6 +4,7 @@ import com.erg.ergspringboot.model.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -32,4 +33,8 @@ public class AmsRoom extends BaseEntity {
 
     @Column(name = "grid_cols", nullable = false)
     private Integer gridCols = 0;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 }

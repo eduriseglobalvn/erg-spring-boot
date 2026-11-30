@@ -4,6 +4,7 @@ import com.erg.ergspringboot.model.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -39,4 +40,17 @@ public class AmsContract extends BaseEntity {
 
     @Column(name = "status", nullable = false)
     private String status;
+
+    @Column(name = "document_file_id")
+    private String documentFileId;
+
+    @Column(name = "document_url")
+    private String documentUrl;
+
+    @Column(name = "document_name")
+    private String documentName;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 }

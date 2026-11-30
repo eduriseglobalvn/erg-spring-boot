@@ -36,4 +36,18 @@ public interface AmsAssetRepository extends JpaRepository<AmsAsset, String>, Jpa
     @Query("select count(distinct a.schoolId) from AmsAsset a where a.tenantId = :tenantId"
             + " and a.schoolId is not null and a.status in ('deployed', 'in_repair')")
     long countOnboardedSchools(@Param("tenantId") String tenantId);
+
+    List<AmsAsset> findByTenantIdAndSchoolIdIsNotNull(String tenantId);
+
+    List<AmsAsset> findByTenantIdAndRoomIdIn(String tenantId, Collection<String> roomIds);
+
+    List<AmsAsset> findByTenantIdAndSchoolIdAndStatusIn(String tenantId, String schoolId, Collection<String> statuses);
+
+    long countByTenantIdAndContractId(String tenantId, String contractId);
+
+    boolean existsByTenantIdAndRoomId(String tenantId, String roomId);
+
+    @Query("select a.contractId, count(a) from AmsAsset a where a.tenantId = :tenantId and a.contractId is not null"
+            + " group by a.contractId")
+    List<Object[]> countByContract(@Param("tenantId") String tenantId);
 }
