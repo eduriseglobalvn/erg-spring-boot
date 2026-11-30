@@ -234,7 +234,8 @@ public class MovementService {
         doc.setTenantId(actor.tenantId());
         doc.setCode(codes.yearly(actor.tenantId(), "minutes", "BB", now.atZoneSameInstant(AssetMapper.VIETNAM).getYear()));
         doc.setMovementId(m.getId());
-        doc.setTitle("Biên bản " + verb(m.getKind()) + " " + found.size() + " thiết bị · " + ("recall".equals(m.getKind()) ? m.getFromLabel() : m.getToLabel()));
+        String place = "recall".equals(m.getKind()) ? m.getFromLabel() : m.getToLabel();
+        doc.setTitle("Biên bản " + verb(m.getKind()) + " " + found.size() + " thiết bị · " + place);
         doc.setSignedAt(now);
         doc.setSignerName(signer);
         if (minutesPdf != null) {
