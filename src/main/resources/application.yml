@@ -105,9 +105,9 @@ spring:
             required: ${SPRING_MAIL_STARTTLS_REQUIRED:false}
   servlet:
     multipart:
-      # A punch selfie may be 2 MB (PunchPhotoService.MAX_BYTES); the request adds a few small form fields.
-      max-file-size: 2MB
-      max-request-size: 3MB
+      # Punch selfies and AMS photos are held to 2 MB by their services; AMS contract scans and minutes PDFs may be 10 MB.
+      max-file-size: 10MB
+      max-request-size: 12MB
   task:
     scheduling:
       pool:
