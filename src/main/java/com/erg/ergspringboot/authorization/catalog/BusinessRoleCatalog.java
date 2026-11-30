@@ -106,17 +106,20 @@ public final class BusinessRoleCatalog {
                     List.of("Quản lý tài sản, lô mua, tem QR, cấp phát, sự cố, kiểm kê", "Xoá tài sản", "Xem giá trị và khấu hao",
                             "Xem nhật ký, quản lý người dùng và quy tắc danh mục"),
                     List.of("Dùng LMS, CRM hay phân quyền hệ thống"), false,
-                    union(amsPermissions(true, true, true, true), Set.of("ams.workspace.access"), SELF_SERVICE)),
+                    union(amsPermissions(true, true, true, true),
+                            Set.of("ams.workspace.access", "timekeeping.self", "timekeeping.approve"), SELF_SERVICE)),
             new BusinessRole(AMS_MANAGER, "ams_manager", "Quản lý tài sản IT",
                     "Quản lý tài sản IT kể cả xoá và tài chính, không xem nhật ký hay quản lý người dùng.",
                     List.of("Quản lý tài sản, lô mua, tem QR, cấp phát, sự cố, kiểm kê", "Xoá tài sản", "Xem giá trị và khấu hao"),
                     List.of("Xem nhật ký, quản lý người dùng và quy tắc danh mục"), false,
-                    union(amsPermissions(true, true, true, false), Set.of("ams.workspace.access"), SELF_SERVICE)),
+                    union(amsPermissions(true, true, true, false),
+                            Set.of("ams.workspace.access", "timekeeping.self", "timekeeping.approve"), SELF_SERVICE)),
             new BusinessRole(AMS_STAFF, "ams_staff", "Nhân viên IT",
                     "Làm việc hằng ngày với tài sản IT: thêm, sửa, cấp phát, quét tem, báo và xử lý sự cố.",
                     List.of("Thêm, sửa tài sản và cấp phát", "Ghép tem QR, kiểm kê, xử lý sự cố"),
                     List.of("Xoá tài sản", "Xem giá trị và khấu hao", "Xem nhật ký hay quản lý người dùng"), false,
-                    union(amsPermissions(true, false, false, false), Set.of("ams.workspace.access"), SELF_SERVICE)));
+                    union(amsPermissions(true, false, false, false),
+                            Set.of("ams.workspace.access", "timekeeping.self"), SELF_SERVICE)));
 
     private BusinessRoleCatalog() {
     }

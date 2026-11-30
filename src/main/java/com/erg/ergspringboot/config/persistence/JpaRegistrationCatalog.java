@@ -16,6 +16,7 @@ public final class JpaRegistrationCatalog {
     public static final String REPOSITORY_SCAN_ROOT = "com.erg.ergspringboot";
 
     private static final List<Module> MODULES = List.of(
+            owned("ams", 13, 13),
             owned("audit", 1, 1),
             owned("calendar", 4, 4),
             ownedPartiallyManaged("content", 4, 1, ContentLifecycleTransition.class.getName()),

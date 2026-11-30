@@ -335,6 +335,8 @@ ams.manage
 ams.read
 ams.workspace.access
 profile.self
+timekeeping.approve
+timekeeping.self
 
 ## role_ams_manager
 account.self.password.change
@@ -348,6 +350,8 @@ ams.manage
 ams.read
 ams.workspace.access
 profile.self
+timekeeping.approve
+timekeeping.self
 
 ## role_ams_staff
 account.self.password.change
@@ -359,4 +363,5 @@ ams.manage
 ams.read
 ams.workspace.access
 profile.self
+timekeeping.self
 

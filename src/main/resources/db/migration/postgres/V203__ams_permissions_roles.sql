@@ -60,7 +60,11 @@ FROM (VALUES
     ('role_ams_admin', 'ams.finance'), ('role_ams_admin', 'ams.admin'), ('role_ams_admin', 'ams.workspace.access'),
     ('role_ams_manager', 'ams.read'), ('role_ams_manager', 'ams.manage'), ('role_ams_manager', 'ams.delete'),
     ('role_ams_manager', 'ams.finance'), ('role_ams_manager', 'ams.workspace.access'),
-    ('role_ams_staff', 'ams.read'), ('role_ams_staff', 'ams.manage'), ('role_ams_staff', 'ams.workspace.access')
+    ('role_ams_staff', 'ams.read'), ('role_ams_staff', 'ams.manage'), ('role_ams_staff', 'ams.workspace.access'),
+    -- the AMS portal's own timekeeping screens
+    ('role_ams_admin', 'timekeeping.self'), ('role_ams_admin', 'timekeeping.approve'),
+    ('role_ams_manager', 'timekeeping.self'), ('role_ams_manager', 'timekeeping.approve'),
+    ('role_ams_staff', 'timekeeping.self')
 ) AS g(role_id, permission_name)
 JOIN permissions p ON p.name = g.permission_name
 WHERE EXISTS (SELECT 1 FROM roles r WHERE r.id = g.role_id)

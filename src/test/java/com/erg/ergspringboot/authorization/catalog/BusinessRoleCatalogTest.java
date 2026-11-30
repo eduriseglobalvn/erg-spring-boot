@@ -38,6 +38,9 @@ class BusinessRoleCatalogTest {
                 .contains("ams.read", "ams.manage", "ams.delete", "ams.finance", "ams.admin", "ams.workspace.access");
         assertThat(role("role_ams_manager").permissions())
                 .contains("ams.read", "ams.manage", "ams.delete", "ams.finance").doesNotContain("ams.admin");
+        assertThat(role("role_ams_staff").permissions()).contains("ams.read", "ams.manage", "timekeeping.self")
+                .doesNotContain("timekeeping.approve");
+        assertThat(role("role_ams_manager").permissions()).contains("timekeeping.self", "timekeeping.approve");
         assertThat(role("role_ams_staff").permissions()).contains("ams.read", "ams.manage")
                 .doesNotContain("ams.delete", "ams.finance", "ams.admin");
     }
