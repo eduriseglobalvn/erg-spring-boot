@@ -32,11 +32,11 @@ final class AmsWeb {
     }
 
     static byte[] bytes(MultipartFile file) {
-        if (file == null || file.isEmpty()) throw AmsException.invalid("Thiếu ảnh");
+        if (file == null || file.isEmpty()) throw AmsException.invalid("Thiếu tệp");
         try {
             return file.getBytes();
         } catch (IOException unreadable) {
-            throw new AmsException(HttpStatus.BAD_REQUEST, "AMS_INVALID_VALUE", "Ảnh không đọc được");
+            throw new AmsException(HttpStatus.BAD_REQUEST, "AMS_INVALID_VALUE", "Tệp không đọc được");
         }
     }
 }

@@ -43,16 +43,18 @@ public class CaptureService {
     private final AmsAssetRepository assets;
     private final EducationUnitRepository schools;
     private final EventRecorder recorder;
+    private final ActivityLog activity;
     private final Clock clock;
 
     CaptureService(AmsCaptureSessionRepository sessions, AmsCaptureRowRepository rows, AmsRoomRepository rooms,
-            AmsAssetRepository assets, EducationUnitRepository schools, EventRecorder recorder, Clock clock) {
+            AmsAssetRepository assets, EducationUnitRepository schools, EventRecorder recorder, ActivityLog activity, Clock clock) {
         this.sessions = sessions;
         this.rows = rows;
         this.rooms = rooms;
         this.assets = assets;
         this.schools = schools;
         this.recorder = recorder;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -72,6 +74,7 @@ public class CaptureService {
         session.setExpiresAt(OffsetDateTime.now(clock).plus(LIFETIME));
         session.setCreatedBy(actor.userId());
         sessions.save(session);
+        activity.record(actor, "capture.create", "capture_session", session.getId(), "Mở phiên quét " + session.getCode());
         return view(actor, session);
     }
 

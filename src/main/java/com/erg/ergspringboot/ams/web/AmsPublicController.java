@@ -15,13 +15,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class AmsPublicController {
 
     private final AmsOperations ams;
+    private final QrRateLimit limit;
 
-    public AmsPublicController(AmsOperations ams) {
+    public AmsPublicController(AmsOperations ams, QrRateLimit limit) {
         this.ams = ams;
+        this.limit = limit;
     }
 
+    /** Rate limited per client address: the token is 128 random bits, so the limit only stops enumeration and scraping. */
     @GetMapping(AmsPaths.PUBLIC_QR + "/{token}")
-    public ApiResponse<PublicAsset> scan(@PathVariable String token, HttpServletRequest request) {
+    public ApiResponse<PublicAsset> scanPublicQr(@PathVariable String token, HttpServletRequest request) {
+        limit.check(request.getRemoteAddr());
         return ok("Asset loaded", ams.publicAssetByQr(token), request);
     }
 }

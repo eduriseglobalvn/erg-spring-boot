@@ -9,6 +9,7 @@ import com.erg.ergspringboot.ams.persistence.AmsAssetEventRepository;
 import com.erg.ergspringboot.ams.persistence.AmsAssetRepository;
 import com.erg.ergspringboot.ams.persistence.AmsCategory;
 import com.erg.ergspringboot.ams.persistence.AmsCategoryRepository;
+import com.erg.ergspringboot.ams.persistence.AmsIncidentRepository;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import com.erg.ergspringboot.utils.IdGenerator;
 import java.time.Clock;
@@ -32,14 +33,16 @@ public class OverviewService {
     private final AmsCategoryRepository categories;
     private final AmsAssetRepository assets;
     private final AmsAssetEventRepository events;
+    private final AmsIncidentRepository incidents;
     private final EducationUnitRepository schools;
     private final Clock clock;
 
     OverviewService(AmsCategoryRepository categories, AmsAssetRepository assets, AmsAssetEventRepository events,
-            EducationUnitRepository schools, Clock clock) {
+            AmsIncidentRepository incidents, EducationUnitRepository schools, Clock clock) {
         this.categories = categories;
         this.assets = assets;
         this.events = events;
+        this.incidents = incidents;
         this.schools = schools;
         this.clock = clock;
     }
@@ -58,7 +61,6 @@ public class OverviewService {
 
     /**
      * Book value sums every costed asset in memory (a few thousand rows at most per tenant).
-     * Open incidents are counted by the incident part of AMS and stay 0 until it exists.
      */
     @Transactional(readOnly = true)
     public Dashboard dashboard(Actor actor) {
@@ -82,6 +84,6 @@ public class OverviewService {
                 assets.countByTenantIdAndStatus(tenant, AssetStatus.DEPLOYED.wire()),
                 assets.countByTenantIdAndStatus(tenant, AssetStatus.IN_STOCK.wire()),
                 assets.countByTenantIdAndStatus(tenant, AssetStatus.IN_REPAIR.wire()),
-                bookValue, 0, assets.countOnboardedSchools(tenant), schoolsTotal, recent);
+                bookValue, incidents.countByTenantIdAndStatusNot(tenant, "resolved"), assets.countOnboardedSchools(tenant), schoolsTotal, recent);
     }
 }

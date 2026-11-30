@@ -43,15 +43,17 @@ public class OnboardService {
     private final EducationUnitRepository schools;
     private final CodeGenerator codes;
     private final EventRecorder recorder;
+    private final ActivityLog activity;
 
     OnboardService(AmsAssetRepository assets, AmsCategoryRepository categories, AmsRoomRepository rooms,
-            EducationUnitRepository schools, CodeGenerator codes, EventRecorder recorder) {
+            EducationUnitRepository schools, CodeGenerator codes, EventRecorder recorder, ActivityLog activity) {
         this.assets = assets;
         this.categories = categories;
         this.rooms = rooms;
         this.schools = schools;
         this.codes = codes;
         this.recorder = recorder;
+        this.activity = activity;
     }
 
     @Transactional
@@ -110,6 +112,7 @@ public class OnboardService {
         }
         assets.saveAll(created);
         recorder.recordAll(actor, created, EventKind.CREATED, "Ghi sổ khi tiếp nhận tại " + school.getName(), null);
+        activity.record(actor, "asset.onboard", "school", school.getId(), "Ghi sổ " + created.size() + " máy tại " + school.getName());
         return new OnboardResult(created.size(), skipped);
     }
 

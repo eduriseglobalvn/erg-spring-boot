@@ -90,4 +90,97 @@ public final class AmsViews {
     public record OnboardRow(String model, String serial, Long cost, String categoryId, Integer seatNo) {}
 
     public record Onboard(String schoolId, String roomId, LocalDate handoverDate, List<OnboardRow> rows) {}
+
+    // ---- schools, rooms, contracts ----
+
+    /** {@code onboardState}: not_started, in_book, labelling, reconciled. Money is null without ams.finance. */
+    public record School(
+            String id, String name, String address, int roomCount, long assetCount, Long bookValue, int contractCount,
+            long openIncidents, String onboardState) {}
+
+    /** {@code state}: ok, warn (label not paired or no serial), error (in repair, lost or open incident), empty. */
+    public record Seat(int seatNo, List<String> assetIds, String state) {}
+
+    public record Room(String id, String schoolId, String name, int seatCount, int rows, int cols, List<Seat> seats) {}
+
+    /** Create needs a name; on edit a null field stays as it is. */
+    public record RoomInput(String name, Integer seatCount, Integer rows, Integer cols) {}
+
+    /** {@code documentUrl}/{@code documentName} are additive: the scanned contract on Google Drive, when uploaded. */
+    public record Contract(
+            String id, String code, String kind, String schoolId, String schoolName, LocalDate startDate,
+            LocalDate endDate, long assetCount, Long monthlyFee, String status, String documentUrl,
+            String documentName) {}
+
+    /** Create needs kind, schoolId and startDate; on edit a null field stays as it is. */
+    public record ContractInput(
+            String kind, String schoolId, LocalDate startDate, LocalDate endDate, Long monthlyFee, String status) {}
+
+    // ---- movements ----
+
+    /** {@code signatureUrl} (five minute link) is only filled on the single-movement read. */
+    public record Movement(
+            String id, String code, String kind, String status, String fromLabel, String toLabel, String schoolId,
+            int assetCount, OffsetDateTime createdAt, String createdByName, String minutesId, String signatureUrl) {}
+
+    /** {@code toName} is the borrower of a lend; {@code roomId} the room a handover or transfer lands in. */
+    public record MovementInput(
+            String kind, String schoolId, List<String> assetIds, String contractId, String roomId, String note,
+            String toName) {}
+
+    public record MovementStatusChange(String status) {}
+
+    public record Minutes(
+            String id, String code, String movementId, String title, OffsetDateTime signedAt, String signerName,
+            String fileUrl) {}
+
+    // ---- incidents, audits, tasks ----
+
+    public record Incident(
+            String id, String code, String assetId, String assetCode, String schoolName, String title, String severity,
+            String status, OffsetDateTime reportedAt, String reporterName, String assigneeName, String source) {}
+
+    /** {@code photoCount} is accepted for the portal but photos of incidents are not stored. {@code source} defaults to staff. */
+    public record IncidentInput(String assetId, String title, String severity, Integer photoCount, String source) {}
+
+    public record IncidentPatch(String status, String assigneeName, String severity) {}
+
+    public record AuditRound(
+            String id, String code, String schoolId, String schoolName, String status, int expected, int found,
+            int missing, int extra, LocalDate dueDate) {}
+
+    public record AuditRoundInput(String schoolId, LocalDate dueDate) {}
+
+    public record AuditScanInput(String roundId, String roomId, String assetCode) {}
+
+    public record Task(
+            String id, String kind, String title, String schoolName, OffsetDateTime dueAt, String status, String refId) {}
+
+    public record TaskPatch(String status) {}
+
+    // ---- finance and admin ----
+
+    public record DepreciationRow(
+            String assetId, String assetCode, String categoryName, long cost, long monthly, long accumulated,
+            long bookValue, String schoolName) {}
+
+    public record DepreciationSummary(
+            String period, boolean closed, long totalCost, long accumulated, long bookValue, long thisMonth) {}
+
+    public record DepreciationReport(DepreciationSummary summary, List<DepreciationRow> rows) {}
+
+    public record SheetLink(
+            String id, String title, String url, List<String> tabs, OffsetDateTime lastRunAt, String lastStatus,
+            String schedule) {}
+
+    public record SheetLinkInput(String title, String url, List<String> tabs, String schedule) {}
+
+    /** {@code role}: admin, manager or it_staff. {@code schoolNames} stays empty: users are not scoped to schools yet. */
+    public record RoleUser(String id, String name, String email, String role, List<String> schoolNames) {}
+
+    public record ActivityEntry(
+            String id, OffsetDateTime at, String actorId, String actorName, String action, String targetType,
+            String targetId, String summary) {}
+
+    public record ActivityPage(List<ActivityEntry> items, long total) {}
 }

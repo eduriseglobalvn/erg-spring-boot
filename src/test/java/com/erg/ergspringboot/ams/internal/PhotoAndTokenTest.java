@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class PhotoAndTokenTest {
 
     private final PhotoService photos = new PhotoService(mock(PrivateObjectStorage.class), mock(AmsPhotoRepository.class),
-            mock(AmsAssetRepository.class), Clock.fixed(Instant.parse("2026-11-30T01:00:00Z"), ZoneOffset.UTC));
+            mock(AmsAssetRepository.class), mock(ActivityLog.class), Clock.fixed(Instant.parse("2026-11-30T01:00:00Z"), ZoneOffset.UTC));
 
     private static byte[] padded(int... head) {
         byte[] bytes = new byte[32];

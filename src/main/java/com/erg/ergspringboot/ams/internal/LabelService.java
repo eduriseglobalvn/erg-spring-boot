@@ -35,15 +35,17 @@ public class LabelService {
     private final AmsPrintJobItemRepository items;
     private final CodeGenerator codes;
     private final EventRecorder recorder;
+    private final ActivityLog activity;
     private final Clock clock;
 
     LabelService(AmsAssetRepository assets, AmsPrintJobRepository jobs, AmsPrintJobItemRepository items,
-            CodeGenerator codes, EventRecorder recorder, Clock clock) {
+            CodeGenerator codes, EventRecorder recorder, ActivityLog activity, Clock clock) {
         this.assets = assets;
         this.jobs = jobs;
         this.items = items;
         this.codes = codes;
         this.recorder = recorder;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -79,7 +81,10 @@ public class LabelService {
             jobCode = jobs.findById(item.getJobId()).map(AmsPrintJob::getCode).orElse(jobCode);
         }
         items.saveAll(open);
-        if (!already) recorder.record(actor, asset, EventKind.LABEL_PAIRED, "Ghép tem với serial " + serial, jobCode);
+        if (!already) {
+            recorder.record(actor, asset, EventKind.LABEL_PAIRED, "Ghép tem với serial " + serial, jobCode);
+            activity.record(actor, "label.pair", "asset", asset.getId(), "Ghép tem " + asset.getCode());
+        }
     }
 
     @Transactional
@@ -114,6 +119,7 @@ public class LabelService {
         }).toList();
         items.saveAll(rows);
         assets.saveAll(found);
+        activity.record(actor, "label.print", "print_job", job.getId(), "In " + rows.size() + " tem (" + job.getCode() + ")");
         return view(job, counts(actor).getOrDefault(job.getId(), Map.of()), rows.size());
     }
 

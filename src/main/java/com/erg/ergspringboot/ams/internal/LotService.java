@@ -41,15 +41,17 @@ public class LotService {
     private final AmsCategoryRepository categories;
     private final CodeGenerator codes;
     private final EventRecorder recorder;
+    private final ActivityLog activity;
 
     LotService(AmsLotRepository lots, AmsLotLineRepository lines, AmsAssetRepository assets,
-            AmsCategoryRepository categories, CodeGenerator codes, EventRecorder recorder) {
+            AmsCategoryRepository categories, CodeGenerator codes, EventRecorder recorder, ActivityLog activity) {
         this.lots = lots;
         this.lines = lines;
         this.assets = assets;
         this.categories = categories;
         this.codes = codes;
         this.recorder = recorder;
+        this.activity = activity;
     }
 
     @Transactional(readOnly = true)
@@ -115,6 +117,7 @@ public class LotService {
         lines.saveAll(saved);
         assets.saveAll(created);
         recorder.recordAll(actor, created, EventKind.CREATED, "Nhập kho từ lô " + lot.getCode(), lot.getCode());
+        activity.record(actor, "lot.create", "lot", lot.getId(), "Nhập lô " + lot.getCode() + ", " + created.size() + " thiết bị");
         return view(lot, saved, actor);
     }
 

@@ -49,11 +49,12 @@ public class AssetService {
     private final AssetMapper mapper;
     private final EventRecorder recorder;
     private final PhotoService photos;
+    private final ActivityLog activity;
     private final Clock clock;
 
     AssetService(AmsAssetRepository assets, AmsAssetEventRepository events, AmsCategoryRepository categories,
             AmsContractRepository contracts, EducationUnitRepository schools, AssetMapper mapper,
-            EventRecorder recorder, PhotoService photos, Clock clock) {
+            EventRecorder recorder, PhotoService photos, ActivityLog activity, Clock clock) {
         this.assets = assets;
         this.events = events;
         this.categories = categories;
@@ -62,6 +63,7 @@ public class AssetService {
         this.mapper = mapper;
         this.recorder = recorder;
         this.photos = photos;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -155,6 +157,7 @@ public class AssetService {
         if (!changed.isEmpty()) {
             assets.save(asset);
             recorder.record(actor, asset, EventKind.EDITED, "Cập nhật: " + String.join(", ", changed), null);
+            activity.record(actor, "asset.update", "asset", asset.getId(), "Sửa " + asset.getCode() + ": " + String.join(", ", changed));
         }
         return mapper.view(asset, actor);
     }
@@ -167,6 +170,7 @@ public class AssetService {
         }
         photos.forgetAsset(actor, asset.getId());
         assets.delete(asset);
+        activity.record(actor, "asset.delete", "asset", id, "Xoá " + asset.getCode());
     }
 
     /** All or nothing: one missing id rejects the whole call. Retrying the same call changes nothing more. */
@@ -192,6 +196,7 @@ public class AssetService {
         if (changed.isEmpty()) throw AmsException.invalid("Không có thay đổi nào");
         assets.saveAll(found.values());
         recorder.recordAll(actor, found.values(), EventKind.EDITED, "Sửa hàng loạt: " + String.join(", ", changed), null);
+        activity.record(actor, "asset.bulk", "asset", "bulk", "Sửa hàng loạt " + found.size() + " tài sản: " + String.join(", ", changed));
     }
 
     /** Fields editable one by one and in bulk. Money fields need ams.finance. */

@@ -32,12 +32,15 @@ public class PhotoService {
     private final PrivateObjectStorage storage;
     private final AmsPhotoRepository photos;
     private final AmsAssetRepository assets;
+    private final ActivityLog activity;
     private final Clock clock;
 
-    PhotoService(PrivateObjectStorage storage, AmsPhotoRepository photos, AmsAssetRepository assets, Clock clock) {
+    PhotoService(PrivateObjectStorage storage, AmsPhotoRepository photos, AmsAssetRepository assets, ActivityLog activity,
+            Clock clock) {
         this.storage = storage;
         this.photos = photos;
         this.assets = assets;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -45,15 +48,7 @@ public class PhotoService {
     public PhotoView store(Actor actor, String assetId, byte[] bytes) {
         assets.findByIdAndTenantId(assetId, actor.tenantId())
                 .orElseThrow(() -> AmsException.notFound("AMS_ASSET_NOT_FOUND", "Không tìm thấy tài sản"));
-        String key = keyFor(actor.tenantId(), bytes);
-        storage.put(key, bytes, contentType(key));
-        // A rolled-back request must not leave the object behind.
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) discard(List.of(key));
-            }
-        });
+        String key = putObject(actor.tenantId(), bytes);
         AmsPhoto photo = new AmsPhoto();
         photo.setTenantId(actor.tenantId());
         photo.setAssetId(assetId);
@@ -62,7 +57,25 @@ public class PhotoService {
         photo.setSizeBytes(bytes.length);
         photo.setUploadedBy(actor.userId());
         photos.save(photo);
+        activity.record(actor, "asset.photo", "asset", assetId, "Thêm ảnh tài sản");
         return view(photo);
+    }
+
+    /** Validates the image, stores it in the private bucket and removes it again if the surrounding transaction rolls back. */
+    String putObject(String tenantId, byte[] bytes) {
+        String key = keyFor(tenantId, bytes);
+        storage.put(key, bytes, contentType(key));
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) discard(List.of(key));
+            }
+        });
+        return key;
+    }
+
+    String presign(String key) {
+        return storage.presignGet(key, URL_TTL).toString();
     }
 
     @Transactional(readOnly = true)
