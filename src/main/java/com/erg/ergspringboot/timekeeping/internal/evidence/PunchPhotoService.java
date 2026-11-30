@@ -1,5 +1,7 @@
 package com.erg.ergspringboot.timekeeping.internal.evidence;
 
+import com.erg.ergspringboot.platform.storage.LocalPrivateObjectStorage;
+import com.erg.ergspringboot.platform.storage.PrivateObjectStorage;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.platform.security.ErgPolicyService;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
