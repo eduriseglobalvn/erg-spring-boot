@@ -48,9 +48,19 @@ class WorkspaceCapabilityMapperTest {
     }
 
     @Test
+    void amsWorkspaceOpensOnlyWithItsOwnAccessPermission() {
+        assertEquals(java.util.List.of("AMS"), WorkspaceCapabilityMapper.canonicalWorkspacesFromVerifiedGrants(
+                java.util.List.of(), java.util.List.of("ams.workspace.access", "ams.read"), java.util.List.of()));
+        assertEquals(java.util.List.of(), WorkspaceCapabilityMapper.canonicalWorkspacesFromVerifiedGrants(
+                java.util.List.of(), java.util.List.of("ams.read", "ams.manage"), java.util.List.of()));
+        assertEquals(java.util.List.of("ams"), WorkspaceCapabilityMapper.legacyPortalsFor(
+                java.util.List.of(), java.util.List.of(), java.util.List.of("ams.workspace.access")));
+    }
+
+    @Test
     void wildcardProjectsEveryWorkspaceOnlyForAPlatformWidePrincipal() {
         assertEquals(
-                java.util.List.of("ADMIN", "CRM", "STUDENT", "TEACHER"),
+                java.util.List.of("ADMIN", "AMS", "CRM", "STUDENT", "TEACHER"),
                 WorkspaceCapabilityMapper.canonicalWorkspaces(
                         java.util.List.of(), java.util.List.of("system.super_admin"), java.util.List.of("*")));
         assertEquals(java.util.List.of(), WorkspaceCapabilityMapper.canonicalWorkspaces(

@@ -14,6 +14,7 @@ public enum PermissionFunction {
     ACCOUNTS_STAFF("Tài khoản & nhân viên"),
     AUTHORIZATION("Phân quyền"),
     CRM("CRM"),
+    AMS("Tài sản IT"),
     AUDIT("Nhật ký"),
     WEBSITE_CONTENT("Website & nội dung"),
     SYSTEM("Hệ thống");

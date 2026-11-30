@@ -3,7 +3,7 @@ package com.erg.ergspringboot.authorization.catalog;
 import java.util.List;
 import java.util.Set;
 
-/** One of the seven business roles. {@code id} is roles.id, {@code code} is roles.name (the technical code). */
+/** One of the business roles. {@code id} is roles.id, {@code code} is roles.name (the technical code). */
 public record BusinessRole(
         String id,
         String code,

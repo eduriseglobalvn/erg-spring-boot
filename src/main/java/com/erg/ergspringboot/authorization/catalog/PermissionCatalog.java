@@ -74,6 +74,10 @@ public final class PermissionCatalog {
                 "timekeeping.read");
         add(list, PermissionFunction.TIMEKEEPING, PermissionKind.SUA,
                 "timekeeping.manage", "timekeeping.approve");
+        add(list, PermissionFunction.AMS, PermissionKind.XEM,
+                "ams.read");
+        add(list, PermissionFunction.AMS, PermissionKind.SUA,
+                "ams.manage", "ams.delete", "ams.finance", "ams.admin");
         add(list, PermissionFunction.NOTIFICATIONS, PermissionKind.XEM,
                 "notifications.read", "lms.notification.read");
         add(list, PermissionFunction.NOTIFICATIONS, PermissionKind.SUA,
@@ -106,6 +110,8 @@ public final class PermissionCatalog {
                 "account.self.read", "account.self.update", "account.self.password.change", "account.self.recovery_email.update", "account.self.sessions.read", "profile.self");
         add(list, PermissionFunction.TIMEKEEPING, PermissionKind.WORKSPACE,
                 "timekeeping.self");
+        add(list, PermissionFunction.AMS, PermissionKind.WORKSPACE,
+                "ams.workspace.access");
         add(list, PermissionFunction.NOTIFICATIONS, PermissionKind.WORKSPACE,
                 "lms.notification.preferences.update");
         add(list, PermissionFunction.ELEARNING, PermissionKind.WORKSPACE,
