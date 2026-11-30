@@ -44,7 +44,7 @@ public class AmsAssetController {
 
     @GetMapping("/assets")
     @AmsRead
-    public ApiResponse<Page<Asset>> list(@RequestParam(required = false) String q,
+    public ApiResponse<Page<Asset>> listAssets(@RequestParam(required = false) String q,
             @RequestParam(required = false) String status, @RequestParam(required = false) String categoryId,
             @RequestParam(required = false) String schoolId, @RequestParam(required = false) String roomId,
             @RequestParam(required = false) String lotId, @RequestParam(required = false) String ownership,
@@ -56,45 +56,45 @@ public class AmsAssetController {
 
     @GetMapping("/assets/{id}")
     @AmsRead
-    public ApiResponse<Asset> get(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<Asset> getAsset(@PathVariable String id, HttpServletRequest request) {
         return ok("Asset loaded", ams.asset(principal(), id), request);
     }
 
     @PatchMapping("/assets/{id}")
     @AmsManage
-    public ApiResponse<Asset> patch(@PathVariable String id, @RequestBody AssetPatch patch, HttpServletRequest request) {
+    public ApiResponse<Asset> patchAsset(@PathVariable String id, @RequestBody AssetPatch patch, HttpServletRequest request) {
         return ok("Asset updated", ams.patchAsset(principal(), id, patch), request);
     }
 
     @DeleteMapping("/assets/{id}")
     @AmsDelete
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable String id) {
+    public void deleteAsset(@PathVariable String id) {
         ams.deleteAsset(principal(), id);
     }
 
     @GetMapping("/assets/{id}/events")
     @AmsRead
-    public ApiResponse<List<AssetEvent>> events(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<List<AssetEvent>> assetEvents(@PathVariable String id, HttpServletRequest request) {
         return ok("Asset history loaded", ams.assetEvents(principal(), id), request);
     }
 
     @PostMapping("/assets/bulk")
     @AmsManage
-    public ApiResponse<Void> bulk(@RequestBody BulkUpdate command, HttpServletRequest request) {
+    public ApiResponse<Void> bulkUpdateAssets(@RequestBody BulkUpdate command, HttpServletRequest request) {
         ams.bulkUpdate(principal(), command);
         return ok("Assets updated", null, request);
     }
 
     @GetMapping("/assets/{id}/photos")
     @AmsRead
-    public ApiResponse<List<PhotoView>> photos(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<List<PhotoView>> assetPhotos(@PathVariable String id, HttpServletRequest request) {
         return ok("Photos loaded", ams.photos(principal(), id), request);
     }
 
     @PostMapping(value = "/assets/{id}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @AmsManage
-    public ApiResponse<PhotoView> addPhoto(@PathVariable String id, @RequestParam("photo") MultipartFile photo,
+    public ApiResponse<PhotoView> addAssetPhoto(@PathVariable String id, @RequestParam("photo") MultipartFile photo,
             HttpServletRequest request) {
         return ok("Photo stored", ams.addPhoto(principal(), id, AmsWeb.bytes(photo)), request);
     }
@@ -102,7 +102,7 @@ public class AmsAssetController {
     /** Authenticated scan: the full asset, by QR token or printed code. */
     @GetMapping("/qr/{token}")
     @AmsRead
-    public ApiResponse<Asset> byQr(@PathVariable String token, HttpServletRequest request) {
+    public ApiResponse<Asset> getAssetByQr(@PathVariable String token, HttpServletRequest request) {
         return ok("Asset loaded", ams.assetByQr(principal(), token), request);
     }
 }

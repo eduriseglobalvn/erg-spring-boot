@@ -41,25 +41,25 @@ public class AmsStockController {
 
     @GetMapping("/dashboard")
     @AmsRead
-    public ApiResponse<Dashboard> dashboard(HttpServletRequest request) {
+    public ApiResponse<Dashboard> getDashboard(HttpServletRequest request) {
         return ok("Dashboard loaded", ams.dashboard(principal()), request);
     }
 
     @GetMapping("/categories")
     @AmsRead
-    public ApiResponse<List<Category>> categories(HttpServletRequest request) {
+    public ApiResponse<List<Category>> listCategories(HttpServletRequest request) {
         return ok("Categories loaded", ams.categories(principal()), request);
     }
 
     @GetMapping("/lots")
     @AmsRead
-    public ApiResponse<List<Lot>> lots(HttpServletRequest request) {
+    public ApiResponse<List<Lot>> listLots(HttpServletRequest request) {
         return ok("Lots loaded", ams.lots(principal()), request);
     }
 
     @GetMapping("/lots/{id}")
     @AmsRead
-    public ApiResponse<Lot> lot(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<Lot> getLot(@PathVariable String id, HttpServletRequest request) {
         return ok("Lot loaded", ams.lot(principal(), id), request);
     }
 
@@ -71,20 +71,20 @@ public class AmsStockController {
 
     @PostMapping("/labels/pair")
     @AmsManage
-    public ApiResponse<Void> pair(@RequestBody PairLabel command, HttpServletRequest request) {
+    public ApiResponse<Void> pairLabel(@RequestBody PairLabel command, HttpServletRequest request) {
         ams.pairLabel(principal(), command);
         return ok("Label paired", null, request);
     }
 
     @GetMapping("/print-jobs")
     @AmsRead
-    public ApiResponse<List<PrintJob>> printJobs(HttpServletRequest request) {
+    public ApiResponse<List<PrintJob>> listPrintJobs(HttpServletRequest request) {
         return ok("Print jobs loaded", ams.printJobs(principal()), request);
     }
 
     @GetMapping("/print-jobs/{id}")
     @AmsRead
-    public ApiResponse<PrintJob> printJob(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<PrintJob> getPrintJob(@PathVariable String id, HttpServletRequest request) {
         return ok("Print job loaded", ams.printJob(principal(), id), request);
     }
 
@@ -96,7 +96,7 @@ public class AmsStockController {
 
     @GetMapping("/capture-sessions/{id}")
     @AmsRead
-    public ApiResponse<CaptureSession> captureSession(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<CaptureSession> getCaptureSession(@PathVariable String id, HttpServletRequest request) {
         return ok("Capture session loaded", ams.captureSession(principal(), id), request);
     }
 
@@ -109,14 +109,14 @@ public class AmsStockController {
 
     @PostMapping("/capture-sessions/{id}/rows")
     @AmsManage
-    public ApiResponse<CaptureSession> reportCapture(@PathVariable String id, @RequestBody CaptureRowInput row,
+    public ApiResponse<CaptureSession> reportCaptureRow(@PathVariable String id, @RequestBody CaptureRowInput row,
             HttpServletRequest request) {
         return ok("Capture row stored", ams.reportCapture(principal(), id, row), request);
     }
 
     @PostMapping("/onboard")
     @AmsManage
-    public ApiResponse<OnboardResult> onboard(@RequestBody Onboard command, HttpServletRequest request) {
+    public ApiResponse<OnboardResult> onboardAssets(@RequestBody Onboard command, HttpServletRequest request) {
         return ok("Assets onboarded", ams.onboard(principal(), command), request);
     }
 }
