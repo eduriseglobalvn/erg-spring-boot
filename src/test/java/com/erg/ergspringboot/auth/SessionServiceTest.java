@@ -150,7 +150,7 @@ class SessionServiceTest {
         );
 
         assertThat(response.portals()).containsExactly("*");
-        assertThat(response.workspaces()).containsExactly("ADMIN", "CRM", "STUDENT", "TEACHER");
+        assertThat(response.workspaces()).containsExactly("ADMIN", "AMS", "CRM", "STUDENT", "TEACHER");
         assertThat(response.tenantId()).isEqualTo("erg");
         assertThat(response.lifecycle().status()).isEqualTo("ACTIVE");
     }
