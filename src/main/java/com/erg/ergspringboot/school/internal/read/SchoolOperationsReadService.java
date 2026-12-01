@@ -170,7 +170,7 @@ public class SchoolOperationsReadService {
                 safeGrade, safeClassName, safeStatus, assignedClassIds(subjectIdsByClass)));
         return new SchoolStudentPage(
                 result.getContent().stream().map(student -> studentResponse(student, classroomById, subjectIdsByClass)).toList(),
-                safePage, safeSize, result.getTotalElements(), result.getTotalPages(), result.hasNext(), result.hasPrevious(), stats);
+                safePage, safeSize, result.getTotalElements(), result.getTotalPages(), result.hasNext(), result.hasPrevious(), stats, null);
     }
 
     // shortcut: allocations of every school year count; filter by the current year once years carry a "2026-2027" key.
@@ -222,7 +222,9 @@ public class SchoolOperationsReadService {
                 student.getBirthday() == null ? null : student.getBirthday().toLocalDate().toString(),
                 classroom == null ? null : classroom.getGrade(), classroom == null ? null : classroom.getName(),
                 student.getParentPhone(), subjectIds, student.getStatus(),
-                student.getMetrics() == null ? null : student.getMetrics().getAverageScore());
+                student.getMetrics() == null ? null : student.getMetrics().getAverageScore(),
+                // Only a student with a login account has a username worth handing out.
+                student.getAuthUserId() == null ? null : student.getUsername());
     }
 
     private SchoolSubject subjectResponse(CurriculumSubject subject, Map<String, Long> studentsBySubject) {
