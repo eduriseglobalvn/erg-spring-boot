@@ -147,6 +147,10 @@ public class Quiz extends BaseEntity {
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 
+    /** When the owning teacher shared it with the tenant's other teachers; null while private. */
+    @Column(name = "shared_at")
+    private OffsetDateTime sharedAt;
+
     @jakarta.persistence.Version
     @Column(name = "record_version", nullable = false)
     private Long recordVersion = 0L;

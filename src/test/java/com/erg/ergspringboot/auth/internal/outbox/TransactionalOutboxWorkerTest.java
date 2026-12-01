@@ -95,6 +95,31 @@ class TransactionalOutboxWorkerTest {
     }
 
     @Test
+    void dispatchesCredentialResetAndPasswordChangedToTheirOwnMails() {
+        OutboxPayloadCipher cipher = new OutboxPayloadCipher("test-key");
+        OffsetDateTime changedAt = OffsetDateTime.parse("2026-12-01T03:46:00Z");
+        OutboxEvent reset = event();
+        reset.setEventType("ACCOUNT_CREDENTIAL_RESET");
+        OutboxEvent changed = event();
+        changed.setEventType("ACCOUNT_PASSWORD_CHANGED");
+        changed.setPayload(Map.of("recipient", "teacher@example.com", "fullName", "Teacher",
+                "secret", cipher.encrypt(changedAt.toString())));
+        when(repository.findDueForUpdate(any(), any(Integer.class))).thenReturn(List.of(reset, changed));
+        when(repository.renewLease(eq("event-1"), eq(TransactionalOutboxWorker.WORKER_ID), any())).thenReturn(1);
+        when(repository.findLeasedForUpdate("event-1", TransactionalOutboxWorker.WORKER_ID))
+                .thenReturn(Optional.of(reset), Optional.of(changed));
+        TransactionalOutboxWorker worker = new TransactionalOutboxWorker(
+                repository, smtp, cipher, new ImmediateTransactionManager());
+
+        worker.runDueBatch();
+
+        verify(smtp).sendCredentialReset("teacher@example.com", "Teacher", "secret");
+        verify(smtp).sendPasswordChanged("teacher@example.com", "Teacher", changedAt);
+        assertThat(reset.getStatus()).isEqualTo("sent");
+        assertThat(changed.getStatus()).isEqualTo("sent");
+    }
+
+    @Test
     void claimStampsPerInstanceOwnerAndSkipsRowsWhoseLeaseWasReclaimed() {
         OutboxEvent event = event();
         when(repository.findDueForUpdate(any(), any(Integer.class))).thenReturn(List.of(event));

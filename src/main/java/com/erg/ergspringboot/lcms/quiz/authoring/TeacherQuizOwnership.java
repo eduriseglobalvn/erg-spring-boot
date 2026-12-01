@@ -24,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A teacher builds quizzes from the bank for their own classes. Such a quiz belongs to that teacher: other teachers
- * neither see nor change it, while the training office (which may publish system quizzes) sees and may delete it.
+ * neither see nor change it unless the owner shares it (then they may view, assign and copy it, never change it), while
+ * the training office (which may publish system quizzes) sees and may delete it.
  */
 @Service
 public class TeacherQuizOwnership {
@@ -84,17 +85,38 @@ public class TeacherQuizOwnership {
         }
     }
 
-    /** A teacher reads (exports) a system quiz or their own, never another teacher's; reported as missing, like a copy source. */
+    /**
+     * Shares the caller's own quiz with every teacher of the tenant, or makes it private again. Only the owner may, so the
+     * training office cannot share a teacher's quiz either. Making it private keeps work already assigned: assigning is
+     * the only step that checks visibility.
+     */
+    @CacheEvict(cacheNames = {"lcmsQuestionBankWorkspace", "lcmsQuizWorkspace"}, allEntries = true)
+    @Transactional
+    public boolean share(String tenantId, String quizId, boolean shared) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Quiz quiz = find(tenantId, quizId);
+        if (authentication == null || !(authentication.getPrincipal() instanceof ErgPrincipal)
+                || !PORTAL_TEACHER.equals(quiz.getPortal()) || !callerId().equals(quiz.getOwnerUserId())) {
+            throw new ForbiddenException("Bạn chỉ chia sẻ được bài do chính mình tạo.");
+        }
+        if (shared != (quiz.getSharedAt() != null)) {
+            quiz.setSharedAt(shared ? java.time.OffsetDateTime.now() : null);
+            quizzes.save(quiz);
+        }
+        return shared;
+    }
+
+    /** A teacher reads (exports) a system quiz, their own or a shared one, never another teacher's private one; reported as missing. */
     public void requireVisible(String tenantId, String quizId) {
         if (!callerIsTeacher()) return;
         Quiz quiz = find(tenantId, quizId);
-        if (PORTAL_TEACHER.equals(quiz.getPortal()) && !callerId().equals(quiz.getOwnerUserId())) {
+        if (PORTAL_TEACHER.equals(quiz.getPortal()) && quiz.getSharedAt() == null && !callerId().equals(quiz.getOwnerUserId())) {
             throw new ResourceNotFoundException("quiz not found");
         }
     }
 
     /**
-     * The caller's id when quiz lists must hide other teachers' quizzes (a teacher), else null. Lists apply it in SQL and
+     * The caller's id when quiz lists must hide other teachers' private quizzes (a teacher), else null. Lists apply it in SQL and
      * carry it in their cache key, so paging and totals only ever count what the teacher may see.
      */
     public String teacherViewerId() {

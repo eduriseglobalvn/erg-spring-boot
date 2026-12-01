@@ -113,7 +113,7 @@ class UserOperationsUseCaseTest {
         operations = new UserOperations(
                 new UserQueryUseCase(userRepository, sessionRepository, userActivityRepository, roleRepository),
                 new UserProfileUseCase(userRepository, userActivityRepository),
-                new UserPasswordUseCase(userRepository, sessionRepository, userActivityRepository, passwordService),
+                new UserPasswordUseCase(userRepository, sessionRepository, userActivityRepository, passwordService, accountMailSender),
                 new UserSessionUseCase(sessionRepository, userActivityRepository),
                 new UserProvisioningUseCase(userRepository, sessionRepository, roleRepository,
                         userAccessScopeRepository, userActivityRepository, passwordService, accountMailSender,
@@ -281,6 +281,9 @@ class UserOperationsUseCaseTest {
         assertEquals("ACTIVE", response.lifecycle().status());
         verify(userRepository).save(user);
         verify(sessionRepository).saveAll(List.of(otherSession));
+        verify(accountMailSender).sendPasswordChanged(
+                org.mockito.ArgumentMatchers.eq(user.getEmail()), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
         verify(userActivityRepository).save(org.mockito.ArgumentMatchers.argThat(activity ->
                 "ACCOUNT_PASSWORD_CHANGED".equals(activity.getAction())
                         && "user-1".equals(activity.getTargetUserId())

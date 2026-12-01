@@ -231,8 +231,8 @@ public class SecurityConfig {
                         // Fallback catch-all for other notification routes
                         .requestMatchers("/api/v1/notifications/**")
                         .access((auth, context) -> permissions.require("notifications.manage", auth, context))
-                        // Game sockets: authenticated here; the handshake interceptor checks the games permission.
-                        .requestMatchers("/ws/games/**").authenticated()
+                        // Shared realtime socket: authenticated here; each topic channel checks its own access.
+                        .requestMatchers("/ws").authenticated()
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().denyAll()
                 )

@@ -63,4 +63,10 @@ public final class QuizAuthoringResponses {
             boolean deleted
     ) {
     }
+
+    public record QuizSharingResponse(
+            String quizId,
+            boolean shared
+    ) {
+    }
 }

@@ -2,6 +2,8 @@ name: deploy-production
 
 # Merge to staging -> CI green -> that commit goes to the staging stack. Merge staging into main -> CI green ->
 # the same code goes to production. Both stacks are on the ERG server. No script to run by hand.
+# - The CI run on that push is short (under a minute) when its tree already passed CI in the pull request:
+#   ci.yml job tested-before skips the tests, so this deploy starts right after the merge.
 # - It runs at any hour. The server builds the image itself and the switch drops requests for about a minute.
 # - "Run workflow" deploys again by hand, optionally a chosen commit.
 # - The job reaches the server through the Cloudflare tunnel with a key that can only run
