@@ -70,12 +70,20 @@ public class LessonLogQueryUseCase {
         }
     }
 
+    /** School week number of the week starting {@code weekStart} (week 1 holds the first day of the school year). */
+    @Transactional(readOnly = true)
+    public int weekNo(String tenantId, String schoolId, String weekStart) {
+        LocalDate monday = monday(weekStart);
+        return LessonLogReader.weekNo(reader.yearStart(tenantId, schoolId, monday), monday);
+    }
+
     @Transactional(readOnly = true)
     public LessonLogWeek teacherWeek(String tenantId, String teacherUserId, String weekStart, String session, String status) {
         LocalDate monday = monday(weekStart);
         List<LessonLogReader.Row> rows = reader.rows(tenantId,
                 schedule.teacherSlots(tenantId, teacherUserId, monday, monday.plusDays(6)), clock.instant());
-        return reader.week(monday, rows, session, status);
+        String schoolId = rows.isEmpty() ? null : rows.get(0).slot().schoolId();
+        return reader.week(monday, LessonLogReader.weekNo(reader.yearStart(tenantId, schoolId, monday), monday), rows, session, status);
     }
 
     /** The class's whole week, whoever teaches it; the caller has checked the class scope. */
@@ -84,7 +92,7 @@ public class LessonLogQueryUseCase {
         LocalDate monday = monday(weekStart);
         List<LessonLogReader.Row> rows = reader.rows(tenantId,
                 schedule.classSlots(tenantId, classId, monday, monday.plusDays(6)), clock.instant());
-        return reader.week(monday, rows, null, null);
+        return reader.week(monday, weekNo(tenantId, schoolOf(tenantId, classId), weekStart), rows, null, null);
     }
 
     /** The caller's periods of one day, flat, for attendance by period. */

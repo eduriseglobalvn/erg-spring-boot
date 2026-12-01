@@ -1711,6 +1711,8 @@ extend type LmsQuery {
   "The caller's periods of one day, for attendance by period"
   teacherDayPeriods(date: Date!): [LessonLogPeriod!]!
   lessonReportMatrix(weekStart: Date!, schoolId: ID, subjectId: ID): LessonReportMatrix!
+  "School week of the Monday weekStart: week 1 holds the first day of the school year of the school (of the tenant when schoolId is null)"
+  schoolWeekNo(weekStart: Date!, schoolId: ID): Int!
 }
 
 extend type Mutation {
@@ -1725,13 +1727,13 @@ extend type Mutation {
 enum LessonLogStatus { PENDING CONFIRMED }
 enum LessonReportState { ON_TIME LATE MISSING NONE }
 
-input UpdateLessonLogEntryInput { eventId: ID!, date: Date!, periodNo: Int!, actualPeriod: Int!, comment: String, expectedVersion: Int }
-input SaveAttendanceAndLogInput { eventId: ID!, date: Date!, periodNo: Int!, records: [LessonLogAttendanceInput!]!, actualPeriod: Int!, comment: String, expectedVersion: Int }
+input UpdateLessonLogEntryInput { eventId: ID!, date: Date!, periodNo: Int!, actualPeriod: Int!, "Further KCT periods taught in the same period; null keeps the saved ones, [] clears them" extraPeriods: [Int!], comment: String, expectedVersion: Int }
+input SaveAttendanceAndLogInput { eventId: ID!, date: Date!, periodNo: Int!, records: [LessonLogAttendanceInput!]!, actualPeriod: Int!, extraPeriods: [Int!], comment: String, expectedVersion: Int }
 input LessonLogAttendanceInput { studentId: ID!, status: String! }
 
 type LessonLogWeek { weekStart: Date!, weekEnd: Date!, weekNo: Int!, days: [LessonLogDay!]!, stats: LessonLogStats!, lagChip: LessonLogLag }
 type LessonLogDay { date: Date!, session: String, periods: [LessonLogPeriod!]! }
-type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int }
+type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean! }
 type LessonLogAbsentee { studentId: ID!, shortName: String!, excused: Boolean! }
 type LessonLogStats { taught: Int!, confirmed: Int!, pending: Int! }
 type LessonLogLag { classId: ID!, className: String!, lag: Int! }

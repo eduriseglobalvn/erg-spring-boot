@@ -172,6 +172,7 @@ public class LessonReportService {
         eventIdChunks(slots).forEach(chunk -> entries.findByTenantIdAndEventIdIn(tenantId, chunk)
                 .forEach(e -> saved.putIfAbsent(LessonLogReader.key(e.getEventId(), e.getPeriodNo()), e)));
         var now = clock.instant();
+        Set<String> backfilled = schedule.backfilledEventIds(tenantId, from, to);
         List<Taught> result = new ArrayList<>();
         for (LessonSlot slot : slots) {
             for (int k = 0; k < slot.periodCount(); k++) {
@@ -179,8 +180,11 @@ public class LessonReportService {
                 if (!LessonLogReader.happened(slot, periodNo, now)) continue;
                 LessonLogEntry entry = saved.get(LessonLogReader.key(slot.eventId(), (short) periodNo));
                 boolean confirmed = entry != null && "CONFIRMED".equals(entry.getStatus());
+                // entered into the timetable after its day: not owed, and it shows only once the teacher confirms it
+                if (!confirmed && backfilled.contains(slot.eventId())) continue;
                 for (String teacher : slot.mainTeacherIds()) {
-                    result.add(new Taught(teacher, slot.schoolId(), slot.date(), confirmed, confirmed && entry.isLate()));
+                    result.add(new Taught(teacher, slot.schoolId(), slot.date(), confirmed,
+                            confirmed && entry.isLate() && !backfilled.contains(slot.eventId())));
                 }
             }
         }
