@@ -36,6 +36,10 @@ public class SchoolOperations {
         return commands.createAcademicYear(schoolId, request, access);
     }
 
+    public AcademicYearResponse updateAcademicYear(String schoolId, String yearId, UpdateAcademicYearRequest request, UserAccessContext access) {
+        return commands.updateAcademicYear(schoolId, yearId, request, access);
+    }
+
     public AcademicYearResponse activateAcademicYear(String schoolId, String yearId, VersionRequest request, UserAccessContext access) {
         return commands.activateAcademicYear(schoolId, yearId, request, access);
     }

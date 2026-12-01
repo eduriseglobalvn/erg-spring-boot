@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.common.request.school.SchoolRequests.CreateSchoolRequest;
+import com.erg.ergspringboot.common.request.school.SchoolRequests.UpdateAcademicYearRequest;
 import com.erg.ergspringboot.common.response.school.SchoolResponses.SchoolResponse;
 import com.erg.ergspringboot.school.persistence.SchoolAcademicYear;
 import com.erg.ergspringboot.school.persistence.SchoolGrade;
@@ -88,7 +89,7 @@ class SchoolCommandServiceTest {
 
     @Test
     void everyAcademicYearAndGradeWriteEvictsTheSchoolDirectoryAndOperationsCaches() {
-        for (String name : List.of("createAcademicYear", "activateAcademicYear", "closeAcademicYear", "syncDefaultGrades",
+        for (String name : List.of("createAcademicYear", "updateAcademicYear", "activateAcademicYear", "closeAcademicYear", "syncDefaultGrades",
                 "createGrade", "updateGrade")) {
             var method = java.util.Arrays.stream(SchoolCommandService.class.getDeclaredMethods())
                     .filter(candidate -> candidate.getName().equals(name)).findFirst().orElseThrow();
@@ -120,6 +121,24 @@ class SchoolCommandServiceTest {
         stubSchool("ARCHIVED");
         assertThat(service.restore("sch-1", access).status()).isEqualTo("PAUSED");
         verify(archiveHolds).restore("tenant-1", "sch-1", "user-1");
+    }
+
+    @Test
+    void setsTheDatesOfAnExistingYearAndRefusesAnEndBeforeTheStart() {
+        SchoolAcademicYear year = new SchoolAcademicYear();
+        year.setId("year-1"); year.setStartYear(2026); year.setEndYear(2027); year.setStatus("CURRENT");
+        when(yearRepository.findByIdAndTenantIdAndSchoolId("year-1", "tenant-1", "sch-1")).thenReturn(java.util.Optional.of(year));
+        org.mockito.Mockito.lenient().when(yearRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        java.time.LocalDate start = java.time.LocalDate.of(2026, 9, 5);
+
+        var saved = service.updateAcademicYear("sch-1", "year-1", new UpdateAcademicYearRequest(0L, start, null), access);
+
+        assertThat(saved.startsOn()).isEqualTo(start);
+        assertThat(saved.endsOn()).isNull();
+        org.junit.jupiter.api.Assertions.assertThrows(com.erg.ergspringboot.exception.BadRequestException.class,
+                () -> service.updateAcademicYear("sch-1", "year-1", new UpdateAcademicYearRequest(0L, start, start.minusDays(1)), access));
+        org.junit.jupiter.api.Assertions.assertThrows(com.erg.ergspringboot.exception.ConflictException.class,
+                () -> service.updateAcademicYear("sch-1", "year-1", new UpdateAcademicYearRequest(7L, start, null), access));
     }
 
     private void stubSchool(String status) {

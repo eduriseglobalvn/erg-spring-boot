@@ -1700,6 +1700,14 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
+    - route: PATCH /api/v1/lcms/schools/{schoolId}/academic-years/{yearId} => com.erg.ergspringboot.controller.lcms.SchoolCommandController.updateYear
+      classification: persistent-write
+      statement-budget: 25
+      row-budget: 1000
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-outbox
+      cache-policy: post-commit-tenant-generation
+      pagination-policy: none
     - route: POST /api/v1/lcms/schools/{schoolId}/academic-years => com.erg.ergspringboot.controller.lcms.SchoolCommandController.createYear
       classification: persistent-write
       statement-budget: 25

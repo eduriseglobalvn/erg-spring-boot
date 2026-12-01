@@ -73,6 +73,13 @@ public class SchoolCommandController {
         return success(201, "Academic year created", operations.createAcademicYear(schoolId, body, UserAccessContext.from(request)), request);
     }
 
+    @PatchMapping("/{schoolId}/academic-years/{yearId}")
+    @LcmsSchoolUpdate
+    public ApiResponse<AcademicYearResponse> updateYear(@PathVariable String schoolId, @PathVariable String yearId,
+            @Valid @RequestBody UpdateAcademicYearRequest body, HttpServletRequest request) {
+        return success(200, "Academic year updated", operations.updateAcademicYear(schoolId, yearId, body, UserAccessContext.from(request)), request);
+    }
+
     @PostMapping("/{schoolId}/academic-years/{yearId}/activate")
     @LcmsSchoolUpdate
     public ApiResponse<AcademicYearResponse> activateYear(@PathVariable String schoolId, @PathVariable String yearId,
