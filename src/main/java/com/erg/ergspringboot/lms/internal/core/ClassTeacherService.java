@@ -14,9 +14,12 @@ import com.erg.ergspringboot.users.UserAccountProjection;
 import com.erg.ergspringboot.users.UserDirectoryPort;
 import com.erg.ergspringboot.users.persistence.UserActivity;
 import com.erg.ergspringboot.users.persistence.UserActivityRepository;
+import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import com.erg.ergspringboot.utils.IdGenerator;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +39,7 @@ public class ClassTeacherService {
 
     private final ClassroomRepository classrooms;
     private final ClassTeacherRepository links;
+    private final EducationUnitRepository schools;
     private final UserDirectoryPort users;
     private final UserActivityRepository activities;
     private final PrincipalCache principals;
@@ -46,6 +50,7 @@ public class ClassTeacherService {
                         PrincipalCache principals) {
         this.classrooms = classrooms;
         this.links = links;
+        this.schools = schools;
         this.users = users;
         this.activities = activities;
         this.principals = principals;
@@ -69,7 +74,37 @@ public class ClassTeacherService {
         return new SchoolClassTeachers(
                 assigned.stream().map(link -> new ClassTeacherAssignment(link.getAcademicClassId(), link.getTeacherUserId(),
                         names.getOrDefault(link.getTeacherUserId(), link.getTeacherUserId()))).toList(),
-                candidates.stream().map(user -> new TeacherCandidate(user.id(), user.displayName(), user.email())).toList());
+                candidates.stream().map(user -> new TeacherCandidate(user.id(), user.displayName(), user.email())).toList(),
+                teacherSchools(access));
+    }
+
+    /** Every (teacher, school) pair with the class names, over the whole tenant but only for schools the caller may see. */
+    private List<TeacherSchool> teacherSchools(UserAccessContext access) {
+        String tenantId = access.tenantId();
+        List<ClassTeacher> all = links.findByTenantId(tenantId);
+        if (all.isEmpty()) return List.of();
+        Map<String, Classroom> classes = classrooms.findByTenantIdAndIdIn(tenantId,
+                        all.stream().map(ClassTeacher::getAcademicClassId).collect(Collectors.toSet())).stream()
+                .filter(classroom -> classroom.getSchoolId() != null && access.canAccessEducationUnit(classroom.getSchoolId()))
+                .collect(Collectors.toMap(Classroom::getId, Function.identity(), (a, b) -> a));
+        Map<String, String> schoolNames = schools.findByIdInOrderByNameAsc(
+                        classes.values().stream().map(Classroom::getSchoolId).collect(Collectors.toSet())).stream()
+                .filter(school -> tenantId.equals(school.getTenantId()))
+                .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (a, b) -> a, LinkedHashMap::new));
+        // teacher -> school -> class names, schools in name order
+        Map<String, Map<String, List<String>>> grouped = new LinkedHashMap<>();
+        for (ClassTeacher link : all) {
+            Classroom classroom = classes.get(link.getAcademicClassId());
+            if (classroom == null || !schoolNames.containsKey(classroom.getSchoolId())) continue;
+            grouped.computeIfAbsent(link.getTeacherUserId(), key -> new LinkedHashMap<>())
+                    .computeIfAbsent(classroom.getSchoolId(), key -> new ArrayList<>()).add(classroom.getName());
+        }
+        List<TeacherSchool> result = new ArrayList<>();
+        grouped.forEach((teacherId, bySchool) -> schoolNames.forEach((schoolId, name) -> {
+            List<String> names = bySchool.get(schoolId);
+            if (names != null) result.add(new TeacherSchool(teacherId, schoolId, name, names.stream().sorted().toList()));
+        }));
+        return result;
     }
 
     /** Replaces the classes of this school the teacher is in charge of; the teacher's classes in other schools stay. */

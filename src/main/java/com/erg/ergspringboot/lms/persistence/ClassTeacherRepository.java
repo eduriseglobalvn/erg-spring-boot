@@ -6,5 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ClassTeacherRepository extends JpaRepository<ClassTeacher, String> {
 
+    List<ClassTeacher> findByTenantId(String tenantId);
+
     List<ClassTeacher> findByTenantIdAndAcademicClassIdIn(String tenantId, Collection<String> academicClassIds);
 }

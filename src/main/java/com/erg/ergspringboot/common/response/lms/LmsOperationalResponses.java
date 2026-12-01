@@ -11,8 +11,14 @@ public final class LmsOperationalResponses {
                                 String academicYear, String homeroomTeacherId, String status,
                                 long version, OffsetDateTime updatedAt) {}
 
-    /** assignments: one row per (class, teacher) of the school; candidates: active teacher accounts of the tenant. */
-    public record SchoolClassTeachers(List<ClassTeacherAssignment> assignments, List<TeacherCandidate> candidates) {}
+    /**
+     * assignments: one row per (class, teacher) of the school; candidates: active teacher accounts of the tenant;
+     * teacherSchools: every school a teacher is in charge of classes in, among the schools the caller may see.
+     */
+    public record SchoolClassTeachers(List<ClassTeacherAssignment> assignments, List<TeacherCandidate> candidates,
+                                      List<TeacherSchool> teacherSchools) {}
+
+    public record TeacherSchool(String teacherUserId, String schoolId, String schoolName, List<String> classNames) {}
 
     public record ClassTeacherAssignment(String classId, String teacherUserId, String teacherName) {}
 

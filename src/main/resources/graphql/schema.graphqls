@@ -1231,7 +1231,9 @@ input SchoolClassTeachersInput {
 }
 
 """assignments: one row per (class, teacher) of the school. candidates: active teacher accounts of the tenant."""
-type SchoolClassTeachers { assignments: [ClassTeacherAssignment!]!, candidates: [TeacherCandidate!]! }
+type SchoolClassTeachers { assignments: [ClassTeacherAssignment!]!, candidates: [TeacherCandidate!]!, teacherSchools: [TeacherSchool!]! }
+"""One school a teacher is in charge of classes in (any school of the tenant the caller may see)."""
+type TeacherSchool { teacherUserId: String!, schoolId: String!, schoolName: String!, classNames: [String!]! }
 type ClassTeacherAssignment { classId: String!, teacherUserId: String!, teacherName: String! }
 type TeacherCandidate { id: String!, fullName: String!, email: String }
 

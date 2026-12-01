@@ -107,6 +107,30 @@ class ClassTeacherServiceTest {
         assertThat(result.candidates()).extracting(c -> c.id() + ":" + c.email()).containsExactly("teacher:lan@erg.test");
     }
 
+    @Test
+    void readListsEverySchoolATeacherIsInChargeOfButOnlySchoolsTheCallerMaySee() {
+        Classroom elsewhere = classroom("9z");
+        elsewhere.setSchoolId("school-b");
+        Classroom sixA = classroom("6a");
+        sixA.setName("6A");
+        Classroom sevenA = classroom("7a");
+        sevenA.setName("7A");
+        when(links.findByTenantId("t1")).thenReturn(List.of(new ClassTeacher("t1", "7a", "teacher"),
+                new ClassTeacher("t1", "6a", "teacher"), new ClassTeacher("t1", "9z", "teacher")));
+        when(classrooms.findByTenantIdAndIdIn(any(), anyCollection())).thenReturn(List.of(sixA, sevenA, elsewhere));
+        EducationUnit schoolA = new EducationUnit();
+        schoolA.setId("school-a");
+        schoolA.setTenantId("t1");
+        schoolA.setName("THCS A");
+        when(schools.findByIdInOrderByNameAsc(anyCollection())).thenReturn(List.of(schoolA));
+
+        var result = service.read("school-a", manager).teacherSchools();
+
+        // the manager only manages school-a, so the teacher's classes in school-b are left out
+        assertThat(result).extracting(row -> row.teacherUserId() + "@" + row.schoolName() + row.classNames())
+                .containsExactly("teacher@THCS A[6A, 7A]");
+    }
+
     private static Classroom classroom(String id) {
         Classroom classroom = new Classroom();
         classroom.setId(id);
