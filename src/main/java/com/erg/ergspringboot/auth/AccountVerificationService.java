@@ -27,7 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountVerificationService {
 
     private static final String PURPOSE = "RECOVERY_EMAIL";
-    private static final Duration EXPIRY = Duration.ofMinutes(10);
+    /** Read by the code e-mail, so the lifetime it prints is the one enforced here. */
+    static final Duration EXPIRY = Duration.ofMinutes(10);
+    static final int MAX_ATTEMPTS = 5;
     private static final Duration COOLDOWN = Duration.ofSeconds(60);
 
     private final UserRepository userRepository;
@@ -91,7 +93,7 @@ public class AccountVerificationService {
         challenge.setCodeHash(passwordService.hash(rawCode));
         challenge.setTargetEmail(email);
         challenge.setAttempts(0);
-        challenge.setMaxAttempts(5);
+        challenge.setMaxAttempts(MAX_ATTEMPTS);
         challenge.setExpiresAt(now.plus(EXPIRY));
         challenge.setLastSentAt(now);
         codeRepository.save(challenge);

@@ -113,6 +113,11 @@ public class TransactionalOutboxWorker {
             String fullName = string(payload, "fullName");
             if ("ACCOUNT_TEACHER_INVITE".equals(event.getEventType())) {
                 smtp.sendTeacherInvite(recipient, fullName, cipher.decrypt(string(payload, "secret")));
+            } else if ("ACCOUNT_CREDENTIAL_RESET".equals(event.getEventType())) {
+                smtp.sendCredentialReset(recipient, fullName, cipher.decrypt(string(payload, "secret")));
+            } else if ("ACCOUNT_PASSWORD_CHANGED".equals(event.getEventType())) {
+                smtp.sendPasswordChanged(recipient, fullName,
+                        java.time.OffsetDateTime.parse(cipher.decrypt(string(payload, "secret"))));
             } else if ("ACCOUNT_RECOVERY_CODE".equals(event.getEventType())) {
                 smtp.sendRecoveryEmailCode(recipient, fullName, cipher.decrypt(string(payload, "secret")));
             } else {

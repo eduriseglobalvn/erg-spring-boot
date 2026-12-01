@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 public class TransactionalAccountMailSender implements AccountMailSender {
     private static final String INVITE = "ACCOUNT_TEACHER_INVITE";
     private static final String RECOVERY = "ACCOUNT_RECOVERY_CODE";
+    private static final String RESET = "ACCOUNT_CREDENTIAL_RESET";
+    private static final String CHANGED = "ACCOUNT_PASSWORD_CHANGED";
     /** Payload key read by TransactionalOutboxWorker; legacy rows still carry a plain "recipient". */
     public static final String RECIPIENT_CIPHERTEXT = "recipientCiphertext";
     private final OutboxEventRepository repository;
@@ -33,6 +35,17 @@ public class TransactionalAccountMailSender implements AccountMailSender {
     @Override
     public void sendTeacherInvite(String recipient, String fullName, String temporaryCredential) {
         enqueue(INVITE, digest(recipient) + ":" + digest(temporaryCredential), payload(recipient, fullName, temporaryCredential));
+    }
+
+    @Override
+    public void sendCredentialReset(String recipient, String fullName, String temporaryCredential) {
+        enqueue(RESET, digest(recipient) + ":" + digest(temporaryCredential), payload(recipient, fullName, temporaryCredential));
+    }
+
+    /** The change time travels in the "secret" slot so every account mail keeps one payload shape. */
+    @Override
+    public void sendPasswordChanged(String recipient, String fullName, java.time.OffsetDateTime changedAt) {
+        enqueue(CHANGED, digest(recipient) + ":" + digest(changedAt.toString()), payload(recipient, fullName, changedAt.toString()));
     }
 
     @Override
