@@ -2,6 +2,7 @@ package com.erg.ergspringboot.auth;
 
 import com.erg.ergspringboot.users.AccountMailSender;
 import jakarta.mail.MessagingException;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
@@ -59,7 +60,10 @@ public class SmtpAccountMailSender implements AccountMailSender {
             // multipart/alternative: clients that refuse HTML still get the plain text.
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             if (fromAddress != null && !fromAddress.isBlank()) {
-                helper.setFrom(fromAddress, fromName);
+                // ERG_MAIL_FROM may already be "Name <address>"; wrapping that in a second name makes the relay refuse the sender.
+                InternetAddress from = new InternetAddress(fromAddress);
+                if (from.getPersonal() == null) from.setPersonal(fromName, StandardCharsets.UTF_8.name());
+                helper.setFrom(from);
             }
             helper.setTo(recipient);
             helper.setSubject(mail.subject());
