@@ -3,6 +3,7 @@ package com.erg.ergspringboot.school;
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolDirectoryWorkspace;
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolOperationsWorkspace;
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolStudentPage;
+import com.erg.ergspringboot.platform.security.ErgAuthProperties;
 import com.erg.ergspringboot.school.internal.read.SchoolOperationsReadService;
 import java.util.Collection;
 import java.util.Set;
@@ -12,9 +13,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class SchoolQueryOperations {
     private final SchoolOperationsReadService reads;
+    private final ErgAuthProperties authProperties;
 
-    public SchoolQueryOperations(SchoolOperationsReadService reads) {
+    public SchoolQueryOperations(SchoolOperationsReadService reads, ErgAuthProperties authProperties) {
         this.reads = reads;
+        this.authProperties = authProperties;
     }
 
     public SchoolDirectoryWorkspace directory(
@@ -35,8 +38,10 @@ public class SchoolQueryOperations {
 
     public SchoolStudentPage students(
             String tenantId, String schoolId, String search, String grade, String className, String status,
-            Integer page, Integer size
+            Integer page, Integer size, boolean canManageStudents
     ) {
-        return reads.students(tenantId, schoolId, search, grade, className, status, page, size);
+        SchoolStudentPage result = reads.students(tenantId, schoolId, search, grade, className, status, page, size);
+        // Every student account starts on, and is reset to, this one password; only student managers may read it.
+        return canManageStudents ? result.withStudentDefaultPassword(authProperties.getStudentDefaultPassword()) : result;
     }
 }
