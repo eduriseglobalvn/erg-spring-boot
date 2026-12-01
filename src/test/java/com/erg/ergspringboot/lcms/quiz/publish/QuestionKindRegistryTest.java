@@ -15,7 +15,7 @@ class QuestionKindRegistryTest {
 
     @Test
     void everyPublishedKindHasOneImmutableDescriptorAcrossPhases() {
-        assertThat(QuestionKindRegistry.all()).hasSize(14);
+        assertThat(QuestionKindRegistry.all()).hasSize(15);
         assertThat(QuestionKindRegistry.all()).allSatisfy(descriptor -> {
             assertThat(descriptor.runtimeKind()).isNotBlank();
             assertThat(descriptor.authoringAliases()).isNotEmpty();
@@ -23,7 +23,7 @@ class QuestionKindRegistryTest {
             assertThat(descriptor.strategy()).isNotNull();
         });
         assertThat(new HashSet<>(QuestionKindRegistry.all().stream()
-                .map(QuestionKindDescriptor::runtimeKind).toList())).hasSize(14);
+                .map(QuestionKindDescriptor::runtimeKind).toList())).hasSize(15);
         assertThat(QuestionKindRegistry.all().stream().filter(d -> !d.autoGradable()).toList())
                 .extracting(QuestionKindDescriptor::runtimeKind)
                 .containsExactlyInAnyOrder("essay", "likert_scale");

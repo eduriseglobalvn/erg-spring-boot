@@ -176,6 +176,48 @@ class GradingEngineTest {
     }
 
     @Test
+    void judgementMatrixGivesPartialCreditPerCorrectRow() {
+        Map<String, Object> key = Map.of("judgements", List.of(
+                Map.of("itemId", "r1", "targetId", "yes"),
+                Map.of("itemId", "r2", "targetId", "no"),
+                Map.of("itemId", "r3", "targetId", "yes"),
+                Map.of("itemId", "r4", "targetId", "no")));
+
+        GradeResult all = engine.grade("judgement_matrix",
+                Map.of("judgementResponses", Map.of("r1", "yes", "r2", "no", "r3", "yes", "r4", "no")), key, TEN);
+        assertThat(all.correct()).isTrue();
+        assertThat(all.partiallyRight()).isFalse();
+        assertThat(all.awardedPoints()).isEqualByComparingTo(TEN);
+
+        GradeResult some = engine.grade("judgement_matrix",
+                Map.of("judgementResponses", Map.of("r1", "yes", "r2", "yes", "r3", "yes")), key, TEN);
+        assertThat(some.correct()).isFalse();
+        assertThat(some.partiallyRight()).isTrue();
+        assertThat(some.awardedPoints()).isEqualByComparingTo(BigDecimal.valueOf(5));
+
+        GradeResult none = engine.grade("judgement_matrix",
+                Map.of("judgementResponses", Map.of("r1", "no", "r2", "yes", "r3", "no", "r4", "yes")), key, TEN);
+        assertThat(none.correct()).isFalse();
+        assertThat(none.partiallyRight()).isFalse();
+        assertThat(none.awardedPoints()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void judgementMatrixMalformedAnswerScoresZero() {
+        Map<String, Object> key = Map.of("judgements", List.of(Map.of("itemId", "r1", "targetId", "yes")));
+        for (Object answer : java.util.Arrays.asList(null, "yes", List.of("yes"), Map.of(),
+                Map.of("judgementResponses", "yes"), Map.of("judgementResponses", List.of("yes")))) {
+            GradeResult result = engine.grade("judgement_matrix", answer, key, TEN);
+            assertThat(result.correct()).as(String.valueOf(answer)).isFalse();
+            assertThat(result.awardedPoints()).as(String.valueOf(answer)).isEqualByComparingTo(BigDecimal.ZERO);
+        }
+        // A key without a solvable row never awards points, even to a matching null.
+        Map<String, Object> unsolved = Map.of("judgements", List.of(new java.util.HashMap<>(Map.of("itemId", "r1"))));
+        assertThat(engine.grade("judgement_matrix", Map.of("judgementResponses", Map.of()), unsolved, TEN)
+                .awardedPoints()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
     void likertIsSurveyWithNoScore() {
         GradeResult result = engine.grade("likert_scale", Map.of("value", 4), Map.of(), TEN);
         assertThat(result.correct()).isNull();

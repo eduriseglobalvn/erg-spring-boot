@@ -49,6 +49,7 @@ class QuizCompileServiceTest {
                 new Case("hotspot", "hotspot", "auto", true),
                 new Case("drag-and-drop", "drag_drop", "auto", true),
                 new Case("likert-scale", "likert_scale", "survey", false),
+                new Case("judgement-matrix", "judgement_matrix", "auto", true),
                 new Case("essay", "essay", "manual", false)
         );
 
@@ -542,6 +543,34 @@ class QuizCompileServiceTest {
                     Map.of("itemId", "d2", "targetId", "drop-target-vegetable")));
             assertThat(engine.grade("drag_drop", learnerAnswer, question.answerKey(), BigDecimal.TEN).correct()).isTrue();
         }
+    }
+
+    @Test
+    void judgementMatrixKeepsCorrectColumnsInTheKeyOnlyAndNeedsOneForEveryRow() {
+        List<Map<String, Object>> columns = List.of(Map.of("id", "c-true", "label", "Đúng"),
+                Map.of("id", "c-false", "label", "Sai"));
+        CompiledQuestion question = compileSlides(editorSlide("judgement-matrix", Map.of("kind", "judgement_matrix",
+                "judgementColumns", columns,
+                "judgementRows", List.of(
+                        Map.of("id", "r1", "label", "Water boils at 100C", "correctColumnId", "c-true"),
+                        Map.of("id", "r2", "label", "The sun is cold", "correctColumnId", "c-false"))))).questions().getFirst();
+
+        assertThat(question.answerKey().get("judgements")).isEqualTo(List.of(
+                Map.of("itemId", "r1", "targetId", "c-true"),
+                Map.of("itemId", "r2", "targetId", "c-false")));
+        assertThat(QuestionKindStrategy.JUDGEMENT.missingAnswerKey(question.answerKey())).isNull();
+        Set<String> bodyKeys = new HashSet<>();
+        collectKeys(question.body(), bodyKeys);
+        assertThat(bodyKeys).doesNotContain("correctColumnId", "judgements");
+        assertThat(new GradingEngine().grade("judgement_matrix", Map.of("judgementResponses", Map.of("r1", "c-true", "r2", "c-false")),
+                question.answerKey(), BigDecimal.TEN).correct()).isTrue();
+
+        // A row pointing at no column (or a removed one) blocks publishing.
+        CompiledQuestion unsolved = compileSlides(editorSlide("judgement-matrix", Map.of("kind", "judgement_matrix",
+                "judgementColumns", columns,
+                "judgementRows", List.of(Map.of("id", "r1", "label", "x", "correctColumnId", "c-gone"))))).questions().getFirst();
+        assertThat(QuestionKindStrategy.JUDGEMENT.missingAnswerKey(unsolved.answerKey()))
+                .isEqualTo("correct column for every statement");
     }
 
     /** The FE writes one textBlank per accepted answer; any of them is right, whichever input the learner used. */
