@@ -72,7 +72,8 @@ public class LcmsSchoolOperationsGraphQlController {
         String tenantId = accessSupport.verifiedTenantId(principal, input.tenantId());
         accessSupport.assertEducationUnitScope(principal, input.schoolId());
         return queries.students(tenantId, input.schoolId(), input.search(), input.grade(), input.className(),
-                input.status(), input.page(), input.size());
+                input.status(), input.page(), input.size(),
+                accessSupport.isAllowed(principal, "lms.student.manage", "lms.class.manage", "*"));
     }
 
     public record SchoolDirectoryInput(String tenantId, String search, String status, String schoolType, Integer page, Integer size) {
