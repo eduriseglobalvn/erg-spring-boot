@@ -33,9 +33,12 @@ public class UserPasswordUseCase {
     private final AuthSessionRepository sessionRepository;
     private final UserActivityRepository activityRepository;
     private final CredentialHasher passwordService;
+    private final com.erg.ergspringboot.users.AccountMailSender mail;
 
     public UserPasswordUseCase(UserRepository users, AuthSessionRepository sessions,
-            UserActivityRepository activities, CredentialHasher passwordService) {
+            UserActivityRepository activities, CredentialHasher passwordService,
+            com.erg.ergspringboot.users.AccountMailSender mail) {
+        this.mail = mail;
         this.userRepository = users;
         this.sessionRepository = sessions;
         this.activityRepository = activities;
@@ -72,6 +75,10 @@ public class UserPasswordUseCase {
         revoked.forEach(session -> { session.setRevokedAt(revokedAt); session.setRevokedReason("password_changed"); });
         if (!revoked.isEmpty()) sessionRepository.saveAll(revoked);
         record(user, audit, previousMustChange, previousStatus, revoked.size());
+        // Student accounts may have no mailbox (they sign in with a student code): nothing to notify.
+        if (!blank(user.getEmail()) && user.getEmail().contains("@")) {
+            mail.sendPasswordChanged(user.getEmail(), user.getFullName(), revokedAt);
+        }
         return new PasswordChangeResponse(lifecycle(user), revoked.size());
     }
 

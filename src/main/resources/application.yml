@@ -213,6 +213,10 @@ erg:
       default-minutes: ${ERG_CALENDAR_TRAVEL_DEFAULT_MINUTES:50}
   mail:
     from: ${ERG_MAIL_FROM:${SMTP__FROM:${spring.mail.username:noreply@erg.edu.vn}}}
+    from-name: ${ERG_MAIL_FROM_NAME:ERG EduRise Global}
+    # Sign-in link and the pictures (bg.jpg, pwa.png) account e-mails point at.
+    app-url: ${ERG_MAIL_APP_URL:https://lms.erg.edu.vn}
+    asset-url: ${ERG_MAIL_ASSET_URL:https://media.erg.edu.vn/logo}
   observability:
     prometheus-public-enabled: ${ERG_OBSERVABILITY_PROMETHEUS_PUBLIC_ENABLED:false}
   webhook:
