@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 328
+  route-count: 329
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -1693,6 +1693,14 @@ rest:
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
     - route: POST /api/v1/lcms/schools => com.erg.ergspringboot.controller.lcms.SchoolCommandController.create
+      classification: persistent-write
+      statement-budget: 25
+      row-budget: 1000
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-outbox
+      cache-policy: post-commit-tenant-generation
+      pagination-policy: none
+    - route: PATCH /api/v1/lcms/schools/{schoolId}/academic-years/{yearId} => com.erg.ergspringboot.controller.lcms.SchoolCommandController.updateYear
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000

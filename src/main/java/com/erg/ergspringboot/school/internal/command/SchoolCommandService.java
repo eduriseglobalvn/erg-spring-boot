@@ -189,6 +189,22 @@ public class SchoolCommandService {
         return yearResponse(year);
     }
 
+    /** The class log counts school weeks from startsOn, so it has to be correctable after the year exists. */
+    @Transactional
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
+    public AcademicYearResponse updateAcademicYear(String schoolId, String yearId, UpdateAcademicYearRequest request, UserAccessContext access) {
+        assertScope(access, schoolId);
+        SchoolAcademicYear year = year(access, schoolId, yearId);
+        if (year.getVersion() != request.version()) throw new ConflictException("Academic year has been updated by another request.");
+        if (request.endsOn() != null && request.startsOn() != null && request.endsOn().isBefore(request.startsOn())) {
+            throw new BadRequestException("Academic year end date must not be before its start date.");
+        }
+        year.setStartsOn(request.startsOn());
+        year.setEndsOn(request.endsOn());
+        year.setUpdatedBy(access.userId());
+        return yearResponse(yearRepository.saveAndFlush(year));
+    }
+
     @Transactional
     @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public AcademicYearResponse activateAcademicYear(String schoolId, String yearId, VersionRequest request, UserAccessContext access) {

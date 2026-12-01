@@ -44,6 +44,9 @@ public final class SchoolRequests {
 
     public record VersionRequest(@NotNull Long version) {}
 
+    /** Both dates are written as sent: null clears the date. */
+    public record UpdateAcademicYearRequest(@NotNull Long version, LocalDate startsOn, LocalDate endsOn) {}
+
     public record CreateGradeRequest(
             @NotBlank @Size(max = 32) String gradeCode,
             @NotBlank @Size(max = 100) String label,
