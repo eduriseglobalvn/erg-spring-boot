@@ -51,6 +51,7 @@ type LcmsQuery {
   schoolDirectory(input: SchoolDirectoryInput): SchoolDirectoryWorkspace!
   schoolOperations(input: SchoolOperationsInput!): SchoolOperationsWorkspace!
   schoolStudents(input: SchoolStudentsInput!): SchoolStudentPage!
+  schoolClassTeachers(input: SchoolClassTeachersInput!): SchoolClassTeachers!
 }
 
 input SchoolDirectoryInput { tenantId: String, search: String, status: String, schoolType: String, page: Int, size: Int }
@@ -109,12 +110,12 @@ type SchoolOperationsProfile {
 
 type SchoolOperationsSummary { classCount: Int!, activeClassCount: Int!, studentCount: Int!, gradeCount: Int!, students: SchoolStudentStats!, scoredStudentCount: Int!, averageScore: Float }
 type SchoolStudentStats { total: Int!, atRisk: Int!, studying: Int!, profileComplete: Int!, assigned: Int! }
-type SchoolStudentPage { items: [SchoolStudent!]!, page: Int!, size: Int!, totalItems: Int!, totalPages: Int!, hasNext: Boolean!, hasPrevious: Boolean!, stats: SchoolStudentStats! }
+type SchoolStudentPage { items: [SchoolStudent!]!, page: Int!, size: Int!, totalItems: Int!, totalPages: Int!, hasNext: Boolean!, hasPrevious: Boolean!, stats: SchoolStudentStats!, studentDefaultPassword: String }
 type SchoolOperationsPermissions { canCreateSchool: Boolean!, canUpdateSchool: Boolean!, canArchiveSchool: Boolean!, canManageClasses: Boolean! }
 type SchoolAcademicYear { id: String!, startYear: Int!, endYear: Int!, displayName: String!, status: String!, startsOn: String, endsOn: String, version: String! }
 type SchoolGrade { id: String!, academicYearId: String!, gradeCode: String!, label: String!, sortOrder: Int!, status: String!, source: String! }
 type SchoolClass { id: String!, name: String!, grade: String, homeroomTeacher: String, studentCount: Int!, status: String }
-type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float }
+type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float, username: String }
 type SchoolSubject { id: String!, name: String!, code: String, studentCount: Int!, teacherCount: Int! }
 
 type QuizQuestionAnalytics {
@@ -1207,6 +1208,8 @@ extend type Mutation {
   createSchoolClass(input: CreateSchoolClassInput!): OperationalClassResponse!
   updateSchoolClass(input: UpdateSchoolClassInput!): OperationalClassResponse!
   archiveSchoolClass(input: ArchiveSchoolClassInput!): OperationalClassResponse!
+  "Replaces the classes of this school the teacher is in charge of; returns the class ids now assigned."
+  setSchoolTeacherClasses(input: SetSchoolTeacherClassesInput!): [String!]!
   createSchoolStudent(input: CreateSchoolStudentInput!): OperationalStudentResponse!
   updateSchoolStudent(input: UpdateSchoolStudentInput!): OperationalStudentResponse!
   archiveSchoolStudent(input: ArchiveSchoolStudentInput!): OperationalStudentResponse!
@@ -1214,6 +1217,25 @@ extend type Mutation {
   enrollSchoolStudent(input: EnrollSchoolStudentInput!): OperationalEnrollmentResponse!
   bulkEnrollSchoolStudents(input: BulkEnrollSchoolStudentsInput!): BulkEnrollmentResponse!
 }
+
+input SetSchoolTeacherClassesInput {
+  tenantId: String
+  schoolId: String!
+  teacherUserId: String!
+  classIds: [String!]!
+}
+
+input SchoolClassTeachersInput {
+  tenantId: String
+  schoolId: String!
+}
+
+"""assignments: one row per (class, teacher) of the school. candidates: active teacher accounts of the tenant."""
+type SchoolClassTeachers { assignments: [ClassTeacherAssignment!]!, candidates: [TeacherCandidate!]!, teacherSchools: [TeacherSchool!]! }
+"""One school a teacher is in charge of classes in (any school of the tenant the caller may see)."""
+type TeacherSchool { teacherUserId: String!, schoolId: String!, schoolName: String!, classNames: [String!]! }
+type ClassTeacherAssignment { classId: String!, teacherUserId: String!, teacherName: String! }
+type TeacherCandidate { id: String!, fullName: String!, email: String }
 
 input CreateSchoolClassInput {
   tenantId: String
@@ -1691,6 +1713,8 @@ extend type LmsQuery {
   "The caller's periods of one day, for attendance by period"
   teacherDayPeriods(date: Date!): [LessonLogPeriod!]!
   lessonReportMatrix(weekStart: Date!, schoolId: ID, subjectId: ID): LessonReportMatrix!
+  "School week of the Monday weekStart: week 1 holds the first day of the school year of the school (of the tenant when schoolId is null)"
+  schoolWeekNo(weekStart: Date!, schoolId: ID): Int!
 }
 
 extend type Mutation {
@@ -1705,13 +1729,13 @@ extend type Mutation {
 enum LessonLogStatus { PENDING CONFIRMED }
 enum LessonReportState { ON_TIME LATE MISSING NONE }
 
-input UpdateLessonLogEntryInput { eventId: ID!, date: Date!, periodNo: Int!, actualPeriod: Int!, comment: String, expectedVersion: Int }
-input SaveAttendanceAndLogInput { eventId: ID!, date: Date!, periodNo: Int!, records: [LessonLogAttendanceInput!]!, actualPeriod: Int!, comment: String, expectedVersion: Int }
+input UpdateLessonLogEntryInput { eventId: ID!, date: Date!, periodNo: Int!, actualPeriod: Int!, "Further KCT periods taught in the same period; null keeps the saved ones, [] clears them" extraPeriods: [Int!], comment: String, expectedVersion: Int }
+input SaveAttendanceAndLogInput { eventId: ID!, date: Date!, periodNo: Int!, records: [LessonLogAttendanceInput!]!, actualPeriod: Int!, extraPeriods: [Int!], comment: String, expectedVersion: Int }
 input LessonLogAttendanceInput { studentId: ID!, status: String! }
 
 type LessonLogWeek { weekStart: Date!, weekEnd: Date!, weekNo: Int!, days: [LessonLogDay!]!, stats: LessonLogStats!, lagChip: LessonLogLag }
 type LessonLogDay { date: Date!, session: String, periods: [LessonLogPeriod!]! }
-type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int }
+type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean! }
 type LessonLogAbsentee { studentId: ID!, shortName: String!, excused: Boolean! }
 type LessonLogStats { taught: Int!, confirmed: Int!, pending: Int! }
 type LessonLogLag { classId: ID!, className: String!, lag: Int! }

@@ -265,6 +265,80 @@ class AuthOperationsFlowTest {
     }
 
     @Test
+    void justRotatedRefreshTokenRetriedWithinGraceRotatesAgainWithoutRevoking() {
+        String retriedToken = "lost-response-token";
+        String retriedHash = tokenService.hashToken(retriedToken);
+        OffsetDateTime rotatedAt = OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(5);
+        AuthSession session = session("session-1", "user-1", "tenant-a");
+        session.setPreviousRefreshTokenHash(retriedHash);
+        session.setRefreshTokenHash("successor-hash");
+        session.setRefreshTokenRotatedAt(rotatedAt);
+        when(sessionRepository.lockByRefreshTokenHash(retriedHash)).thenReturn(Optional.empty());
+        when(sessionRepository.lockByPreviousRefreshTokenHash(retriedHash)).thenReturn(Optional.of(session));
+        when(userRepository.findByIdAndTenantId("user-1", "tenant-a"))
+                .thenReturn(Optional.of(activeUser("user-1", "active@example.com", "secret123")));
+
+        var response = authService.refresh(new RefreshRequest(retriedToken, "device-a"),
+                new AuthClientContext("203.0.113.1", "JUnit", "device-a", null, "fp-a"));
+
+        assertNotNull(response.refreshToken());
+        assertEquals(tokenService.hashToken(response.refreshToken()), session.getRefreshTokenHash());
+        assertEquals(retriedHash, session.getPreviousRefreshTokenHash());
+        assertEquals(rotatedAt, session.getRefreshTokenRotatedAt());
+        assertEquals(null, session.getRevokedAt());
+        verify(sessionRepository).save(session);
+        verify(sessionRepository, never()).saveAll(any());
+        verify(securityEventRepository, never()).save(any());
+        verify(refreshTokenHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void justRotatedRefreshTokenRetriedAfterGraceStillRevokesAccountSessions() {
+        String staleToken = "stale-rotated-token";
+        String staleHash = tokenService.hashToken(staleToken);
+        AuthSession session = session("session-1", "user-1", "tenant-a");
+        session.setPreviousRefreshTokenHash(staleHash);
+        session.setRefreshTokenRotatedAt(OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(21));
+        when(sessionRepository.lockByRefreshTokenHash(staleHash)).thenReturn(Optional.empty());
+        when(sessionRepository.lockByPreviousRefreshTokenHash(staleHash)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByPreviousRefreshTokenHash(staleHash)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull("user-1", "tenant-a"))
+                .thenReturn(List.of(session));
+
+        assertThrows(AuthFailure.InvalidToken.class, () -> authService.refresh(
+                new RefreshRequest(staleToken, "device-a"),
+                new AuthClientContext("203.0.113.1", "JUnit", "device-a", null, "fp-a")));
+
+        assertEquals("refresh_token_reuse", session.getRevokedReason());
+        verify(securityEventRepository).save(any(SecurityEvent.class));
+    }
+
+    @Test
+    void olderRefreshTokenRevokesEvenRightAfterARotation() {
+        String oldToken = "two-rotations-ago-token";
+        String oldHash = tokenService.hashToken(oldToken);
+        RefreshTokenHistory history = new RefreshTokenHistory();
+        history.setTokenHash(oldHash);
+        history.setSessionId("session-1");
+        history.setTenantId("tenant-a");
+        AuthSession session = session("session-1", "user-1", "tenant-a");
+        session.setPreviousRefreshTokenHash("newer-previous-hash");
+        session.setRefreshTokenRotatedAt(OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(1));
+        when(sessionRepository.lockByRefreshTokenHash(oldHash)).thenReturn(Optional.empty());
+        when(sessionRepository.findByPreviousRefreshTokenHash(oldHash)).thenReturn(Optional.empty());
+        when(refreshTokenHistoryRepository.findByTokenHash(oldHash)).thenReturn(Optional.of(history));
+        when(sessionRepository.findBySessionIdAndTenantId("session-1", "tenant-a")).thenReturn(Optional.of(session));
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull("user-1", "tenant-a"))
+                .thenReturn(List.of(session));
+
+        assertThrows(AuthFailure.InvalidToken.class, () -> authService.refresh(
+                new RefreshRequest(oldToken, "device-a"),
+                new AuthClientContext("203.0.113.1", "JUnit", "device-a", null, "fp-a")));
+
+        assertEquals("refresh_token_reuse", session.getRevokedReason());
+    }
+
+    @Test
     void superAdminRoleNameWithoutWildcardPermissionDoesNotGrantAllPortals() {
         User user = activeUser("user-role-only", "role-only@example.com", "secret123");
         Role role = new Role();

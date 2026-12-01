@@ -69,7 +69,7 @@ class LessonLogCommandUseCaseTest {
     void aTeacherWhoDoesNotTeachThePeriodIsRefused() {
         when(reader.rows(any(), anyList(), any())).thenReturn(List.of());
 
-        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 3, null, null)))
+        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 3, null, null, null)))
                 .isEqualTo("NOT_TEACHER_OF_PERIOD");
     }
 
@@ -77,7 +77,7 @@ class LessonLogCommandUseCaseTest {
     void aStaleExpectedVersionIsRefused() {
         given(row(null, 10, 10, 3, null));
 
-        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, null, 2))).isEqualTo("STALE_VERSION");
+        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, null, null, 2))).isEqualTo("STALE_VERSION");
         verify(entries, never()).saveAndFlush(any());
     }
 
@@ -86,7 +86,7 @@ class LessonLogCommandUseCaseTest {
         given(row(null, 10, 10, 0, null));
         when(lock.isClosed("tn", YearMonth.of(2026, 11))).thenReturn(true);
 
-        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, null, null))).isEqualTo("MONTH_CLOSED");
+        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, null, null, null))).isEqualTo("MONTH_CLOSED");
     }
 
     @Test
@@ -94,9 +94,9 @@ class LessonLogCommandUseCaseTest {
         given(row(null, 10, 10, 0, null));
         when(reader.frameworkSize("tn", slot)).thenReturn(20);
 
-        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 21, null, null)))
+        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 21, null, null, null)))
                 .isEqualTo("ACTUAL_PERIOD_OUT_OF_RANGE");
-        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 0, null, null)))
+        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 0, null, null, null)))
                 .isEqualTo("ACTUAL_PERIOD_OUT_OF_RANGE");
     }
 
@@ -108,7 +108,7 @@ class LessonLogCommandUseCaseTest {
         confirmed.setActualPeriod(8);
         given(row(confirmed, 10, 8, 4, "cu"));
 
-        useCase.update("tn", "t1", "e1", "2026-11-09", 1, 9, "moi", 4);
+        useCase.update("tn", "t1", "e1", "2026-11-09", 1, 9, null, "moi", 4);
 
         assertThat(confirmed.getStatus()).isEqualTo("CONFIRMED");
         assertThat(confirmed.getActualPeriod()).isEqualTo(9);
@@ -121,12 +121,56 @@ class LessonLogCommandUseCaseTest {
     }
 
     @Test
+    void aPeriodKeepsItsFurtherLessonsSortedWithoutRepeatsOrTheFirstLesson() {
+        LessonLogEntry entry = new LessonLogEntry();
+        entry.setId("entry-1");
+        entry.setStatus("PENDING");
+        entry.setActualPeriod(8);
+        given(row(entry, 10, 8, 1, null));
+
+        useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, List.of(10, 9, 8, 9), null, 1);
+
+        assertThat(entry.getActualPeriod()).isEqualTo(8);
+        assertThat(entry.getExtraPeriods()).isEqualTo("9,10");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LessonLogChange>> saved = ArgumentCaptor.forClass(List.class);
+        verify(changes).saveAll(saved.capture());
+        assertThat(saved.getValue()).extracting(LessonLogChange::getField, LessonLogChange::getOldValue, LessonLogChange::getNewValue)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("extraPeriods", null, "9,10"));
+    }
+
+    @Test
+    void aClientThatOmitsTheFurtherLessonsKeepsThemAndAnEmptyListClearsThem() {
+        LessonLogEntry entry = new LessonLogEntry();
+        entry.setId("entry-1");
+        entry.setStatus("PENDING");
+        entry.setActualPeriod(8);
+        entry.setExtraPeriods("9,10");
+        given(row(entry, 10, 8, 1, null));
+
+        useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, null, "ghi chu", 1);
+        assertThat(entry.getExtraPeriods()).isEqualTo("9,10");
+
+        useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, List.of(), "ghi chu", 1);
+        assertThat(entry.getExtraPeriods()).isNull();
+    }
+
+    @Test
+    void aFurtherLessonOutsideTheKctIsRefused() {
+        given(row(null, 10, 10, 0, null));
+        when(reader.frameworkSize("tn", slot)).thenReturn(20);
+
+        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, List.of(9, 21), null, null)))
+                .isEqualTo("ACTUAL_PERIOD_OUT_OF_RANGE");
+    }
+
+    @Test
     void anUnchangedEditDoesNotBumpTheVersion() {
         LessonLogEntry entry = new LessonLogEntry();
         entry.setStatus("PENDING");
         given(row(entry, 10, 8, 1, "x"));
 
-        useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, " x ", 1);
+        useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, null, " x ", 1);
 
         verify(entries, never()).saveAndFlush(any());
     }
@@ -137,7 +181,7 @@ class LessonLogCommandUseCaseTest {
         when(reader.frameworkSize("tn", slot)).thenReturn(5);
 
         assertThat(codeOf(() -> useCase.saveAttendanceAndLog("tn", "t1", "e1", "2026-11-09", 1,
-                List.of(new LessonLogCommandUseCase.AttendanceMark("s1", "ABSENT")), 9, null, null)))
+                List.of(new LessonLogCommandUseCase.AttendanceMark("s1", "ABSENT")), 9, null, null, null)))
                 .isEqualTo("ACTUAL_PERIOD_OUT_OF_RANGE");
         verify(attendance, never()).upsertAttendance(any());
     }
@@ -147,7 +191,7 @@ class LessonLogCommandUseCaseTest {
         given(row(null, 10, 10, 0, null));
         var marks = List.of(new LessonLogCommandUseCase.AttendanceMark("s1", "ABSENT"), new LessonLogCommandUseCase.AttendanceMark("s2", "PRESENT"));
 
-        useCase.saveAttendanceAndLog("tn", "t1", "e1", "2026-11-09", 1, marks, 10, null, null);
+        useCase.saveAttendanceAndLog("tn", "t1", "e1", "2026-11-09", 1, marks, 10, null, null, null);
 
         verify(attendance).assertStudentsInClass("tn", "6A6", List.of("s1", "s2"));
         verify(attendance).upsertAttendanceBatch("tn", "t1", "6A6", "tin", "2026-11-09", 1, List.of(
@@ -164,7 +208,7 @@ class LessonLogCommandUseCaseTest {
 
         org.junit.jupiter.api.Assertions.assertThrows(com.erg.ergspringboot.exception.ForbiddenException.class, () ->
                 useCase.saveAttendanceAndLog("tn", "t1", "e1", "2026-11-09", 1,
-                        List.of(new LessonLogCommandUseCase.AttendanceMark("other", "ABSENT")), 10, null, null));
+                        List.of(new LessonLogCommandUseCase.AttendanceMark("other", "ABSENT")), 10, null, null, null));
         verify(attendance, never()).upsertAttendanceBatch(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
     }
 

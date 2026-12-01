@@ -12,8 +12,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -115,6 +117,16 @@ class CalendarLessonScheduleAdapter implements LessonScheduleReadPort {
                     rs.getObject(5, OffsetDateTime.class).toInstant(), rs.getString(8), rs.getString(9), rs.getString(10),
                     mains == null ? List.of() : Arrays.asList(mains.split(",")));
         }, args.toArray());
+    }
+
+    @Override
+    public Set<String> backfilledEventIds(String tenantId, LocalDate from, LocalDate to) {
+        return new HashSet<>(jdbc.queryForList("""
+                select id from teaching_schedule_events
+                where tenant_id = ? and start_at >= ? and start_at < ?
+                  and created_at >= (date_trunc('day', start_at at time zone 'Asia/Ho_Chi_Minh') + interval '1 day')
+                                    at time zone 'Asia/Ho_Chi_Minh'
+                """, String.class, tenantId, start(from), end(to)));
     }
 
     private Map<String, List<String>> mainTeachers(String tenantId, List<CalendarEvent> found) {

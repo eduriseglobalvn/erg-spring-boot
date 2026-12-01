@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.lms.internal.classlog;
 
 import com.erg.ergspringboot.curriculum.persistence.CurriculumProgramRow;
+import com.erg.ergspringboot.lms.LessonScheduleReadPort;
 import com.erg.ergspringboot.lms.LessonScheduleReadPort.LessonSlot;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogAbsentee;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogDay;
@@ -20,7 +21,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.temporal.IsoFields;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -48,15 +51,17 @@ class LessonLogReader {
     record Row(LessonSlot slot, LessonLogEntry entry, LessonLogPeriod period) {}
 
     private final PpctCounter ppct;
+    private final LessonScheduleReadPort schedule;
     private final CurriculumLookup curriculum;
     private final LessonLogEntryRepository entries;
     private final ClassroomRepository classes;
     private final CurriculumSubjectRepository subjects;
     private final JdbcTemplate jdbc;
 
-    LessonLogReader(PpctCounter ppct, CurriculumLookup curriculum, LessonLogEntryRepository entries,
+    LessonLogReader(PpctCounter ppct, LessonScheduleReadPort schedule, CurriculumLookup curriculum, LessonLogEntryRepository entries,
                     ClassroomRepository classes, CurriculumSubjectRepository subjects, JdbcTemplate jdbc) {
         this.ppct = ppct;
+        this.schedule = schedule;
         this.curriculum = curriculum;
         this.entries = entries;
         this.classes = classes;
@@ -82,6 +87,9 @@ class LessonLogReader {
                 .stream().collect(Collectors.toMap(CurriculumSubject::getId, CurriculumSubject::getName, (a, b) -> a));
         Map<String, List<LessonLogAbsentee>> absent = absentees(tenantId, slots);
         Map<String, String> teachers = teacherNames(tenantId, slots);
+        Set<String> backfilled = schedule.backfilledEventIds(tenantId,
+                slots.stream().map(LessonSlot::date).min(Comparator.naturalOrder()).orElseThrow(),
+                slots.stream().map(LessonSlot::date).max(Comparator.naturalOrder()).orElseThrow());
 
         List<Row> result = new ArrayList<>();
         for (LessonSlot slot : slots) {
@@ -93,15 +101,16 @@ class LessonLogReader {
                 LessonLogEntry entry = saved.get(key(slot.eventId(), (short) periodNo));
                 int position = positions.getOrDefault(new PeriodKey(slot.eventId(), periodNo), 1);
                 int actual = entry == null ? position : entry.getActualPeriod();
-                CurriculumProgramRow lesson = program.get(actual);
+                List<Integer> extra = entry == null ? List.of() : extraPeriods(entry.getExtraPeriods());
                 result.add(new Row(slot, entry, new LessonLogPeriod(slot.eventId(), slot.date(), periodNo, slot.classId(),
                         classNames.getOrDefault(slot.classId(), ""), slot.subjectId(), subjectNames.getOrDefault(shownSubject.get(slot.eventId()), ""),
                         teacherName(slot, teachers),
-                        position, actual, lesson == null ? null : lesson.getTitle(),
+                        position, actual, lessonTitle(program, actual, extra),
                         absent.getOrDefault(absentKey(slot.classId(), slot.subjectId(), slot.date(), periodNo), List.of()),
                         entry == null ? null : entry.getComment(), entry == null ? "PENDING" : entry.getStatus(),
                         entry != null && entry.isLate(), happened(slot, periodNo, now),
-                        entry == null ? 0 : entry.getVersion().intValue(), kctSize)));
+                        entry == null ? 0 : entry.getVersion().intValue(), kctSize, extra,
+                        backfilled.contains(slot.eventId()))));
             }
         }
         result.sort(Comparator.comparing((Row r) -> r.period().date()).thenComparingInt(r -> r.period().periodNo())
@@ -128,17 +137,57 @@ class LessonLogReader {
     public LessonLogPeriod refreshed(String tenantId, Row row, LessonLogEntry entry) {
         LessonLogPeriod p = row.period();
         LessonSlot slot = row.slot();
-        CurriculumProgramRow lesson = curriculum.scope(tenantId)
-                .framework(slot.schoolId(), slot.classId(), slot.subjectId(), slot.levelId(), slot.date()).get(entry.getActualPeriod());
+        List<Integer> extra = extraPeriods(entry.getExtraPeriods());
+        String title = lessonTitle(curriculum.scope(tenantId)
+                .framework(slot.schoolId(), slot.classId(), slot.subjectId(), slot.levelId(), slot.date()), entry.getActualPeriod(), extra);
         List<LessonLogAbsentee> absent = absentees(tenantId, List.of(slot))
                 .getOrDefault(absentKey(slot.classId(), slot.subjectId(), slot.date(), p.periodNo()), List.of());
         return new LessonLogPeriod(p.eventId(), p.date(), p.periodNo(), p.classId(), p.className(), p.subjectId(), p.subjectName(),
-                p.teacherName(), p.ppctPeriod(), entry.getActualPeriod(), lesson == null ? null : lesson.getTitle(), absent,
+                p.teacherName(), p.ppctPeriod(), entry.getActualPeriod(), title, absent,
                 entry.getComment(), entry.getStatus(), entry.isLate(), p.happened(),
-                entry.getVersion() == null ? 0 : entry.getVersion().intValue(), p.curriculumPeriodCount());
+                entry.getVersion() == null ? 0 : entry.getVersion().intValue(), p.curriculumPeriodCount(), extra, p.backfilled());
     }
 
-    LessonLogWeek week(LocalDate weekStart, List<Row> rows, String session, String status) {
+    /** "11,12" to [11, 12]; null or blank is no further lesson. */
+    static List<Integer> extraPeriods(String stored) {
+        if (stored == null || stored.isBlank()) return List.of();
+        return Arrays.stream(stored.split(",")).map(String::trim).map(Integer::valueOf).toList();
+    }
+
+    /** Titles of every lesson of the period ("Bai 5; Bai 6"); lessons missing from the KCT are left out, null when none is found. */
+    static String lessonTitle(Map<Integer, CurriculumProgramRow> program, int actual, List<Integer> extra) {
+        List<Integer> lessons = new ArrayList<>(List.of(actual));
+        lessons.addAll(extra);
+        String joined = lessons.stream().map(program::get).filter(r -> r != null).map(CurriculumProgramRow::getTitle)
+                .collect(Collectors.joining("; "));
+        return joined.isEmpty() ? null : joined;
+    }
+
+    /**
+     * School week of {@code monday}: week 1 is the week (Monday to Sunday) that contains the first day of the school year,
+     * whenever the school started entering data. Breaks are not subtracted.
+     */
+    static int weekNo(LocalDate yearStart, LocalDate monday) {
+        return (int) ChronoUnit.WEEKS.between(yearStart.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), monday) + 1;
+    }
+
+    /**
+     * First day of the school year the week of {@code monday} belongs to: the latest academic year of the school (of any
+     * school of the tenant when {@code schoolId} is null) that has started by that week, else 1 September.
+     */
+    LocalDate yearStart(String tenantId, String schoolId, LocalDate monday) {
+        LocalDate sunday = monday.plusDays(6);
+        List<LocalDate> found = jdbc.query("""
+                select starts_on from school_academic_years
+                where tenant_id = ? and (cast(? as varchar) is null or school_id = ?) and starts_on <= ?
+                  and status <> 'ARCHIVED'
+                order by starts_on desc limit 1
+                """, (rs, i) -> rs.getObject(1, LocalDate.class), tenantId, schoolId, schoolId, sunday);
+        if (!found.isEmpty()) return found.get(0);
+        return LocalDate.of(Integer.parseInt(CurriculumLookup.academicYear(sunday).substring(0, 4)), 9, 1);
+    }
+
+    LessonLogWeek week(LocalDate weekStart, int weekNo, List<Row> rows, String session, String status) {
         List<LessonLogPeriod> all = rows.stream().map(Row::period).toList();
         Map<LocalDate, String> sessions = new HashMap<>();
         rows.forEach(r -> sessions.putIfAbsent(r.slot().date(), r.slot().session()));
@@ -153,14 +202,15 @@ class LessonLogReader {
                     .filter(p -> status == null || status.equals(p.status())).toList();
             days.add(new LessonLogDay(date, sessions.get(date), periods));
         }
-        return new LessonLogWeek(weekStart, weekStart.plusDays(6), weekStart.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR),
+        return new LessonLogWeek(weekStart, weekStart.plusDays(6), weekNo,
                 days, stats(all), lagChip(all));
     }
 
     static LessonLogStats stats(List<LessonLogPeriod> periods) {
-        int taught = (int) periods.stream().filter(LessonLogPeriod::happened).count();
+        // a back-filled period counts once the teacher confirms it, never as taught-but-owed
+        int taught = (int) periods.stream().filter(p -> p.happened() && (!p.backfilled() || "CONFIRMED".equals(p.status()))).count();
         int confirmed = (int) periods.stream().filter(p -> "CONFIRMED".equals(p.status())).count();
-        int pending = (int) periods.stream().filter(p -> p.happened() && !"CONFIRMED".equals(p.status())).count();
+        int pending = (int) periods.stream().filter(LessonLogPeriod::owed).count();
         return new LessonLogStats(taught, confirmed, pending);
     }
 
@@ -168,7 +218,7 @@ class LessonLogReader {
     static LessonLogLag lagChip(List<LessonLogPeriod> periods) {
         Map<String, LessonLogLag> worst = new LinkedHashMap<>();
         for (LessonLogPeriod p : periods) {
-            int lag = p.ppctPeriod() - p.actualPeriod();
+            int lag = p.ppctPeriod() - p.reachedPeriod();
             LessonLogLag current = worst.get(p.classId());
             if (lag >= 1 && (current == null || current.lag() < lag)) {
                 worst.put(p.classId(), new LessonLogLag(p.classId(), p.className(), lag));

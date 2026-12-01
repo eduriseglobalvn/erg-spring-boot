@@ -51,4 +51,5 @@ type LcmsQuery {
   schoolDirectory(input: SchoolDirectoryInput): SchoolDirectoryWorkspace!
   schoolOperations(input: SchoolOperationsInput!): SchoolOperationsWorkspace!
   schoolStudents(input: SchoolStudentsInput!): SchoolStudentPage!
+  schoolClassTeachers(input: SchoolClassTeachersInput!): SchoolClassTeachers!
 }

@@ -75,6 +75,12 @@ public class LessonLogGraphQlController {
         return queries.teacherDayPeriods(tenant(principal), principal.userId(), date);
     }
 
+    /** The school week shared by the timetable and the class log; any signed-in user of the tenant may ask. */
+    @SchemaMapping(typeName = "LmsQuery", field = "schoolWeekNo")
+    public int schoolWeekNo(@Argument String weekStart, @Argument String schoolId) {
+        return queries.weekNo(tenant(access.currentPrincipal()), schoolId, weekStart);
+    }
+
     @SchemaMapping(typeName = "LmsQuery", field = "lessonReportMatrix")
     public LessonReportMatrix lessonReportMatrix(@Argument String weekStart, @Argument String schoolId, @Argument String subjectId) {
         ErgPrincipal principal = principal(REPORT);
@@ -86,7 +92,7 @@ public class LessonLogGraphQlController {
     public LessonLogPeriod updateLessonLogEntry(@Argument UpdateLessonLogEntryInput input) {
         ErgPrincipal principal = principal(WRITE);
         return commands.update(tenant(principal), principal.userId(), input.eventId(), input.date(), input.periodNo(),
-                input.actualPeriod(), input.comment(), input.expectedVersion());
+                input.actualPeriod(), input.extraPeriods(), input.comment(), input.expectedVersion());
     }
 
     @MutationMapping
@@ -101,7 +107,7 @@ public class LessonLogGraphQlController {
         access.assertPermission(principal, "lms.attendance.write", "lms.manage", "*");
         List<AttendanceMark> marks = input.records().stream().map(r -> new AttendanceMark(r.studentId(), r.status())).toList();
         return commands.saveAttendanceAndLog(tenant(principal), principal.userId(), input.eventId(), input.date(),
-                input.periodNo(), marks, input.actualPeriod(), input.comment(), input.expectedVersion());
+                input.periodNo(), marks, input.actualPeriod(), input.extraPeriods(), input.comment(), input.expectedVersion());
     }
 
     @MutationMapping
@@ -120,11 +126,11 @@ public class LessonLogGraphQlController {
         return access.verifiedTenantId(principal, null);
     }
 
-    public record UpdateLessonLogEntryInput(String eventId, String date, int periodNo, int actualPeriod, String comment,
-                                            Integer expectedVersion) {}
+    public record UpdateLessonLogEntryInput(String eventId, String date, int periodNo, int actualPeriod, List<Integer> extraPeriods,
+                                            String comment, Integer expectedVersion) {}
 
     public record LessonLogAttendanceInput(String studentId, String status) {}
 
     public record SaveAttendanceAndLogInput(String eventId, String date, int periodNo, List<LessonLogAttendanceInput> records,
-                                            int actualPeriod, String comment, Integer expectedVersion) {}
+                                            int actualPeriod, List<Integer> extraPeriods, String comment, Integer expectedVersion) {}
 }

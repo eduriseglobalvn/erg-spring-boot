@@ -47,6 +47,10 @@ public class LessonLogEntry extends BaseEntity {
     @Column(name = "actual_period", nullable = false)
     private Integer actualPeriod;
 
+    /** Further KCT periods taught in the same period, comma separated ("11,12"); null when only one lesson was taught. */
+    @Column(name = "extra_periods", length = 100)
+    private String extraPeriods;
+
     @Column(name = "comment", length = 500)
     private String comment;
 

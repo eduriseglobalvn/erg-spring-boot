@@ -2,6 +2,8 @@ extend type Mutation {
   createSchoolClass(input: CreateSchoolClassInput!): OperationalClassResponse!
   updateSchoolClass(input: UpdateSchoolClassInput!): OperationalClassResponse!
   archiveSchoolClass(input: ArchiveSchoolClassInput!): OperationalClassResponse!
+  "Replaces the classes of this school the teacher is in charge of; returns the class ids now assigned."
+  setSchoolTeacherClasses(input: SetSchoolTeacherClassesInput!): [String!]!
   createSchoolStudent(input: CreateSchoolStudentInput!): OperationalStudentResponse!
   updateSchoolStudent(input: UpdateSchoolStudentInput!): OperationalStudentResponse!
   archiveSchoolStudent(input: ArchiveSchoolStudentInput!): OperationalStudentResponse!
@@ -9,6 +11,25 @@ extend type Mutation {
   enrollSchoolStudent(input: EnrollSchoolStudentInput!): OperationalEnrollmentResponse!
   bulkEnrollSchoolStudents(input: BulkEnrollSchoolStudentsInput!): BulkEnrollmentResponse!
 }
+
+input SetSchoolTeacherClassesInput {
+  tenantId: String
+  schoolId: String!
+  teacherUserId: String!
+  classIds: [String!]!
+}
+
+input SchoolClassTeachersInput {
+  tenantId: String
+  schoolId: String!
+}
+
+"""assignments: one row per (class, teacher) of the school. candidates: active teacher accounts of the tenant."""
+type SchoolClassTeachers { assignments: [ClassTeacherAssignment!]!, candidates: [TeacherCandidate!]!, teacherSchools: [TeacherSchool!]! }
+"""One school a teacher is in charge of classes in (any school of the tenant the caller may see)."""
+type TeacherSchool { teacherUserId: String!, schoolId: String!, schoolName: String!, classNames: [String!]! }
+type ClassTeacherAssignment { classId: String!, teacherUserId: String!, teacherName: String! }
+type TeacherCandidate { id: String!, fullName: String!, email: String }
 
 input CreateSchoolClassInput {
   tenantId: String

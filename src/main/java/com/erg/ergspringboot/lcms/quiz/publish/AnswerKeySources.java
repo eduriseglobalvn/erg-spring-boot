@@ -231,4 +231,10 @@ final class AnswerKeySources {
             body.put(field, stripped);
         }
     }
+
+    // Idempotent: both choice kinds share the option lists, so running it twice yields the same body.
+    static void stripChoiceCorrectness(Map<String, Object> body) {
+        stripListItems(body, "options", "correct", "isCorrect");
+        stripListItems(body, "choices", "correct", "isCorrect");
+    }
 }
