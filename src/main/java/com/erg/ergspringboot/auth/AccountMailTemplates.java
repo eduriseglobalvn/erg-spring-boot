@@ -1,5 +1,7 @@
 package com.erg.ergspringboot.auth;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -43,7 +45,7 @@ final class AccountMailTemplates {
         String card = title("Thông tin đăng nhập của bạn", 22, 30)
                 + field("Tên đăng nhập", plain(loginName))
                 + field("Mật khẩu tạm thời", mono(temporaryCredential, 17))
-                + button("Đăng nhập ngay")
+                + button("Đăng nhập ngay", appUrl)
                 + "<p style=\"margin:32px 0 0;padding-top:24px;border-top:1px solid #EDEDF0;font-size:16px;line-height:24px;font-weight:600;"
                         + "color:#1D1D1F;\">Ba bước để bắt đầu</p>"
                 + step(1, "Đăng nhập", "Dùng tên đăng nhập và mật khẩu tạm thời ở trên.")
@@ -73,7 +75,7 @@ final class AccountMailTemplates {
                 + lead(name, "quản trị viên vừa cấp mật khẩu tạm thời mới cho tài khoản ERG của bạn.")
                 + field("Tài khoản", plain(account))
                 + field("Mật khẩu tạm thời mới", mono(temporaryCredential, 17))
-                + button("Đăng nhập")
+                + button("Đăng nhập", appUrl)
                 + "<p style=\"margin:16px 0 0;font-size:14px;line-height:22px;color:#424245;\">Mật khẩu cũ không còn dùng được và mọi thiết bị đang "
                         + "đăng nhập đã bị đăng xuất.</p>"
                 + note("Không phải bạn yêu cầu? Hãy báo ngay cho quản trị viên của trường và không chuyển tiếp thư này cho người khác.");
@@ -102,6 +104,9 @@ final class AccountMailTemplates {
                 ">%s</p>
                 </td></tr></table>
                 """.formatted(MONO, esc(code))
+                // Mail clients run no script: the button opens the web page that copies. The code rides in the URL
+                // fragment, which browsers never send to a server.
+                + button("Sao chép mã", appUrl + "/copy-code#" + URLEncoder.encode(code, StandardCharsets.UTF_8))
                 + "<p style=\"margin:16px 0 0;font-size:14px;line-height:22px;color:#424245;text-align:center;\">Mã hết hạn sau <strong "
                         + "style=\"color:#1D1D1F;\">"
                 + minutes + " phút</strong>, nhập sai tối đa " + attempts + " lần.</p>"
@@ -210,10 +215,10 @@ final class AccountMailTemplates {
                 + esc(value) + "</span>";
     }
 
-    private String button(String label) {
+    private static String button(String label, String url) {
         return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin-top:20px;\"><tr>"
                 + "<td align=\"center\" bgcolor=\"#0071E3\" style=\"background:#0071E3;border-radius:10px;\">"
-                + "<a href=\"" + appUrl + "\" style=\"display:block;padding:14px 24px;font-family:" + FONT
+                + "<a href=\"" + esc(url) + "\" style=\"display:block;padding:14px 24px;font-family:" + FONT
                 + ";font-size:16px;line-height:22px;font-weight:600;color:#FFFFFF;text-decoration:none;\">" + label + "</a>"
                 + "</td></tr></table>";
     }

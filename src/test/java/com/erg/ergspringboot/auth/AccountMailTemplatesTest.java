@@ -31,6 +31,14 @@ class AccountMailTemplatesTest {
     }
 
     @Test
+    void recoveryCodeButtonOpensTheCopyPageWithTheCodeInTheFragment() {
+        AccountMailTemplates.Mail mail = templates.recoveryCode("Teacher One", "482913");
+
+        assertThat(mail.html()).contains("href=\"https://lms.example.test/copy-code#482913\"").contains("Sao chép mã");
+        assertThat(mail.html()).doesNotContain("copy-code?");
+    }
+
+    @Test
     void inviteCarriesLoginNamePasswordAndSignInLink() {
         AccountMailTemplates.Mail mail = templates.invite("Teacher One", "teacher@example.com", "Tmp-Aa1!");
 
