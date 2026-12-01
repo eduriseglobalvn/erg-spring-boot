@@ -4,7 +4,6 @@ import static com.erg.ergspringboot.lcms.quiz.publish.AnswerGrading.*;
 import static com.erg.ergspringboot.lcms.quiz.publish.AnswerKeySources.*;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -326,55 +325,11 @@ public enum QuestionKindStrategy {
         }
     },
 
-    /** judgement_matrix: every statement row has one correct column; per-row ratio. */
-    JUDGEMENT {
-        @Override
-        void stripAnswers(Map<String, Object> body) {
-            stripListItems(body, "judgementRows", "correctColumnId");
-            body.remove("judgements");
-        }
-
-        @Override
-        void extractAnswerKey(Map<String, Object> slide, Map<String, Object> key) {
-            List<Map<String, Object>> columns = mapList(slide.get("judgementColumns"));
-            List<Map<String, Object>> rows = mapList(slide.get("judgementRows"));
-            if (columns.size() < 2 || rows.isEmpty()) {
-                return;
-            }
-            Set<String> columnIds = new LinkedHashSet<>();
-            columns.forEach(column -> columnIds.add(string(column.get("id"))));
-            List<Map<String, Object>> judgements = new ArrayList<>();
-            for (Map<String, Object> row : rows) {
-                String target = string(row.get("correctColumnId"));
-                Map<String, Object> judgement = new LinkedHashMap<>();
-                judgement.put("itemId", string(row.get("id")));
-                judgement.put("targetId", target != null && columnIds.contains(target) ? target : null);
-                judgements.add(judgement);
-            }
-            key.put("judgements", judgements);
-        }
-
-        @Override
-        String missingAnswerKey(Map<String, Object> key) {
-            List<Map<String, Object>> judgements = mapList(key.get("judgements"));
-            boolean incomplete = judgements.isEmpty()
-                    || judgements.stream().anyMatch(row -> blank(row.get("itemId")) || blank(row.get("targetId")));
-            return incomplete ? "correct column for every statement" : null;
-        }
-
-        @Override
-        GradeResult gradeAnswer(Object rawAnswer, Map<String, Object> key, BigDecimal max) {
-            List<Map<String, Object>> expected = mapList(key.get("judgements"));
-            Map<String, Object> actual = answerMap(answerValue(rawAnswer, "judgementResponses"));
-            if (expected.isEmpty()) {
-                return zero();
-            }
-            long right = expected.stream()
-                    .filter(row -> row.get("targetId") != null
-                            && string(row.get("targetId")).equals(string(actual.get(string(row.get("itemId"))))))
-                    .count();
-            return ratioResult(right, expected.size(), max);
-        }
+    JUDGEMENT { // judgement_matrix: one correct column per statement row, see JudgementKind
+        @Override void stripAnswers(Map<String, Object> body) { JudgementKind.stripAnswers(body); }
+        @Override void extractAnswerKey(Map<String, Object> slide, Map<String, Object> key) { JudgementKind.extractAnswerKey(slide, key); }
+        @Override String missingAnswerKey(Map<String, Object> key) { return JudgementKind.missingAnswerKey(key); }
+        @Override GradeResult gradeAnswer(Object raw, Map<String, Object> key, BigDecimal max) { return JudgementKind.grade(raw, key, max); }
     },
 
     /** likert_scale: survey, no answer key, scored 0 (raw kept for distribution). */
@@ -435,11 +390,5 @@ public enum QuestionKindStrategy {
         for (QuestionKindStrategy strategy : values()) {
             strategy.stripAnswers(body);
         }
-    }
-
-    // Idempotent: both choice kinds share the option lists, so running it twice yields the same body.
-    private static void stripChoiceCorrectness(Map<String, Object> body) {
-        stripListItems(body, "options", "correct", "isCorrect");
-        stripListItems(body, "choices", "correct", "isCorrect");
     }
 }
