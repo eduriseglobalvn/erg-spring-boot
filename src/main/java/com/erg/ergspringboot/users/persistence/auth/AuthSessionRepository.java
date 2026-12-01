@@ -41,6 +41,10 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, String
 
     Optional<AuthSession> findByPreviousRefreshTokenHash(String previousRefreshTokenHash);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select session from AuthSession session where session.previousRefreshTokenHash = :previousRefreshTokenHash")
+    Optional<AuthSession> lockByPreviousRefreshTokenHash(@Param("previousRefreshTokenHash") String previousRefreshTokenHash);
+
     Optional<AuthSession> findByAccessTokenHashAndTenantId(String accessTokenHash, String tenantId);
 
     List<AuthSession> findByUserIdAndTenantIdOrderByLastActiveAtDesc(String userId, String tenantId);
