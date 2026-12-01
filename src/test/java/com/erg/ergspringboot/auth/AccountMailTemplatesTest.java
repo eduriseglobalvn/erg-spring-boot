@@ -96,4 +96,20 @@ class AccountMailTemplatesTest {
         assertThat(message.getAllRecipients()[0].toString()).isEqualTo("teacher@example.com");
         assertThat(wire).contains("multipart/alternative").contains("text/plain").contains("text/html");
     }
+
+    @Test
+    void senderConfiguredAsNameAndAddressKeepsItsOwnNameAndAValidAddress() throws Exception {
+        JavaMailSender javaMail = mock(JavaMailSender.class);
+        when(javaMail.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+        SmtpAccountMailSender sender = new SmtpAccountMailSender(javaMail, "[No-Reply] EDURISE GLOBAL <noreply@example.test>",
+                "ERG EduRise Global", "https://lms.example.test", "https://media.example.test/logo");
+
+        sender.sendRecoveryEmailCode("teacher@example.com", "Teacher One", "482913");
+
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(javaMail).send(captor.capture());
+        InternetAddress from = (InternetAddress) captor.getValue().getFrom()[0];
+        assertThat(from.getAddress()).isEqualTo("noreply@example.test");
+        assertThat(from.getPersonal()).isEqualTo("[No-Reply] EDURISE GLOBAL");
+    }
 }
