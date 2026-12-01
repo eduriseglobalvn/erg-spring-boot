@@ -78,6 +78,38 @@ class LessonLogIT extends TeachingScheduleITBase {
         return sid;
     }
 
+    @Test
+    void aPeriodCoversSeveralLessonsTheWeekCountsFromTheYearStartAndABackfilledPeriodIsNotOwed() {
+        setUp();
+
+        // several lessons in one period; an entry from before this column (no further lessons) reads as one lesson
+        LessonLogPeriod saved = commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 8, List.of(10, 9), null, 0);
+        assertThat(saved.extraPeriods()).containsExactly(9, 10);
+        assertThat(saved.lessonTitle()).isEqualTo("Bai 5; Bai 6; KCT 10");
+        LessonLogPeriod reread = queries.teacherDayPeriods(tenant, teacher, MONDAY).get(0);
+        assertThat(reread.extraPeriods()).containsExactly(9, 10);
+        assertThat(reread.lessonTitle()).isEqualTo("Bai 5; Bai 6; KCT 10");
+        assertThat(queries.teacherDayPeriods(tenant, teacher, MONDAY).get(1).extraPeriods()).isEmpty();
+
+        // no academic year entered: 1 September; with one, its first day decides week 1 for the teacher and the class book
+        assertThat(queries.teacherWeek(tenant, teacher, MONDAY, null, null).weekNo()).isEqualTo(11);
+        write("insert into school_academic_years (id, tenant_id, school_id, start_year, end_year, status, starts_on)"
+                + " values (?, ?, ?, 2026, 2027, 'CURRENT', date '2026-09-07')", id(), tenant, schoolId);
+        assertThat(queries.teacherWeek(tenant, teacher, MONDAY, null, null).weekNo()).isEqualTo(10);
+        assertThat(queries.classWeek(tenant, classId, MONDAY).weekNo()).isEqualTo(10);
+        assertThat(queries.weekNo(tenant, schoolId, "2026-09-07")).isEqualTo(1);
+
+        // the second Monday period reached the timetable only after its day: not owed, and confirming it is not late
+        write("update teaching_schedule_events set created_at = start_at + interval '2 days' where id = ?", mondaySecond);
+        LessonLogWeek week = queries.teacherWeek(tenant, teacher, MONDAY, null, null);
+        assertThat(week.days().get(0).periods()).extracting(LessonLogPeriod::backfilled).containsExactly(false, true);
+        assertThat(week.stats().taught()).isEqualTo(1);
+        assertThat(week.stats().pending()).isEqualTo(1);
+        commands.confirmWeek(tenant, teacher, MONDAY);
+        assertThat(queries.teacherWeek(tenant, teacher, MONDAY, null, null).days().get(0).periods())
+                .extracting(LessonLogPeriod::late).containsExactly(true, false);
+    }
+
     private String codeOf(Runnable action) {
         return ((ApiException) org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, action::run)).getCode();
     }
@@ -100,14 +132,14 @@ class LessonLogIT extends TeachingScheduleITBase {
 
         // B5: attendance of period 1 and the log of that period in one call
         LessonLogPeriod saved = commands.saveAttendanceAndLog(tenant, teacher, mondayFirst, MONDAY, 1,
-                List.of(new AttendanceMark(minh, "ABSENT"), new AttendanceMark(khoa, "EXCUSED")), 8, "Hoc sinh tap trung", 0);
+                List.of(new AttendanceMark(minh, "ABSENT"), new AttendanceMark(khoa, "EXCUSED")), 8, null, "Hoc sinh tap trung", 0);
         assertThat(saved.actualPeriod()).isEqualTo(8);
         assertThat(saved.lessonTitle()).isEqualTo("Bai 5");
         assertThat(saved.version()).isZero();
         assertThat(saved.absentees()).extracting(a -> a.shortName() + (a.excused() ? "(P)" : "(K)"))
                 .containsExactlyInAnyOrder("Minh(K)", "Khoa(P)");
 
-        commands.update(tenant, teacher, mondaySecond, MONDAY, 2, 9, null, 0);
+        commands.update(tenant, teacher, mondaySecond, MONDAY, 2, 9, null, null, 0);
         LessonLogWeek lagging = queries.teacherWeek(tenant, teacher, MONDAY, null, null);
         assertThat(lagging.lagChip().lag()).isEqualTo(2);
         assertThat(lagging.lagChip().className()).isEqualTo("6A6");
@@ -117,9 +149,9 @@ class LessonLogIT extends TeachingScheduleITBase {
         assertThat(queries.teacherDayPeriods(tenant, teacher, MONDAY)).hasSize(2);
 
         // B4: another teacher cannot write, a stale version is refused
-        assertThat(codeOf(() -> commands.update(tenant, user(tenant, "Other"), mondayFirst, MONDAY, 1, 8, null, null)))
+        assertThat(codeOf(() -> commands.update(tenant, user(tenant, "Other"), mondayFirst, MONDAY, 1, 8, null, null, null)))
                 .isEqualTo("NOT_TEACHER_OF_PERIOD");
-        assertThat(codeOf(() -> commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 7, null, 5))).isEqualTo("STALE_VERSION");
+        assertThat(codeOf(() -> commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 7, null, null, 5))).isEqualTo("STALE_VERSION");
 
         // confirming the week: Monday's periods were taught on Thursday, so they are late; Friday has not happened
         var stats = commands.confirmWeek(tenant, teacher, MONDAY);
@@ -129,7 +161,7 @@ class LessonLogIT extends TeachingScheduleITBase {
         assertThat(confirmed.late()).isTrue();
 
         // editing after confirmation keeps it confirmed and writes the log
-        LessonLogPeriod edited = commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 9, "Sua", confirmed.version());
+        LessonLogPeriod edited = commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 9, null, "Sua", confirmed.version());
         assertThat(edited.status()).isEqualTo("CONFIRMED");
         var changes = queries.changes(tenant, teacher, MONDAY, null);
         assertThat(changes).extracting(c -> c.field() + ":" + c.oldValue() + ">" + c.newValue())
@@ -138,7 +170,7 @@ class LessonLogIT extends TeachingScheduleITBase {
 
         // a closed month freezes the log
         write("insert into tk_teaching_months (id, tenant_id, month, status, version) values (?, ?, '2026-11', 'CLOSED', 0)", id(), tenant);
-        assertThat(codeOf(() -> commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 8, null, null))).isEqualTo("MONTH_CLOSED");
+        assertThat(codeOf(() -> commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 8, null, null, null))).isEqualTo("MONTH_CLOSED");
         assertThat(friday).isNotNull();
     }
 
@@ -163,9 +195,9 @@ class LessonLogIT extends TeachingScheduleITBase {
     void aPeriodThatHasNotBegunTakesALogButNoAttendance() {
         setUp();
 
-        assertThat(commands.update(tenant, teacher, friday, "2026-11-13", 1, 8, "x", null).comment()).isEqualTo("x");
+        assertThat(commands.update(tenant, teacher, friday, "2026-11-13", 1, 8, null, "x", null).comment()).isEqualTo("x");
         assertThat(codeOf(() -> commands.saveAttendanceAndLog(tenant, teacher, friday, "2026-11-13", 1,
-                List.of(new AttendanceMark("student-1", "ABSENT")), 8, "x", null)))
+                List.of(new AttendanceMark("student-1", "ABSENT")), 8, null, "x", null)))
                 .isEqualTo("PERIOD_NOT_HAPPENED");
     }
 
@@ -185,13 +217,13 @@ class LessonLogIT extends TeachingScheduleITBase {
     @Test
     void anotherTeacherOrAHeadReadsTheWholeClassLogButOnlyTheOwnerWritesItsPeriods() {
         setUp();
-        commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 8, "Ghi chu cua co giao", 0);
+        commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 8, null, "Ghi chu cua co giao", 0);
         String head = user(tenant, "To truong chuyen mon");
 
         LessonLogPeriod seenByHead = queries.classWeek(tenant, classId, MONDAY).days().get(0).periods().get(0);
         assertThat(seenByHead.comment()).isEqualTo("Ghi chu cua co giao");
         assertThat(seenByHead.teacherName()).isEqualTo("Nguyen Quoc Vuong");
-        assertThat(codeOf(() -> commands.update(tenant, head, mondayFirst, MONDAY, 1, 9, "Sua ho", null)))
+        assertThat(codeOf(() -> commands.update(tenant, head, mondayFirst, MONDAY, 1, 9, null, "Sua ho", null)))
                 .isEqualTo("NOT_TEACHER_OF_PERIOD");
         assertThat(queries.classWeek(tenant, classId, MONDAY).days().get(0).periods().get(0).comment())
                 .isEqualTo("Ghi chu cua co giao");

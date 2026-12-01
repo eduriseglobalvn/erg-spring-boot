@@ -58,6 +58,51 @@ class LessonLogReaderTest {
     }
 
     @Test
+    void weekOneIsTheWeekThatHoldsTheFirstDayOfTheSchoolYear() {
+        // the year starts on Saturday 05/09/2026: its week (31/08 - 06/09) is week 1 however late the school enters data
+        LocalDate start = LocalDate.of(2026, 9, 5);
+        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 8, 31))).isEqualTo(1);
+        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 9, 7))).isEqualTo(2);
+        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 11, 30))).isEqualTo(14);
+        // a year that starts on a Monday
+        assertThat(LessonLogReader.weekNo(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 7))).isEqualTo(1);
+    }
+
+    @Test
+    void aBackfilledPeriodIsNotOwedAndCountsOnlyOnceConfirmed() {
+        LessonLogPeriod late = new LessonLogPeriod("e", LocalDate.of(2026, 9, 14), 1, "a", "a", "s1", "Tin", null, 1, 1, null,
+                List.of(), null, "PENDING", false, true, 0, null, List.of(), true);
+        LessonLogPeriod done = new LessonLogPeriod("e", LocalDate.of(2026, 9, 14), 2, "a", "a", "s1", "Tin", null, 2, 2, null,
+                List.of(), null, "CONFIRMED", false, true, 0, null, List.of(), true);
+
+        var stats = LessonLogReader.stats(List.of(late, done, period("a", 3, 3, true, "PENDING")));
+
+        assertThat(stats.taught()).isEqualTo(2);
+        assertThat(stats.confirmed()).isEqualTo(1);
+        assertThat(stats.pending()).isEqualTo(1);
+    }
+
+    @Test
+    void thePeriodTitleJoinsEveryLessonAndTheLagFollowsTheFurthestOne() {
+        var row8 = new com.erg.ergspringboot.curriculum.persistence.CurriculumProgramRow();
+        row8.setTitle("Bai 5");
+        var row9 = new com.erg.ergspringboot.curriculum.persistence.CurriculumProgramRow();
+        row9.setTitle("Bai 6");
+        var program = java.util.Map.of(8, row8, 9, row9);
+
+        assertThat(LessonLogReader.lessonTitle(program, 8, List.of())).isEqualTo("Bai 5");
+        assertThat(LessonLogReader.lessonTitle(program, 8, List.of(9, 10))).isEqualTo("Bai 5; Bai 6");
+        assertThat(LessonLogReader.lessonTitle(program, 12, List.of())).isNull();
+        assertThat(LessonLogReader.extraPeriods("9, 10")).containsExactly(9, 10);
+        assertThat(LessonLogReader.extraPeriods(null)).isEmpty();
+
+        // PPCT 10, lessons 8-10 in one period: the class caught up
+        LessonLogPeriod caughtUp = new LessonLogPeriod("e", LocalDate.of(2026, 11, 9), 1, "6A6", "6A6", "s1", "Tin", null, 10, 8, null,
+                List.of(), null, "PENDING", false, true, 0, null, List.of(9, 10), false);
+        assertThat(LessonLogReader.lagChip(List.of(caughtUp))).isNull();
+    }
+
+    @Test
     void theShortNameIsTheLastWordOfTheFullName() {
         assertThat(LessonLogReader.shortName("  Nguyễn Văn Minh ")).isEqualTo("Minh");
         assertThat(LessonLogReader.shortName(null)).isEmpty();
