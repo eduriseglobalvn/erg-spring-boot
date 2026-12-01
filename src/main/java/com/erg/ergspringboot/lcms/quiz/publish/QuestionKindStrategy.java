@@ -325,6 +325,13 @@ public enum QuestionKindStrategy {
         }
     },
 
+    JUDGEMENT { // judgement_matrix: one correct column per statement row, see JudgementKind
+        @Override void stripAnswers(Map<String, Object> body) { JudgementKind.stripAnswers(body); }
+        @Override void extractAnswerKey(Map<String, Object> slide, Map<String, Object> key) { JudgementKind.extractAnswerKey(slide, key); }
+        @Override String missingAnswerKey(Map<String, Object> key) { return JudgementKind.missingAnswerKey(key); }
+        @Override GradeResult gradeAnswer(Object raw, Map<String, Object> key, BigDecimal max) { return JudgementKind.grade(raw, key, max); }
+    },
+
     /** likert_scale: survey, no answer key, scored 0 (raw kept for distribution). */
     SURVEY {
         @Override
@@ -383,11 +390,5 @@ public enum QuestionKindStrategy {
         for (QuestionKindStrategy strategy : values()) {
             strategy.stripAnswers(body);
         }
-    }
-
-    // Idempotent: both choice kinds share the option lists, so running it twice yields the same body.
-    private static void stripChoiceCorrectness(Map<String, Object> body) {
-        stripListItems(body, "options", "correct", "isCorrect");
-        stripListItems(body, "choices", "correct", "isCorrect");
     }
 }
