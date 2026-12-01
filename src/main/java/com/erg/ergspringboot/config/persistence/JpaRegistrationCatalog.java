@@ -26,7 +26,7 @@ public final class JpaRegistrationCatalog {
             owned("learningcontent", 4, 5),
             owned("learningoutcomes", 7, 7),
             owned("learningstandards", 4, 4),
-            owned("lms", 11, 17),
+            owned("lms", 12, 18),
             owned("notifications", 8, 8),
             owned("outbox", "auth", 1, 1),
             owned("reporting", 1, 1),

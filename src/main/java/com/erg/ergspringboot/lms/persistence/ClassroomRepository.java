@@ -102,6 +102,13 @@ public interface ClassroomRepository extends JpaRepository<Classroom, String> {
                     classroom.homeroomTeacherId = :userId
                     or exists (
                         select 1
+                        from ClassTeacher classTeacher
+                        where classTeacher.tenantId = :tenantId
+                          and classTeacher.academicClassId = classroom.id
+                          and classTeacher.teacherUserId = :userId
+                    )
+                    or exists (
+                        select 1
                         from Assignment assignment
                         where assignment.tenantId = :tenantId
                           and assignment.academicClassId = classroom.id
@@ -139,6 +146,13 @@ public interface ClassroomRepository extends JpaRepository<Classroom, String> {
             where classroom.tenantId = :tenantId
               and (
                     classroom.homeroomTeacherId = :teacherId
+                    or exists (
+                        select 1
+                        from ClassTeacher classTeacher
+                        where classTeacher.tenantId = :tenantId
+                          and classTeacher.academicClassId = classroom.id
+                          and classTeacher.teacherUserId = :teacherId
+                    )
                     or exists (
                         select 1
                         from Assignment assignment
