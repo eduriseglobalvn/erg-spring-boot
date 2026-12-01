@@ -51,6 +51,7 @@ type LcmsQuery {
   schoolDirectory(input: SchoolDirectoryInput): SchoolDirectoryWorkspace!
   schoolOperations(input: SchoolOperationsInput!): SchoolOperationsWorkspace!
   schoolStudents(input: SchoolStudentsInput!): SchoolStudentPage!
+  schoolClassTeachers(input: SchoolClassTeachersInput!): SchoolClassTeachers!
 }
 
 input SchoolDirectoryInput { tenantId: String, search: String, status: String, schoolType: String, page: Int, size: Int }
@@ -1207,6 +1208,8 @@ extend type Mutation {
   createSchoolClass(input: CreateSchoolClassInput!): OperationalClassResponse!
   updateSchoolClass(input: UpdateSchoolClassInput!): OperationalClassResponse!
   archiveSchoolClass(input: ArchiveSchoolClassInput!): OperationalClassResponse!
+  "Replaces the classes of this school the teacher is in charge of; returns the class ids now assigned."
+  setSchoolTeacherClasses(input: SetSchoolTeacherClassesInput!): [String!]!
   createSchoolStudent(input: CreateSchoolStudentInput!): OperationalStudentResponse!
   updateSchoolStudent(input: UpdateSchoolStudentInput!): OperationalStudentResponse!
   archiveSchoolStudent(input: ArchiveSchoolStudentInput!): OperationalStudentResponse!
@@ -1214,6 +1217,23 @@ extend type Mutation {
   enrollSchoolStudent(input: EnrollSchoolStudentInput!): OperationalEnrollmentResponse!
   bulkEnrollSchoolStudents(input: BulkEnrollSchoolStudentsInput!): BulkEnrollmentResponse!
 }
+
+input SetSchoolTeacherClassesInput {
+  tenantId: String
+  schoolId: String!
+  teacherUserId: String!
+  classIds: [String!]!
+}
+
+input SchoolClassTeachersInput {
+  tenantId: String
+  schoolId: String!
+}
+
+"""assignments: one row per (class, teacher) of the school. candidates: active teacher accounts of the tenant."""
+type SchoolClassTeachers { assignments: [ClassTeacherAssignment!]!, candidates: [TeacherCandidate!]! }
+type ClassTeacherAssignment { classId: String!, teacherUserId: String!, teacherName: String! }
+type TeacherCandidate { id: String!, fullName: String!, email: String }
 
 input CreateSchoolClassInput {
   tenantId: String

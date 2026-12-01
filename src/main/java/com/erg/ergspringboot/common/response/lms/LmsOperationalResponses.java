@@ -11,6 +11,13 @@ public final class LmsOperationalResponses {
                                 String academicYear, String homeroomTeacherId, String status,
                                 long version, OffsetDateTime updatedAt) {}
 
+    /** assignments: one row per (class, teacher) of the school; candidates: active teacher accounts of the tenant. */
+    public record SchoolClassTeachers(List<ClassTeacherAssignment> assignments, List<TeacherCandidate> candidates) {}
+
+    public record ClassTeacherAssignment(String classId, String teacherUserId, String teacherName) {}
+
+    public record TeacherCandidate(String id, String fullName, String email) {}
+
     /** The new password is shown once, to the staff member who reissued it; it is never stored in clear. */
     public record StudentCredentialResetResponse(String studentId, String username, String password) {}
 

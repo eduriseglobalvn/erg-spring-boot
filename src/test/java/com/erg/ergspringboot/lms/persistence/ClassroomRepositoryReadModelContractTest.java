@@ -90,6 +90,8 @@ class ClassroomRepositoryReadModelContractTest {
                 .contains("classroom.tenantId = :tenantId")
                 .contains("classroom.homeroomTeacherId = :teacherId")
                 .contains("assignment.assignedBy = :teacherId")
+                .contains("classTeacher.tenantId = :tenantId")
+                .contains("classTeacher.teacherUserId = :teacherId")
                 .doesNotContain("select classroom")
                 .doesNotContain("join fetch")
                 .doesNotContain("classroom.students")

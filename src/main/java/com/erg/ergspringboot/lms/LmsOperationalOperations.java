@@ -4,8 +4,10 @@ import static com.erg.ergspringboot.common.request.lms.LmsOperationalRequests.*;
 import static com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.*;
 
 import com.erg.ergspringboot.platform.security.UserAccessContext;
+import com.erg.ergspringboot.lms.internal.core.ClassTeacherService;
 import com.erg.ergspringboot.lms.internal.core.LmsOperationalCommandService;
 import com.erg.ergspringboot.lms.internal.core.StudentCredentialResetService;
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 /** Public LMS boundary for school-directory write commands. */
@@ -13,14 +15,19 @@ import org.springframework.stereotype.Service;
 public class LmsOperationalOperations {
     private final LmsOperationalCommandService commands;
     private final StudentCredentialResetService credentials;
+    private final ClassTeacherService classTeachers;
 
-    public LmsOperationalOperations(LmsOperationalCommandService commands, StudentCredentialResetService credentials) {
+    public LmsOperationalOperations(LmsOperationalCommandService commands, StudentCredentialResetService credentials,
+                                    ClassTeacherService classTeachers) {
         this.commands = commands;
         this.credentials = credentials;
+        this.classTeachers = classTeachers;
     }
 
     public StudentCredentialResetResponse resetStudentCredential(UserAccessContext access, String classId, String studentId, String requestId, String ip, String userAgent) { return credentials.reset(access, classId, studentId, requestId, ip, userAgent); }
 
+    public SchoolClassTeachers classTeachers(String schoolId, UserAccessContext access) { return classTeachers.read(schoolId, access); }
+    public List<String> replaceTeacherClasses(String schoolId, String teacherUserId, List<String> classIds, UserAccessContext access) { return classTeachers.replace(schoolId, teacherUserId, classIds, access); }
     public ClassResponse createClass(String schoolId, CreateClassRequest request, UserAccessContext access) { return commands.createClass(schoolId, request, access); }
     public ClassResponse updateClass(String schoolId, String classId, UpdateClassRequest request, UserAccessContext access) { return commands.updateClass(schoolId, classId, request, access); }
     public ClassResponse archiveClass(String schoolId, String classId, Long version, UserAccessContext access) { return commands.archiveClass(schoolId, classId, version, access); }
