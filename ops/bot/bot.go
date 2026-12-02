@@ -96,7 +96,7 @@ func NewBot(cfg Config) *Bot {
 		"errors": b.cmdErrors, "top": b.cmdTop, "db": b.cmdDB, "alerts": b.cmdAlerts,
 		"backups": b.cmdBackups, "disk": b.cmdDisk, "report": b.cmdReport, "help": b.cmdHelp, "start": b.cmdHelp,
 		"testalert": b.cmdTestAlert,
-		"ps": b.cmdPs, "inside": b.cmdInside, "procs": b.cmdProcs, "ls": b.cmdLs, "cat": b.cmdCat, "env": b.cmdEnv,
+		"ps":        b.cmdPs, "inside": b.cmdInside, "procs": b.cmdProcs, "ls": b.cmdLs, "cat": b.cmdCat, "env": b.cmdEnv,
 		"access": b.cmdAccess, "pg": b.cmdPg, "jvm": b.cmdJvm, "check": b.cmdCheck, "tunnel": b.cmdTunnel,
 		"host": b.cmdHost, "journal": b.cmdJournal, "logins": b.cmdLogins, "images": b.cmdImages, "audit": b.cmdAudit,
 	}
