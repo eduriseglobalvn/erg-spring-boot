@@ -99,9 +99,8 @@ public class NotificationCommandService {
         Set<String> inboxDisabled = new java.util.HashSet<>();
         Set<String> pushDisabled = new java.util.HashSet<>();
         if (!userIds.isEmpty()) {
-            for (NotificationPreferenceEntity preference : preferenceRepository
-                    .findByTenantIdAndPortalAndEventTypeAndUserIdIn(
-                            command.tenantId(), portal, savedMessage.getEventType(), userIds)) {
+            for (NotificationPreferenceEntity preference :
+                    effectivePreferences(command.tenantId(), portal, savedMessage.getEventType(), userIds)) {
                 if (Boolean.FALSE.equals(preference.getInboxEnabled())) inboxDisabled.add(preference.getUserId());
                 if (Boolean.FALSE.equals(preference.getPushEnabled())) pushDisabled.add(preference.getUserId());
             }
@@ -205,8 +204,7 @@ public class NotificationCommandService {
         usersByScope.forEach((scope, userIds) -> {
             if (userIds.isEmpty()) return;
             String[] parts = scope.split("\u0001", 2);
-            for (NotificationPreferenceEntity preference : preferenceRepository
-                    .findByTenantIdAndPortalAndEventTypeAndUserIdIn(tenantId, parts[0], parts[1], userIds)) {
+            for (NotificationPreferenceEntity preference : effectivePreferences(tenantId, parts[0], parts[1], userIds)) {
                 if (Boolean.FALSE.equals(preference.getInboxEnabled())) {
                     inboxDisabled.computeIfAbsent(scope, k -> new java.util.HashSet<>()).add(preference.getUserId());
                 }
@@ -258,6 +256,22 @@ public class NotificationCommandService {
         }
         if (!recipients.isEmpty()) recipientRepository.saveAll(recipients);
         if (!outboxes.isEmpty()) outboxRepository.saveAll(outboxes);
+    }
+
+    /**
+     * One preference per user for this event type. The settings screen saves under the portal the user is signed
+     * in to ("lms" for teachers) while some teacher-directed events are sent as "elearning" (student questions,
+     * discussion replies), so a row for the command's portal wins and otherwise any portal's row applies.
+     */
+    private java.util.Collection<NotificationPreferenceEntity> effectivePreferences(
+            String tenantId, String portal, String eventType, java.util.Collection<String> userIds) {
+        Map<String, NotificationPreferenceEntity> byUser = new java.util.HashMap<>();
+        for (NotificationPreferenceEntity preference :
+                preferenceRepository.findByTenantIdAndEventTypeAndUserIdIn(tenantId, eventType, userIds)) {
+            byUser.merge(preference.getUserId(), preference,
+                    (kept, other) -> portal.equals(other.getPortal()) ? other : kept);
+        }
+        return byUser.values();
     }
 
     private String preferenceScope(NotificationCommand command, NotificationMessageEntity message) {

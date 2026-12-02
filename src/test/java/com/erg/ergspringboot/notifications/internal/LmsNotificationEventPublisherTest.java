@@ -96,7 +96,7 @@ class LmsNotificationEventPublisherTest {
     @Test
     void attemptSubmitted_enqueuesCommandWithCorrectArgs() {
         publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
-                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1"));
+                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1"), false);
         verify(notificationCommandService).enqueue(commandCaptor.capture());
         NotificationCommand cmd = commandCaptor.getValue();
         assertThat(cmd.eventType()).isEqualTo("ATTEMPT_SUBMITTED");
@@ -106,6 +106,29 @@ class LmsNotificationEventPublisherTest {
         assertThat(cmd.createdBy()).isEqualTo(STUDENT_USER_ID);
         assertThat(cmd.data().get("studentId")).isEqualTo(STUDENT_ID);
         assertThat(cmd.title()).contains("đã được nộp");
+    }
+
+    @Test
+    void lateAttemptIsRoutedToItsOwnEventType() {
+        publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
+                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1"), true);
+        verify(notificationCommandService).enqueue(commandCaptor.capture());
+        NotificationCommand cmd = commandCaptor.getValue();
+        assertThat(cmd.eventType()).isEqualTo("ATTEMPT_SUBMITTED_LATE");
+        assertThat(cmd.idempotencyKey()).isEqualTo("evt-1");
+        assertThat(cmd.title()).contains("trễ hạn");
+    }
+
+    @Test
+    void deadlinePassed_targetsTheAssigningTeacherOnceWithTheMissingCount() {
+        publisher.assignmentDeadlinePassed(TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, CLASS_ID, CREATED_BY, 3, 30);
+        verify(notificationCommandService).enqueue(commandCaptor.capture());
+        NotificationCommand cmd = commandCaptor.getValue();
+        assertThat(cmd.eventType()).isEqualTo("ASSIGNMENT_DEADLINE_PASSED");
+        assertThat(cmd.userIds()).containsExactly(CREATED_BY);
+        assertThat(cmd.idempotencyKey()).isEqualTo("assignment-deadline:" + ASSIGNMENT_ID);
+        assertThat(cmd.createdBy()).isNull();
+        assertThat(cmd.bodyPreview()).contains("3/30");
     }
 
     @Test

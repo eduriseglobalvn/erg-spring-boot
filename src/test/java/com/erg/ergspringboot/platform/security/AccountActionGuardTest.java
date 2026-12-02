@@ -132,6 +132,33 @@ class AccountActionGuardTest {
     }
 
     @Test
+    void permanentDeleteIsForPlatformWideAdminOnly() {
+        target("teacher-1", teacherRole);
+        // users.manage alone is not enough, even with a bare "*" when the actor is not system.super_admin
+        ErgPrincipal starOnly = principal("ops-1", List.of("operations"), List.of("*", "users.manage"));
+
+        assertThatThrownBy(() -> guard.assertCanActOn(pdt, "teacher-1", AccountAction.PURGE))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> guard.assertCanActOn(starOnly, "teacher-1", AccountAction.PURGE))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatCode(() -> guard.assertCanActOn(superAdmin, "teacher-1", AccountAction.PURGE))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void permanentDeleteKeepsSelfAndLastSuperAdminRules() {
+        User onlyAdmin = target("admin-2", superAdminRole);
+        superAdminRole.setUsers(new LinkedHashSet<>(Set.of(onlyAdmin)));
+        when(roles.findById("role_super_admin")).thenReturn(Optional.of(superAdminRole));
+        target("sa-1", superAdminRole);
+
+        assertThatThrownBy(() -> guard.assertCanActOn(superAdmin, "sa-1", AccountAction.PURGE))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> guard.assertCanActOn(superAdmin, "admin-2", AccountAction.PURGE))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
     void rejectsAddingRoleToDirector() {
         target("director-1", directorRole);
         when(roles.findAllById(any())).thenReturn(List.of(directorRole, teacherRole));

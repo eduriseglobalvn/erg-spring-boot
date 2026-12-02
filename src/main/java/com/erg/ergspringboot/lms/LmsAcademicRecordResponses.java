@@ -53,4 +53,7 @@ public final class LmsAcademicRecordResponses {
             int version,
             OffsetDateTime updatedAt
     ) { }
+
+    /** The teacher's remark on a student of a class (the "NHẬN XÉT" column of the score sheet). */
+    public record StudentRemarkResponse(String studentId, String remark, int version, OffsetDateTime updatedAt) { }
 }

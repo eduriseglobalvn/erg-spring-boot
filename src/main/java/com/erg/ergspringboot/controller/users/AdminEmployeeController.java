@@ -14,6 +14,7 @@ import com.erg.ergspringboot.common.request.users.UserRequests.AdminUpdateUserSt
 import com.erg.ergspringboot.common.request.users.UserRequests.CredentialDeliveryRequest;
 import com.erg.ergspringboot.common.response.ApiResponse;
 import com.erg.ergspringboot.common.response.users.UserResponses.ActivityListResponse;
+import com.erg.ergspringboot.common.response.users.UserResponses.BulkOperationResponse;
 import com.erg.ergspringboot.common.response.users.UserResponses.CredentialDeliveryResponse;
 import com.erg.ergspringboot.common.response.users.UserResponses.RevokeSessionResponse;
 import com.erg.ergspringboot.common.response.users.UserResponses.SessionListResponse;
@@ -34,6 +35,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.erg.ergspringboot.authorization.authorization.UsersRead;
 import com.erg.ergspringboot.authorization.authorization.UsersActivityRead;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -145,6 +147,16 @@ public class AdminEmployeeController {
             HttpServletRequest request
     ) {
         return ok(users.resetCredential(userId, tenantId(), body.credentialDelivery(), auditContext(request)), request);
+    }
+
+    /** "Xoá vĩnh viễn": only Quản trị (platform-wide), enforced by {@code AccountActionGuard} PURGE. */
+    @DeleteMapping("/{userId}/permanent")
+    @UsersManage
+    public ResponseEntity<ApiResponse<BulkOperationResponse>> purgeEmployee(
+            @PathVariable String userId,
+            HttpServletRequest request
+    ) {
+        return ok(users.purgeUser(userId, tenantId(), auditContext(request)), request);
     }
 
     @GetMapping("/{userId}/activity")

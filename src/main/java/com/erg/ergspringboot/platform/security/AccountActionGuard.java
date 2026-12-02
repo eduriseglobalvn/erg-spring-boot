@@ -40,7 +40,9 @@ public class AccountActionGuard {
 
     public enum AccountAction {
         ASSIGN_ROLE, REVOKE_ROLE, REPLACE_ROLES, RESET_PASSWORD, RESEND_INVITE, LOCK, UNLOCK, DELETE,
-        REVOKE_SESSIONS, EDIT_EMPLOYEE
+        REVOKE_SESSIONS, EDIT_EMPLOYEE,
+        /** Delete and anonymise at once, no restore: only a platform-wide actor (Quản trị). */
+        PURGE
     }
 
     /** {@code code} is roles.name, the value the user API takes; label and exclusive come from the catalog. */
@@ -53,7 +55,7 @@ public class AccountActionGuard {
     static final Set<String> EXCLUSIVE_ROLE_IDS = BusinessRoleCatalog.all().stream()
             .filter(BusinessRole::exclusive).map(BusinessRole::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
     private static final Set<String> UNIT_SCOPE_TYPES = Set.of("CENTER", "SCHOOL", "CLASS");
-    private static final Set<AccountAction> REMOVES_ACCESS = Set.of(AccountAction.LOCK, AccountAction.DELETE);
+    private static final Set<AccountAction> REMOVES_ACCESS = Set.of(AccountAction.LOCK, AccountAction.DELETE, AccountAction.PURGE);
 
     private final UserRepository users;
     private final RoleRepository roles;
@@ -83,6 +85,9 @@ public class AccountActionGuard {
 
     private void check(ErgPrincipal actor, User target, AccountAction action, List<UserRoleAssignment> active,
             OffsetDateTime now) {
+        if (action == AccountAction.PURGE && !capabilityPolicy.isPlatformWide(actor)) {
+            throw new ForbiddenException(DENIED_MESSAGE);
+        }
         assertNotSelf(actor, target);
         assertWithinActor(actor, new TreeSet<>(EffectivePermissionResolver.resolve(target, active, now).granted()));
         if (REMOVES_ACCESS.contains(action) && roleIds(target, active).contains(SUPER_ADMIN_ROLE_ID)) {
