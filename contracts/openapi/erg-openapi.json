@@ -833,6 +833,32 @@
         },
         "type": "object"
       },
+      "ApiResponseAttemptLogResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AttemptLogResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseAttemptResponse": {
         "properties": {
           "data": {
@@ -7371,6 +7397,9 @@
           "id": {
             "type": "string"
           },
+          "kind": {
+            "type": "string"
+          },
           "offlineAllowed": {
             "type": "boolean"
           },
@@ -7507,6 +7536,84 @@
             "type": "string"
           },
           "quizVersion": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AttemptLogEntry": {
+        "properties": {
+          "attemptId": {
+            "type": "string"
+          },
+          "best": {
+            "type": "boolean"
+          },
+          "correctCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "durationSeconds": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "latest": {
+            "type": "boolean"
+          },
+          "maxScore": {
+            "format": "double",
+            "type": "number"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "percent": {
+            "format": "double",
+            "type": "number"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "submittedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "totalQuestions": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "AttemptLogResponse": {
+        "properties": {
+          "assignmentId": {
+            "type": "string"
+          },
+          "attemptCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptLogEntry"
+            },
+            "type": "array"
+          },
+          "bestPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "latestPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "studentId": {
             "type": "string"
           }
         },
@@ -9974,6 +10081,9 @@
             "type": "string"
           },
           "groupId": {
+            "type": "string"
+          },
+          "kind": {
             "type": "string"
           },
           "maxDurationMinutes": {
@@ -19075,6 +19185,9 @@
           },
           "dueAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
             "type": "string"
           },
           "maxDurationMinutes": {
@@ -29020,6 +29133,44 @@
         },
         "tags": [
           "lms-assignment-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/assignments/{assignmentId}/attempts/handed-in": {
+      "get": {
+        "operationId": "handedInAttempts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "studentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAttemptLogResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-attempt-log-controller"
         ]
       }
     },

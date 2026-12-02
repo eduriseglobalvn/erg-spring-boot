@@ -12,7 +12,7 @@ import org.springframework.data.repository.Repository;
 
 /**
  * Per-student scores for the class roster, by the same rule as the student's own dashboard: the score of an
- * assignment is the latest handed-in attempt, the average is the mean of those. Kept out of
+ * assignment is the best handed-in attempt, the average is the mean of those. Kept out of
  * {@link AttemptRepository} to hold its size ceiling.
  */
 public interface ClassStudentScoreRepository extends Repository<Attempt, String> {
@@ -31,7 +31,7 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
               and assignment.academicClassId = :academicClassId
               and attempt.studentId in :studentIds
               and lower(attempt.status) in :completedStates
-            """ + LatestHandedInAttempt.OF_ATTEMPT + """
+            """ + BestHandedInAttempt.OF_ATTEMPT + """
             group by attempt.studentId
             """)
     List<ClassStudentScoreProjection> summarizeClassStudentScores(String tenantId, String academicClassId,
@@ -48,7 +48,8 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
     @Query("""
             select new com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardAttemptProjection(
                 attempt.id, attempt.studentId, assignment.id, assignment.title, quiz.id, quiz.title, topic.id, topic.name,
-                attempt.score, attempt.maxScore, attempt.percent, attempt.status, attempt.startedAt, attempt.submittedAt
+                attempt.score, attempt.maxScore, attempt.percent, attempt.status, attempt.startedAt, attempt.submittedAt,
+                assignment.kind
             )
             from Attempt attempt
             join Assignment assignment

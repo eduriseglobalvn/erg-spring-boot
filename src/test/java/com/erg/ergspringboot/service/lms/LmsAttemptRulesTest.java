@@ -71,9 +71,9 @@ class LmsAttemptRulesTest {
     }
 
     @Test
-    void startAttemptRejectsNewAttemptWhenLimitIsReached() {
+    void testingAssignmentRejectsASecondAttemptAfterHandIn() {
         Assignment assignment = assignment();
-        assignment.setAttemptLimit(1);
+        assignment.setKind(Assignment.KIND_TESTING);
         when(fixture.assignments.findByTenantIdAndId("erg", "assignment-1")).thenReturn(Optional.of(assignment));
         when(fixture.attempts.countCompletedForLimit("erg", "assignment-1", "quiz-1", "student-1"))
                 .thenReturn(1L);
@@ -82,6 +82,38 @@ class LmsAttemptRulesTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("attempt limit");
 
+        verify(fixture.attempts, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void trainingAssignmentIgnoresAStoredAttemptLimit() {
+        Assignment assignment = assignment();
+        assignment.setKind(Assignment.KIND_TRAINING);
+        assignment.setAttemptLimit(1);
+        when(fixture.assignments.findByTenantIdAndId("erg", "assignment-1")).thenReturn(Optional.of(assignment));
+        when(fixture.attempts.countCompletedForLimit("erg", "assignment-1", "quiz-1", "student-1")).thenReturn(5L);
+        when(fixture.packages.startInfo("erg", "quiz-1", null))
+                .thenReturn(com.erg.ergspringboot.lms.QuizStartInfo.of(quiz(), null));
+
+        var response = service.start("student-1", startRequest(), null, access());
+
+        assertThat(response.assignmentId()).isEqualTo("assignment-1");
+        assertThat(response.policySnapshot().attemptLimit()).isNull();
+    }
+
+    @Test
+    void testingAssignmentResumesTheOpenAttemptInsteadOfStartingAnother() {
+        Assignment assignment = assignment();
+        assignment.setKind(Assignment.KIND_TESTING);
+        Attempt open = attempt();
+        when(fixture.assignments.findByTenantIdAndId("erg", "assignment-1")).thenReturn(Optional.of(assignment));
+        when(fixture.attempts.findInProgress("erg", "assignment-1", "quiz-1", "student-1")).thenReturn(Optional.of(open));
+        when(fixture.attempts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.start("student-1", startRequest(), null, access());
+
+        assertThat(response.id()).isEqualTo("attempt-1");
+        verify(fixture.attempts, never()).countCompletedForLimit(any(), any(), any(), any());
         verify(fixture.attempts, never()).saveAndFlush(any());
     }
 

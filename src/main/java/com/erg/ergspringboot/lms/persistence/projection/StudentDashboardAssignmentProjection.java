@@ -22,8 +22,8 @@ public record StudentDashboardAssignmentProjection(
         OffsetDateTime handedInAt,
         Integer maxDurationMinutes,
         String teacherName,
-        /** Quiz kind: {@code train} or {@code test}. */
-        String quizKind,
+        /** Assignment kind chosen by the teacher: {@code training} or {@code testing}. */
+        String kind,
         /** Questions listed on the quiz; null when it lists none. */
         Integer questionCount,
         /** Handed-in attempts of this student for the assignment. */
@@ -36,7 +36,9 @@ public record StudentDashboardAssignmentProjection(
         Integer latestAnsweredCount,
         Integer latestTotalQuestions,
         /** Correct answers on the latest handed-in attempt; null when it has no graded answer rows. */
-        Long handedInCorrectCount
+        Long handedInCorrectCount,
+        /** Best handed-in percent of this student for the assignment: the score that counts. */
+        Double bestPercent
 ) {
     public StudentDashboardAssignmentProjection(String assignmentId, String academicClassId, String quizId, String subjectId,
             String subjectName, String title, OffsetDateTime dueAt, String status, OffsetDateTime assignmentUpdatedAt,
@@ -45,7 +47,7 @@ public record StudentDashboardAssignmentProjection(
             Double handedInPercent, OffsetDateTime handedInAt) {
         this(assignmentId, academicClassId, quizId, subjectId, subjectName, title, dueAt, status, assignmentUpdatedAt,
                 latestAttemptId, latestAttemptStatus, latestAttemptPercent, latestAttemptSubmittedAt, latestAttemptUpdatedAt,
-                handedInPercent, handedInAt, null, null, null, null, null, null, null, null, null, null, null, null);
+                handedInPercent, handedInAt, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public StudentDashboardAssignmentProjection(String assignmentId, String academicClassId, String quizId, String subjectId,

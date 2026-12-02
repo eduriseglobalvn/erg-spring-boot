@@ -156,7 +156,9 @@ public final class StudentDashboardResponses {
             OffsetDateTime lateSubmitUntil,
             boolean closed,
             /** The latest attempt is handed in (LmsStatePolicy.completedAttemptStates()); clients never list states. */
-            boolean handedIn
+            boolean handedIn,
+            /** Best handed-in attempt, 0-100 (the score that counts); scorePercent is the latest. */
+            Double bestScorePercent
     ) {
     }
 
