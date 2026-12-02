@@ -1,5 +1,5 @@
 -- AMS operations: contract documents, movements with signatures and minutes, incidents, audit rounds and scans,
--- tasks, frozen depreciation periods, sheet links and the admin activity log. Tenant-isolated like V204.
+-- tasks, frozen depreciation periods, sheet links and the admin activity log. Tenant-isolated like V207.
 ALTER TABLE ams_contracts ADD COLUMN IF NOT EXISTS document_file_id varchar(128);
 ALTER TABLE ams_contracts ADD COLUMN IF NOT EXISTS document_url varchar(512);
 ALTER TABLE ams_contracts ADD COLUMN IF NOT EXISTS document_name varchar(255);
