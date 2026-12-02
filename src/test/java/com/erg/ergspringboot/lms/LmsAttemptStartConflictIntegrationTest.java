@@ -107,16 +107,38 @@ class LmsAttemptStartConflictIntegrationTest {
     }
 
     @Test
-    void startAfterTheLastAllowedAttemptIsRejectedWithAttemptLimitReached() {
-        Learner learner = seed(1);
+    void testingResumesTheOpenAttemptAndRefusesAStartAfterHandIn() {
+        Learner learner = seed(Assignment.KIND_TESTING);
         AttemptResponse first = start(learner, "start-" + UUID.randomUUID());
-        try (var scope = TenantContext.scope(TenantContext.of(TENANT, learner.access().userId(), "student"))) {
-            tx.executeWithoutResult(status -> attemptRepository.findByTenantIdAndId(TENANT, first.id()).orElseThrow()
-                    .setStatus("submitted"));
-        }
+        // Dropped connection: a fresh start (new key) gets the same open attempt back.
+        assertThat(start(learner, "start-" + UUID.randomUUID()).id()).isEqualTo(first.id());
+        handIn(learner, first.id());
 
         assertThatThrownBy(() -> start(learner, "start-" + UUID.randomUUID()))
                 .isInstanceOf(ConflictException.class).hasMessage("attempt limit reached");
+    }
+
+    @Test
+    void trainingAllowsAThirdAttemptAfterTwoHandIns() {
+        Learner learner = seed(Assignment.KIND_TRAINING);
+        List<String> handedIn = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            AttemptResponse attempt = start(learner, "start-" + UUID.randomUUID());
+            handIn(learner, attempt.id());
+            handedIn.add(attempt.id());
+        }
+
+        AttemptResponse third = start(learner, "start-" + UUID.randomUUID());
+
+        assertThat(handedIn).doesNotHaveDuplicates();
+        assertThat(third.id()).isNotIn(handedIn);
+    }
+
+    private void handIn(Learner learner, String attemptId) {
+        try (var scope = TenantContext.scope(TenantContext.of(TENANT, learner.access().userId(), "student"))) {
+            tx.executeWithoutResult(status -> attemptRepository.findByTenantIdAndId(TENANT, attemptId).orElseThrow()
+                    .setStatus("submitted"));
+        }
     }
 
     private record Learner(String assignmentId, UserAccessContext access) {}
@@ -149,7 +171,7 @@ class LmsAttemptStartConflictIntegrationTest {
     }
 
     /** Commits one learner and one open assignment under fresh ids so rounds never collide. */
-    private Learner seed(Integer attemptLimit) {
+    private Learner seed(String kind) {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String userId = "usr-race-" + suffix;
         try (var scope = TenantContext.scope(TenantContext.of(TENANT, userId, "student"))) {
@@ -175,7 +197,7 @@ class LmsAttemptStartConflictIntegrationTest {
                 assignment.setId("asg-" + suffix); assignment.setTenantId(TENANT); assignment.setAcademicClassId("class-" + suffix);
                 assignment.setQuizId(QUIZ); assignment.setStudentIds(List.of("stu-" + suffix)); assignment.setStatus("active");
                 assignment.setAssignedBy(userId); assignment.setRecipientMode("students");
-                assignment.setDueAt(OffsetDateTime.now().plusDays(1)); assignment.setAttemptLimit(attemptLimit);
+                assignment.setDueAt(OffsetDateTime.now().plusDays(1)); if (kind != null) assignment.setKind(kind);
                 entityManager.persist(assignment);
                 AssignmentResource resource = new AssignmentResource();
                 resource.setAssignmentId("asg-" + suffix); resource.setQuizId(QUIZ); resource.setTenantId(TENANT);

@@ -11,6 +11,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardScoreSummaryResponse;
 import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.users.persistence.DashboardUserFallbackRepository.UserFallback;
+import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.lms.persistence.StudentEnrollment;
@@ -89,7 +90,7 @@ final class StudentDashboardCards {
                 p.teacherName(),
                 questions,
                 p.maxDurationMinutes() != null && p.maxDurationMinutes() > 0 ? p.maxDurationMinutes() : null,
-                "test".equalsIgnoreCase(p.quizKind()) ? "TEST" : "PRACTICE",
+                Assignment.KIND_TESTING.equals(Assignment.kindOf(p.kind())) ? "TEST" : "PRACTICE",
                 open ? p.latestAnsweredCount() : null,
                 p.handedInScore(),
                 p.handedInMaxScore(),
@@ -101,7 +102,8 @@ final class StudentDashboardCards {
                 handedIn ? 0 : LeaderboardXp.handInXp(questions, !pastDue),
                 null, // there is no late-submission window policy; an attempt in progress gets the server grace only
                 pastDue,
-                latestHandedIn
+                latestHandedIn,
+                p.bestPercent()
         );
     }
 

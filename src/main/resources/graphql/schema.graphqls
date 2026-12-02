@@ -371,7 +371,7 @@ type StudentDashboardAssignmentCard {
   questionCount: Int
   "Assignment time limit in minutes; null when there is none"
   estimatedMinutes: Int
-  "PRACTICE or TEST"
+  "PRACTICE or TEST, from the kind the teacher chose on the assignment"
   kind: String!
   "Answers saved on the attempt in progress; null when none is open"
   answeredCount: Int
@@ -391,6 +391,8 @@ type StudentDashboardAssignmentCard {
   closed: Boolean!
   "The latest attempt is handed in (server state policy); clients must not classify status strings"
   handedIn: Boolean!
+  "Best handed-in attempt, 0-100: the score that counts. scorePercent is the latest"
+  bestScorePercent: Float
 }
 
 type StudentDashboardNextAction {
@@ -615,6 +617,8 @@ type HomeworkAssignmentCard {
   title: String
   recipientCount: Int!
   submittedCount: Int!
+  "training (redo freely, best counts) or testing (one attempt)"
+  kind: String
 }
 
 type ClassOption {
@@ -1075,6 +1079,8 @@ type ClassScoreBoardAttempt {
   startedAt: String
   submittedAt: String
   durationSeconds: Int
+  "training (best of many counts) or testing (one attempt)"
+  assignmentKind: String
 }
 
 extend type LmsQuery {

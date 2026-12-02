@@ -72,6 +72,7 @@ public class LmsAssignmentCommandService {
     private AssignmentRecipientLogins recipientLogins;
     private AttemptRepository attemptRepository;
     private AttemptRealtimeChannel attemptDeadlines;
+    private AssignmentReassignNaming naming;
 
     @Autowired
     public LmsAssignmentCommandService(
@@ -127,6 +128,12 @@ public class LmsAssignmentCommandService {
         this.attemptDeadlines = attemptDeadlines;
     }
 
+    /** Optional: kind default from the quiz and re-assign numbering; absent in slim test contexts. */
+    @Autowired(required = false)
+    void setNaming(AssignmentReassignNaming naming) {
+        this.naming = naming;
+    }
+
     @Autowired(required = false)
     public void setRecipientLogins(AssignmentRecipientLogins recipientLogins) {
         this.recipientLogins = recipientLogins;
@@ -171,6 +178,8 @@ public class LmsAssignmentCommandService {
         assignment.setStartAt(request.startAt());
         assignment.setDueAt(request.dueAt());
         assignment.setAttemptLimit(request.attemptLimit());
+        assignment.setKind(blankToNull(request.kind()) != null ? Assignment.kindOf(request.kind())
+                : naming != null ? naming.quizKind(tenantId, assignment.getQuizId()) : Assignment.KIND_TRAINING);
         assignment.setMaxDurationMinutes(request.maxDurationMinutes());
         assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
         assignment.setTeacherNote(blankToNull(request.teacherNote()));
@@ -178,6 +187,7 @@ public class LmsAssignmentCommandService {
         assignment.setAssignedBy(userId);
         assignment.setIdempotencyKey(key);
         assignment.setRecipientCount(recipients.size());
+        if (naming != null) naming.number(assignment);
         Assignment saved = assignmentRepository.save(assignment);
 
         List<AssignmentResource> resources = persistResources(tenantId, saved.getId(), request.quizIds(), userId);
@@ -242,6 +252,9 @@ public class LmsAssignmentCommandService {
         }
         if (request.maxDurationMinutes() != null) {
             assignment.setMaxDurationMinutes(request.maxDurationMinutes());
+        }
+        if (blankToNull(request.kind()) != null) {
+            assignment.setKind(Assignment.kindOf(request.kind()));
         }
         if (request.offlineAllowed() != null) {
             assignment.setOfflineAllowed(request.offlineAllowed());

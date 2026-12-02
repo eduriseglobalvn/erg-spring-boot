@@ -48,6 +48,7 @@ class LmsLearnerPackageAccessTest {
     @Test
     void assignedLearnerGetsPinnedVersionWithoutAnswerKey() {
         Assignment assignment = assignment(false);
+        assignment.setKind(Assignment.KIND_TESTING); // the assignment's kind, not the package mode, decides (owner rule 02/12/2026)
         when(fixture.assignments.findByTenantIdAndId("erg", "asg-1")).thenReturn(Optional.of(assignment));
         AssignmentResource resource = new AssignmentResource();
         resource.setAssignmentId("asg-1");

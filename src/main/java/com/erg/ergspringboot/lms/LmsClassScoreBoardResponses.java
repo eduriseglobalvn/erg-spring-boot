@@ -33,6 +33,6 @@ public final class LmsClassScoreBoardResponses {
 
     public record ScoreBoardAttempt(String id, String studentId, String assignmentId, String assignmentTitle, String quizId,
             String quizTitle, String topicId, String topicName, Double score, Double maxScore, Double percent, String status,
-            OffsetDateTime startedAt, OffsetDateTime submittedAt, Integer durationSeconds) {
+            OffsetDateTime startedAt, OffsetDateTime submittedAt, Integer durationSeconds, String assignmentKind) {
     }
 }
