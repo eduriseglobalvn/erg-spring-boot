@@ -68,6 +68,7 @@ class LmsAttemptPolicyContractTest {
         Assignment assignment = assignment();
         assignment.setAssignedBy("teacher-1");
         assignment.setAttemptLimit(2);
+        assignment.setKind(Assignment.KIND_TESTING);
         assignment.setMaxDurationMinutes(45);
         assignment.setDueAt(SERVER_NOW.plusHours(2));
         assignment.setOfflineAllowed(true);
@@ -87,7 +88,8 @@ class LmsAttemptPolicyContractTest {
         assertThat(response.policySnapshot().questionCount()).isEqualTo(2);
         assertThat(response.policySnapshot().durationMinutes()).isEqualTo(45);
         assertThat(response.policySnapshot().deadlineAt()).isEqualTo(SERVER_NOW.plusMinutes(45));
-        assertThat(response.policySnapshot().attemptLimit()).isEqualTo(2);
+        // Testing allows exactly one attempt whatever the stored limit says (owner rule 02/12/2026).
+        assertThat(response.policySnapshot().attemptLimit()).isEqualTo(1);
         assertThat(response.policySnapshot().quizVersionId()).isEqualTo("version-1");
         assertThat(response.policySnapshot().quizVersion()).isEqualTo("7");
         assertThat(response.policySnapshot().offlineAllowed()).isTrue();

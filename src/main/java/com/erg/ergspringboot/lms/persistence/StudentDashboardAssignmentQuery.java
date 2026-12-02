@@ -22,7 +22,7 @@ final class StudentDashboardAssignmentQuery {
                 handedIn.submittedAt,
                 assignment.maxDurationMinutes,
                 teacher.fullName,
-                quiz.kind,
+                assignment.kind,
                 cast(case when function('jsonb_typeof', quiz.questionIds) = 'array'
                     then function('jsonb_array_length', quiz.questionIds) else null end as integer),
                 (select count(done.id) from Attempt done
@@ -36,7 +36,10 @@ final class StudentDashboardAssignmentQuery {
                 latestAttempt.totalQuestions,
                 (select case when count(ans.attemptId) = 0 then null
                         else sum(case when ans.correct = true then 1 else 0 end) end
-                    from AttemptAnswerRow ans where ans.tenantId = handedIn.tenantId and ans.attemptId = handedIn.id)
+                    from AttemptAnswerRow ans where ans.tenantId = handedIn.tenantId and ans.attemptId = handedIn.id),
+                (select max(best.percent) from Attempt best
+                    where best.tenantId = assignment.tenantId and best.assignmentId = assignment.id
+                      and best.studentId = :studentId and lower(best.status) in :completedStates)
             )
             from Assignment assignment
             left join Quiz quiz

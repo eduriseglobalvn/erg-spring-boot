@@ -71,7 +71,7 @@ public class LmsPortableResultImportUseCase {
         String key = blank(idempotencyKey) != null ? idempotencyKey.trim() : request.checksum().trim().toLowerCase(Locale.ROOT);
         Optional<Attempt> existing = attempts.findByStartIdempotencyKey(tenant, assignment.getId(), quizId, student.getId(), key);
         if (existing.isPresent()) return response(existing.get(), true);
-        Integer limit = assignment.getAttemptLimit();
+        Integer limit = assignment.effectiveAttemptLimit();
         if (limit != null && limit > 0 && attempts.countCompletedForLimit(tenant, assignment.getId(), quizId, student.getId()) >= limit) {
             throw new ConflictException("attempt limit reached");
         }

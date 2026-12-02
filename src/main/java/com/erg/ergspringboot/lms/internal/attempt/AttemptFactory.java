@@ -44,7 +44,7 @@ final class AttemptFactory {
         attempt.setQuizVersion(hasPackage ? info.quizVersion() : null);
         attempt.setGradingMode(gradingMode);
         attempt.setStartIdempotencyKey(key);
-        attempt.setMode(mode(info.quizKind()));
+        attempt.setMode(assignment.getKind() == null ? Assignment.kindOf(info.quizKind()) : assignment.getKind());
         attempt.setStatus(LmsStatePolicy.initialAttemptState());
         attempt.setSubmittedCount(0);
         attempt.setTotalQuestions(questionCount);
@@ -105,7 +105,8 @@ final class AttemptFactory {
         // An int, like the value read back from JSON: a Long here never equals its own snapshot, so Hibernate
         // rewrote the new attempt (and bumped record_version) on every flush of the start transaction.
         snapshot.put("submitGraceSeconds", Math.toIntExact(deadlines.submitGrace().toSeconds()));
-        snapshot.put("attemptLimit", assignment.getAttemptLimit());
+        snapshot.put("attemptLimit", assignment.effectiveAttemptLimit());
+        snapshot.put("kind", assignment.getKind());
         snapshot.put("gradingMode", gradingMode);
         snapshot.put("offlineAllowed", assignment.isOfflineAllowed()
                 && "server-authoritative".equalsIgnoreCase(gradingMode));
@@ -115,6 +116,5 @@ final class AttemptFactory {
         return snapshot;
     }
 
-    private String mode(String kind) { return "test".equalsIgnoreCase(kind) || "testing".equalsIgnoreCase(kind) ? "testing" : "training"; }
     private String blank(String value) { return value == null || value.isBlank() ? null : value.trim(); }
 }

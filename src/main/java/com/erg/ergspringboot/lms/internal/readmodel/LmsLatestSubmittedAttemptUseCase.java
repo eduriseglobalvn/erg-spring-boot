@@ -7,6 +7,7 @@ import com.erg.ergspringboot.lcms.persistence.quiz.runtime.AttemptAnswerRowRepos
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.internal.core.LmsAttemptService;
 import com.erg.ergspringboot.lms.internal.quiz.runtime.QuizAttemptGradingService;
+import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.AssignmentRepository;
 import com.erg.ergspringboot.lms.persistence.Attempt;
 import com.erg.ergspringboot.platform.security.AuthenticatedTenant;
@@ -59,7 +60,7 @@ public class LmsLatestSubmittedAttemptUseCase {
             }
         }
         // Same rule as starting an attempt, so the review screen can hide «Làm lại» (BUG-A-058).
-        Integer limit = assignments.findByTenantIdAndId(tenant, assignmentId).map(a -> a.getAttemptLimit()).orElse(null);
+        Integer limit = assignments.findByTenantIdAndId(tenant, assignmentId).map(Assignment::effectiveAttemptLimit).orElse(null);
         boolean exhausted = limit != null && limit > 0
                 && attempts.countCompletedForLimit(tenant, assignmentId, attempt.getQuizId(), learnerKey) >= limit;
         return new LatestSubmittedAttemptResponse(attempt.getId(), attempt.getAssignmentId(), attempt.getQuizId(),

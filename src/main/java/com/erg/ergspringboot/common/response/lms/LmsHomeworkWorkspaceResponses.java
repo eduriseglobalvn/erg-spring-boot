@@ -61,7 +61,8 @@ public final class LmsHomeworkWorkspaceResponses {
             OffsetDateTime updatedAt,
             String title,
             int recipientCount,
-            int submittedCount
+            int submittedCount,
+            String kind
     ) {
     }
 

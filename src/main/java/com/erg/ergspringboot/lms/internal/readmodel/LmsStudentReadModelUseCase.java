@@ -115,7 +115,8 @@ public class LmsStudentReadModelUseCase {
 
     private boolean allowed(String classId, UserAccessContext access, Map<String, Classroom> classes) { if (classId == null || classId.isBlank()) return true; Classroom c = classes.get(classId); return c != null && tenant(access.tenantId()).equals(tenant(c.getTenantId())) && (access.managedClassIds().contains(classId) || (access.canAccessClass(classId) && access.canAccessEducationUnit(c.getSchoolId()))); }
     private Map<String, Classroom> classrooms(String tenant, List<Assignment> source) { List<String> ids = source.stream().map(Assignment::getAcademicClassId).filter(id -> id != null && !id.isBlank()).distinct().toList(); return classrooms.findByTenantIdAndIdIn(tenant, ids).stream().collect(java.util.stream.Collectors.toMap(Classroom::getId, x -> x, (a,b) -> a)); }
-    private AssignmentResponse assignment(Assignment a) { return new AssignmentResponse(a.getId(), a.getAcademicClassId(), a.getQuizId(), a.getSubjectId(), List.of(), a.getDueAt(), a.getTeacherNote(), a.getStatus(), a.getRecipientMode(), a.getCreatedAt(), a.getUpdatedAt(), a.isOfflineAllowed()); }
+    private AssignmentResponse assignment(Assignment a) { return new AssignmentResponse(a.getId(), a.getAcademicClassId(), a.getQuizId(), a.getSubjectId(), List.of(), a.getDueAt(), a.getTeacherNote(), a.getStatus(), a.getRecipientMode(), a.getCreatedAt(), a.getUpdatedAt(), a.isOfflineAllowed(),
+            Assignment.kindOf(a.getKind())); }
     private String tenant(String value) { return AuthenticatedTenant.require(value); }
     private double value(Double value) { return value == null ? 0 : value; }
     private <T> List<T> list(List<T> value) { return value == null ? List.of() : value; }

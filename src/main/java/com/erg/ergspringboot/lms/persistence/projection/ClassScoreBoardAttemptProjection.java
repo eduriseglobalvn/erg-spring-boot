@@ -17,6 +17,8 @@ public record ClassScoreBoardAttemptProjection(
         Double percent,
         String status,
         OffsetDateTime startedAt,
-        OffsetDateTime submittedAt
+        OffsetDateTime submittedAt,
+        /** Kind of the assignment: training (best of many counts) or testing (one attempt). */
+        String assignmentKind
 ) {
 }
