@@ -833,6 +833,32 @@
         },
         "type": "object"
       },
+      "ApiResponseAttemptLogResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AttemptLogResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseAttemptResponse": {
         "properties": {
           "data": {
@@ -4249,6 +4275,32 @@
         },
         "type": "object"
       },
+      "ApiResponseLiveProgressQuestions": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LiveProgressQuestions"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseLot": {
         "properties": {
           "data": {
@@ -6128,6 +6180,32 @@
         },
         "type": "object"
       },
+      "ApiResponseStudentActivity": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StudentActivity"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseStudentAssignmentListResponse": {
         "properties": {
           "data": {
@@ -7371,6 +7449,9 @@
           "id": {
             "type": "string"
           },
+          "kind": {
+            "type": "string"
+          },
           "offlineAllowed": {
             "type": "boolean"
           },
@@ -7462,6 +7543,28 @@
         },
         "type": "object"
       },
+      "AttemptActivityEntry": {
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "mark": {
+            "type": "string"
+          },
+          "ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "question": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AttemptAnswer": {
         "properties": {
           "answer": {},
@@ -7507,6 +7610,84 @@
             "type": "string"
           },
           "quizVersion": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AttemptLogEntry": {
+        "properties": {
+          "attemptId": {
+            "type": "string"
+          },
+          "best": {
+            "type": "boolean"
+          },
+          "correctCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "durationSeconds": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "latest": {
+            "type": "boolean"
+          },
+          "maxScore": {
+            "format": "double",
+            "type": "number"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "percent": {
+            "format": "double",
+            "type": "number"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "submittedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "totalQuestions": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "AttemptLogResponse": {
+        "properties": {
+          "assignmentId": {
+            "type": "string"
+          },
+          "attemptCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptLogEntry"
+            },
+            "type": "array"
+          },
+          "bestPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "latestPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "studentId": {
             "type": "string"
           }
         },
@@ -9974,6 +10155,9 @@
             "type": "string"
           },
           "groupId": {
+            "type": "string"
+          },
+          "kind": {
             "type": "string"
           },
           "maxDurationMinutes": {
@@ -13464,6 +13648,23 @@
         },
         "type": "object"
       },
+      "LiveProgressQuestions": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/StudentAnswers"
+            },
+            "type": "array"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionQuestions"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "LoginAttemptResponse": {
         "properties": {
           "attemptedEmail": {
@@ -15416,6 +15617,35 @@
             "type": "string"
           },
           "label": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "QuestionDigest": {
+        "properties": {
+          "answerKey": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "body": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "gradingPolicy": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "points": {
+            "type": "number"
+          },
+          "questionId": {
             "type": "string"
           }
         },
@@ -17999,6 +18229,74 @@
         ],
         "type": "object"
       },
+      "StudentActivity": {
+        "properties": {
+          "attemptId": {
+            "type": "string"
+          },
+          "awayMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastClosedAt": {
+            "type": "string"
+          },
+          "lastOpenedAt": {
+            "type": "string"
+          },
+          "leftAt": {
+            "type": "string"
+          },
+          "log": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptActivityEntry"
+            },
+            "type": "array"
+          },
+          "opens": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string"
+          },
+          "tabLeaves": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "StudentAnswers": {
+        "properties": {
+          "answers": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "attemptId": {
+            "type": "string"
+          },
+          "quizVersionId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StudentAssignmentListResponse": {
         "properties": {
           "hasNext": {
@@ -19077,6 +19375,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "kind": {
+            "type": "string"
+          },
           "maxDurationMinutes": {
             "format": "int32",
             "type": "integer"
@@ -19813,6 +20114,20 @@
           },
           "valid": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "VersionQuestions": {
+        "properties": {
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionDigest"
+            },
+            "type": "array"
+          },
+          "quizVersionId": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -29023,6 +29338,44 @@
         ]
       }
     },
+    "/api/v1/lms/assignments/{assignmentId}/attempts/handed-in": {
+      "get": {
+        "operationId": "handedInAttempts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "studentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAttemptLogResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-attempt-log-controller"
+        ]
+      }
+    },
     "/api/v1/lms/assignments/{assignmentId}/attempts/latest-submitted": {
       "get": {
         "operationId": "latestSubmittedAttempt",
@@ -29080,6 +29433,74 @@
         },
         "tags": [
           "lms-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/assignments/{assignmentId}/progress/questions": {
+      "get": {
+        "operationId": "questions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLiveProgressQuestions"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-live-progress-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/assignments/{assignmentId}/progress/students/{studentId}": {
+      "get": {
+        "operationId": "student",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseStudentActivity"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-live-progress-controller"
         ]
       }
     },

@@ -20,6 +20,7 @@ import com.erg.ergspringboot.platform.security.MethodAuthorizationEvaluator;
 import com.erg.ergspringboot.platform.security.TenantContext;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -33,6 +34,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -44,8 +47,13 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>Presence: a student's player follows {@code attempt:<id>} for as long as the exam is open, so an open
  * subscription means "on the exam" and its close (tab closed, or a dead link reaped by the hub within 80 s) means
- * "left". The player also sends {@code presence {index, hidden}} on question change and tab hide/show. Idle is decided
- * by the client from {@code lastActivityAt}. Correct/wrong counts and the per-question {@code marks} go to this topic only, never to the student's.
+ * "left". The player subscribes with {@code {openId, index, hidden}} ({@code openId} fixed per page load) and sends
+ * {@code presence {index, hidden, leaving?}} on question change, tab hide/show and pagehide. Idle is decided by the
+ * client from {@code lastActivityAt}. Correct/wrong counts and the per-question {@code marks} go to this topic only,
+ * never to the student's.
+ *
+ * <p>Activity (opens, tab leaves, the log) is stored per attempt by {@link AttemptActivityStore} on each of those
+ * changes, so it survives a restart; rows carry {@code opens}, {@code tabLeaves} and {@code leftAt}.
  *
  * <p>shortcut: presence lives in this JVM, like the hub's subscribers; with several backend instances it needs the
  * same shared pub/sub.
@@ -57,6 +65,7 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     static final String SNAPSHOT = "snapshot";
     static final String ROW = "row";
     private static final int MAX_INDEX = 1_000;
+    private static final int MAX_OPEN_ID = 64;
     private static final long PRESENCE_MIN_GAP_MS = 1_000;
     private static final Logger log = LoggerFactory.getLogger(AssignmentProgressRealtimeChannel.class);
 
@@ -66,6 +75,7 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     private final MethodAuthorizationEvaluator permissions;
     private final RealtimeHub hub;
     private final ObjectMapper mapper;
+    private final AttemptActivityStore activity;
     private final Clock clock;
     private final Map<String, Presence> presence = new ConcurrentHashMap<>();
 
@@ -73,19 +83,20 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     @Autowired // two constructors: Spring needs to be told which one
     public AssignmentProgressRealtimeChannel(AttemptRepository attempts, LmsAssignmentAccessPolicy policy,
                                              QuizAttemptGradingService grading, MethodAuthorizationEvaluator permissions,
-                                             @Lazy RealtimeHub hub, ObjectMapper mapper) {
-        this(attempts, policy, grading, permissions, hub, mapper, Clock.systemUTC());
+                                             @Lazy RealtimeHub hub, ObjectMapper mapper, AttemptActivityStore activity) {
+        this(attempts, policy, grading, permissions, hub, mapper, activity, Clock.systemUTC());
     }
 
     AssignmentProgressRealtimeChannel(AttemptRepository attempts, LmsAssignmentAccessPolicy policy,
                                       QuizAttemptGradingService grading, MethodAuthorizationEvaluator permissions,
-                                      RealtimeHub hub, ObjectMapper mapper, Clock clock) {
+                                      RealtimeHub hub, ObjectMapper mapper, AttemptActivityStore activity, Clock clock) {
         this.attempts = attempts;
         this.policy = policy;
         this.grading = grading;
         this.permissions = permissions;
         this.hub = hub;
         this.mapper = mapper;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -108,16 +119,19 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
                 policy.readableAssignment(tenantId, assignmentId, new UserAccessContext(principal.userId(), tenantId,
                         null, null, null, null, AccessScopeAssembler.from(principal)));
             }
+            Map<String, AttemptActivity> activities = activitiesOf(tenantId, assignmentId);
             List<Map<String, Object>> rows = new ArrayList<>();
             Set<String> running = new HashSet<>();
             for (Attempt attempt : attempts.findInProgressByAssignment(tenantId, assignmentId)) {
-                rows.add(row(attempt));
+                rows.add(withActivity(row(attempt), activities.get(attempt.getId())));
                 running.add(attempt.getStudentId());
             }
             // Handed-in work completes the per-question grid; graded once here, never pushed again (it no longer changes).
             for (Attempt attempt : attempts.findLatestHandedInByAssignment(tenantId, assignmentId,
                     LmsStatePolicy.completedAttemptStates())) {
-                if (!running.contains(attempt.getStudentId())) rows.add(row(attempt));
+                if (!running.contains(attempt.getStudentId())) {
+                    rows.add(withActivity(row(attempt), activities.get(attempt.getId())));
+                }
             }
             Map<String, Object> frame = new LinkedHashMap<>();
             frame.put("topic", topic(assignmentId));
@@ -132,57 +146,145 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     }
 
     /**
-     * After an attempt write (start, draft, submit, auto-close): pushes that student's row once the transaction
-     * commits. Costs nothing when no teacher follows the assignment; a failure never fails the student's request.
+     * After an attempt write (start, draft, submit, auto-close): once the transaction commits, logs the questions
+     * whose mark changed (and the hand-in) to the attempt's activity, then pushes that student's row if a teacher
+     * follows the assignment. A failure never fails the student's request.
      */
     public void attemptChanged(Attempt attempt) {
         if (attempt == null || attempt.getAssignmentId() == null) return;
-        String topic = topic(attempt.getAssignmentId());
-        if (hub.subscriberCount(topic) == 0) return;
+        boolean started = !LmsStatePolicy.completedAttemptStates().contains(attempt.getStatus())
+                && (attempt.getAnswers() == null || attempt.getAnswers().values().stream().noneMatch(a -> a != null && a.getAnswer() != null));
+        // Start with nobody watching: nothing to log or publish, so skip the tally queries on the exam hot path.
+        if (started && hub.subscriberCount(topic(attempt.getAssignmentId())) == 0) return;
+        Map<String, Object> row;
         try {
-            hub.publishAfterCommit(topic, ROW, row(attempt));
+            row = row(attempt);
         } catch (RuntimeException failure) {
             log.debug("Live progress row for attempt {} skipped: {}", attempt.getId(), failure.toString());
+            return;
         }
+        String marks = row.get("marks") instanceof String text ? text : null;
+        boolean handedIn = LmsStatePolicy.completedAttemptStates().contains(attempt.getStatus());
+        // Nothing answered and not handed in (the start): no entry to log, so no activity write on the exam hot path.
+        boolean nothingToLog = !handedIn && (marks == null || marks.chars().allMatch(mark -> mark == '-'));
+        afterCommit(() -> {
+            AttemptActivity saved = nothingToLog ? null : activity.record(attempt, a -> {
+                a.answered(marks, now());
+                if (handedIn) a.handedIn(now());
+            }).orElse(null);
+            String topic = topic(attempt.getAssignmentId());
+            if (hub.subscriberCount(topic) > 0) hub.publish(topic, ROW, withActivity(row, saved));
+        });
     }
 
     /** The student's player opened {@code attempt:<id>} on a running attempt. */
     RealtimeSubscription studentJoined(Attempt attempt, JsonNode data) {
         String attemptId = attempt.getId();
-        presence.compute(attemptId, (id, current) -> {
+        Presence joined = presence.compute(attemptId, (id, current) -> {
             Presence next = current == null ? new Presence(attempt.getAssignmentId(), attempt.getStudentId()) : current;
             next.sockets++;
+            next.leaving = false;
             next.apply(data, clock.millis());
             return next;
         });
-        publishPresence(attemptId);
+        String openId = openId(data);
+        boolean hidden = joined.hidden;
+        publishPresence(attemptId, activity.record(attempt, a -> a.opened(openId, hidden, now())).orElse(null));
         return new RealtimeSubscription() {
             @Override
             public void onMessage(String type, JsonNode message) {
                 if (!"presence".equals(type)) return;
-                boolean[] changed = {false};
-                presence.computeIfPresent(attemptId, (id, current) -> {
-                    changed[0] = current.apply(message, clock.millis());
-                    return current;
+                boolean[] changed = {false, false};
+                Presence current = presence.computeIfPresent(attemptId, (id, held) -> {
+                    boolean wasHidden = held.hidden;
+                    changed[0] = held.apply(message, clock.millis());
+                    changed[1] = wasHidden != held.hidden;
+                    if (message != null && message.path("leaving").asBoolean(false)) held.leaving = true;
+                    return held;
                 });
-                if (changed[0]) publishPresence(attemptId);
+                if (current == null) return;
+                AttemptActivity saved = null;
+                if (current.leaving) {
+                    // pagehide: the page is going away, so a hide just before it is a close, not a tab leave.
+                    saved = activity.record(attempt, a -> a.closed(true, now())).orElse(null);
+                } else if (changed[1]) {
+                    boolean hiddenNow = current.hidden;
+                    saved = activity.record(attempt, a -> a.visibility(hiddenNow, now())).orElse(null);
+                }
+                if (changed[0] || saved != null) publishPresence(attemptId, saved);
             }
 
             @Override
             public void onClose() {
-                Presence left = presence.computeIfPresent(attemptId, (id, current) -> --current.sockets <= 0 ? null : current);
-                if (left == null) publish(attempt.getAssignmentId(), presenceRow(attempt.getStudentId(), attemptId, null));
+                Presence[] last = {null};
+                Presence left = presence.computeIfPresent(attemptId, (id, held) -> {
+                    if (--held.sockets > 0) return held;
+                    last[0] = held;
+                    return null;
+                });
+                if (left != null) return;
+                // A page that said goodbye (pagehide) is already logged as closed; a dropped socket is logged here.
+                AttemptActivity saved = last[0] != null && last[0].leaving ? null
+                        : activity.record(attempt, a -> a.closed(false, now())).orElse(null);
+                publish(attempt.getAssignmentId(), withActivity(presenceRow(attempt.getStudentId(), attemptId, null), saved));
             }
         };
     }
 
-    private void publishPresence(String attemptId) {
+    private Map<String, AttemptActivity> activitiesOf(String tenantId, String assignmentId) {
+        try {
+            return activity.byAssignment(tenantId, assignmentId);
+        } catch (RuntimeException failure) {
+            log.warn("Attempt activity of assignment {} not loaded: {}", assignmentId, failure.toString());
+            return Map.of();
+        }
+    }
+
+    private void publishPresence(String attemptId, AttemptActivity saved) {
         Presence current = presence.get(attemptId);
-        if (current != null) publish(current.assignmentId, presenceRow(current.studentId, attemptId, current));
+        if (current != null) {
+            publish(current.assignmentId, withActivity(presenceRow(current.studentId, attemptId, current), saved));
+        }
     }
 
     private void publish(String assignmentId, Map<String, Object> row) {
         if (assignmentId != null) hub.publish(topic(assignmentId), ROW, row);
+    }
+
+    private Instant now() {
+        return Instant.ofEpochMilli(clock.millis());
+    }
+
+    private static String openId(JsonNode data) {
+        if (data == null || !data.path("openId").isString()) return null;
+        String value = data.path("openId").asString("").trim();
+        return value.isEmpty() || value.length() > MAX_OPEN_ID ? null : value;
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    action.run();
+                } catch (RuntimeException failure) {
+                    log.debug("Live progress after commit failed: {}", failure.toString());
+                }
+            }
+        });
+    }
+
+    /** Opens, completed tab leaves and the start of the leave going on now; untouched when nothing is stored. */
+    private static Map<String, Object> withActivity(Map<String, Object> row, AttemptActivity saved) {
+        if (saved == null) return row;
+        row.put("opens", saved.opens);
+        row.put("tabLeaves", saved.tabLeaves);
+        row.put("leftAt", saved.hiddenSince == null ? null : saved.hiddenSince.toString());
+        return row;
     }
 
     private Map<String, Object> row(Attempt attempt) {
@@ -235,6 +337,7 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
         int sockets;
         Integer index;
         boolean hidden;
+        boolean leaving;
         long at;
 
         Presence(String assignmentId, String studentId) {

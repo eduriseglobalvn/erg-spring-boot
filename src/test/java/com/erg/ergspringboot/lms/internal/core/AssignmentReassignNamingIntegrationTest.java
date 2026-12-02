@@ -1,0 +1,154 @@
+package com.erg.ergspringboot.lms.internal.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.erg.ergspringboot.config.PostgreSqlTestDatabase;
+import com.erg.ergspringboot.lms.persistence.Assignment;
+import com.erg.ergspringboot.lms.persistence.Classroom;
+import com.erg.ergspringboot.platform.security.TenantContext;
+import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import jakarta.persistence.EntityManager;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.DockerClientFactory;
+
+/** {@link AssignmentReassignNaming#number} against the real database, one committed create per call (owner rule 02/12/2026). */
+@ActiveProfiles("test")
+@SpringBootTest(properties = "erg.quiz.media.signing-secret=lms-reassign-naming-test-signing-secret-0123456789")
+@EnabledIf("postgresAvailable")
+class AssignmentReassignNamingIntegrationTest {
+    private static final String TENANT = "tenant-reassign-naming";
+    private static final String QUIZ = "qz_math_g6_base";
+    private static final String BASE = "Bài tập 6A";
+
+    @DynamicPropertySource
+    static void registerPostgres(DynamicPropertyRegistry registry) {
+        PostgreSqlTestDatabase.register(registry);
+    }
+
+    static boolean postgresAvailable() {
+        String configured = System.getProperty("erg.test.postgres.url");
+        if (configured == null || configured.isBlank()) configured = System.getenv("ERG_TEST_POSTGRES_URL");
+        if (configured != null && !configured.isBlank()) return true;
+        try { return DockerClientFactory.instance().isDockerAvailable(); }
+        catch (RuntimeException unavailable) { return false; }
+    }
+
+    @Autowired private EntityManager entityManager;
+    @Autowired private AssignmentReassignNaming naming;
+    private TransactionTemplate tx;
+
+    @Autowired
+    void transactions(@Qualifier("postgresTransactionManager") PlatformTransactionManager manager) {
+        tx = new TransactionTemplate(manager);
+    }
+
+    @Test
+    void reassignsAreNumberedAndTheUntouchedFirstBecomesOne() {
+        String classId = seedClass();
+        String first = create(classId, 1);
+        assertThat(title(first)).isEqualTo(BASE);
+
+        String second = create(classId, 2);
+        assertThat(title(second)).isEqualTo(BASE + " 2");
+        assertThat(title(first)).isEqualTo(BASE + " 1");
+
+        String third = create(classId, 3);
+        assertThat(title(third)).isEqualTo(BASE + " 3");
+        assertThat(title(first)).isEqualTo(BASE + " 1");
+        assertThat(title(second)).isEqualTo(BASE + " 2");
+    }
+
+    @Test
+    void aFirstAssignmentTheTeacherRenamedIsLeftAlone() {
+        String classId = seedClass();
+        String first = create(classId, 1);
+        update(first, "Ôn tập chương 1", null);
+
+        String second = create(classId, 2);
+
+        assertThat(title(first)).isEqualTo("Ôn tập chương 1");
+        assertThat(title(second)).isEqualTo(BASE + " 2");
+    }
+
+    @Test
+    void archivedOrDraftAssignmentsTakeNoNumberAndAreNotRenamed() {
+        String classId = seedClass();
+        String archived = create(classId, 1);
+        update(archived, null, "archived");
+        String draft = create(classId, 2);
+        update(draft, null, "draft");
+
+        String visible = create(classId, 3);
+
+        assertThat(title(visible)).isEqualTo(BASE);
+        assertThat(title(archived)).isEqualTo(BASE);
+        assertThat(title(draft)).isEqualTo(BASE);
+    }
+
+    /** The create path: number the unsaved assignment, then persist it, in one transaction. */
+    private String create(String classId, int order) {
+        String id = classId.replace("class-", "asg-") + "-" + order;
+        inTenant(() -> tx.executeWithoutResult(status -> {
+            Assignment assignment = new Assignment();
+            assignment.setId(id); assignment.setTenantId(TENANT); assignment.setAcademicClassId(classId);
+            assignment.setQuizId(QUIZ); assignment.setStatus("active"); assignment.setAssignedBy(classId.replace("class-", "usr-"));
+            assignment.setRecipientMode("class"); assignment.setTitle(BASE);
+            assignment.setDueAt(OffsetDateTime.now().plusDays(1));
+            assignment.setCreatedAt(OffsetDateTime.now().plusSeconds(order));
+            naming.number(assignment);
+            entityManager.persist(assignment);
+        }));
+        return id;
+    }
+
+    private void update(String id, String title, String status) {
+        inTenant(() -> tx.executeWithoutResult(s -> {
+            Assignment assignment = entityManager.find(Assignment.class, id);
+            if (title != null) assignment.setTitle(title);
+            if (status != null) assignment.setStatus(status);
+        }));
+    }
+
+    private String title(String id) {
+        String[] out = new String[1];
+        inTenant(() -> tx.executeWithoutResult(s -> out[0] = entityManager.find(Assignment.class, id).getTitle()));
+        return out[0];
+    }
+
+    private String seedClass() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        inTenant(() -> tx.executeWithoutResult(status -> {
+            EducationUnit school = new EducationUnit();
+            school.setId("school-" + suffix); school.setTenantId(TENANT); school.setName("Naming " + suffix); school.setType("school");
+            entityManager.persist(school);
+            User user = new User();
+            user.setId("usr-" + suffix); user.setTenantId(TENANT); user.setUsername("usr-" + suffix);
+            user.setEmail("usr-" + suffix + "@example.test"); user.setFullName(suffix); user.setStatus("ACTIVE");
+            user.setMustChangePassword(false); user.setIsProfileCompleted(true); user.setRecoveryEmailVerified(false);
+            entityManager.persist(user);
+            Classroom classroom = new Classroom();
+            classroom.setId("class-" + suffix); classroom.setTenantId(TENANT); classroom.setSchoolId("school-" + suffix);
+            classroom.setName("6A " + suffix); classroom.setGrade("6"); classroom.setAcademicYear("2026"); classroom.setStatus("active");
+            entityManager.persist(classroom);
+        }));
+        return "class-" + suffix;
+    }
+
+    private static void inTenant(Runnable work) {
+        try (var scope = TenantContext.scope(TenantContext.of(TENANT, "usr-naming", "teacher"))) {
+            work.run();
+        }
+    }
+}

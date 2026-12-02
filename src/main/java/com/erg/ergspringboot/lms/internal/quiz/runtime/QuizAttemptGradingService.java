@@ -183,6 +183,13 @@ public class QuizAttemptGradingService {
         return ids;
     }
 
+    /** Questions of a published version in version order, answer keys included: teacher-only callers. */
+    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    public List<QuizVersionQuestion> versionQuestions(String quizVersionId) {
+        if (quizVersionId == null || quizVersionId.isBlank()) return List.of();
+        return published(quizVersionId).questions();
+    }
+
     /** Runtime question ids of a published version; submitted answers are filtered to this set. */
     @Transactional(value = "postgresTransactionManager", readOnly = true)
     public java.util.Set<String> runtimeQuestionIds(String quizVersionId) {

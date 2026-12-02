@@ -239,10 +239,33 @@ public class ErgAuthenticationFilter extends OncePerRequestFilter {
     private String bearerToken(HttpServletRequest request) {
         String authorization = request.getHeader("Authorization");
         if (authorization == null || !authorization.startsWith("Bearer ")) {
-            return null;
+            return socketProtocolToken(request);
         }
         String token = authorization.substring("Bearer ".length()).trim();
         return token.isBlank() ? null : token;
+    }
+
+    static final String SOCKET_TOKEN_PREFIX = "bearer.";
+
+    /**
+     * A browser cannot set {@code Authorization} on a WebSocket upgrade, so the {@code /ws} handshake carries the
+     * access token as the subprotocol {@code bearer.<token>} next to {@code erg}, the one the server answers with.
+     */
+    static String socketProtocolToken(HttpServletRequest request) {
+        if (!"/ws".equals(request.getRequestURI())) {
+            return null;
+        }
+        String protocols = request.getHeader("Sec-WebSocket-Protocol");
+        if (protocols == null) {
+            return null;
+        }
+        for (String protocol : protocols.split(",")) {
+            String value = protocol.trim();
+            if (value.startsWith(SOCKET_TOKEN_PREFIX) && value.length() > SOCKET_TOKEN_PREFIX.length()) {
+                return value.substring(SOCKET_TOKEN_PREFIX.length());
+            }
+        }
+        return null;
     }
 
     private List<String> csvOrDefault(String value, List<String> fallback) {

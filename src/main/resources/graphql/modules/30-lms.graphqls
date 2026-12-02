@@ -201,6 +201,8 @@ type HomeworkAssignmentCard {
   title: String
   recipientCount: Int!
   submittedCount: Int!
+  "training (redo freely, best counts) or testing (one attempt)"
+  kind: String
 }
 
 type ClassOption {
@@ -661,4 +663,6 @@ type ClassScoreBoardAttempt {
   startedAt: String
   submittedAt: String
   durationSeconds: Int
+  "training (best of many counts) or testing (one attempt)"
+  assignmentKind: String
 }

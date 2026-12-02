@@ -33,6 +33,19 @@ import org.hibernate.type.SqlTypes;
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class Assignment extends BaseEntity {
+    public static final String KIND_TRAINING = "training";
+    public static final String KIND_TESTING = "testing";
+
+    /** Quiz kind or request value to assignment kind: test/testing is testing, anything else training. */
+    public static String kindOf(String value) {
+        String v = value == null ? "" : value.trim().toLowerCase(java.util.Locale.ROOT);
+        return v.equals("test") || v.equals("testing") ? KIND_TESTING : KIND_TRAINING;
+    }
+
+    public boolean isTesting() { return KIND_TESTING.equals(kind); }
+
+    /** Completed attempts a student may hand in: one for testing, unlimited (null) for training. */
+    public Integer effectiveAttemptLimit() { return isTesting() ? 1 : null; }
 
     @Column(name = "tenant_id")
     private String tenantId;
@@ -76,6 +89,10 @@ public class Assignment extends BaseEntity {
 
     @Column(name = "attempt_limit")
     private Integer attemptLimit;
+
+    /** "training" (unlimited redo, best hand-in counts) or "testing" (one attempt); chosen by the teacher. */
+    @Column(name = "kind", nullable = false)
+    private String kind = KIND_TRAINING;
 
     @Column(name = "max_duration_minutes")
     private Integer maxDurationMinutes;

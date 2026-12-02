@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 332
+  route-count: 335
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -972,10 +972,34 @@ rest:
       state-owner: postgresql-report-job
       cache-policy: tenant-generation
       pagination-policy: required-or-job
+    - route: GET /api/v1/lms/assignments/{assignmentId}/progress/questions => com.erg.ergspringboot.lms.internal.core.LmsLiveProgressController.questions
+      classification: persistent-read
+      statement-budget: 12
+      row-budget: 10000
+      payload-budget-bytes: 2097152
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: bounded-or-disabled
+    - route: GET /api/v1/lms/assignments/{assignmentId}/progress/students/{studentId} => com.erg.ergspringboot.lms.internal.core.LmsLiveProgressController.student
+      classification: persistent-read
+      statement-budget: 8
+      row-budget: 1000
+      payload-budget-bytes: 262144
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: not-applicable
     - route: GET /api/v1/lms/attempts/{attemptId}/manual-answers => com.erg.ergspringboot.controller.lms.LmsController.manualAnswers
       classification: persistent-read
       statement-budget: 8
       row-budget: 200
+      payload-budget-bytes: 1048576
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: GET /api/v1/lms/assignments/{assignmentId}/attempts/handed-in => com.erg.ergspringboot.lms.internal.core.LmsAttemptLogController.handedInAttempts
+      classification: persistent-read
+      statement-budget: 8
+      row-budget: 500
       payload-budget-bytes: 1048576
       state-owner: postgresql
       cache-policy: none

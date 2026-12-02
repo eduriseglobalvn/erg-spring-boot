@@ -89,7 +89,22 @@ public class LmsResourceQueryUseCase {
                 ? packages.activePackage(tenant, quizId)
                 : packages.packageForVersion(tenant, quizId, assigned.quizVersionId())).orElse(null);
         if (published == null) return legacy(requireQuiz(tenant, quizId));
-        return learnerView(published, assignment.isOfflineAllowed());
+        return learnerView(withAssignmentMode(published, assignment.getKind()), assignment.isOfflineAllowed());
+    }
+
+    /** The teacher's choice of kind on the assignment decides the player mode, over the quiz's own setting. */
+    @SuppressWarnings("unchecked")
+    static QuizPackageResponse withAssignmentMode(QuizPackageResponse published, String kind) {
+        QuizDetailResponse quiz = published.quiz();
+        if (kind == null || quiz == null) return published;
+        Map<String, Object> settings = new java.util.LinkedHashMap<>(map(quiz.settings()));
+        Map<String, Object> player = settings.get("settings") instanceof Map<?, ?> m
+                ? new java.util.LinkedHashMap<>((Map<String, Object>) m) : new java.util.LinkedHashMap<>();
+        player.put("mode", Assignment.kindOf(kind));
+        settings.put("settings", player);
+        QuizDetailResponse detail = new QuizDetailResponse(quiz.quiz(), quiz.slides(), settings, quiz.result(), quiz.theme());
+        return new QuizPackageResponse(published.version(), published.packageHash(), published.contentHash(), published.signature(),
+                published.gradingMode(), detail, published.answerKey(), published.id());
     }
 
     private Quiz requireQuiz(String tenant, String quizId) {
@@ -140,5 +155,5 @@ public class LmsResourceQueryUseCase {
     private String tenant(String value) { return AuthenticatedTenant.require(value); }
     private String blank(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     private <T> List<T> list(List<T> value) { return value == null ? List.of() : value; }
-    private <K,V> Map<K,V> map(Map<K,V> value) { return value == null ? Map.of() : value; }
+    private static <K,V> Map<K,V> map(Map<K,V> value) { return value == null ? Map.of() : value; }
 }

@@ -85,7 +85,9 @@ public final class LmsRuntimeDtos {
             String recipientMode,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
-            boolean offlineAllowed
+            boolean offlineAllowed,
+            /** training or testing (owner rule 02/12/2026). */
+            String kind
     ) {
     }
 

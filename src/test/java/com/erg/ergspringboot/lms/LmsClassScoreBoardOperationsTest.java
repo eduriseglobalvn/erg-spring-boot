@@ -10,7 +10,7 @@ class LmsClassScoreBoardOperationsTest {
 
     private static ClassScoreBoardAttemptProjection row(OffsetDateTime started, OffsetDateTime submitted) {
         return new ClassScoreBoardAttemptProjection("att", "stu", "asg", "Bài", "quiz", "Bài", "topic", "Chủ đề 1",
-                800d, 1000d, 80d, "SUBMITTED", started, submitted);
+                800d, 1000d, 80d, "SUBMITTED", started, submitted, "training");
     }
 
     @Test

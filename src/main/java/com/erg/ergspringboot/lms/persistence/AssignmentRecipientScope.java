@@ -22,7 +22,7 @@ final class AssignmentRecipientScope {
             assignment.quiz_id, assignment.subject_id, cast(null as jsonb) as student_ids, assignment.due_at,
             assignment.teacher_note, assignment.status, assignment.assigned_by, assignment.recipient_mode, assignment.title,
             assignment.attempt_limit, assignment.max_duration_minutes, assignment.offline_allowed, assignment.start_at,
-            assignment.idempotency_key, assignment.recipient_count, assignment.record_version
+            assignment.idempotency_key, assignment.recipient_count, assignment.record_version, assignment.kind
             """;
 
     /**

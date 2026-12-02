@@ -15,7 +15,7 @@ class StudentDashboardCardsAssignmentTest {
                                                                    OffsetDateTime handedInAt, Boolean late, String kind) {
         return new StudentDashboardAssignmentProjection("a1", "c1", "q1", "math", "Toán", "Bài 1", dueAt, "active", NOW.minusDays(3),
                 "t1", latestStatus, 50D, handedInAt, NOW.minusDays(1), handedInPercent, handedInAt,
-                15, "Cô Lan", kind, 20, 2L, 72.5, 100D, 22, late, 12, 20, 18L);
+                15, "Cô Lan", kind, 20, 2L, 72.5, 100D, 22, late, 12, 20, 18L, 90D);
     }
 
     @Test

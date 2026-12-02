@@ -130,6 +130,29 @@ func TestCheckReady(t *testing.T) {
 	}
 }
 
+type failingTransport struct{}
+
+func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("no route to host")
+}
+
+func TestCheckPublicFallsBackToIPv4(t *testing.T) {
+	status := 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"data":{"status":"ready","checks":{"app":true}}}`))
+	}))
+	defer srv.Close()
+	broken := &http.Client{Transport: failingTransport{}}
+	if err := checkPublic(context.Background(), broken, ipv4Client(time.Second), srv.URL); err != nil {
+		t.Fatalf("a dead first route must not alert while IPv4 works: %v", err)
+	}
+	status = 502
+	if err := checkPublic(context.Background(), broken, ipv4Client(time.Second), srv.URL); err == nil || !strings.Contains(err.Error(), "no route") {
+		t.Fatalf("both routes failing must report the first error: %v", err)
+	}
+}
+
 func TestProbeMessagesSeparateBackendFromTunnel(t *testing.T) {
 	const pub = "https://api.example/ready"
 	bad := errors.New("HTTP 502")

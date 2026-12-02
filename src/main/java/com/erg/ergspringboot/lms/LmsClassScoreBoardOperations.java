@@ -62,6 +62,7 @@ public class LmsClassScoreBoardOperations {
                 : (int) Math.min(Integer.MAX_VALUE, Duration.between(row.startedAt(), row.submittedAt()).getSeconds());
         return new ScoreBoardAttempt(row.id(), row.studentId(), row.assignmentId(), row.assignmentTitle(), row.quizId(), row.quizTitle(),
                 row.topicId(), row.topicName(), row.score(), row.maxScore(), row.percent(),
-                row.status() == null ? null : row.status().toLowerCase(java.util.Locale.ROOT), row.startedAt(), row.submittedAt(), seconds);
+                row.status() == null ? null : row.status().toLowerCase(java.util.Locale.ROOT), row.startedAt(), row.submittedAt(), seconds,
+                row.assignmentKind());
     }
 }
