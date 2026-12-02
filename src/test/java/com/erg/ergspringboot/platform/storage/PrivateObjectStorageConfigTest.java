@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.timekeeping.internal.evidence;
+package com.erg.ergspringboot.platform.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.env.MockEnvironment;
 
-class PunchPhotoStorageConfigTest {
+class PrivateObjectStorageConfigTest {
 
     private static final String SECRET = "test-only-timekeeping-photo-secret-0123456789";
 
@@ -21,11 +21,11 @@ class PunchPhotoStorageConfigTest {
         MockEnvironment prod = new MockEnvironment();
         prod.setActiveProfiles("prod");
 
-        assertThatThrownBy(() -> new PunchPhotoStorageConfig()
+        assertThatThrownBy(() -> new PrivateObjectStorageConfig()
                 .timekeepingLocalPhotoStorage(root.toString(), SECRET, false, Clock.systemUTC(), prod))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("TK_PHOTOS_R2__ENABLED");
-        assertThat(new PunchPhotoStorageConfig()
+        assertThat(new PrivateObjectStorageConfig()
                 .timekeepingLocalPhotoStorage(root.toString(), SECRET, false, Clock.systemUTC(), new MockEnvironment()))
                 .isNotNull();
     }
@@ -35,7 +35,7 @@ class PunchPhotoStorageConfigTest {
         MockEnvironment prod = new MockEnvironment();
         prod.setActiveProfiles("prod");
 
-        assertThat(new PunchPhotoStorageConfig()
+        assertThat(new PrivateObjectStorageConfig()
                 .timekeepingLocalPhotoStorage(root.toString(), SECRET, true, Clock.systemUTC(), prod)).isNotNull();
     }
 
@@ -44,7 +44,7 @@ class PunchPhotoStorageConfigTest {
         MockEnvironment prod = new MockEnvironment();
         prod.setActiveProfiles("prod");
 
-        assertThatThrownBy(() -> new PunchPhotoStorageConfig()
+        assertThatThrownBy(() -> new PrivateObjectStorageConfig()
                 .timekeepingLocalPhotoStorage(".erg-private", SECRET, true, Clock.systemUTC(), prod))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("ERG_TK_PHOTOS_LOCAL_ROOT");
@@ -55,7 +55,7 @@ class PunchPhotoStorageConfigTest {
         MockEnvironment prod = new MockEnvironment();
         prod.setActiveProfiles("prod");
 
-        assertThatThrownBy(() -> new PunchPhotoStorageConfig()
+        assertThatThrownBy(() -> new PrivateObjectStorageConfig()
                 .timekeepingLocalPhotoStorage(root.toString(), " ", true, Clock.systemUTC(), prod))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("SECRET_TK_PHOTO_URL_SIGNING_KEY");
@@ -63,18 +63,18 @@ class PunchPhotoStorageConfigTest {
 
     @Test
     void devKeepsRelativeRootAndRandomSecret() {
-        assertThat(new PunchPhotoStorageConfig()
+        assertThat(new PrivateObjectStorageConfig()
                 .timekeepingLocalPhotoStorage(".erg-private", "", false, Clock.systemUTC(), new MockEnvironment()))
                 .isNotNull();
     }
 
     @Test
     void privateBucketMustNotBeThePublicMediaBucket() {
-        assertThatThrownBy(() -> PunchPhotoStorageConfig.rejectPublicBucket("erg-media", "ERG-media "))
+        assertThatThrownBy(() -> PrivateObjectStorageConfig.rejectPublicBucket("erg-media", "ERG-media "))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatCode(() -> PunchPhotoStorageConfig.rejectPublicBucket("erg-private", "erg-media"))
+        assertThatCode(() -> PrivateObjectStorageConfig.rejectPublicBucket("erg-private", "erg-media"))
                 .doesNotThrowAnyException();
-        assertThatCode(() -> PunchPhotoStorageConfig.rejectPublicBucket("erg-private", ""))
+        assertThatCode(() -> PrivateObjectStorageConfig.rejectPublicBucket("erg-private", ""))
                 .doesNotThrowAnyException();
     }
 }

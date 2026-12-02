@@ -2,7 +2,7 @@ package com.erg.ergspringboot.timekeeping.web;
 
 import com.erg.ergspringboot.timekeeping.TimekeepingOperations;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PhotoFile;
-import com.erg.ergspringboot.timekeeping.internal.evidence.LocalPrivateObjectStorage;
+import com.erg.ergspringboot.platform.storage.LocalPrivateObjectStorage;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;

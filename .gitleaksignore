@@ -1,0 +1,2 @@
+# False positive: the test builds an RSA key at runtime; only the PEM header text was in source.
+4f068d8cae6f09a030cd0ac5238d2c70f0da3b27:src/test/java/com/erg/ergspringboot/ams/internal/drive/GoogleDriveClientTest.java:private-key:75

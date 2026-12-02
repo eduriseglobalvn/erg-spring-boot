@@ -1,0 +1,186 @@
+package com.erg.ergspringboot.ams;
+
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+/**
+ * Request/response shapes of {@code /api/v1/ams}. Field names, enum spellings (lower_snake) and page shape are the
+ * portal's contract (erg-system {@code ams-types.ts}); money is whole VND and {@code null} without {@code ams.finance}.
+ */
+public final class AmsViews {
+
+    private AmsViews() {}
+
+    public record Category(String id, String code, String name, int depreciationMonths) {}
+
+    public record Asset(
+            String id, String code, String qrToken, String categoryId, String categoryName, String model,
+            String serial, String boardUuid, String status, String ownership,
+            String schoolId, String schoolName, String roomId, String roomName, Integer seatNo,
+            String contractId, String contractCode, String lotId, String lotCode, String ownerUserName,
+            LocalDate purchaseDate, LocalDate acceptanceDate, Long cost, Long bookValue, LocalDate warrantyUntil,
+            String labelState, String note) {}
+
+    public record AssetEvent(
+            String id, String assetId, OffsetDateTime at, String kind, String title, String actorName, String refCode) {}
+
+    public record Page<T>(List<T> items, long total, int page, int size) {}
+
+    public record Dashboard(
+            long assetTotal, long deployed, long inStock, long inRepair, Long bookValue, long openIncidents,
+            long schoolsOnboarded, long schoolsTotal, List<AssetEvent> recentEvents) {}
+
+    /** The line is both what a lot is created from and how it reads back. */
+    public record LotLine(String categoryId, String model, Integer quantity, Long unitCost, Integer warrantyMonths) {}
+
+    public record Lot(
+            String id, String code, String supplier, String invoiceNo, LocalDate purchaseDate, int lineCount,
+            Long totalCost, List<LotLine> lines) {}
+
+    public record PrintJob(
+            String id, String code, String title, int labelCount, OffsetDateTime printedAt, int pairedCount,
+            int damagedCount, String order) {}
+
+    public record CaptureRow(
+            String hostName, String serial, String boardUuid, String model, String assetCode, Integer seatNo,
+            String result) {}
+
+    public record CaptureSession(
+            String id, String code, String schoolName, String roomName, OffsetDateTime expiresAt,
+            List<CaptureRow> rows) {}
+
+    /** What the public QR page shows: enough to recognise the machine, nothing about money, people or location detail. */
+    public record PublicAsset(String code, String categoryName, String model, String status, String schoolName) {}
+
+    public record PhotoView(String id, String url, OffsetDateTime createdAt) {}
+
+    public record OnboardResult(int created, int skipped) {}
+
+    // ---- commands ----
+
+    /** {@code warranty}: active, expiring (within 90 days), expired or none. */
+    public record AssetFilter(
+            String q, String status, String categoryId, String schoolId, String roomId, String lotId,
+            String ownership, String warranty, Integer page, Integer size) {}
+
+    /** Null means unchanged; a blank string clears a text field. Location changes only through movements. */
+    public record AssetPatch(
+            String model, String serial, String boardUuid, String status, String ownership, String ownerUserName,
+            String contractId, LocalDate purchaseDate, LocalDate acceptanceDate, Long cost,
+            Integer depreciationMonths, LocalDate warrantyUntil, String note) {}
+
+    public record BulkChanges(
+            String ownership, String contractId, String ownerUserName, LocalDate warrantyUntil, Long cost, String note,
+            Integer depreciationMonths) {}
+
+    public record BulkUpdate(List<String> assetIds, BulkChanges changes) {}
+
+    public record CreateLot(String supplier, String invoiceNo, LocalDate purchaseDate, List<LotLine> lines) {}
+
+    /** {@code assetCode} is the printed code, or the QR token when that is what the scanner read. */
+    public record PairLabel(String assetCode, String serial) {}
+
+    public record CreatePrintJob(String title, List<String> assetIds, String order) {}
+
+    public record CreateCaptureSession(String schoolId, String roomId) {}
+
+    public record CaptureRowInput(String hostName, String serial, String boardUuid, String model, Integer seatNo) {}
+
+    public record OnboardRow(String model, String serial, Long cost, String categoryId, Integer seatNo) {}
+
+    public record Onboard(String schoolId, String roomId, LocalDate handoverDate, List<OnboardRow> rows) {}
+
+    // ---- schools, rooms, contracts ----
+
+    /** {@code onboardState}: not_started, in_book, labelling, reconciled. Money is null without ams.finance. */
+    public record School(
+            String id, String name, String address, int roomCount, long assetCount, Long bookValue, int contractCount,
+            long openIncidents, String onboardState) {}
+
+    /** {@code state}: ok, warn (label not paired or no serial), error (in repair, lost or open incident), empty. */
+    public record Seat(int seatNo, List<String> assetIds, String state) {}
+
+    public record Room(String id, String schoolId, String name, int seatCount, int rows, int cols, List<Seat> seats) {}
+
+    /** Create needs a name; on edit a null field stays as it is. */
+    public record RoomInput(String name, Integer seatCount, Integer rows, Integer cols) {}
+
+    /** {@code documentUrl}/{@code documentName} are additive: the scanned contract on Google Drive, when uploaded. */
+    public record Contract(
+            String id, String code, String kind, String schoolId, String schoolName, LocalDate startDate,
+            LocalDate endDate, long assetCount, Long monthlyFee, String status, String documentUrl,
+            String documentName) {}
+
+    /** Create needs kind, schoolId and startDate; on edit a null field stays as it is. */
+    public record ContractInput(
+            String kind, String schoolId, LocalDate startDate, LocalDate endDate, Long monthlyFee, String status) {}
+
+    // ---- movements ----
+
+    /** {@code signatureUrl} (five minute link) is only filled on the single-movement read. */
+    public record Movement(
+            String id, String code, String kind, String status, String fromLabel, String toLabel, String schoolId,
+            int assetCount, OffsetDateTime createdAt, String createdByName, String minutesId, String signatureUrl) {}
+
+    /** {@code toName} is the borrower of a lend; {@code roomId} the room a handover or transfer lands in. */
+    public record MovementInput(
+            String kind, String schoolId, List<String> assetIds, String contractId, String roomId, String note,
+            String toName) {}
+
+    public record MovementStatusChange(String status) {}
+
+    public record Minutes(
+            String id, String code, String movementId, String title, OffsetDateTime signedAt, String signerName,
+            String fileUrl) {}
+
+    // ---- incidents, audits, tasks ----
+
+    public record Incident(
+            String id, String code, String assetId, String assetCode, String schoolName, String title, String severity,
+            String status, OffsetDateTime reportedAt, String reporterName, String assigneeName, String source) {}
+
+    /** {@code photoCount} is accepted for the portal but photos of incidents are not stored. {@code source} defaults to staff. */
+    public record IncidentInput(String assetId, String title, String severity, Integer photoCount, String source) {}
+
+    public record IncidentPatch(String status, String assigneeName, String severity) {}
+
+    public record AuditRound(
+            String id, String code, String schoolId, String schoolName, String status, int expected, int found,
+            int missing, int extra, LocalDate dueDate) {}
+
+    public record AuditRoundInput(String schoolId, LocalDate dueDate) {}
+
+    public record AuditScanInput(String roundId, String roomId, String assetCode) {}
+
+    public record Task(
+            String id, String kind, String title, String schoolName, OffsetDateTime dueAt, String status, String refId) {}
+
+    public record TaskPatch(String status) {}
+
+    // ---- finance and admin ----
+
+    public record DepreciationRow(
+            String assetId, String assetCode, String categoryName, long cost, long monthly, long accumulated,
+            long bookValue, String schoolName) {}
+
+    public record DepreciationSummary(
+            String period, boolean closed, long totalCost, long accumulated, long bookValue, long thisMonth) {}
+
+    public record DepreciationReport(DepreciationSummary summary, List<DepreciationRow> rows) {}
+
+    public record SheetLink(
+            String id, String title, String url, List<String> tabs, OffsetDateTime lastRunAt, String lastStatus,
+            String schedule) {}
+
+    public record SheetLinkInput(String title, String url, List<String> tabs, String schedule) {}
+
+    /** {@code role}: admin, manager or it_staff. {@code schoolNames} stays empty: users are not scoped to schools yet. */
+    public record RoleUser(String id, String name, String email, String role, List<String> schoolNames) {}
+
+    public record ActivityEntry(
+            String id, OffsetDateTime at, String actorId, String actorName, String action, String targetType,
+            String targetId, String summary) {}
+
+    public record ActivityPage(List<ActivityEntry> items, long total) {}
+}

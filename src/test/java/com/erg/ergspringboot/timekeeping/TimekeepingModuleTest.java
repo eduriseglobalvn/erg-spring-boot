@@ -43,6 +43,7 @@ class TimekeepingModuleTest {
     @MockitoBean ClusterJobLock jobLock;
     @MockitoBean com.erg.ergspringboot.lms.LmsReadCacheInvalidator lmsCaches;
     @MockitoBean ErgPolicyService policy;
+    @MockitoBean com.erg.ergspringboot.platform.storage.PrivateObjectStorage photoStorage; // platform, outside the slice
     @MockitoBean UserRepository users;
     @MockitoBean EmployeeProfileRepository profiles;
 

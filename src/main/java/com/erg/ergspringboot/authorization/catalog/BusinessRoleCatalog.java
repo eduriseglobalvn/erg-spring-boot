@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
-/** The seven business roles and the rule that gives each its permissions. */
+/** The business roles and the rule that gives each its permissions. */
 public final class BusinessRoleCatalog {
 
     public static final String SUPER_ADMIN = "role_super_admin";
@@ -18,6 +18,9 @@ public final class BusinessRoleCatalog {
     public static final String TEACHER = "role_lms_teacher";
     public static final String STUDENT = "role_lms_student";
     public static final String ADMISSIONS = "role_admissions";
+    public static final String AMS_ADMIN = "role_ams_admin";
+    public static final String AMS_MANAGER = "role_ams_manager";
+    public static final String AMS_STAFF = "role_ams_staff";
 
     private static final Set<String> SELF_SERVICE = Set.of(
             "account.self.read", "account.self.update", "account.self.password.change",
@@ -50,7 +53,7 @@ public final class BusinessRoleCatalog {
 
     private static final Set<PermissionFunction> NOT_LMS = EnumSet.of(
             PermissionFunction.CRM, PermissionFunction.AUDIT, PermissionFunction.AUTHORIZATION,
-            PermissionFunction.WEBSITE_CONTENT, PermissionFunction.SYSTEM);
+            PermissionFunction.WEBSITE_CONTENT, PermissionFunction.SYSTEM, PermissionFunction.AMS);
 
     private static final List<BusinessRole> ALL = List.of(
             new BusinessRole(SUPER_ADMIN, "system.super_admin", "Quản trị",
@@ -71,6 +74,7 @@ public final class BusinessRoleCatalog {
                     List.of("Dùng CRM", "Xem nhật ký hệ thống", "Tác động lên Quản trị, Giám đốc, Tuyển sinh"), false,
                     union(select(d -> d.kind() != PermissionKind.WORKSPACE
                                     && d.function() != PermissionFunction.CRM
+                                    && d.function() != PermissionFunction.AMS
                                     && !d.name().startsWith("audit.")
                                     && !d.name().equals("users.activity.read")
                                     && !d.name().equals("api-keys.manage")),
@@ -96,7 +100,26 @@ public final class BusinessRoleCatalog {
                     List.of("Quản lý khách hàng và cơ hội tuyển sinh trong CRM"),
                     List.of("Truy cập LMS, nhật ký, phân quyền"), false,
                     union(select(d -> d.function() == PermissionFunction.CRM && d.kind() != PermissionKind.WORKSPACE),
-                            Set.of("crm.workspace.access"), SELF_SERVICE)));
+                            Set.of("crm.workspace.access"), SELF_SERVICE)),
+            new BusinessRole(AMS_ADMIN, "ams_admin", "Quản trị tài sản IT",
+                    "Toàn quyền cổng tài sản IT: tài sản, cấp phát, khấu hao, nhật ký, người dùng và quy tắc danh mục.",
+                    List.of("Quản lý tài sản, lô mua, tem QR, cấp phát, sự cố, kiểm kê", "Xoá tài sản", "Xem giá trị và khấu hao",
+                            "Xem nhật ký, quản lý người dùng và quy tắc danh mục"),
+                    List.of("Dùng LMS, CRM hay phân quyền hệ thống"), false,
+                    union(amsPermissions(true, true, true, true),
+                            Set.of("ams.workspace.access", "timekeeping.self", "timekeeping.approve"), SELF_SERVICE)),
+            new BusinessRole(AMS_MANAGER, "ams_manager", "Quản lý tài sản IT",
+                    "Quản lý tài sản IT kể cả xoá và tài chính, không xem nhật ký hay quản lý người dùng.",
+                    List.of("Quản lý tài sản, lô mua, tem QR, cấp phát, sự cố, kiểm kê", "Xoá tài sản", "Xem giá trị và khấu hao"),
+                    List.of("Xem nhật ký, quản lý người dùng và quy tắc danh mục"), false,
+                    union(amsPermissions(true, true, true, false),
+                            Set.of("ams.workspace.access", "timekeeping.self", "timekeeping.approve"), SELF_SERVICE)),
+            new BusinessRole(AMS_STAFF, "ams_staff", "Nhân viên IT",
+                    "Làm việc hằng ngày với tài sản IT: thêm, sửa, cấp phát, quét tem, báo và xử lý sự cố.",
+                    List.of("Thêm, sửa tài sản và cấp phát", "Ghép tem QR, kiểm kê, xử lý sự cố"),
+                    List.of("Xoá tài sản", "Xem giá trị và khấu hao", "Xem nhật ký hay quản lý người dùng"), false,
+                    union(amsPermissions(true, false, false, false),
+                            Set.of("ams.workspace.access", "timekeeping.self"), SELF_SERVICE)));
 
     private BusinessRoleCatalog() {
     }
@@ -121,6 +144,16 @@ public final class BusinessRoleCatalog {
             }
         }
         return best;
+    }
+
+    /** {@code ams.read} always, plus {@code ams.manage} and the optional delete, finance and admin grants. */
+    private static Set<String> amsPermissions(boolean manage, boolean delete, boolean finance, boolean admin) {
+        Set<String> names = new HashSet<>(Set.of("ams.read"));
+        if (manage) names.add("ams.manage");
+        if (delete) names.add("ams.delete");
+        if (finance) names.add("ams.finance");
+        if (admin) names.add("ams.admin");
+        return names;
     }
 
     private static Set<String> select(Predicate<PermissionDef> filter) {

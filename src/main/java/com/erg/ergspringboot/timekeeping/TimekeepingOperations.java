@@ -51,7 +51,7 @@ import com.erg.ergspringboot.timekeeping.internal.admin.TimesheetService;
 import com.erg.ergspringboot.timekeeping.internal.admin.TodayDashboardService;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.evidence.FaceConsentService;
-import com.erg.ergspringboot.timekeeping.internal.evidence.LocalPrivateObjectStorage;
+import com.erg.ergspringboot.platform.storage.LocalPrivateObjectStorage;
 import com.erg.ergspringboot.timekeeping.internal.me.SelfViewService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchService;
 import com.erg.ergspringboot.timekeeping.internal.request.ApprovalService;

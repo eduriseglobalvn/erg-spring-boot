@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.timekeeping.internal.evidence;
+package com.erg.ergspringboot.platform.storage;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -12,7 +12,7 @@ import org.springframework.core.env.Environment;
 
 /** Private R2 bucket when {@code erg.timekeeping.photos.r2.enabled=true}, otherwise local disk. */
 @Configuration(proxyBeanMethods = false)
-class PunchPhotoStorageConfig {
+class PrivateObjectStorageConfig {
 
     @Bean
     @ConditionalOnProperty(name = "erg.timekeeping.photos.r2.enabled", havingValue = "true")
