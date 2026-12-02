@@ -6,6 +6,7 @@ import com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateAssign
 import com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateRecipientsRequest;
 import com.erg.ergspringboot.common.response.ApiResponse;
 import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.CreateAssignmentResponse;
+import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.ReassignPreview;
 import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.StudentGroupResponse;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.lms.LmsOperations;
@@ -18,12 +19,14 @@ import com.erg.ergspringboot.lms.authorization.LmsStudentGroupUpdate;
 import com.erg.ergspringboot.lms.authorization.LmsStudentGroupDelete;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -50,6 +53,19 @@ public class LmsAssignmentController {
         UserAccessContext access = UserAccessContext.from(request);
         return ok("Assignment created",
                 operations.createAssignment(access, idempotencyKey, body), request);
+    }
+
+    /** Re-assign notice: how many visible assignments of the quiz the class has and what the next one is named. */
+    @GetMapping("/api/v1/lms/classes/{classId}/assignments/reassign-preview")
+    @LmsAssignmentCreate
+    public ApiResponse<ReassignPreview> reassignPreview(
+            @PathVariable String classId,
+            @RequestParam String quizId,
+            @RequestParam(required = false) String title,
+            HttpServletRequest request
+    ) {
+        UserAccessContext access = UserAccessContext.from(request);
+        return ok("Reassign preview loaded", operations.reassignPreview(access, classId, quizId, title), request);
     }
 
     @PatchMapping("/api/v1/lms/assignments/{assignmentId}")

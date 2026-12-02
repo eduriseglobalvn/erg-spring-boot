@@ -19,6 +19,13 @@ public final class AssignmentResponses {
     ) {
     }
 
+    /**
+     * Re-assign preview for one quiz and class: {@code earlierCount} visible assignments already exist, the new one would be
+     * named {@code nextTitle} (null when there are none) and the first one renamed to {@code firstRenamedTo} (null when not).
+     */
+    public record ReassignPreview(int earlierCount, String nextTitle, String firstRenamedTo) {
+    }
+
     public record AssignmentResourceResponse(
             String quizId,
             String quizVersionId,
