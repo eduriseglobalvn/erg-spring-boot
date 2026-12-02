@@ -152,6 +152,10 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
      */
     public void attemptChanged(Attempt attempt) {
         if (attempt == null || attempt.getAssignmentId() == null) return;
+        boolean started = !LmsStatePolicy.completedAttemptStates().contains(attempt.getStatus())
+                && (attempt.getAnswers() == null || attempt.getAnswers().values().stream().noneMatch(a -> a != null && a.getAnswer() != null));
+        // Start with nobody watching: nothing to log or publish, so skip the tally queries on the exam hot path.
+        if (started && hub.subscriberCount(topic(attempt.getAssignmentId())) == 0) return;
         Map<String, Object> row;
         try {
             row = row(attempt);
@@ -161,8 +165,10 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
         }
         String marks = row.get("marks") instanceof String text ? text : null;
         boolean handedIn = LmsStatePolicy.completedAttemptStates().contains(attempt.getStatus());
+        // Nothing answered and not handed in (the start): no entry to log, so no activity write on the exam hot path.
+        boolean nothingToLog = !handedIn && (marks == null || marks.chars().allMatch(mark -> mark == '-'));
         afterCommit(() -> {
-            AttemptActivity saved = activity.record(attempt, a -> {
+            AttemptActivity saved = nothingToLog ? null : activity.record(attempt, a -> {
                 a.answered(marks, now());
                 if (handedIn) a.handedIn(now());
             }).orElse(null);
