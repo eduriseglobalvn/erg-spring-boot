@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.lms.internal.core;
 
+import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.ReassignPreview;
 import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.lms.persistence.Assignment;
 import jakarta.persistence.EntityManager;
@@ -35,18 +36,46 @@ class AssignmentReassignNaming {
                 .setParameter("key", "lms-assignment-name:" + assignment.getTenantId() + ":" + assignment.getAcademicClassId()
                         + ":" + assignment.getQuizId())
                 .getSingleResult();
-        List<Assignment> earlier = entityManager.createQuery("""
+        List<Assignment> earlier = earlier(assignment.getTenantId(), assignment.getAcademicClassId(), assignment.getQuizId());
+        if (earlier.isEmpty()) return;
+        applyNumbers(assignment, earlier, assignment.getTitle() != null ? assignment.getTitle() : quizTitle(assignment));
+    }
+
+    /**
+     * What {@link #number} would do now, without writing: how many visible assignments of the quiz the class has, the
+     * title the next one gets and the new title of the first one when it is renamed. No lock: a concurrent create can
+     * still take the number, the create itself numbers under the lock.
+     */
+    ReassignPreview preview(String tenantId, String classId, String quizId, String title) {
+        List<Assignment> earlier = earlier(tenantId, classId, quizId);
+        Assignment next = new Assignment();
+        next.setTenantId(tenantId);
+        next.setQuizId(quizId);
+        next.setTitle(title == null || title.isBlank() ? null : title.trim());
+        // Detached copies: applyNumbers renames the first one in place.
+        List<Assignment> copies = earlier.stream().map(e -> {
+            Assignment copy = new Assignment();
+            copy.setTitle(e.getTitle());
+            return copy;
+        }).toList();
+        String base = next.getTitle() != null ? next.getTitle() : quizTitle(next);
+        applyNumbers(next, copies, base);
+        String renamed = copies.size() == 1 && !java.util.Objects.equals(copies.getFirst().getTitle(), earlier.getFirst().getTitle())
+                ? copies.getFirst().getTitle() : null;
+        return new ReassignPreview(earlier.size(), earlier.isEmpty() ? null : next.getTitle(), renamed);
+    }
+
+    private List<Assignment> earlier(String tenantId, String classId, String quizId) {
+        return entityManager.createQuery("""
                         select a from Assignment a
                         where a.tenantId = :tenantId and a.academicClassId = :classId and a.quizId = :quizId
                           and lower(a.status) in :visible
                         order by a.createdAt asc, a.id asc""", Assignment.class)
-                .setParameter("tenantId", assignment.getTenantId())
-                .setParameter("classId", assignment.getAcademicClassId())
-                .setParameter("quizId", assignment.getQuizId())
+                .setParameter("tenantId", tenantId)
+                .setParameter("classId", classId)
+                .setParameter("quizId", quizId)
                 .setParameter("visible", LmsStatePolicy.visibleAssignmentStates())
                 .getResultList();
-        if (earlier.isEmpty()) return;
-        applyNumbers(assignment, earlier, assignment.getTitle() != null ? assignment.getTitle() : quizTitle(assignment));
     }
 
     /** Pure numbering rule; the first assignment is renamed only while it still carries the plain (or no) title. */

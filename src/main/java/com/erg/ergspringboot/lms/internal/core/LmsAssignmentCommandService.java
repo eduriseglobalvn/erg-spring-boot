@@ -5,6 +5,7 @@ import com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateAssign
 import com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateRecipientsRequest;
 import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.AssignmentResourceResponse;
 import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.CreateAssignmentResponse;
+import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.ReassignPreview;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
@@ -137,6 +138,15 @@ public class LmsAssignmentCommandService {
     @Autowired(required = false)
     public void setRecipientLogins(AssignmentRecipientLogins recipientLogins) {
         this.recipientLogins = recipientLogins;
+    }
+
+    /** Read-only: how a create of {@code quizId} for {@code classId} would be numbered now (re-assign notice). */
+    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    public ReassignPreview reassignPreview(UserAccessContext access, String classId, String quizId, String title) {
+        String tenantId = AuthenticatedTenant.require(access.tenantId());
+        if (blankToNull(classId) == null || blankToNull(quizId) == null) throw new BadRequestException("classId and quizId are required");
+        policy.ensureClassScope(tenantId, classId.trim(), access);
+        return naming == null ? new ReassignPreview(0, null, null) : naming.preview(tenantId, classId.trim(), quizId.trim(), title);
     }
 
     public CreateAssignmentResponse create(UserAccessContext access, String idempotencyKey, CreateAssignmentRequest request) {
