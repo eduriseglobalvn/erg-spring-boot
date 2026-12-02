@@ -11,11 +11,14 @@ CREATE TABLE IF NOT EXISTS lms_student_remarks (
     PRIMARY KEY (tenant_id, class_id, student_id)
 );
 
-ALTER TABLE lms_student_remarks ENABLE ROW LEVEL SECURITY;
+CREATE INDEX idx_lms_student_remarks_student ON lms_student_remarks (tenant_id, student_id);
 
+ALTER TABLE lms_student_remarks ENABLE ROW LEVEL SECURITY;
 CREATE POLICY lms_student_remarks_tenant_isolation ON lms_student_remarks
-  USING (current_setting('app.maintenance_mode', true) = 'true' OR tenant_id = nullif(current_setting('app.tenant_id', true), ''))
-  WITH CHECK (current_setting('app.maintenance_mode', true) = 'true' OR tenant_id = nullif(current_setting('app.tenant_id', true), ''));
+    USING ((select current_setting('app.maintenance_mode', true)) = 'true'
+           OR tenant_id = nullif((select current_setting('app.tenant_id', true)), ''))
+    WITH CHECK ((select current_setting('app.maintenance_mode', true)) = 'true'
+           OR tenant_id = nullif((select current_setting('app.tenant_id', true)), ''));
 
 INSERT INTO permission_bindings (
     id, permission_id, surface_type, surface_identifier, description, enforced, created_at, updated_at
