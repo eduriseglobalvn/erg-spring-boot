@@ -68,6 +68,11 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
     List<AttemptSummaryProjection> findTop3SummariesByAssignmentsAndStudent(
             String tenantId, Collection<String> assignmentIds, String studentId);
 
+    /** Extra attempts teachers granted this student on this assignment ({@code lms_attempt_grants}, one row each). */
+    @Query(value = "select count(*) from lms_attempt_grants where tenant_id = :tenantId and assignment_id = :assignmentId and student_id = :studentId",
+            nativeQuery = true)
+    long countRetakeGrants(@Param("tenantId") String tenantId, @Param("assignmentId") String assignmentId, @Param("studentId") String studentId);
+
     @Query("""
             select count(attempt.id)
             from Attempt attempt

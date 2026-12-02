@@ -29,13 +29,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,12 +53,17 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>Presence: a student's player follows {@code attempt:<id>} for as long as the exam is open, so an open
  * subscription means "on the exam" and its close (tab closed, or a dead link reaped by the hub within 80 s) means
- * "left". The player subscribes with {@code {openId, index, hidden}} ({@code openId} fixed per page load) and sends
- * {@code presence {index, hidden, leaving?}} on question change, tab hide/show and pagehide. Idle is decided by the
+ * "left". The player subscribes with {@code {openId, index, question, hidden, device}} ({@code openId} fixed per page
+ * load; {@code index} is the student's own, possibly shuffled, position; {@code question} the runtime question id, so the
+ * teacher's grid can mark the package question) and sends {@code presence {index, question, hidden, leaving?}} on
+ * question change, tab hide/show and pagehide. Idle is decided by the
  * client from {@code lastActivityAt}. Correct/wrong counts and the per-question {@code marks} go to this topic only,
  * never to the student's.
  *
- * <p>Activity (opens, tab leaves, the log) is stored per attempt by {@link AttemptActivityStore} on each of those
+ * <p>Answer writes are coalesced per attempt and graded off the request thread ({@value #TALLY_DELAY_MS} ms after the
+ * last draft, at once on hand-in), so the exam hot path never pays for the teacher's tally.
+ *
+ * <p>Activity (opens, tab leaves, time per question, the log) is stored per attempt by {@link AttemptActivityStore} on each of those
  * changes, so it survives a restart; rows carry {@code opens}, {@code tabLeaves} and {@code leftAt}.
  *
  * <p>shortcut: presence lives in this JVM, like the hub's subscribers; with several backend instances it needs the
@@ -67,6 +78,9 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     private static final int MAX_INDEX = 1_000;
     private static final int MAX_OPEN_ID = 64;
     private static final long PRESENCE_MIN_GAP_MS = 1_000;
+    private static final int MAX_QUESTION_ID = 128;
+    static final long TALLY_DELAY_MS = 1_500;
+    private static final Set<String> DEVICES = Set.of("phone", "tablet", "desktop");
     private static final Logger log = LoggerFactory.getLogger(AssignmentProgressRealtimeChannel.class);
 
     private final AttemptRepository attempts;
@@ -78,18 +92,38 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     private final AttemptActivityStore activity;
     private final Clock clock;
     private final Map<String, Presence> presence = new ConcurrentHashMap<>();
+    /** Latest attempt write per attempt id still waiting for its tally. */
+    private final Map<String, Attempt> pendingTally = new ConcurrentHashMap<>();
+    private final Deferrer deferrer;
+    private final TransactionTemplate reads;
+
+    /** Runs a task later off the caller's thread; tests run it at once. */
+    interface Deferrer {
+        void later(Runnable task, long delayMs);
+    }
 
     // @Lazy: the hub collects every channel, this channel publishes through the hub.
     @Autowired // two constructors: Spring needs to be told which one
     public AssignmentProgressRealtimeChannel(AttemptRepository attempts, LmsAssignmentAccessPolicy policy,
                                              QuizAttemptGradingService grading, MethodAuthorizationEvaluator permissions,
-                                             @Lazy RealtimeHub hub, ObjectMapper mapper, AttemptActivityStore activity) {
-        this(attempts, policy, grading, permissions, hub, mapper, activity, Clock.systemUTC());
+                                             @Lazy RealtimeHub hub, ObjectMapper mapper, AttemptActivityStore activity,
+                                             @Qualifier("postgresTransactionManager") PlatformTransactionManager transactions) {
+        this(attempts, policy, grading, permissions, hub, mapper, activity, Clock.systemUTC(), scheduler(),
+                readOnly(transactions));
     }
 
     AssignmentProgressRealtimeChannel(AttemptRepository attempts, LmsAssignmentAccessPolicy policy,
                                       QuizAttemptGradingService grading, MethodAuthorizationEvaluator permissions,
                                       RealtimeHub hub, ObjectMapper mapper, AttemptActivityStore activity, Clock clock) {
+        this(attempts, policy, grading, permissions, hub, mapper, activity, clock, (task, delayMs) -> task.run(), null);
+    }
+
+    AssignmentProgressRealtimeChannel(AttemptRepository attempts, LmsAssignmentAccessPolicy policy,
+                                      QuizAttemptGradingService grading, MethodAuthorizationEvaluator permissions,
+                                      RealtimeHub hub, ObjectMapper mapper, AttemptActivityStore activity, Clock clock,
+                                      Deferrer deferrer, TransactionTemplate reads) {
+        this.deferrer = deferrer;
+        this.reads = reads;
         this.attempts = attempts;
         this.policy = policy;
         this.grading = grading;
@@ -154,27 +188,62 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
         if (attempt == null || attempt.getAssignmentId() == null) return;
         boolean started = !LmsStatePolicy.completedAttemptStates().contains(attempt.getStatus())
                 && (attempt.getAnswers() == null || attempt.getAnswers().values().stream().noneMatch(a -> a != null && a.getAnswer() != null));
-        // Start with nobody watching: nothing to log or publish, so skip the tally queries on the exam hot path.
+        // Start with nobody watching: nothing to log or publish.
         if (started && hub.subscriberCount(topic(attempt.getAssignmentId())) == 0) return;
-        Map<String, Object> row;
-        try {
-            row = row(attempt);
-        } catch (RuntimeException failure) {
-            log.debug("Live progress row for attempt {} skipped: {}", attempt.getId(), failure.toString());
-            return;
-        }
-        String marks = row.get("marks") instanceof String text ? text : null;
         boolean handedIn = LmsStatePolicy.completedAttemptStates().contains(attempt.getStatus());
-        // Nothing answered and not handed in (the start): no entry to log, so no activity write on the exam hot path.
-        boolean nothingToLog = !handedIn && (marks == null || marks.chars().allMatch(mark -> mark == '-'));
         afterCommit(() -> {
+            // Only the first write of a burst schedules a flush; later ones just replace the attempt it will grade.
+            if (pendingTally.put(attempt.getId(), attempt) == null || handedIn) {
+                deferrer.later(() -> flushTally(attempt.getId()), handedIn ? 0 : TALLY_DELAY_MS);
+            }
+        });
+    }
+
+    /**
+     * Grades the latest write of one attempt, logs the questions whose mark changed (and the hand-in) to its activity,
+     * then pushes that student's row if a teacher follows the assignment. Never throws.
+     */
+    void flushTally(String attemptId) {
+        Attempt attempt = pendingTally.remove(attemptId);
+        if (attempt == null) return;
+        try (TenantContext.Scope ignored = TenantContext.scope(
+                TenantContext.of(attempt.getTenantId(), attempt.getStudentId(), "lms"))) {
+            // A scheduler thread has no transaction: the published-version read needs one for the tenant GUC.
+            Map<String, Object> row = reads == null ? row(attempt) : reads.execute(status -> row(attempt));
+            String marks = row.get("marks") instanceof String text ? text : null;
+            boolean handedIn = LmsStatePolicy.completedAttemptStates().contains(attempt.getStatus());
+            boolean nothingToLog = !handedIn && (marks == null || marks.chars().allMatch(mark -> mark == '-'));
             AttemptActivity saved = nothingToLog ? null : activity.record(attempt, a -> {
                 a.answered(marks, now());
                 if (handedIn) a.handedIn(now());
             }).orElse(null);
             String topic = topic(attempt.getAssignmentId());
             if (hub.subscriberCount(topic) > 0) hub.publish(topic, ROW, withActivity(row, saved));
+        } catch (RuntimeException failure) {
+            log.debug("Live progress row for attempt {} skipped: {}", attemptId, failure.toString());
+        }
+    }
+
+    private static Deferrer scheduler() {
+        ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "live-progress-tally");
+            thread.setDaemon(true);
+            return thread;
         });
+        return (task, delayMs) -> executor.schedule(() -> {
+            try {
+                task.run();
+            } catch (RuntimeException failure) {
+                log.debug("Live progress tally failed: {}", failure.toString());
+            }
+        }, delayMs, TimeUnit.MILLISECONDS);
+    }
+
+    private static TransactionTemplate readOnly(PlatformTransactionManager transactions) {
+        if (transactions == null) return null;
+        TransactionTemplate template = new TransactionTemplate(transactions);
+        template.setReadOnly(true);
+        return template;
     }
 
     /** The student's player opened {@code attempt:<id>} on a running attempt. */
@@ -189,16 +258,23 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
         });
         String openId = openId(data);
         boolean hidden = joined.hidden;
-        publishPresence(attemptId, activity.record(attempt, a -> a.opened(openId, hidden, now())).orElse(null));
+        String question = joined.question;
+        String device = device(data);
+        publishPresence(attemptId, activity.record(attempt, a -> {
+            a.opened(openId, hidden, device, now());
+            a.focused(question, hidden, now());
+        }).orElse(null));
         return new RealtimeSubscription() {
             @Override
             public void onMessage(String type, JsonNode message) {
                 if (!"presence".equals(type)) return;
-                boolean[] changed = {false, false};
+                boolean[] changed = {false, false, false};
                 Presence current = presence.computeIfPresent(attemptId, (id, held) -> {
                     boolean wasHidden = held.hidden;
+                    String wasQuestion = held.question;
                     changed[0] = held.apply(message, clock.millis());
                     changed[1] = wasHidden != held.hidden;
+                    changed[2] = held.question != null && !held.question.equals(wasQuestion);
                     if (message != null && message.path("leaving").asBoolean(false)) held.leaving = true;
                     return held;
                 });
@@ -207,9 +283,14 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
                 if (current.leaving) {
                     // pagehide: the page is going away, so a hide just before it is a close, not a tab leave.
                     saved = activity.record(attempt, a -> a.closed(true, now())).orElse(null);
-                } else if (changed[1]) {
+                } else if (changed[1] || changed[2]) {
                     boolean hiddenNow = current.hidden;
-                    saved = activity.record(attempt, a -> a.visibility(hiddenNow, now())).orElse(null);
+                    String questionNow = current.question;
+                    boolean visibility = changed[1];
+                    saved = activity.record(attempt, a -> {
+                        if (visibility) a.visibility(hiddenNow, now());
+                        a.focused(questionNow, hiddenNow, now());
+                    }).orElse(null);
                 }
                 if (changed[0] || saved != null) publishPresence(attemptId, saved);
             }
@@ -253,6 +334,13 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
 
     private Instant now() {
         return Instant.ofEpochMilli(clock.millis());
+    }
+
+    /** Phone, tablet or desktop from the player's hint; anything else is not stored. */
+    private static String device(JsonNode data) {
+        if (data == null || !data.path("device").isString()) return null;
+        String value = data.path("device").asString("");
+        return DEVICES.contains(value) ? value : null;
     }
 
     private static String openId(JsonNode data) {
@@ -322,6 +410,7 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
         row.put("connected", current != null);
         row.put("hidden", current != null && current.hidden);
         row.put("index", current == null ? null : current.index);
+        row.put("question", current == null ? null : current.question);
         if (current != null) row.put("lastActivityAt", java.time.Instant.ofEpochMilli(current.at).toString());
         return row;
     }
@@ -336,6 +425,7 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
         final String studentId;
         int sockets;
         Integer index;
+        String question;
         boolean hidden;
         boolean leaving;
         long at;
@@ -353,6 +443,8 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
             if (data == null || !data.isObject()) return false;
             JsonNode rawIndex = data.path("index");
             if (rawIndex.isInt() && rawIndex.asInt() >= 0 && rawIndex.asInt() < MAX_INDEX) index = rawIndex.asInt();
+            String rawQuestion = data.path("question").isString() ? data.path("question").asString("").trim() : "";
+            if (!rawQuestion.isEmpty() && rawQuestion.length() <= MAX_QUESTION_ID) question = rawQuestion;
             boolean nextHidden = data.path("hidden").asBoolean(false);
             boolean hiddenChanged = nextHidden != hidden;
             hidden = nextHidden;

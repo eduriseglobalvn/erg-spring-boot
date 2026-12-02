@@ -61,8 +61,7 @@ public class LmsLatestSubmittedAttemptUseCase {
         }
         // Same rule as starting an attempt, so the review screen can hide «Làm lại» (BUG-A-058).
         Integer limit = assignments.findByTenantIdAndId(tenant, assignmentId).map(Assignment::effectiveAttemptLimit).orElse(null);
-        boolean exhausted = limit != null && limit > 0
-                && attempts.countCompletedForLimit(tenant, assignmentId, attempt.getQuizId(), learnerKey) >= limit;
+        boolean exhausted = attempts.limitReached(tenant, assignmentId, attempt.getQuizId(), learnerKey, limit);
         return new LatestSubmittedAttemptResponse(attempt.getId(), attempt.getAssignmentId(), attempt.getQuizId(),
                 attempt.getQuizVersionId(), attempt.getPackageHash(), attempt.getStatus(), attempt.getScore(),
                 attempt.getMaxScore(), attempt.getPercent(), attempt.getPassed(), attempt.getStartedAt(),

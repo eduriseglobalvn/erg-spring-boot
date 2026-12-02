@@ -48,6 +48,33 @@ class AttemptActivityTest {
     }
 
     @Test
+    void timeOnAQuestionCountsOnlyWhileTheTabIsVisibleAndStopsAtTheHandIn() {
+        AttemptActivity activity = new AttemptActivity("att-1", "tenant-a", "asg-1", "stu-1");
+        activity.opened("load-1", false, "tablet", T0);
+        activity.focused("q-a", false, T0);
+        activity.focused("q-b", false, T0.plusSeconds(30));
+        activity.visibility(true, T0.plusSeconds(40));
+        activity.visibility(false, T0.plusSeconds(100));
+        activity.handedIn(T0.plusSeconds(105));
+
+        assertThat(activity.questionMs(T0.plusSeconds(500))).containsExactly(
+                org.assertj.core.api.Assertions.entry("q-a", 30_000L), org.assertj.core.api.Assertions.entry("q-b", 15_000L));
+        assertThat(activity.focused("q-c", false, T0.plusSeconds(200))).isFalse();
+        assertThat(activity.device()).isEqualTo("tablet");
+    }
+
+    @Test
+    void theQuestionOnScreenIsCountedUpToNow() {
+        AttemptActivity activity = new AttemptActivity("att-1", "tenant-a", "asg-1", "stu-1");
+        activity.opened("load-1", false, T0);
+        activity.focused("q-a", false, T0);
+
+        assertThat(activity.focused("q-a", false, T0.plusSeconds(5))).isFalse();
+        assertThat(activity.questionMs(T0.plusSeconds(12))).containsEntry("q-a", 12_000L);
+        assertThat(activity.device()).isNull();
+    }
+
+    @Test
     void handInIsLoggedOnceAndEndsALeave() {
         AttemptActivity activity = new AttemptActivity("att-1", "tenant-a", "asg-1", "stu-1");
         activity.opened("load-1", true, T0);

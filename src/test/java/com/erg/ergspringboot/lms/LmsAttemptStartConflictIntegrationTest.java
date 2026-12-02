@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.AttemptResponse;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.StartAttemptRequest;
 import com.erg.ergspringboot.config.PostgreSqlTestDatabase;
+import com.erg.ergspringboot.exception.ApiException;
+import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ConflictException;
 import com.erg.ergspringboot.lms.internal.attempt.LmsAttemptUseCase;
 import com.erg.ergspringboot.lms.persistence.Assignment;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -39,7 +42,8 @@ import org.testcontainers.DockerClientFactory;
 
 /**
  * SRV-09: the 409s on POST /api/v1/lms/attempts. Starts run in their own committed transactions, two at a
- * time, the way a double click or two open tabs reach the server.
+ * time, the way a double click or two open tabs reach the server. Also the live monitor's retake grant (the limit it
+ * raises, its audit row, the latest hand-in counting) and reminders (recipients only, 10-minute limit).
  */
 @ActiveProfiles("test")
 @SpringBootTest(properties = "erg.quiz.media.signing-secret=lms-attempt-race-test-signing-secret-0123456789")
@@ -65,6 +69,8 @@ class LmsAttemptStartConflictIntegrationTest {
     @Autowired private EntityManager entityManager;
     @Autowired private LmsAttemptUseCase attempts;
     @Autowired private AttemptRepository attemptRepository;
+    @Autowired private LmsLiveProgressActions actions;
+    @Autowired private JdbcTemplate jdbc;
     private TransactionTemplate tx;
 
     @Autowired
@@ -134,10 +140,103 @@ class LmsAttemptStartConflictIntegrationTest {
         assertThat(third.id()).isNotIn(handedIn);
     }
 
+    @Test
+    void aGrantedRetakeOpensExactlyOneMoreAttemptIsAuditedAndTheLatestHandInCounts() {
+        Learner learner = seed(Assignment.KIND_TESTING);
+        String studentId = studentId(learner);
+        UserAccessContext teacher = teacher(learner, "class-" + suffix(learner));
+        AttemptResponse first = start(learner, "start-" + UUID.randomUUID());
+        assertThatThrownBy(() -> asTeacher(teacher, () -> actions.grantRetake(learner.assignmentId(), studentId, teacher)))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("in progress");
+        handIn(learner, first.id(), 90d);
+
+        UserAccessContext stranger = teacher(learner, "class-elsewhere");
+        assertThatThrownBy(() -> asTeacher(stranger, () -> actions.grantRetake(learner.assignmentId(), studentId, stranger)))
+                .isInstanceOf(ApiException.class);
+        var grant = asTeacher(teacher, () -> actions.grantRetake(learner.assignmentId(), studentId, teacher));
+        assertThat(grant.grantedBy()).isEqualTo(teacher.userId());
+        assertThatThrownBy(() -> asTeacher(teacher, () -> actions.grantRetake(learner.assignmentId(), studentId, teacher)))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("attempt left");
+
+        AttemptResponse retake = start(learner, "start-" + UUID.randomUUID());
+        assertThat(retake.id()).isNotEqualTo(first.id());
+        handIn(learner, retake.id(), 40d);
+        assertThatThrownBy(() -> start(learner, "start-" + UUID.randomUUID()))
+                .isInstanceOf(ConflictException.class).hasMessage("attempt limit reached");
+
+        try (var scope = TenantContext.scope(TenantContext.of(TENANT, teacher.userId(), "teacher"))) {
+            tx.executeWithoutResult(status -> {
+                assertThat(jdbc.queryForList("select granted_by from lms_attempt_grants where tenant_id = ? and assignment_id = ?",
+                        String.class, TENANT, learner.assignmentId())).containsExactly(teacher.userId());
+                // Both attempts stay; the score that counts is the retake, though it is lower.
+                assertThat(attemptRepository.countByStatusInForStudentAssignmentQuiz(TENANT, learner.assignmentId(), QUIZ,
+                        studentId, LmsStatePolicy.completedAttemptStates())).isEqualTo(2);
+                assertThat(attemptRepository.summarizeStudentDashboardScores(TENANT, studentId, null).averagePercent())
+                        .isEqualTo(40d);
+            });
+        }
+    }
+
+    @Test
+    void aTrainingAssignmentHasNoRetakeToGrant() {
+        Learner learner = seed(Assignment.KIND_TRAINING);
+        UserAccessContext teacher = teacher(learner, "class-" + suffix(learner));
+        assertThatThrownBy(() -> asTeacher(teacher,
+                () -> actions.grantRetake(learner.assignmentId(), studentId(learner), teacher)))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void remindersReachOnlyStudentsWhoHaveNotHandedInAtMostOncePerTenMinutes() {
+        Learner learner = seed(Assignment.KIND_TESTING);
+        String studentId = studentId(learner);
+        UserAccessContext teacher = teacher(learner, "class-" + suffix(learner));
+
+        var sent = asTeacher(teacher,
+                () -> actions.remind(learner.assignmentId(), List.of(studentId, "stu-not-a-recipient"), teacher));
+        assertThat(sent.results()).extracting(r -> r.status()).containsExactly("sent", "skipped");
+        var again = asTeacher(teacher, () -> actions.remind(learner.assignmentId(), List.of(studentId), teacher));
+        assertThat(again.results()).extracting(r -> r.status()).containsExactly("rate_limited");
+        assertThat(again.results().getFirst().remindedAt()).isEqualTo(sent.results().getFirst().remindedAt());
+        assertThat(asTeacher(teacher, () -> actions.reminders(learner.assignmentId(), teacher)).remindedAt())
+                .containsOnlyKeys(studentId);
+
+        handIn(learner, start(learner, "start-" + UUID.randomUUID()).id(), 80d);
+        var afterHandIn = asTeacher(teacher, () -> actions.remind(learner.assignmentId(), List.of(studentId), teacher));
+        assertThat(afterHandIn.results()).extracting(r -> r.status()).containsExactly("skipped");
+    }
+
+    private <T> T asTeacher(UserAccessContext teacher, Supplier<T> call) {
+        try (var scope = TenantContext.scope(TenantContext.of(TENANT, teacher.userId(), "teacher"))) {
+            return call.get();
+        }
+    }
+
+    /** The seeded learner's user stands in as the teacher: a notification needs a real users row as its author. */
+    private static UserAccessContext teacher(Learner learner, String classId) {
+        return new UserAccessContext(learner.access().userId(), TENANT, List.of(), List.of(classId), null, null);
+    }
+
+    private static String suffix(Learner learner) {
+        return learner.assignmentId().substring("asg-".length());
+    }
+
+    private static String studentId(Learner learner) {
+        return "stu-" + suffix(learner);
+    }
+
     private void handIn(Learner learner, String attemptId) {
+        handIn(learner, attemptId, null);
+    }
+
+    private void handIn(Learner learner, String attemptId, Double percent) {
         try (var scope = TenantContext.scope(TenantContext.of(TENANT, learner.access().userId(), "student"))) {
-            tx.executeWithoutResult(status -> attemptRepository.findByTenantIdAndId(TENANT, attemptId).orElseThrow()
-                    .setStatus("submitted"));
+            tx.executeWithoutResult(status -> {
+                var attempt = attemptRepository.findByTenantIdAndId(TENANT, attemptId).orElseThrow();
+                attempt.setStatus("submitted");
+                attempt.setSubmittedAt(OffsetDateTime.now());
+                if (percent != null) attempt.setPercent(percent);
+            });
         }
     }
 

@@ -22,7 +22,7 @@ public class NotificationMetrics {
     static final Set<String> EVENT_TYPES = Set.of(
             "GENERAL_NOTICE", "SCHEDULE_PUBLISHED", "SCHEDULE_CHANGED", "SCHEDULE_CANCELLED", "ASSIGNMENT_CREATED", "ASSIGNMENT_DUE_SOON",
             "ASSIGNMENT_OVERDUE", "ATTEMPT_SUBMITTED", "ATTEMPT_SUBMITTED_LATE", "ASSIGNMENT_DEADLINE_PASSED",
-            "SUPPORT_NEEDED_LOW_SCORE");
+            "SUPPORT_NEEDED_LOW_SCORE", "ASSIGNMENT_REMINDER");
     static final Set<String> PORTALS = Set.of("lms", "lcms", "elearning", "admin", "teacher", "student", "parent", "crm");
     static final Set<String> TARGET_KINDS = Set.of("registration_token", "fid", "topic", "unknown");
     static final Set<String> ERROR_CODES = Set.of(

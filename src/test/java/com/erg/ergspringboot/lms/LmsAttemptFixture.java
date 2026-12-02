@@ -38,6 +38,8 @@ public final class LmsAttemptFixture {
     public final AssignmentRecipientRepository recipients = mock(AssignmentRecipientRepository.class);
     public final AssignmentResourceRepository resources = mock(AssignmentResourceRepository.class);
     public final LmsCallerPermissions permissions = mock(LmsCallerPermissions.class);
+    /** Retakes a teacher granted to the student under test. */
+    public long retakeGrants;
     public final LmsAssignmentAccessPolicy policy = new LmsAssignmentAccessPolicy(
             assignments, classrooms, students, recipients, resources, permissions);
 
@@ -46,6 +48,14 @@ public final class LmsAttemptFixture {
         lenient().when(attempts.saveAndFlush(any(Attempt.class))).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(attempts.findInProgress(any(), any(), any(), any())).thenReturn(Optional.empty());
         lenient().when(attempts.countCompletedForLimit(any(), any(), any(), any())).thenReturn(0L);
+        // Same rule as LmsAttemptService.limitReached, over the stubbed count and retakeGrants.
+        lenient().when(attempts.limitReached(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Integer limit = invocation.getArgument(4);
+            if (limit == null || limit <= 0) return false;
+            long used = attempts.countCompletedForLimit(invocation.getArgument(0), invocation.getArgument(1),
+                    invocation.getArgument(2), invocation.getArgument(3));
+            return used >= limit + retakeGrants;
+        });
         lenient().when(students.findFirstByTenantIdAndAuthUserId(any(), any())).thenReturn(Optional.empty());
         lenient().when(students.findByTenantIdAndId(any(), any())).thenReturn(Optional.empty());
         lenient().when(resources.findByTenantIdAndAssignmentIdAndQuizId(any(), any(), any())).thenReturn(Optional.empty());

@@ -402,7 +402,7 @@ public class LmsAttemptUseCase {
         return saved;
     }
 
-    private void ensureLimit(Assignment a, String tenant, String quiz, String student) { Integer limit = a.effectiveAttemptLimit(); if (limit != null && limit > 0 && attempts.countCompletedForLimit(tenant, a.getId(), quiz, student) >= limit) throw new ConflictException("attempt limit reached"); }
+    private void ensureLimit(Assignment a, String tenant, String quiz, String student) { if (attempts.limitReached(tenant, a.getId(), quiz, student, a.effectiveAttemptLimit())) throw new ConflictException("attempt limit reached"); }
     private void editable(Attempt a) { if (!LmsStatePolicy.attemptIsEditable(a.getStatus())) throw new BadRequestException("attempt already submitted"); }
     private Map<String,Object> raw(Map<String,AttemptAnswer> answers) { Map<String,Object> out = new LinkedHashMap<>(); answers.forEach((k,v) -> out.put(k, v == null ? null : v.getAnswer())); return out; }
     private AttemptAnswer answer(String id, Object value, Map<String,Object> client, OffsetDateTime at) { return new AttemptAnswer(id, value, client, at); }

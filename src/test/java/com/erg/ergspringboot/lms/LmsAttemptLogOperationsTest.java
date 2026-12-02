@@ -62,6 +62,16 @@ class LmsAttemptLogOperationsTest {
     }
 
     @Test
+    void aTestingRetakeCountsTheLatestHandInEvenWhenItScoresLower() {
+        AttemptResponseRows rows = new AttemptResponseRows();
+        AttemptLogResponse log = LmsAttemptLogOperations.log("asg-1", "stu-1", "testing",
+                List.of(rows.row("a1", 0, 90d, 9L), rows.row("a2", 1, 40d, 4L)));
+
+        assertThat(log.bestPercent()).isEqualTo(40d);
+        assertThat(log.attempts()).extracting(e -> e.best()).containsExactly(false, true);
+    }
+
+    @Test
     void equalBestScoresCountTheNewerAttempt() {
         AttemptResponseRows rows = new AttemptResponseRows();
         AttemptLogResponse log = LmsAttemptLogOperations.log("asg-1", "stu-1", "training",

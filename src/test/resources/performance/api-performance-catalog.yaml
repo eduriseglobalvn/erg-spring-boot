@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 336
+  route-count: 339
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -980,6 +980,14 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
+    - route: GET /api/v1/lms/assignments/{assignmentId}/progress/reminders => com.erg.ergspringboot.lms.internal.core.LmsLiveProgressController.reminders
+      classification: persistent-read
+      statement-budget: 8
+      row-budget: 1000
+      payload-budget-bytes: 131072
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: bounded-or-disabled
     - route: GET /api/v1/lms/assignments/{assignmentId}/progress/students/{studentId} => com.erg.ergspringboot.lms.internal.core.LmsLiveProgressController.student
       classification: persistent-read
       statement-budget: 8
@@ -1803,6 +1811,22 @@ rest:
       payload-budget-bytes: 1048576
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
+      pagination-policy: none
+    - route: POST /api/v1/lms/assignments/{assignmentId}/progress/reminders => com.erg.ergspringboot.lms.internal.core.LmsLiveProgressController.remind
+      classification: persistent-write
+      statement-budget: 1700
+      row-budget: 2000
+      payload-budget-bytes: 131072
+      state-owner: postgresql-outbox
+      cache-policy: none
+      pagination-policy: none
+    - route: POST /api/v1/lms/assignments/{assignmentId}/progress/students/{studentId}/retake => com.erg.ergspringboot.lms.internal.core.LmsLiveProgressController.retake
+      classification: persistent-write
+      statement-budget: 25
+      row-budget: 1000
+      payload-budget-bytes: 16384
+      state-owner: postgresql
+      cache-policy: none
       pagination-policy: none
     - route: POST /api/v1/lms/attempts => com.erg.ergspringboot.controller.lms.LmsController.startAttempt
       classification: persistent-write
