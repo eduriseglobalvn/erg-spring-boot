@@ -139,7 +139,7 @@ func (b *Bot) cmdServices(ctx context.Context, _ []string) (Reply, error) {
 		fmt.Fprintf(&s, "%s <b>%s</b> — %s\n    %s · %s\n", stateIcon(c), esc(c.Service), esc(c.Status),
 			esc(orDash(st.CPU)), esc(orDash(st.Mem)))
 	}
-	s.WriteString("\nChi tiết: /service &lt;tên&gt; · log: /logs &lt;tên&gt;")
+	s.WriteString("\nChi tiết: /service &lt;tên&gt; · log: /logs &lt;tên&gt; · staging và frontend: /ps")
 	return Reply{HTML: s.String()}, nil
 }
 
@@ -154,7 +154,7 @@ func (b *Bot) cmdService(ctx context.Context, args []string) (Reply, error) {
 	if len(args) == 0 {
 		return Reply{}, fmt.Errorf("cần tên service, ví dụ /service backend")
 	}
-	c, err := b.docker.Resolve(ctx, args[0])
+	c, err := b.resolveAny(ctx, args[0])
 	if err != nil {
 		return Reply{}, err
 	}
@@ -223,7 +223,7 @@ func (b *Bot) cmdLogs(ctx context.Context, args []string) (Reply, error) {
 	if len(args) == 0 {
 		return Reply{}, fmt.Errorf("cần tên service, ví dụ /logs backend 300 30m")
 	}
-	c, err := b.docker.Resolve(ctx, args[0])
+	c, err := b.resolveAny(ctx, args[0])
 	if err != nil {
 		return Reply{}, err
 	}
@@ -242,7 +242,7 @@ func (b *Bot) cmdErrors(ctx context.Context, args []string) (Reply, error) {
 	if len(args) > 0 && !durArg.MatchString(args[0]) && !isNumber(args[0]) {
 		name, args = args[0], args[1:]
 	}
-	c, err := b.docker.Resolve(ctx, name)
+	c, err := b.resolveAny(ctx, name)
 	if err != nil {
 		return Reply{}, err
 	}
