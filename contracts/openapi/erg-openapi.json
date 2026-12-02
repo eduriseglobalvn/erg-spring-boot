@@ -6206,6 +6206,32 @@
         },
         "type": "object"
       },
+      "ApiResponseStudentLoginLockResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StudentLoginLockResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseStudentResponse": {
         "properties": {
           "data": {
@@ -18064,6 +18090,21 @@
         },
         "type": "object"
       },
+      "StudentLoginLockResponse": {
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          },
+          "lockedUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StudentProgressRow": {
         "properties": {
           "answeredCount": {
@@ -29496,6 +29537,44 @@
         ]
       }
     },
+    "/api/v1/lms/classes/{classId}/students/{studentId}/login-lock": {
+      "get": {
+        "operationId": "loginLock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseStudentLoginLockResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-student-credential-controller"
+        ]
+      }
+    },
     "/api/v1/lms/classes/{classId}/students/{studentId}/reset-credential": {
       "post": {
         "operationId": "reset",
@@ -29523,6 +29602,44 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseStudentCredentialResetResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-student-credential-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/classes/{classId}/students/{studentId}/unlock": {
+      "post": {
+        "operationId": "unlock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseStudentLoginLockResponse"
                 }
               }
             },

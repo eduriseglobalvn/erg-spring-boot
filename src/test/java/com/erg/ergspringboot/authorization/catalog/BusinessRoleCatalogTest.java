@@ -91,7 +91,9 @@ class BusinessRoleCatalogTest {
                 .doesNotContain("teacher.workspace.access", "student.workspace.access");
         assertThat(role("role_lms_teacher").permissions()).contains("teacher.workspace.access")
                 .doesNotContain("admin.workspace.access");
-        assertThat(role("role_lms_student").permissions()).contains("student.workspace.access");
+        // Students change their own password but never get the account/profile screens.
+        assertThat(role("role_lms_student").permissions()).contains("student.workspace.access", "account.self.password.change")
+                .doesNotContain("account.self.read", "profile.self");
         assertThat(role("role_admissions").permissions()).contains("crm.workspace.access")
                 .doesNotContain("admin.workspace.access");
     }

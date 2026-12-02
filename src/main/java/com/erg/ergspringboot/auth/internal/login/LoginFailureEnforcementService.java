@@ -35,8 +35,6 @@ public class LoginFailureEnforcementService {
     private static final List<String> FAILED_RESULTS = List.of("FAILED", "FAILURE");
     static final String INVALID_CREDENTIALS = "invalid_credentials";
     static final String TEMPORARILY_LOCKED = "account_temporarily_locked";
-    /** Upper bound on history scanned per lockout check; exceeds a full block of rate-limited attempts. */
-    private static final int LOCKOUT_SCAN_LIMIT = 200;
 
     private final int maxFailedLogin;
     private final Duration failedLoginWindow;
@@ -83,27 +81,10 @@ public class LoginFailureEnforcementService {
         if (user == null || user.getId() == null) {
             return false;
         }
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        List<OffsetDateTime> failures = new java.util.ArrayList<>();
-        for (LoginAttemptSignal attempt : attemptRepository.findSignalsByUserId(
-                user.getId(), PageRequest.of(0, LOCKOUT_SCAN_LIMIT))) {
-            if ("SUCCESS".equalsIgnoreCase(attempt.result())
-                    || AuthLoginAttemptRepository.RESULT_RESET.equalsIgnoreCase(attempt.result())) {
-                break;
-            }
-            if (attempt.createdAt() != null && INVALID_CREDENTIALS.equals(attempt.reason())) {
-                failures.add(attempt.createdAt());
-                if (failures.size() >= maxFailedLogin) {
-                    break;
-                }
-            }
-        }
-        if (failures.size() < maxFailedLogin) {
-            return false;
-        }
-        OffsetDateTime latest = failures.getFirst();
-        OffsetDateTime oldest = failures.getLast();
-        return !oldest.isBefore(latest.minus(failedLoginWindow)) && latest.plus(blockDuration).isAfter(now);
+        List<LoginAttemptSignal> signals = attemptRepository.findSignalsByUserId(
+                user.getId(), PageRequest.of(0, AuthLoginAttemptRepository.LOCKOUT_SCAN_LIMIT));
+        return AuthLoginAttemptRepository.lockedUntil(signals, maxFailedLogin, failedLoginWindow, blockDuration,
+                OffsetDateTime.now(ZoneOffset.UTC)).isPresent();
     }
 
     @Autowired(required = false)

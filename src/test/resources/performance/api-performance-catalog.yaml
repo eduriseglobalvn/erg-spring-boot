@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 329
+  route-count: 331
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -1818,6 +1818,22 @@ rest:
       row-budget: 500
       payload-budget-bytes: 1048576
       state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: POST /api/v1/lms/classes/{classId}/students/{studentId}/unlock => com.erg.ergspringboot.lms.internal.core.LmsStudentCredentialController.unlock
+      classification: persistent-write
+      statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: GET /api/v1/lms/classes/{classId}/students/{studentId}/login-lock => com.erg.ergspringboot.lms.internal.core.LmsStudentCredentialController.loginLock
+      classification: persistent-read
+      statement-budget: 8
+      row-budget: 200
+      payload-budget-bytes: 1048576
+      state-owner: postgresql
       cache-policy: none
       pagination-policy: required-for-collections
     - route: POST /api/v1/lms/student-groups => com.erg.ergspringboot.controller.lms.LmsAssignmentController.createGroup
