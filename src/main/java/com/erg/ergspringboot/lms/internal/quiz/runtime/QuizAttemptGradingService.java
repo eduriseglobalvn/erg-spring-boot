@@ -192,6 +192,43 @@ public class QuizAttemptGradingService {
         return ids;
     }
 
+    /** Correct/wrong so far for the teacher's live view; {@code total} counts every question of the version. */
+    public record LiveTally(int correct, int wrong, int total) {
+    }
+
+    /**
+     * Grades the answers held so far in memory for the teacher's live view: nothing is written, the version comes
+     * from the published-version cache. Manual and survey answers count in neither tally; a partial answer is wrong.
+     * Empty when the attempt has no published version. Never throws: it runs inside the student's draft/submit
+     * transaction, and an exception crossing this proxy would mark that transaction rollback-only.
+     */
+    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    public Optional<LiveTally> liveTally(String quizVersionId, Map<String, Object> answersByQuestionId) {
+        try {
+            return tally(quizVersionId, answersByQuestionId);
+        } catch (RuntimeException failure) {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<LiveTally> tally(String quizVersionId, Map<String, Object> answersByQuestionId) {
+        if (quizVersionId == null || quizVersionId.isBlank()) return Optional.empty();
+        List<QuizVersionQuestion> questions = published(quizVersionId).questions();
+        if (questions.isEmpty()) return Optional.empty();
+        Map<String, Object> answers = answersByQuestionId == null ? Map.of() : answersByQuestionId;
+        int correct = 0;
+        int wrong = 0;
+        for (QuizVersionQuestion question : questions) {
+            Object rawAnswer = answers.get(question.getRuntimeQuestionId());
+            String policy = question.getGradingPolicy();
+            if (rawAnswer == null || "manual".equals(policy) || "survey".equals(policy)) continue;
+            BigDecimal maxPoints = question.getPoints() == null ? BigDecimal.ZERO : question.getPoints();
+            GradeResult result = gradingEngine.grade(question.getKind(), rawAnswer, question.getAnswerKey(), maxPoints);
+            if (Boolean.TRUE.equals(result.correct()) && !result.partiallyRight()) correct++; else wrong++;
+        }
+        return Optional.of(new LiveTally(correct, wrong, questions.size()));
+    }
+
     /**
      * Teacher grade for one manual (essay) answer. Updates the normalized row and recomputes the attempt
      * totals from all rows; {@code needsManualGrade} stays true while another manual answer is ungraded.

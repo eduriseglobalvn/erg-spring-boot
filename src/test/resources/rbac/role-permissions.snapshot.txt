@@ -293,6 +293,7 @@ teacher.workspace.access
 timekeeping.self
 
 ## role_lms_student
+account.self.password.change
 elearning.announcement.read_self
 elearning.assignment.read_self
 elearning.dashboard.read

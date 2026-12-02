@@ -43,7 +43,7 @@ public final class BusinessRoleCatalog {
             "lms.student_group.read", "lms.student_group.update", "lms.unit.read", "timekeeping.self");
 
     private static final Set<String> STUDENT_PERMISSIONS = Set.of(
-            "student.workspace.access",
+            "student.workspace.access", "account.self.password.change",
             "elearning.announcement.read_self", "elearning.assignment.read_self", "elearning.dashboard.read",
             "elearning.discussion.write_self", "lms.assignment.read_self", "lms.assignment.submit",
             "lms.games.play", "lms.quiz.play", "lms.schedule.read_self", "learning.outcomes.read");

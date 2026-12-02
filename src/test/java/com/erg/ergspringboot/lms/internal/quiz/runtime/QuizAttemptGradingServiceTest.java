@@ -140,6 +140,31 @@ class QuizAttemptGradingServiceTest {
         assertThat(likertRow.getMaxPoints()).isEqualByComparingTo("0");
     }
 
+    @Test
+    void liveTallyCountsAnsweredAutoQuestionsWithoutWritingAnything() {
+        when(versions.findById("ver-1")).thenReturn(Optional.empty());
+        QuizVersionQuestion essay = choice("vq-essay", "essay-1");
+        essay.setGradingPolicy("manual");
+        when(questions.findByQuizVersionIdOrderByOrderIndexAsc("ver-1"))
+                .thenReturn(List.of(choice("vq-1", "q1"), choice("vq-2", "q2"), choice("vq-3", "q3"), essay));
+
+        var tally = service.liveTally("ver-1", Map.of(
+                "q1", Map.of("choiceId", "b"), "q2", Map.of("choiceId", "a"), "essay-1", "free text")).orElseThrow();
+
+        // q3 unanswered and the essay (manual) count in neither tally; total is every question of the version.
+        assertThat(tally).isEqualTo(new QuizAttemptGradingService.LiveTally(1, 1, 4));
+        verify(rows, times(0)).saveAll(any());
+        assertThat(service.liveTally(null, Map.of())).isEmpty();
+    }
+
+    @Test
+    void liveTallyNeverThrowsIntoTheStudentsTransaction() {
+        when(versions.findById("ver-x")).thenThrow(new IllegalStateException("db down"));
+        when(questions.findByQuizVersionIdOrderByOrderIndexAsc("ver-x")).thenThrow(new IllegalStateException("db down"));
+
+        assertThat(service.liveTally("ver-x", Map.of("q1", Map.of("choiceId", "b")))).isEmpty();
+    }
+
     private QuizVersionQuestion choice(String id, String runtimeId) {
         QuizVersionQuestion question = new QuizVersionQuestion();
         question.setId(id);

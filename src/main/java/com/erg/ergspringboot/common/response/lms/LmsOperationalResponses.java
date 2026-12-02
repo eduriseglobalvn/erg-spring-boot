@@ -27,6 +27,9 @@ public final class LmsOperationalResponses {
     /** The new password is shown once, to the staff member who reissued it; it is never stored in clear. */
     public record StudentCredentialResetResponse(String studentId, String username, String password) {}
 
+    /** Temporary login lockout after repeated wrong passwords; lockedUntil is null when not locked. */
+    public record StudentLoginLockResponse(String studentId, boolean locked, OffsetDateTime lockedUntil) {}
+
     public record StudentResponse(String id, String tenantId, String schoolId, String academicClassId,
                                    String studentCode, String fullName, String username, String authUserId,
                                    String email, String gender, OffsetDateTime birthday, String phone,

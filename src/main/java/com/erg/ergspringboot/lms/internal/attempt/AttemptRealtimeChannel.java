@@ -23,7 +23,9 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Topic {@code attempt:<attemptId>}, followed only by the student who owns the attempt. It carries
  * {@code deadline {deadlineAt}} (null = no limit): once on subscribe, then whenever the teacher changes the timing.
- * The server still decides expiry; this only keeps the countdown on screen right.
+ * The server still decides expiry; this only keeps the countdown on screen right. The player sends
+ * {@code presence {index, hidden}} here; see {@link AssignmentProgressRealtimeChannel}. Nothing about correctness is
+ * ever sent on this topic.
  */
 @Component
 public class AttemptRealtimeChannel implements RealtimeChannel {
@@ -35,15 +37,17 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
     private final LmsAssignmentAccessPolicy policy;
     private final RealtimeHub hub;
     private final ObjectMapper mapper;
+    private final AssignmentProgressRealtimeChannel progress;
     private final AttemptDeadlinePolicy deadlines = new AttemptDeadlinePolicy(Duration.ZERO);
 
     // @Lazy: the hub collects every channel, this channel publishes through the hub.
     public AttemptRealtimeChannel(AttemptRepository attempts, LmsAssignmentAccessPolicy policy, @Lazy RealtimeHub hub,
-                                  ObjectMapper mapper) {
+                                  ObjectMapper mapper, AssignmentProgressRealtimeChannel progress) {
         this.attempts = attempts;
         this.policy = policy;
         this.hub = hub;
         this.mapper = mapper;
+        this.progress = progress;
     }
 
     @Override
@@ -65,6 +69,8 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
             frame.put("type", DEADLINE);
             frame.put("data", deadline(deadlines.effectiveDeadline(attempt, assignment)));
             sink.send(mapper.writeValueAsString(frame));
+            // The open subscription is the student's presence on the exam; its messages and close feed the teacher.
+            return progress.studentJoined(attempt, data);
         }
         return RealtimeSubscription.NONE;
     }

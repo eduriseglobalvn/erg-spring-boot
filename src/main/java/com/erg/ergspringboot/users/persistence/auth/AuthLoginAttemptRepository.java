@@ -14,6 +14,8 @@ import org.springframework.data.domain.Pageable;
 public interface AuthLoginAttemptRepository extends JpaRepository<AuthLoginAttempt, String> {
 
     String RESULT_RESET = "RESET";
+    /** Upper bound on history scanned per lockout check; exceeds a full block of rate-limited attempts. */
+    int LOCKOUT_SCAN_LIMIT = 200;
 
     /** A credential reset lifts the temporary lockout: the lockout scan stops at this row (BUG-A-059). */
     default void recordCredentialReset(String tenantId, String userId, OffsetDateTime at) {
@@ -25,6 +27,29 @@ public interface AuthLoginAttemptRepository extends JpaRepository<AuthLoginAttem
         marker.setReason("credential_reset");
         marker.setCreatedAt(at);
         save(marker);
+    }
+
+    /**
+     * Account lockout derived from durable attempt history: {@code maxFailed} wrong passwords with no success or
+     * reset in between, all within {@code window}, lock the account until {@code block} after the latest one.
+     * Shared by the login check and the teacher's lock view so both read the same rule. {@code signals} is
+     * {@link #findSignalsByUserId} newest first, at most {@link #LOCKOUT_SCAN_LIMIT} rows.
+     */
+    static java.util.Optional<OffsetDateTime> lockedUntil(List<LoginAttemptSignal> signals, int maxFailed,
+            java.time.Duration window, java.time.Duration block, OffsetDateTime now) {
+        List<OffsetDateTime> failures = new java.util.ArrayList<>();
+        for (LoginAttemptSignal attempt : signals) {
+            if ("SUCCESS".equalsIgnoreCase(attempt.result()) || RESULT_RESET.equalsIgnoreCase(attempt.result())) break;
+            if (attempt.createdAt() != null && "invalid_credentials".equals(attempt.reason())) {
+                failures.add(attempt.createdAt());
+                if (failures.size() >= maxFailed) break;
+            }
+        }
+        if (failures.size() < maxFailed) return java.util.Optional.empty();
+        OffsetDateTime latest = failures.getFirst();
+        OffsetDateTime until = latest.plus(block);
+        boolean locked = !failures.getLast().isBefore(latest.minus(window)) && until.isAfter(now);
+        return locked ? java.util.Optional.of(until) : java.util.Optional.empty();
     }
 
     List<AuthLoginAttempt> findByUserIdOrderByCreatedAtDesc(String userId);

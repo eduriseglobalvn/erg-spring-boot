@@ -4,13 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentCredentialResetResponse;
+import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentLoginLockResponse;
+import com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository;
+import com.erg.ergspringboot.users.persistence.auth.LoginAttemptSignal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
@@ -44,10 +51,53 @@ class StudentCredentialResetServiceTest {
     private final CredentialHasher hasher = mock(CredentialHasher.class);
     private final com.erg.ergspringboot.lms.LmsCallerPermissions permissions =
             mock(com.erg.ergspringboot.lms.LmsCallerPermissions.class);
+    private final AuthLoginAttemptRepository loginAttempts = mock(AuthLoginAttemptRepository.class);
     private final StudentCredentialResetService service = new StudentCredentialResetService(
-            classrooms, students, users, assignments, sessions, activities, hasher,
-            mock(com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository.class), permissions,
+            classrooms, students, users, assignments, sessions, activities, hasher, loginAttempts, permissions,
             new com.erg.ergspringboot.platform.security.ErgAuthProperties());
+
+    @Test
+    void teacherSeesTheLockAndUnlockKeepsPasswordAndSessions() {
+        givenStudentInClass("student.workspace.access");
+        OffsetDateTime latest = OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(2);
+        List<LoginAttemptSignal> fiveWrong = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) fiveWrong.add(new LoginAttemptSignal("FAILED", "invalid_credentials", latest.minusSeconds(i * 10L)));
+        when(loginAttempts.findSignalsByUserId(eq("u1"), any())).thenReturn(fiveWrong);
+
+        StudentLoginLockResponse status = service.lockStatus(teacherOf("c1"), "c1", "stu-1");
+        assertTrue(status.locked());
+        assertEquals(latest.plusMinutes(15), status.lockedUntil());
+
+        StudentLoginLockResponse unlocked = service.unlock(teacherOf("c1"), "c1", "stu-1", "req", "1.1.1.1", "ua");
+        assertFalse(unlocked.locked());
+        verify(loginAttempts).recordCredentialReset(any(), eq("u1"), any());
+        verify(users, never()).save(any());
+        verify(sessions, never()).saveAll(any());
+        ArgumentCaptor<UserActivity> audit = ArgumentCaptor.forClass(UserActivity.class);
+        verify(activities).save(audit.capture());
+        assertEquals("STUDENT_LOGIN_UNLOCKED", audit.getValue().getAction());
+        assertEquals(true, audit.getValue().getMetadata().get("wasLocked"));
+    }
+
+    @Test
+    void fourWrongPasswordsOrAResetMeanNotLocked() {
+        givenStudentInClass("student.workspace.access");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        List<LoginAttemptSignal> signals = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) signals.add(new LoginAttemptSignal("FAILED", "invalid_credentials", now.minusMinutes(1)));
+        when(loginAttempts.findSignalsByUserId(eq("u1"), any())).thenReturn(signals);
+        assertFalse(service.lockStatus(teacherOf("c1"), "c1", "stu-1").locked());
+        signals.add(new LoginAttemptSignal(AuthLoginAttemptRepository.RESULT_RESET, "credential_reset", now.minusMinutes(2)));
+        signals.add(new LoginAttemptSignal("FAILED", "invalid_credentials", now.minusMinutes(3)));
+        assertFalse(service.lockStatus(teacherOf("c1"), "c1", "stu-1").locked());
+    }
+
+    @Test
+    void teacherOfAnotherClassCannotUnlock() {
+        givenStudentInClass("student.workspace.access");
+        assertThrows(ForbiddenException.class, () -> service.unlock(teacherOf("c2"), "c1", "stu-1", null, null, null));
+        verify(loginAttempts, never()).recordCredentialReset(any(), any(), any());
+    }
 
     @Test
     void schoolScopedStaffNeedTheStudentManagePermission() {

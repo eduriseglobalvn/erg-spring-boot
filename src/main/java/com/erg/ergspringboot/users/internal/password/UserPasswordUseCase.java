@@ -5,6 +5,8 @@ import com.erg.ergspringboot.common.response.users.UserResponses.AccountLifecycl
 import com.erg.ergspringboot.common.response.users.UserResponses.PasswordChangeResponse;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
+import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
+import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserActivity;
@@ -34,11 +36,13 @@ public class UserPasswordUseCase {
     private final UserActivityRepository activityRepository;
     private final CredentialHasher passwordService;
     private final com.erg.ergspringboot.users.AccountMailSender mail;
+    private final UserRoleAssignmentRepository assignments;
 
     public UserPasswordUseCase(UserRepository users, AuthSessionRepository sessions,
             UserActivityRepository activities, CredentialHasher passwordService,
-            com.erg.ergspringboot.users.AccountMailSender mail) {
+            com.erg.ergspringboot.users.AccountMailSender mail, UserRoleAssignmentRepository assignments) {
         this.mail = mail;
+        this.assignments = assignments;
         this.userRepository = users;
         this.sessionRepository = sessions;
         this.activityRepository = activities;
@@ -48,18 +52,23 @@ public class UserPasswordUseCase {
     @Transactional
     public PasswordChangeResponse change(String userId, String tenantId, String currentSessionId,
             ChangePasswordRequest request, UserAuditContext audit) {
-        if (!STRONG.matcher(request.newPassword()).matches()) {
-            throw new BadRequestException("Mật khẩu cần có chữ hoa, chữ thường và ký tự đặc biệt");
-        }
         User user = userRepository.findByIdAndTenantId(userId, tenant(tenantId))
                 .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        boolean studentOnly = StudentAccountPolicy.isStudentOnly(user,
+                assignments.findActiveForUser(user.getId(), tenant(tenantId), now), now);
+        // Students (children, often on shared devices) only need the request's 6-128 length; staff keep the strong rule.
+        if (!studentOnly && !STRONG.matcher(request.newPassword()).matches()) {
+            throw new BadRequestException("Mật khẩu cần có chữ hoa, chữ thường và ký tự đặc biệt");
+        }
         boolean previousMustChange = Boolean.TRUE.equals(user.getMustChangePassword());
         String previousStatus = user.getStatus();
         if (!passwordService.matches(request.oldPassword(), user.getPasswordHash())) {
             throw new BadRequestException("invalid old password");
         }
         // A temporary password is replaced only once a verified recovery email exists to recover the account with.
-        if (previousMustChange && !Boolean.TRUE.equals(user.getRecoveryEmailVerified())) {
+        // Student accounts have no recovery email and are never held in that lifecycle (STU-01).
+        if (!studentOnly && previousMustChange && !Boolean.TRUE.equals(user.getRecoveryEmailVerified())) {
             throw new com.erg.ergspringboot.exception.AccountLifecycleException(org.springframework.http.HttpStatus.CONFLICT,
                     "RECOVERY_EMAIL_NOT_VERIFIED", "verify a recovery email before changing the temporary password");
         }
