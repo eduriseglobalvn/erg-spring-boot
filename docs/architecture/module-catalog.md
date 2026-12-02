@@ -6,6 +6,7 @@ graph until they have a facade and boundary contract.
 
 | Module | Owner team | Public API | Consumed/emitted events | Persistence ownership | SLO/on-call |
 |---|---|---|---|---|---|
+| `ams` | IT Operations BE | `AmsOperations` | consumes none; photos use the private object store in `platform/storage` | `ams_*` category/asset/history/lot/print/capture/photo tables with tenant RLS (V207) | query p95 500ms; `ams-oncall` |
 | `calendar` | Scheduling BE | `CalendarOperations` | emits `CalendarBatchPublished`; consumes none | calendar batch/event/room tables | command p95 800ms; `calendar-oncall` |
 | `crm` | CRM BE | `CrmOperations` | consumes none in current slice; handover side effects remain synchronous | CRM workspace/lead/opportunity/follow-up/handover tables (legacy adapters) | command p95 800ms; `crm-oncall` |
 | `elearning` | ELEARNING BE | `ElearningOperations` | student discussion/announcement side effects remain transactional; no process-local events | persistent discussion/read/assignment projections; catalog prototype remains profile-gated | query p95 500ms; `elearning-oncall` |

@@ -46,7 +46,7 @@ public final class LegacyNamespacePolicy {
     public static boolean isPublicWorkspaceVocabulary(String value) {
         if (value == null) return false;
         return switch (value.trim().toUpperCase(Locale.ROOT)) {
-            case "ADMIN", "TEACHER", "STUDENT", "CRM" -> true;
+            case "ADMIN", "TEACHER", "STUDENT", "CRM", "AMS" -> true;
             default -> false;
         };
     }

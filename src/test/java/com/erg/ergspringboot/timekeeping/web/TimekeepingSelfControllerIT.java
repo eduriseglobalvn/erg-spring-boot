@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.erg.ergspringboot.calendar.CalendarReadPort;
 import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.config.PostgreSqlTestDatabase;
-import com.erg.ergspringboot.timekeeping.internal.evidence.LocalPrivateObjectStorage;
+import com.erg.ergspringboot.platform.storage.LocalPrivateObjectStorage;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchCodeGenerator;
 import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;

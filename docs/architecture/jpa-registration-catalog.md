@@ -11,6 +11,7 @@ in the same change set.
 
 | Package | Status | Entities | Repositories | Owner / decision |
 |---|---:|---:|---:|---|
+| ams | enabled | 24 | 24 | IT asset management owner |
 | auth | enabled | 5 | 6 | Identity/session owner |
 | audit | enabled | 1 | 1 | Immutable audit owner |
 | authorization | enabled | 6 | 6 | Authorization owner |
