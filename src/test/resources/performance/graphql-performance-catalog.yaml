@@ -1152,6 +1152,22 @@ fields:
     generation-domain: mutation-invalidation
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-lms-gradebook-write-v1
+  - coordinate: Mutation.upsertClassStudentRemark
+    owner: com.erg.ergspringboot.lms.internal.academicrecord.LmsAcademicRecordGraphQlController.upsertClassStudentRemark
+    auth: tenant-class-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 10
+    row-budget: 10
+    payload-budget-bytes: 2097152
+    selection-scenario: single-record-upsert
+    latency-budget-ms: 1000
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-lms-gradebook-write-v1
   - coordinate: Mutation.deleteGradebookScore
     owner: com.erg.ergspringboot.lms.internal.academicrecord.LmsAcademicRecordGraphQlController.deleteGradebookScore
     auth: tenant-class-permission

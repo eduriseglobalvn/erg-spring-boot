@@ -627,6 +627,16 @@ type ClassScoreBoard {
   attempts: [ClassScoreBoardAttempt!]!
   truncated: Boolean!
   rosterTruncated: Boolean!
+  "Curriculum topics the class studies (allocated levels and levels of its assigned quizzes), in curriculum order"
+  topics: [ClassScoreBoardTopic!]!
+  "The teacher's remark per student; students without one are left out"
+  remarks: [ClassStudentRemark!]!
+}
+
+type ClassScoreBoardTopic {
+  id: String!
+  code: String
+  name: String!
 }
 
 type ClassScoreBoardStudent {

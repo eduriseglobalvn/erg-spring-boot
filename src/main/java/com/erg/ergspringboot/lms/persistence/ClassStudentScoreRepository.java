@@ -2,6 +2,7 @@ package com.erg.ergspringboot.lms.persistence;
 
 import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardAttemptProjection;
+import com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardTopicProjection;
 import com.erg.ergspringboot.lms.persistence.projection.ClassStudentScoreProjection;
 import java.util.Collection;
 import java.util.List;
@@ -66,4 +67,25 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
             """)
     List<ClassScoreBoardAttemptProjection> findClassAttempts(String tenantId, String academicClassId,
             Collection<String> completedStates, Pageable pageable);
+
+    /**
+     * Every topic of the curriculum levels the class studies, before any attempt: the levels allocated to the class
+     * ("Thêm môn vào trường") and the levels of the quizzes assigned to it, in curriculum order; archived topics left out.
+     */
+    @Query("""
+            select new com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardTopicProjection(topic.id, topic.code, topic.name)
+            from CurriculumTopic topic
+            join CurriculumLevel topicLevel on topicLevel.tenantId = topic.tenantId and topicLevel.id = topic.levelId
+            where topic.tenantId = :tenantId
+              and lower(topic.status) <> 'archived'
+              and (topic.levelId in (
+                      select allocation.levelId from CurriculumClassSubjectAllocation allocation
+                      where allocation.tenantId = :tenantId and allocation.academicClassId = :academicClassId)
+                   or topic.levelId in (
+                      select quiz.levelId from Assignment assignment
+                      join Quiz quiz on quiz.tenantId = assignment.tenantId and quiz.id = assignment.quizId
+                      where assignment.tenantId = :tenantId and assignment.academicClassId = :academicClassId))
+            order by topicLevel.sortOrder, topicLevel.id, topic.sortOrder, topic.code
+            """)
+    List<ClassScoreBoardTopicProjection> findClassTopics(String tenantId, String academicClassId, Pageable pageable);
 }

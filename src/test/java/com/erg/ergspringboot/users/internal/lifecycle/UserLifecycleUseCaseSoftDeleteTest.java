@@ -155,6 +155,48 @@ class UserLifecycleUseCaseSoftDeleteTest {
     }
 
     @Test
+    void permanentDeleteAnonymisesNowAndCleansLinksWithoutRestoreWindow() {
+        UserActivityRepository activities = mock(UserActivityRepository.class);
+        UserLifecycleUseCase audited = new UserLifecycleUseCase(users, sessions, activities, store);
+        User user = user("usr_1");
+        user.setRoles(new java.util.LinkedHashSet<>(List.of(new com.erg.ergspringboot.users.persistence.authorization.Role())));
+        AuthSession session = new AuthSession();
+        when(users.findByIdAndTenantId("usr_1", "erg")).thenReturn(Optional.of(user));
+        when(sessions.findByUserIdInAndTenantIdAndRevokedAtIsNull(List.of("usr_1"), "erg")).thenReturn(List.of(session));
+
+        audited.purge("usr_1", "erg", new com.erg.ergspringboot.users.UserAuditContext("sa-1", "req-1", null, null));
+
+        verify(users, never()).delete(any());
+        assertThat(user.getStatus()).isEqualTo("DELETED");
+        assertThat(user.getPasswordHash()).isNull();
+        // identifiers are freed for a new account
+        assertThat(user.getEmail()).isEqualTo("deleted-usr_1@deleted.invalid");
+        assertThat(user.getUsername()).isNull();
+        assertThat(user.getPhone()).isNull();
+        assertThat(user.getFullName()).isEqualTo("Deleted user");
+        assertThat(user.getRoles()).isEmpty();
+        assertThat(session.getRevokedAt()).isNotNull();
+        verify(store).purgeNow(eq("usr_1"), eq("sa-1"), any(OffsetDateTime.class));
+        verify(store, never()).mark(any(), any(), any());
+        org.mockito.ArgumentCaptor<com.erg.ergspringboot.users.persistence.UserActivity> audit =
+                org.mockito.ArgumentCaptor.forClass(com.erg.ergspringboot.users.persistence.UserActivity.class);
+        verify(activities).save(audit.capture());
+        assertThat(audit.getValue().getAction()).isEqualTo("USER_PURGED");
+        assertThat(audit.getValue().getUserId()).isEqualTo("sa-1");
+        assertThat(audit.getValue().getTargetUserId()).isEqualTo("usr_1");
+    }
+
+    @Test
+    void permanentDeleteOfAnAlreadyDeletedAccountIsNotFound() {
+        User user = user("usr_1");
+        user.setStatus("DELETED");
+        when(users.findByIdAndTenantId("usr_1", "erg")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> useCase.purge("usr_1", "erg", null)).isInstanceOf(ResourceNotFoundException.class);
+        verify(store, never()).purgeNow(any(), any(), any());
+    }
+
+    @Test
     void oneFailingAccountDoesNotStopTheRestOfThePurge() {
         User ok = user("usr_2");
         ok.setStatus("DELETED");

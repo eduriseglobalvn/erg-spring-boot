@@ -22,6 +22,11 @@ public interface LmsAcademicRecordOperations {
     GradebookScoreResponse upsertGradebookScore(GradebookScoreCommand command);
     /** Removes one cell's score (the cell becomes "not graded"); false when there was none. */
     boolean deleteGradebookScore(String tenantId, String classId, String subjectId, String studentId, String columnId);
+    /** Remarks of the class's students, one per student who has one. */
+    List<StudentRemarkResponse> classRemarks(String tenantId, String classId);
+    /** Saves a remark (blank clears it); {@code expectedVersion} 0 means "no remark yet", null skips the check. */
+    StudentRemarkResponse upsertStudentRemark(String tenantId, String actorUserId, String classId, String studentId,
+                                              String remark, Integer expectedVersion);
 
     record AttendanceMark(String studentId, String status) { }
 

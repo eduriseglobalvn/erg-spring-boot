@@ -1,6 +1,8 @@
 package com.erg.ergspringboot.lms.persistence;
 
 import com.erg.ergspringboot.lms.persistence.projection.AssignmentCountProjection;
+import com.erg.ergspringboot.lms.persistence.projection.AssignmentDeadlineProjection;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
@@ -55,6 +57,18 @@ public interface AssignmentProgressCountRepository extends Repository<Assignment
             group by assignment.id
             """)
     List<AssignmentCountProjection> countSubmittedRecipients(String tenantId, Collection<String> assignmentIds, Collection<String> completedStates);
+
+    /** Every tenant: call under the maintenance tenant context. Bounded by the due window the caller passes. */
+    @Query("""
+            select new com.erg.ergspringboot.lms.persistence.projection.AssignmentDeadlineProjection(
+                assignment.tenantId, assignment.id, assignment.title, assignment.academicClassId, assignment.assignedBy)
+            from Assignment assignment
+            where assignment.dueAt > :from
+              and assignment.dueAt <= :to
+              and assignment.assignedBy is not null
+              and lower(assignment.status) in :openStates
+            """)
+    List<AssignmentDeadlineProjection> findOpenDueBetween(OffsetDateTime from, OffsetDateTime to, Collection<String> openStates);
 
     /** Uses the attempt state vocabulary owned by {@code LmsStatePolicy}. */
     default List<AssignmentCountProjection> countSubmittedRecipients(String tenantId, Collection<String> assignmentIds) {

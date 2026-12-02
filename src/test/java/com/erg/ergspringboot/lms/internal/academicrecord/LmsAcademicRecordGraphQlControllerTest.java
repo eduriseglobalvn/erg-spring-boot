@@ -89,6 +89,24 @@ class LmsAcademicRecordGraphQlControllerTest {
         verifyNoInteractions(service);
     }
 
+    @Test
+    void aRemarkIsSavedAsTheTeacherOfTheClassForAStudentOfIt() {
+        authenticate(principal("teacher-1", "tenant-a", List.of("class-1")));
+        controller().upsertClassStudentRemark(new LmsAcademicRecordGraphQlController.UpsertClassStudentRemarkInput(
+                null, "class-1", "student-1", "Tiến bộ", 0));
+        verify(service).assertStudentInClass("tenant-a", "class-1", "student-1");
+        verify(service).upsertStudentRemark("tenant-a", "teacher-1", "class-1", "student-1", "Tiến bộ", 0);
+    }
+
+    @Test
+    void aTeacherOfAnotherClassCannotWriteARemark() {
+        authenticate(principal("teacher-1", "tenant-a", List.of("class-2")));
+        assertThatThrownBy(() -> controller().upsertClassStudentRemark(new LmsAcademicRecordGraphQlController.UpsertClassStudentRemarkInput(
+                null, "class-1", "student-1", "Tiến bộ", 0)))
+                .isInstanceOf(ForbiddenException.class);
+        verify(service, org.mockito.Mockito.never()).upsertStudentRemark(any(), any(), any(), any(), any(), any());
+    }
+
     private LmsAcademicRecordGraphQlController controller() {
         return new LmsAcademicRecordGraphQlController(service, new GraphQlAccessSupport(new ErgPolicyService()));
     }

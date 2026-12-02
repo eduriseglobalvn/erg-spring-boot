@@ -42,9 +42,15 @@ class LmsClassScoreBoardOperationsTest {
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(),
                         org.springframework.data.domain.PageRequest.of(0, 200), 201));
 
+        org.mockito.Mockito.when(scores.findClassTopics(org.mockito.ArgumentMatchers.eq("t1"), org.mockito.ArgumentMatchers.eq("c1"),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.List.of(new com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardTopicProjection(
+                        "topic-2", "CD2", "Chủ đề chưa ai làm")));
+
         var board = new LmsClassScoreBoardOperations(classrooms, students, scores).scoreBoard("t1", "c1");
 
         assertThat(board.rosterTruncated()).isTrue();
         assertThat(board.truncated()).isFalse();
+        assertThat(board.topics()).extracting(LmsClassScoreBoardResponses.ScoreBoardTopic::name).containsExactly("Chủ đề chưa ai làm");
     }
 }

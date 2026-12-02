@@ -1,6 +1,9 @@
 package com.erg.ergspringboot.lms;
 
+import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Public, persistence-free audience lookup for notifications triggered by LMS events. */
@@ -12,6 +15,24 @@ public interface LmsNotificationProjection {
     Optional<AssignmentSummary> assignmentSummary(String tenantId, String assignmentId);
 
     Optional<Submitter> submitter(String tenantId, String studentId);
+
+    /** Open assignments of every tenant due in {@code (from, to]}; call under the maintenance tenant context. */
+    List<DueAssignment> openAssignmentsDueBetween(OffsetDateTime from, OffsetDateTime to);
+
+    /**
+     * Recipients and how many handed in, per assignment: saved recipient rows, otherwise the class roster
+     * (the homework list's rule). Assignments with nobody to hand in are left out.
+     */
+    Map<String, HandIn> handIns(String tenantId, Collection<String> assignmentIds);
+
+    record DueAssignment(String tenantId, String assignmentId, String title, String classId, String assignedBy) {
+    }
+
+    record HandIn(long total, long submitted) {
+        public long missing() {
+            return Math.max(0, total - submitted);
+        }
+    }
 
     /** {@code studentUserIds} holds only recipients linked to a login account. */
     record AssignmentAudience(

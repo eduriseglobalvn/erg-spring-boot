@@ -54,6 +54,9 @@ public class UserOperations {
     public UserResponse assignRoles(String id,String tenant,AdminAssignRolesRequest request,UserAuditContext audit,com.erg.ergspringboot.platform.security.ErgPrincipal actor){return roles.assignRoles(id,tenant,request,audit,actor);}
     public BulkOperationResponse deleteUser(String id,String tenant){return deleteUser(id,tenant,null);}
     public BulkOperationResponse deleteUser(String id,String tenant,UserAuditContext audit){guard.assertCanActOn(SecurityUtils.principal(),id,AccountAction.DELETE);return lifecycle.delete(id,tenant,audit);}
+    /** Delete and anonymise now, no restore. The guard admits only a platform-wide actor (Quản trị). */
+    public BulkOperationResponse purgeUser(String id,String tenant,UserAuditContext audit){
+        guard.assertCanActOn(SecurityUtils.principal(),id,AccountAction.PURGE);return lifecycle.purge(id,tenant,audit);}
     /** Undo a soft delete while the 30-day window is open. */
     public UserResponse restoreUser(String id,String tenant,UserAuditContext audit){guard.assertCanActOn(SecurityUtils.principal(),id,AccountAction.UNLOCK);return lifecycle.restore(id,tenant,audit);}
     private static AccountAction statusAction(String status){return status!=null&&"ACTIVE".equalsIgnoreCase(status.trim())?AccountAction.UNLOCK:AccountAction.LOCK;}

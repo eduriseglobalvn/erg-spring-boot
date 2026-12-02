@@ -265,6 +265,54 @@ public class LmsAcademicRecordUseCase implements LmsAcademicRecordOperations {
                 required(studentId, "studentId", 36), required(columnId, "columnId", 100)) > 0;
     }
 
+    private static final int MAX_REMARK = 500;
+    private static final String REMARK_COLUMNS = "student_id, remark, version, updated_at";
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StudentRemarkResponse> classRemarks(String tenantId, String classId) {
+        return jdbc.query("select " + REMARK_COLUMNS + " from lms_student_remarks where tenant_id = ? and class_id = ?",
+                (rs, row) -> remark(rs), tenantId, required(classId, "classId", 36));
+    }
+
+    @Override
+    @Transactional
+    public StudentRemarkResponse upsertStudentRemark(String tenantId, String actorUserId, String classId, String studentId,
+                                                     String remark, Integer expectedVersion) {
+        String text = remark == null ? "" : remark.trim();
+        if (text.length() > MAX_REMARK) throw new BadRequestException("remark exceeds " + MAX_REMARK + " characters.");
+        String classKey = required(classId, "classId", 36);
+        String studentKey = required(studentId, "studentId", 36);
+        Long expected = expectedVersion == null ? null : expectedVersion.longValue();
+        OffsetDateTime now = serverTime();
+        // The version check rides on the upsert: a stale write updates nothing and returns no row.
+        List<StudentRemarkResponse> saved = jdbc.query("""
+                insert into lms_student_remarks (tenant_id, class_id, student_id, remark, version, updated_by, created_at, updated_at)
+                select ?, ?, ?, ?, 1, ?, ?, ?
+                where cast(? as bigint) is null or cast(? as bigint) = 0
+                   or not exists (select 1 from lms_student_remarks
+                                  where tenant_id = ? and class_id = ? and student_id = ?)
+                on conflict (tenant_id, class_id, student_id) do update
+                  set remark = excluded.remark, version = lms_student_remarks.version + 1,
+                      updated_by = excluded.updated_by, updated_at = excluded.updated_at
+                  where cast(? as bigint) is null or lms_student_remarks.version = cast(? as bigint)
+                returning\s""" + REMARK_COLUMNS,
+                (rs, row) -> remark(rs), tenantId, classKey, studentKey, text, actorUserId, now, now,
+                expected, expected, tenantId, classKey, studentKey, expected, expected);
+        if (saved.isEmpty()) {
+            long actual = jdbc.query("select version from lms_student_remarks where tenant_id = ? and class_id = ? and student_id = ?",
+                    (rs, row) -> rs.getLong(1), tenantId, classKey, studentKey).stream().findFirst().orElse(0L);
+            throw new SyncConflictException(new ConflictPayload("STALE_WRITE", null, null, "lms.studentRemark",
+                    classKey + ":" + studentKey, expected, actual, serverTime(), true), "Remark has been updated by another request.");
+        }
+        return saved.getFirst();
+    }
+
+    private static StudentRemarkResponse remark(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new StudentRemarkResponse(rs.getString("student_id"), rs.getString("remark"), rs.getInt("version"),
+                rs.getObject("updated_at", OffsetDateTime.class));
+    }
+
     private List<AttendanceRecordResponse> attendanceByNaturalKey(AttendanceCommand command, LocalDate date) {
         return jdbc.query("""
                 select id, student_id, subject_id, attendance_date, lesson_index, status, version, updated_at

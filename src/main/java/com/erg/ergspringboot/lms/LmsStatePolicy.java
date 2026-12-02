@@ -112,8 +112,11 @@ public final class LmsStatePolicy {
     }
 
     public static boolean assignmentIsVisible(String raw) {
-        String state = normalizeState(raw);
-        return Set.of("assigned", "active", "published").contains(state);
+        return visibleAssignmentStates().contains(normalizeState(raw));
+    }
+
+    public static List<String> visibleAssignmentStates() {
+        return List.of("assigned", "active", "published");
     }
 
     public static String normalizeState(String raw) {
