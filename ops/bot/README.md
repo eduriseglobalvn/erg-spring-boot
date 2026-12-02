@@ -4,6 +4,12 @@ Telegram bot (@erg_server_bot) that watches and operates the production server. 
 one static binary, runs on the server as systemd unit `erg-ops-bot` (user `erg`, group `docker`).
 
 - Read commands: `/status /services /service /logs /errors /top /db /alerts /backups /disk /report /testalert /help`.
+- Look inside (read-only, `peek.go`): `/ps` (every container, staging and frontend too), `/inside /procs /ls /cat /env`
+  for one container, `/access` (nginx traffic summary), `/pg` (running queries, locks, table sizes), `/jvm`, `/check`
+  (entry addresses over IPv4 and IPv6), `/tunnel`, `/host`, `/journal`, `/logins`, `/images`, `/audit`.
+  Container names for these: the service (`backend`), `fe`, or `stg-<service>` (`stg-backend`, `stg-fe`). Programs and
+  SQL are fixed; `/cat` refuses paths that look like credentials and `/env` hides values of secret-looking names.
+  Actions still only touch the production project.
 - Actions (need a TOTP code when `BOT_TOTP_SECRET` is set, else a confirm button): `/restart /backup /rollback /prune`.
 - Watchdog: messages when a container is down ≥ 60 s, recovers or restarts; auto-restarts the backend after 3 min
   unhealthy, at most 3 times an hour. Daily report at `BOT_REPORT_HOUR` (Asia/Ho_Chi_Minh).

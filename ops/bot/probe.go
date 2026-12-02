@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -82,6 +83,31 @@ func checkReady(ctx context.Context, client *http.Client, target string) error {
 	return nil
 }
 
+// ipv4Client dials IPv4 only, on a connection of its own.
+func ipv4Client(timeout time.Duration) *http.Client { return familyClient("tcp4", timeout) }
+
+// familyClient dials one address family ("tcp4", "tcp6", or "tcp" for either) and never reuses a connection.
+func familyClient(network string, timeout time.Duration) *http.Client {
+	dialer := &net.Dialer{Timeout: timeout}
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, addr)
+		},
+	}}
+}
+
+// checkPublic fails only when the fallback fails too. The server reaches the public name over its own IPv6 route,
+// which users never take: when that route dropped (02/12/2026) the probe timed out for 22 minutes while users and
+// the tunnel were fine.
+func checkPublic(ctx context.Context, client, fallback *http.Client, target string) error {
+	err := checkReady(ctx, client, target)
+	if err == nil || checkReady(ctx, fallback, target) == nil {
+		return nil
+	}
+	return err
+}
+
 // probes is what the watchdog remembers about the two readiness checks.
 type probes struct{ local, public spell }
 
@@ -120,7 +146,7 @@ func (b *Bot) probe(ctx context.Context, p *probes, now time.Time) []string {
 	localErr := checkReady(ctx, client, b.cfg.ProbeLocalURL)
 	var publicErr error
 	if localErr == nil && b.cfg.ProbePublicURL != "" {
-		publicErr = checkReady(ctx, client, b.cfg.ProbePublicURL)
+		publicErr = checkPublic(ctx, client, ipv4Client(client.Timeout), b.cfg.ProbePublicURL)
 	}
 	return p.messages(localErr, publicErr, b.cfg.ProbePublicURL, now)
 }
