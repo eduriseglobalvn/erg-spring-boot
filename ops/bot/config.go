@@ -32,6 +32,7 @@ type Config struct {
 	ProbeLocalURL  string   // backend /ready through nginx; "off" disables both probes
 	ProbePublicURL string   // the same through the public name and the tunnel; "off" disables it
 	Required       []string // compose services that must exist even if the bot never saw them
+	CheckURLs      []string // extra addresses /check tries besides the two probe URLs
 }
 
 func offIsEmpty(v string) string {
@@ -68,6 +69,8 @@ func LoadConfig() (Config, error) {
 		ProbeLocalURL:  offIsEmpty(env("BOT_PROBE_LOCAL_URL", "http://127.0.0.1:8080/ready")),
 		ProbePublicURL: offIsEmpty(env("BOT_PROBE_PUBLIC_URL", "https://api.erg.edu.vn/ready")),
 		Required:       strings.Split(env("BOT_REQUIRED_SERVICES", "backend,nginx,postgres,redis-state,redis-cache"), ","),
+		CheckURLs: strings.Split(env("BOT_CHECK_URLS",
+			"https://lms.erg.edu.vn/,http://127.0.0.1:8081/,http://127.0.0.1:8180/ready,http://127.0.0.1:8181/"), ","),
 	}
 	c.EnvFile = env("BOT_ENV_FILE", c.DockerDir+"/.env.production")
 	if c.Token == "" {
