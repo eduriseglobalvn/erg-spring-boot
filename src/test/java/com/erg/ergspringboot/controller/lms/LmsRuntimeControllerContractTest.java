@@ -233,6 +233,29 @@ class LmsRuntimeControllerContractTest {
         }
     }
 
+    @Test
+    void liveProgressReadsCarryAnswerKeysSoAStudentTokenIsRefused() throws Exception {
+        for (String path : List.of("/api/v1/lms/assignments/asg_ba_math_g6_001/progress/questions",
+                "/api/v1/lms/assignments/asg_ba_math_g6_001/progress/students/usr_stu_ba_0001")) {
+            mockMvc.perform(get(path)
+                            .header("X-Tenant-ID", "erg")
+                            .header("X-User-ID", "usr_stu_ba_0001")
+                            .header("X-Roles", "student")
+                            .header("X-Permissions", "lms.assignment.read_self")
+                            .header("X-Managed-EducationUnit-IDs", "sch_binh_an")
+                            .header("X-Managed-Class-IDs", "cls_ba_2025_6a1"))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get("/api/v1/lms/assignments/asg_ba_math_g6_001/progress/questions")
+                        .header("X-Tenant-ID", "erg")
+                        .header("X-User-ID", "admin")
+                        .header("X-Roles", "system.super_admin")
+                        .header("X-Permissions", "*"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.versions", notNullValue()))
+                .andExpect(jsonPath("$.data.attempts", notNullValue()));
+    }
+
     private String extractString(String json, String marker) {
         int markerIndex = json.indexOf(marker);
         int valueStart = markerIndex + marker.length();

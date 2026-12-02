@@ -133,7 +133,8 @@ class LmsExamHotPathQueryBudgetIntegrationTest {
     private static final int BUDGET_PACKAGE = 6;
     private static final int BUDGET_START = 9; // cold quizStartInfo: quiz + pinned package in one join
     // Autosave: attempt + update; the learner lookup is a cache hit after the home call and the assignment is not loaded.
-    private static final int BUDGET_DRAFT = 2;
+    // +2 on the first draft of a version in this JVM: the live tally (teacher progress view) warms the published-version cache.
+    private static final int BUDGET_DRAFT = 4;
     // First submit of a version in this JVM (cold question and version reads).
     private static final int BUDGET_SUBMIT = 10;
 
