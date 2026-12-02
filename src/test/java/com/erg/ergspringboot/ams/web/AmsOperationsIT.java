@@ -417,6 +417,10 @@ class AmsOperationsIT extends AdminITBase {
                 .andExpect(jsonPath("$.data.extra").value(2)).andExpect(jsonPath("$.data.missing").value(0));
         mvc.perform(as(get(BASE + "/assets/" + ids.get(0) + "/events"), STAFF)).andExpect(jsonPath("$.data[0].kind").value("audited"));
         mvc.perform(json(as(post(BASE + "/audit-scans"), STAFF), scan.formatted(id, "nope", "X"))).andExpect(status().isBadRequest());
+        sql("insert into education_units (id, tenant_id, name, slug, type, status, created_at, updated_at)"
+                + " values ('sch_other', ?, 'THCS Khác', 'sch_other', 'school', 'active', now(), now())", T);
+        sql("insert into ams_rooms (id, tenant_id, school_id, name, seat_count) values ('room_other', ?, 'sch_other', 'P2', 10)", T);
+        mvc.perform(json(as(post(BASE + "/audit-scans"), STAFF), scan.formatted(id, "room_other", "X"))).andExpect(status().isBadRequest());
 
         mvc.perform(as(post(BASE + "/audit-rounds/" + id + "/finish"), STAFF)).andExpect(jsonPath("$.data.status").value("done"))
                 .andExpect(jsonPath("$.data.missing").value(1));

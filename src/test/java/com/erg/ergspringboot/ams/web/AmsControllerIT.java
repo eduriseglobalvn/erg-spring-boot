@@ -101,6 +101,13 @@ class AmsControllerIT extends AdminITBase {
                  "lines":[{"categoryId":"%s","model":"Khác","quantity":1}]}""".formatted(categoryId("PC"));
         mvc.perform(as(post(BASE + "/lots").contentType(MediaType.APPLICATION_JSON).content(other), STAFF))
                 .andExpect(status().isConflict());
+
+        String changedWarranty = """
+                {"supplier":"Minh Phát","invoiceNo":"0001284","purchaseDate":"2026-03-20",
+                 "lines":[{"categoryId":"%s","model":"HP ProDesk 400 G9","quantity":3,"unitCost":12150000,"warrantyMonths":12}]}"""
+                .formatted(categoryId("PC"));
+        mvc.perform(as(post(BASE + "/lots").contentType(MediaType.APPLICATION_JSON).content(changedWarranty), MANAGER))
+                .andExpect(status().isConflict());
     }
 
     @Test

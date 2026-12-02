@@ -42,6 +42,8 @@ final class CaptureMatcher {
                 return serialTakenElsewhere ? new Outcome(CaptureResult.MISMATCH, null, false)
                         : new Outcome(CaptureResult.FILLED, asset, true);
             }
+            // a UUID hit whose booked serial differs is a swapped board or a wrong record, not a match
+            if (!serial.equalsIgnoreCase(asset.getSerial())) return new Outcome(CaptureResult.MISMATCH, null, false);
             return new Outcome(CaptureResult.MATCH, asset, false);
         }
         Optional<AmsAsset> bySeat = seat == null ? Optional.empty() : find(roomAssets, a -> seat.equals(a.getSeatNo()));

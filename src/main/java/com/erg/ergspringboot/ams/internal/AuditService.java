@@ -98,7 +98,8 @@ public class AuditService {
         }
         AmsAuditRound round = find(actor, in.roundId());
         if ("done".equals(round.getStatus())) throw AmsException.conflict("AMS_AUDIT_ROUND_DONE", "Đợt kiểm kê đã kết thúc");
-        if (in.roomId() != null && rooms.findByIdAndTenantId(in.roomId(), actor.tenantId()).isEmpty()) {
+        if (in.roomId() != null && rooms.findByIdAndTenantId(in.roomId(), actor.tenantId())
+                .filter(r -> round.getSchoolId().equals(r.getSchoolId())).isEmpty()) {
             throw AmsException.invalid("Phòng máy không tồn tại");
         }
         String code = in.assetCode().trim();

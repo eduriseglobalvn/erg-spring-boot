@@ -128,7 +128,8 @@ public class OnboardService {
         }
         if (row.seatNo() != null) {
             if (room == null) throw AmsException.invalid("Có chỗ ngồi thì cần chọn phòng máy");
-            if (row.seatNo() < 1 || (room.getSeatCount() > 0 && row.seatNo() > room.getSeatCount())) {
+            int lastSeat = room.getSeatCount() > 0 ? room.getSeatCount() : SiteService.MAX_SEATS;
+            if (row.seatNo() < 1 || row.seatNo() > lastSeat) {
                 throw AmsException.invalid("Chỗ ngồi " + row.seatNo() + " nằm ngoài phòng máy");
             }
         }

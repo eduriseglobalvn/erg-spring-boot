@@ -19,6 +19,7 @@ import com.erg.ergspringboot.ams.persistence.AmsLotRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -172,7 +173,8 @@ public class LotService {
             LotLine a = existing.get(i);
             LotLine b = sent.get(i);
             if (!a.categoryId().equals(b.categoryId()) || !a.model().equalsIgnoreCase(b.model().trim())
-                    || !a.quantity().equals(b.quantity())) {
+                    || !a.quantity().equals(b.quantity()) || !Objects.equals(a.unitCost(), b.unitCost())
+                    || !Objects.equals(a.warrantyMonths(), b.warrantyMonths())) {
                 return false;
             }
         }

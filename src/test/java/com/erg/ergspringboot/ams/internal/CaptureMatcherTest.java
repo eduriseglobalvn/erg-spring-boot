@@ -54,6 +54,13 @@ class CaptureMatcherTest {
     }
 
     @Test
+    void aBoardUuidHitWithADifferentBookedSerialIsAMismatch() {
+        var out = CaptureMatcher.match("OTHER", "U1", 1, room, false);
+        assertThat(out.result()).isEqualTo(CaptureResult.MISMATCH);
+        assertThat(out.asset()).isNull();
+    }
+
+    @Test
     void aSerialBookedOutsideTheRoomIsNeverFilledIn() {
         assertThat(CaptureMatcher.match("SN4", null, 4, room, true).result()).isEqualTo(CaptureResult.MISMATCH);
     }
