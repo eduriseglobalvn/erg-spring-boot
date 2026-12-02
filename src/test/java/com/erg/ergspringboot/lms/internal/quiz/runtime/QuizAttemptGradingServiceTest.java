@@ -152,7 +152,8 @@ class QuizAttemptGradingServiceTest {
                 "q1", Map.of("choiceId", "b"), "q2", Map.of("choiceId", "a"), "essay-1", "free text")).orElseThrow();
 
         // q3 unanswered and the essay (manual) count in neither tally; total is every question of the version.
-        assertThat(tally).isEqualTo(new QuizAttemptGradingService.LiveTally(1, 1, 4));
+        // marks: one character per question in version order.
+        assertThat(tally).isEqualTo(new QuizAttemptGradingService.LiveTally(1, 1, 4, "cw-p"));
         verify(rows, times(0)).saveAll(any());
         assertThat(service.liveTally(null, Map.of())).isEmpty();
     }
