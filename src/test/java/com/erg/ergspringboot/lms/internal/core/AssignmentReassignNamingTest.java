@@ -56,6 +56,17 @@ class AssignmentReassignNamingTest {
     }
 
     @Test
+    void aNumberLeftByAnArchivedAssignmentIsNotReused() {
+        Assignment second = titled("Bài tập 9A9 2");
+        Assignment next = titled("Bài tập 9A9");
+
+        AssignmentReassignNaming.applyNumbers(next, List.of(second), next.getTitle());
+
+        assertThat(second.getTitle()).isEqualTo("Bài tập 9A9 2");
+        assertThat(next.getTitle()).isEqualTo("Bài tập 9A9 3");
+    }
+
+    @Test
     void firstEverAssignKeepsItsTitle() {
         Assignment next = titled("Bài tập 9A9");
 
