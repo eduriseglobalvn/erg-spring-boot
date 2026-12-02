@@ -3,6 +3,8 @@ type Mutation {
   upsertGradebookScore(input: UpsertGradebookScoreInput!): GradebookScore!
   "Clears one cell: the student has no score in that column any more"
   deleteGradebookScore(input: DeleteGradebookScoreInput!): Boolean!
+  "Saves the teacher's remark on a student of the class (blank clears it); expectedVersion 0 = no remark yet"
+  upsertClassStudentRemark(input: UpsertClassStudentRemarkInput!): ClassStudentRemark!
   createStudentDiscussion(input: CreateStudentDiscussionInput!): StudentDiscussionPost!
   replyStudentDiscussion(input: ReplyStudentDiscussionInput!): StudentDiscussionComment!
   setStudentDiscussionReaction(input: SetStudentDiscussionReactionInput!): StudentDiscussionReactionPayload!
@@ -60,6 +62,8 @@ type AttendanceRecord { id: String!, studentId: String!, subjectId: String!, att
 type GradebookWorkspace { tenantId: String!, classId: String!, subjectId: String!, columns: [GradebookColumn!]!, scores: [GradebookScore!]! }
 type GradebookColumn { id: String!, label: String!, maxScore: Float!, kind: String!, position: Int!, version: Int!, updatedAt: String! }
 type GradebookScore { studentId: String!, columnId: String!, score: Float!, maxScore: Float!, version: Int!, updatedAt: String! }
+input UpsertClassStudentRemarkInput { tenantId: String, classId: String!, studentId: String!, remark: String!, expectedVersion: Int }
+type ClassStudentRemark { studentId: String!, remark: String!, version: Int!, updatedAt: String! }
 
 """filter: ALL (default), UNANSWERED (no reply yet) or MINE. subject narrows by the subject chip."""
 input StudentDiscussionFeedInput { tenantId: String, page: Int, size: Int, filter: String, subject: String }

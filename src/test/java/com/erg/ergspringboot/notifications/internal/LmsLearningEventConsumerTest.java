@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.notifications.internal;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,7 +59,7 @@ class LmsLearningEventConsumerTest {
         consumer.on(submitted("submitted", false));
 
         verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
-                "user-9", "An", List.of("teacher-1"));
+                "user-9", "An", List.of("teacher-1"), false);
         verify(publisher).supportNeededLowScore("attempt-submitted:att-1:low-score", "erg", "asg-1", "Bai 1",
                 "att-1", "stu-1", "user-9", "An", 3.0, 10.0, List.of("teacher-1"));
     }
@@ -71,7 +72,7 @@ class LmsLearningEventConsumerTest {
         consumer.on(submitted("needs_review", false));
 
         verify(publisher).attemptSubmitted(anyString(), anyString(), anyString(), anyString(), anyString(),
-                anyString(), anyString(), anyString(), any());
+                anyString(), anyString(), anyString(), any(), anyBoolean());
         verify(publisher, never()).supportNeededLowScore(anyString(), anyString(), anyString(), anyString(),
                 anyString(), anyString(), anyString(), anyString(), anyDouble(), anyDouble(), any());
     }
@@ -84,7 +85,19 @@ class LmsLearningEventConsumerTest {
         consumer.on(submitted("submitted", true));
 
         verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
-                null, "An", List.of("teacher-1"));
+                null, "An", List.of("teacher-1"), false);
+    }
+
+    @Test
+    void lateSubmissionIsForwardedWithTheLateFlag() {
+        when(lms.assignmentSummary("erg", "asg-1")).thenReturn(Optional.of(summary));
+        when(lms.submitter("erg", "stu-1")).thenReturn(Optional.of(new Submitter("An", "user-9")));
+
+        consumer.on(new LmsAttemptSubmitted("attempt-submitted:att-1", "erg", "att-1", "asg-1", "stu-1", "submitted",
+                9.0, 10.0, true, OffsetDateTime.now(), true));
+
+        verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
+                "user-9", "An", List.of("teacher-1"), true);
     }
 
     @Test
@@ -99,6 +112,6 @@ class LmsLearningEventConsumerTest {
 
     private LmsAttemptSubmitted submitted(String status, boolean passed) {
         return new LmsAttemptSubmitted("attempt-submitted:att-1", "erg", "att-1", "asg-1", "stu-1", status,
-                3.0, 10.0, passed, OffsetDateTime.now());
+                3.0, 10.0, passed, OffsetDateTime.now(), false);
     }
 }

@@ -143,8 +143,8 @@ class NotificationCommandServiceTest {
             message.setId("notification-1");
             return message;
         });
-        when(preferenceRepository.findByTenantIdAndPortalAndEventTypeAndUserIdIn(
-                eq("tenant_a"), eq("lms"), eq("SCHEDULE_PUBLISHED"), any()))
+        when(preferenceRepository.findByTenantIdAndEventTypeAndUserIdIn(
+                eq("tenant_a"), eq("SCHEDULE_PUBLISHED"), any()))
                 .thenReturn(List.of(
                         preference("inbox-off", false, true),
                         preference("push-off", true, false)));
@@ -229,8 +229,8 @@ class NotificationCommandServiceTest {
             for (int i = 0; i < saved.size(); i++) saved.get(i).setId("n" + i);
             return saved;
         });
-        when(preferenceRepository.findByTenantIdAndPortalAndEventTypeAndUserIdIn(
-                eq("tenant_a"), eq("lms"), eq("SCHEDULE_PUBLISHED"), any())).thenReturn(List.of(preference("u2", true, false)));
+        when(preferenceRepository.findByTenantIdAndEventTypeAndUserIdIn(
+                eq("tenant_a"), eq("SCHEDULE_PUBLISHED"), any())).thenReturn(List.of(preference("u2", true, false)));
         when(deviceRepository.findByTenantIdAndUserIdInAndEnabledTrue(eq("tenant_a"), any()))
                 .thenReturn(List.of(device("d1", "u1"), device("d2", "u2")));
 
@@ -246,8 +246,54 @@ class NotificationCommandServiceTest {
         verify(outboxRepository).saveAll(outboxes.capture());
         assertThat(outboxes.getValue()).singleElement()
                 .satisfies(outbox -> assertThat(outbox.getPayload()).containsEntry("deviceRegistrationId", "d1"));
-        verify(preferenceRepository, org.mockito.Mockito.times(1)).findByTenantIdAndPortalAndEventTypeAndUserIdIn(any(), any(), any(), any());
+        verify(preferenceRepository, org.mockito.Mockito.times(1)).findByTenantIdAndEventTypeAndUserIdIn(any(), any(), any());
         verify(deviceRepository, org.mockito.Mockito.times(1)).findByTenantIdAndUserIdInAndEnabledTrue(any(), any());
+    }
+
+    @Test
+    void teacherOptOutSavedUnderLmsAlsoMutesPushOfAnElearningEvent() {
+        when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
+            NotificationMessageEntity message = invocation.getArgument(0);
+            message.setId("notification-1");
+            return message;
+        });
+        // The settings screen saves under "lms"; student questions are sent as "elearning".
+        when(preferenceRepository.findByTenantIdAndEventTypeAndUserIdIn(eq("tenant_a"), eq("SCHEDULE_PUBLISHED"), any()))
+                .thenReturn(List.of(preference("teacher-1", true, false)));
+        when(deviceRepository.findByTenantIdAndUserIdInAndEnabledTrue(eq("tenant_a"), any()))
+                .thenReturn(List.of(device("device-teacher", "teacher-1")));
+
+        NotificationCommandResult result = service().enqueue(elearning(command(List.of("teacher-1"), null, Map.of())));
+
+        assertThat(result.recipientCount()).as("inbox row is kept when only push is off").isEqualTo(1);
+        assertThat(result.outboxCount()).isZero();
+        verify(outboxRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void rowForTheCommandPortalWinsOverAnotherPortalsRow() {
+        when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
+            NotificationMessageEntity message = invocation.getArgument(0);
+            message.setId("notification-1");
+            return message;
+        });
+        NotificationPreferenceEntity lmsOff = preference("teacher-1", true, false);
+        NotificationPreferenceEntity elearningOn = preference("teacher-1", true, true);
+        elearningOn.setPortal("elearning");
+        when(preferenceRepository.findByTenantIdAndEventTypeAndUserIdIn(eq("tenant_a"), eq("SCHEDULE_PUBLISHED"), any()))
+                .thenReturn(List.of(lmsOff, elearningOn));
+        when(deviceRepository.findByTenantIdAndUserIdInAndEnabledTrue(eq("tenant_a"), any()))
+                .thenReturn(List.of(device("device-teacher", "teacher-1")));
+
+        NotificationCommandResult result = service().enqueue(elearning(command(List.of("teacher-1"), null, Map.of())));
+
+        assertThat(result.outboxCount()).isEqualTo(1);
+    }
+
+    private NotificationCommand elearning(NotificationCommand c) {
+        return new NotificationCommand(c.tenantId(), c.createdBy(), c.idempotencyKey(), c.eventType(), c.sourceType(),
+                c.sourceId(), c.title(), c.bodyPreview(), c.actionUrl(), c.priority(), "elearning", c.userIds(),
+                c.topicName(), c.data());
     }
 
     private NotificationCommand keyed(String key, String userId) {

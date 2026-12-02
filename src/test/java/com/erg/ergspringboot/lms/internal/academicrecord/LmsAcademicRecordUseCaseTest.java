@@ -55,5 +55,25 @@ class LmsAcademicRecordUseCaseTest {
         verifyNoInteractions(jdbc);
     }
 
+    @Test
+    void rejectsARemarkOverFiveHundredCharactersBeforeSql() {
+        assertThatThrownBy(() -> service().upsertStudentRemark("tenant-a", "teacher-1", "class-1", "student-1",
+                "x".repeat(501), 0))
+                .isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aRemarkSavedOverAnotherTeachersChangeIsAConflict() {
+        org.mockito.Mockito.doReturn(java.util.List.of()).doReturn(java.util.List.of(3L))
+                .when(jdbc).query(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any(org.springframework.jdbc.core.RowMapper.class),
+                        org.mockito.ArgumentMatchers.any(Object[].class));
+
+        assertThatThrownBy(() -> service().upsertStudentRemark("tenant-a", "teacher-1", "class-1", "student-1", "Chăm chỉ", 2))
+                .isInstanceOf(com.erg.ergspringboot.exception.SyncConflictException.class);
+    }
+
     private LmsAcademicRecordUseCase service() { return new LmsAcademicRecordUseCase(jdbc); }
 }

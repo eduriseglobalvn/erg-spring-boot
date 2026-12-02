@@ -83,6 +83,18 @@ public class UserLifecycleUseCase {
         revokeAll(found,tenant,STATUS_DELETED);
         activities.saveAll(found.stream().map(user->activity(user,audit,"USER_DELETED","Employee account deleted",
                 Map.of("status",previous.get(user.getId())),Map.of("status",STATUS_DELETED,"restorableUntil",purgeAfter.toString()))).toList()); }
+    /**
+     * "Xoá vĩnh viễn": soft delete and the purge job's anonymisation in one step, with no restore window. The row stays so
+     * the account's history (attendance, assignments, audit) still resolves; sign-in, roles, links and PII go.
+     */
+    @Transactional public BulkOperationResponse purge(String userId,String tenantId,UserAuditContext audit){
+        User user=find(userId,tenantId); String previous=safe(user.getStatus()); String t=tenant(tenantId);
+        OffsetDateTime now=OffsetDateTime.now(ZoneOffset.UTC);
+        anonymise(user); if(user.getRoles()!=null)user.getRoles().clear(); users.save(user);
+        softDeletes.purgeNow(user.getId(),audit==null?null:trim(audit.actorUserId()),now);
+        revokeAll(List.of(user),t,STATUS_DELETED);
+        record(user,audit,"USER_PURGED","Employee account permanently deleted",Map.of("status",previous),Map.of("status",STATUS_DELETED));
+        return new BulkOperationResponse(1);}
     static void anonymise(User u){
         u.setStatus(STATUS_DELETED); u.setEmail("deleted-"+u.getId()+"@deleted.invalid"); u.setUsername(null);
         u.setPasswordHash(null); u.setFullName("Deleted user"); u.setAvatarUrl(null); u.setPhone(null); u.setBio(null);

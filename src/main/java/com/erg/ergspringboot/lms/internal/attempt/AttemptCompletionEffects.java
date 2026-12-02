@@ -38,7 +38,7 @@ final class AttemptCompletionEffects {
         evictReads(tenant, saved, assignment, progress.project(saved, assignment, tenant, callerUserId));
         publisher.publishEvent(new LmsAttemptSubmitted("attempt-submitted:" + saved.getId(), tenant, saved.getId(),
                 saved.getAssignmentId(), saved.getStudentId(), saved.getStatus(), score.score(), score.max(), score.passed(),
-                submitted));
+                submitted, late));
     }
 
     void evictReads(String tenant, Attempt attempt, Assignment assignment) {

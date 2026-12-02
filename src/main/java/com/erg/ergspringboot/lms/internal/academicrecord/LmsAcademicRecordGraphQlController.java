@@ -76,6 +76,16 @@ public class LmsAcademicRecordGraphQlController {
         return records.deleteGradebookScore(tenantId, input.classId(), input.subjectId(), input.studentId(), input.columnId());
     }
 
+    @SchemaMapping(typeName = "Mutation", field = "upsertClassStudentRemark")
+    public StudentRemarkResponse upsertClassStudentRemark(@Argument UpsertClassStudentRemarkInput input) {
+        ErgPrincipal principal = principal("lms.grade.write", "lms.manage", "*");
+        String tenantId = access.verifiedTenantId(principal, input.tenantId());
+        assertClassScope(principal, tenantId, input.classId());
+        records.assertStudentInClass(tenantId, input.classId(), input.studentId());
+        return records.upsertStudentRemark(tenantId, principal.userId(), input.classId(), input.studentId(),
+                input.remark(), input.expectedVersion());
+    }
+
     /** The school comes from the class row, never from the client's {@code schoolId}. */
     private void assertClassScope(ErgPrincipal principal, String tenantId, String classId) {
         access.assertClassScope(principal, classId, records.schoolOfClass(tenantId, classId));
@@ -90,6 +100,8 @@ public class LmsAcademicRecordGraphQlController {
     public record AttendanceWorkspaceInput(String tenantId, String classId, String schoolId, String subjectId,
                                            String from, String to) { }
     public record GradebookWorkspaceInput(String tenantId, String classId, String schoolId, String subjectId) { }
+    public record UpsertClassStudentRemarkInput(String tenantId, String classId, String studentId, String remark,
+                                                Integer expectedVersion) { }
     public record DeleteGradebookScoreInput(String tenantId, String classId, String studentId, String subjectId,
                                             String columnId) { }
     public record UpsertAttendanceInput(String tenantId, String classId, String schoolId, String studentId,

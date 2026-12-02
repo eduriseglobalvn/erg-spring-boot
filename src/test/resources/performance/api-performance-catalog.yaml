@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 331
+  route-count: 332
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -167,6 +167,14 @@ rest:
     - route: DELETE /api/v1/users/{userId} => com.erg.ergspringboot.controller.users.UserController.deleteUser
       classification: persistent-write
       statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: DELETE /api/v1/admin/users/{userId}/permanent => com.erg.ergspringboot.controller.users.AdminEmployeeController.purgeEmployee
+      classification: persistent-write
+      statement-budget: 24
       row-budget: 500
       payload-budget-bytes: 1048576
       state-owner: postgresql-and-redis-state

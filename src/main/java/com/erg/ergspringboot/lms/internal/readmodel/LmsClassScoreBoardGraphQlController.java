@@ -33,7 +33,8 @@ public class LmsClassScoreBoardGraphQlController {
         String tenantId = accessSupport.verifiedTenantId(principal, input.tenantId());
         // Scope is checked against the class's real school, as the class workspace does.
         accessSupport.assertClassScope(principal, input.classId(), records.schoolOfClass(tenantId, input.classId()));
-        return scoreBoards.scoreBoard(tenantId, input.classId());
+        // Remarks are read past the board's cache so a saved remark shows at once.
+        return scoreBoards.scoreBoard(tenantId, input.classId()).withRemarks(records.classRemarks(tenantId, input.classId()));
     }
 
     public record ClassScoreBoardInput(String tenantId,

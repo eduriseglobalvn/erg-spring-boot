@@ -50,7 +50,7 @@ public class LmsLearningEventConsumer {
             String studentUserId = student.userId();
             String studentName = student.fullName();
             notifications.attemptSubmitted(event.eventId(), event.tenantId(), event.assignmentId(), audience.title(),
-                    event.attemptId(), event.studentId(), studentUserId, studentName, teachers);
+                    event.attemptId(), event.studentId(), studentUserId, studentName, teachers, event.late());
             // A needs_review score is provisional (manual answers count as 0), so it is not a low score yet.
             if (!event.passed() && !LmsStatePolicy.attemptNeedsReview(event.status())) {
                 notifications.supportNeededLowScore(event.eventId() + ":low-score", event.tenantId(),

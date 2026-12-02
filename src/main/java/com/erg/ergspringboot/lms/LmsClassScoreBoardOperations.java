@@ -3,6 +3,7 @@ package com.erg.ergspringboot.lms;
 import com.erg.ergspringboot.lms.LmsClassScoreBoardResponses.ClassScoreBoardResponse;
 import com.erg.ergspringboot.lms.LmsClassScoreBoardResponses.ScoreBoardAttempt;
 import com.erg.ergspringboot.lms.LmsClassScoreBoardResponses.ScoreBoardStudent;
+import com.erg.ergspringboot.lms.LmsClassScoreBoardResponses.ScoreBoardTopic;
 import com.erg.ergspringboot.lms.persistence.ClassStudentScoreRepository;
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
@@ -26,6 +27,7 @@ public class LmsClassScoreBoardOperations {
     // shortcut: one request carries the whole class; past this many attempts the oldest are cut and "truncated" says so, page it then.
     static final int MAX_ATTEMPTS = 5_000;
     private static final int MAX_STUDENTS = 200;
+    private static final int MAX_TOPICS = 200;
 
     private final ClassroomRepository classrooms;
     private final StudentRepository students;
@@ -50,7 +52,9 @@ public class LmsClassScoreBoardOperations {
                 LmsStatePolicy.completedAttemptStates(), PageRequest.of(0, MAX_ATTEMPTS + 1));
         boolean truncated = rows.size() > MAX_ATTEMPTS;
         List<ScoreBoardAttempt> items = rows.stream().limit(MAX_ATTEMPTS).map(LmsClassScoreBoardOperations::attempt).toList();
-        return new ClassScoreBoardResponse(info.id(), info.name(), roster, items, truncated, rosterPage.hasNext());
+        List<ScoreBoardTopic> topics = attempts.findClassTopics(tenantId, classId, PageRequest.of(0, MAX_TOPICS)).stream()
+                .map(t -> new ScoreBoardTopic(t.id(), t.code(), t.name())).toList();
+        return new ClassScoreBoardResponse(info.id(), info.name(), roster, items, truncated, rosterPage.hasNext(), topics, List.of());
     }
 
     static ScoreBoardAttempt attempt(ClassScoreBoardAttemptProjection row) {

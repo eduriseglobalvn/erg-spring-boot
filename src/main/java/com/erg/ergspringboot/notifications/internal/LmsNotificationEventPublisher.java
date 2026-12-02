@@ -22,7 +22,8 @@ import java.util.Map;
  *   <li>{@code ASSIGNMENT_CREATED}</li>
  *   <li>{@code ASSIGNMENT_DUE_SOON} (scheduled-job placeholder)</li>
  *   <li>{@code ASSIGNMENT_OVERDUE} (scheduled-job placeholder)</li>
- *   <li>{@code ATTEMPT_SUBMITTED}</li>
+ *   <li>{@code ATTEMPT_SUBMITTED} / {@code ATTEMPT_SUBMITTED_LATE}</li>
+ *   <li>{@code ASSIGNMENT_DEADLINE_PASSED} (teacher-facing, from {@code AssignmentDeadlineJob})</li>
  *   <li>{@code SUPPORT_NEEDED_LOW_SCORE}</li>
  * </ul>
  *
@@ -217,6 +218,8 @@ public class LmsNotificationEventPublisher {
      * @param studentUserId   login account (users.id) of the student, recorded as created_by; may be null
      * @param studentName     display name of the student
      * @param teacherUserIds  user IDs of the teachers to notify
+     * @param late            submitted after the due time: sent as {@code ATTEMPT_SUBMITTED_LATE} so teachers can
+     *                        keep late submissions while muting on-time ones
      */
     public void attemptSubmitted(
             String idempotencyKey,
@@ -227,20 +230,21 @@ public class LmsNotificationEventPublisher {
             String studentId,
             String studentUserId,
             String studentName,
-            List<String> teacherUserIds
+            List<String> teacherUserIds,
+            boolean late
     ) {
         if (teacherUserIds == null || teacherUserIds.isEmpty()) {
             return;
         }
-        String title = "Bài làm đã được nộp: " + safeLabel(assignmentTitle);
+        String title = (late ? "Nộp bài trễ hạn: " : "Bài làm đã được nộp: ") + safeLabel(assignmentTitle);
         String bodyPreview = "Học sinh " + safeLabel(studentName)
-                + " đã nộp bài cho \"" + safeLabel(assignmentTitle) + "\".";
+                + (late ? " đã nộp trễ hạn bài \"" : " đã nộp bài cho \"") + safeLabel(assignmentTitle) + "\".";
 
         NotificationCommand command = new NotificationCommand(
                 tenantId,
                 studentUserId,
                 idempotencyKey,
-                "ATTEMPT_SUBMITTED",
+                late ? "ATTEMPT_SUBMITTED_LATE" : "ATTEMPT_SUBMITTED",
                 "attempt",
                 attemptId,
                 title,
@@ -260,6 +264,49 @@ public class LmsNotificationEventPublisher {
         notificationCommandService.enqueue(command);
         log.info("ATTEMPT_SUBMITTED notification enqueued for attempt {} from student {}",
                 attemptId, studentId);
+    }
+
+    // -------------------------------------------------------------------------
+    // ASSIGNMENT_DEADLINE_PASSED
+    // -------------------------------------------------------------------------
+
+    /**
+     * Tell the assigning teacher that the deadline passed with students still missing. The key is fixed per
+     * assignment, so a rerun of {@code AssignmentDeadlineJob} (restart, second instance) never sends it twice.
+     */
+    public void assignmentDeadlinePassed(
+            String tenantId,
+            String assignmentId,
+            String assignmentTitle,
+            String classId,
+            String teacherUserId,
+            long notSubmitted,
+            long total
+    ) {
+        String title = "Hết hạn: " + safeLabel(assignmentTitle);
+        String bodyPreview = notSubmitted + "/" + total + " học sinh chưa nộp bài \"" + safeLabel(assignmentTitle)
+                + "\" khi đã hết hạn.";
+        notificationCommandService.enqueue(new NotificationCommand(
+                tenantId,
+                null,                           // createdBy: no system row in users
+                AssignmentDeadlineJob.dedupeKey(assignmentId),
+                "ASSIGNMENT_DEADLINE_PASSED",
+                "assignment",
+                assignmentId,
+                title,
+                bodyPreview,
+                null,                           // actionUrl
+                "normal",
+                "lms",
+                List.of(teacherUserId),
+                null,                           // topicName
+                Map.of(
+                        "assignmentId", assignmentId,
+                        "classId", classId == null ? "" : classId,
+                        "notSubmitted", String.valueOf(notSubmitted),
+                        "total", String.valueOf(total)
+                )
+        ));
     }
 
     // -------------------------------------------------------------------------
