@@ -3,6 +3,7 @@ package com.erg.ergspringboot.lms.internal.attempt;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy;
+import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.lms.internal.quiz.runtime.QuizAttemptGradingService;
 import com.erg.ergspringboot.lms.persistence.Attempt;
 import com.erg.ergspringboot.lms.persistence.AttemptAnswer;
@@ -21,9 +22,11 @@ import com.erg.ergspringboot.platform.security.UserAccessContext;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,13 +38,14 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Topic {@code progress:<assignmentId>}: the teacher's live view of an assignment. Readers need the same permission
- * and class scope as the progress query. Frames: {@code snapshot {rows}} on subscribe (every running attempt), then
+ * and class scope as the progress query. Frames: {@code snapshot {rows}} on subscribe (every running attempt, plus
+ * the latest hand-in of every other student), then
  * {@code row} with the fields that changed for one student; the client merges rows by {@code studentId}.
  *
  * <p>Presence: a student's player follows {@code attempt:<id>} for as long as the exam is open, so an open
  * subscription means "on the exam" and its close (tab closed, or a dead link reaped by the hub within 80 s) means
  * "left". The player also sends {@code presence {index, hidden}} on question change and tab hide/show. Idle is decided
- * by the client from {@code lastActivityAt}. Correct/wrong counts go to this topic only, never to the student's.
+ * by the client from {@code lastActivityAt}. Correct/wrong counts and the per-question {@code marks} go to this topic only, never to the student's.
  *
  * <p>shortcut: presence lives in this JVM, like the hub's subscribers; with several backend instances it needs the
  * same shared pub/sub.
@@ -105,7 +109,16 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
                         null, null, null, null, AccessScopeAssembler.from(principal)));
             }
             List<Map<String, Object>> rows = new ArrayList<>();
-            for (Attempt attempt : attempts.findInProgressByAssignment(tenantId, assignmentId)) rows.add(row(attempt));
+            Set<String> running = new HashSet<>();
+            for (Attempt attempt : attempts.findInProgressByAssignment(tenantId, assignmentId)) {
+                rows.add(row(attempt));
+                running.add(attempt.getStudentId());
+            }
+            // Handed-in work completes the per-question grid; graded once here, never pushed again (it no longer changes).
+            for (Attempt attempt : attempts.findLatestHandedInByAssignment(tenantId, assignmentId,
+                    LmsStatePolicy.completedAttemptStates())) {
+                if (!running.contains(attempt.getStudentId())) rows.add(row(attempt));
+            }
             Map<String, Object> frame = new LinkedHashMap<>();
             frame.put("topic", topic(assignmentId));
             frame.put("type", SNAPSHOT);
@@ -187,6 +200,7 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
             row.put("correct", tally.correct());
             row.put("wrong", tally.wrong());
             row.put("total", tally.total());
+            row.put("marks", tally.marks());
         });
         OffsetDateTime last = attempt.getLastActiveAt() == null ? attempt.getUpdatedAt() : attempt.getLastActiveAt();
         Presence seen = presence.get(attempt.getId());

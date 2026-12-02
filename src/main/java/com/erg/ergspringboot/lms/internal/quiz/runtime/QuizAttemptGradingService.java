@@ -192,8 +192,12 @@ public class QuizAttemptGradingService {
         return ids;
     }
 
-    /** Correct/wrong so far for the teacher's live view; {@code total} counts every question of the version. */
-    public record LiveTally(int correct, int wrong, int total) {
+    /**
+     * Correct/wrong so far for the teacher's live view; {@code total} counts every question of the version.
+     * {@code marks} has one character per question in version order: {@code c} correct, {@code w} wrong (or partly
+     * right), {@code p} answered but not auto-graded (manual/survey), {@code -} unanswered.
+     */
+    public record LiveTally(int correct, int wrong, int total, String marks) {
     }
 
     /**
@@ -218,15 +222,29 @@ public class QuizAttemptGradingService {
         Map<String, Object> answers = answersByQuestionId == null ? Map.of() : answersByQuestionId;
         int correct = 0;
         int wrong = 0;
+        StringBuilder marks = new StringBuilder(questions.size());
         for (QuizVersionQuestion question : questions) {
             Object rawAnswer = answers.get(question.getRuntimeQuestionId());
             String policy = question.getGradingPolicy();
-            if (rawAnswer == null || "manual".equals(policy) || "survey".equals(policy)) continue;
+            if (rawAnswer == null) {
+                marks.append('-');
+                continue;
+            }
+            if ("manual".equals(policy) || "survey".equals(policy)) {
+                marks.append('p');
+                continue;
+            }
             BigDecimal maxPoints = question.getPoints() == null ? BigDecimal.ZERO : question.getPoints();
             GradeResult result = gradingEngine.grade(question.getKind(), rawAnswer, question.getAnswerKey(), maxPoints);
-            if (Boolean.TRUE.equals(result.correct()) && !result.partiallyRight()) correct++; else wrong++;
+            if (Boolean.TRUE.equals(result.correct()) && !result.partiallyRight()) {
+                correct++;
+                marks.append('c');
+            } else {
+                wrong++;
+                marks.append('w');
+            }
         }
-        return Optional.of(new LiveTally(correct, wrong, questions.size()));
+        return Optional.of(new LiveTally(correct, wrong, questions.size(), marks.toString()));
     }
 
     /**

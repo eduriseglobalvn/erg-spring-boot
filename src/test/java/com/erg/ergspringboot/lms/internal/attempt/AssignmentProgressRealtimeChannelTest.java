@@ -81,7 +81,12 @@ class AssignmentProgressRealtimeChannelTest {
         when(permissions.isAllowedAny(any(), any(String[].class))).thenReturn(true);
         Attempt running = attempt("att-1", "in_progress");
         when(attempts.findInProgressByAssignment("tenant-a", "asg-1")).thenReturn(List.of(running));
-        when(grading.liveTally(eq("ver-1"), anyMap())).thenReturn(Optional.of(new QuizAttemptGradingService.LiveTally(1, 1, 10)));
+        when(grading.liveTally(eq("ver-1"), anyMap())).thenReturn(Optional.of(new QuizAttemptGradingService.LiveTally(1, 1, 10, "cw--------")));
+        // stu-1 retakes: the running attempt wins over the hand-in; stu-2's hand-in completes the grid.
+        Attempt handedInAgain = attempt("att-0", "submitted");
+        Attempt other = attempt("att-2", "submitted");
+        other.setStudentId("stu-2");
+        when(attempts.findLatestHandedInByAssignment(eq("tenant-a"), eq("asg-1"), any())).thenReturn(List.of(handedInAgain, other));
         RealtimeSink sink = mock(RealtimeSink.class);
 
         RealtimeSubscription subscription = channel.subscribe(teacher(), "asg-1", null, sink);
@@ -98,7 +103,12 @@ class AssignmentProgressRealtimeChannelTest {
         assertThat(row.path("correct").asInt()).isEqualTo(1);
         assertThat(row.path("wrong").asInt()).isEqualTo(1);
         assertThat(row.path("total").asInt()).isEqualTo(10);
+        assertThat(row.path("marks").asString()).isEqualTo("cw--------");
         assertThat(row.path("connected").asBoolean()).isFalse();
+        JsonNode rows = sent.path("data").path("rows");
+        assertThat(rows.size()).isEqualTo(2);
+        assertThat(rows.get(1).path("studentId").asString()).isEqualTo("stu-2");
+        assertThat(rows.get(1).path("status").asString()).isEqualTo("submitted");
     }
 
     @Test
@@ -114,14 +124,14 @@ class AssignmentProgressRealtimeChannelTest {
     @Test
     void attemptWritePublishesTheRowAfterCommitWhenFollowed() {
         when(hub.subscriberCount("progress:asg-1")).thenReturn(1);
-        when(grading.liveTally(eq("ver-1"), anyMap())).thenReturn(Optional.of(new QuizAttemptGradingService.LiveTally(2, 0, 10)));
+        when(grading.liveTally(eq("ver-1"), anyMap())).thenReturn(Optional.of(new QuizAttemptGradingService.LiveTally(2, 0, 10, "cc--------")));
 
         channel.attemptChanged(attempt("att-1", "submitted"));
 
         ArgumentCaptor<Object> row = ArgumentCaptor.forClass(Object.class);
         verify(hub).publishAfterCommit(eq("progress:asg-1"), eq("row"), row.capture());
         assertThat(asRow(row.getValue())).containsEntry("status", "submitted").containsEntry("correct", 2)
-                .containsEntry("connected", false);
+                .containsEntry("marks", "cc--------").containsEntry("connected", false);
     }
 
     @Test

@@ -29,6 +29,11 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
             + "and lower(a.status) = 'in_progress'")
     List<Attempt> findInProgressByAssignment(String tenantId, String assignmentId);
 
+    /** Each student's latest handed-in attempt of one assignment (one row per student, so class-sized). */
+    @Query("select attempt from Attempt attempt where attempt.tenantId = :tenantId and attempt.assignmentId = :assignmentId "
+            + "and lower(attempt.status) in :completedStates " + LatestHandedInAttempt.OF_ATTEMPT)
+    List<Attempt> findLatestHandedInByAssignment(String tenantId, String assignmentId, Collection<String> completedStates);
+
     Optional<Attempt> findFirstByTenantIdAndAssignmentIdAndQuizIdAndStudentIdAndStartIdempotencyKey(
             String tenantId,
             String assignmentId,
