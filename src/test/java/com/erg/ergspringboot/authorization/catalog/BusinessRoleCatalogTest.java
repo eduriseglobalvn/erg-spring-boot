@@ -20,12 +20,29 @@ class BusinessRoleCatalogTest {
     }
 
     @Test
-    void hasTheSevenRoles() {
+    void hasTheBusinessRoles() {
         assertThat(BusinessRoleCatalog.all()).extracting(BusinessRole::id).containsExactly(
                 "role_super_admin", "role_director", "role_pdt_operator", "role_operations",
-                "role_lms_teacher", "role_lms_student", "role_admissions");
+                "role_lms_teacher", "role_lms_student", "role_admissions",
+                "role_ams_admin", "role_ams_manager", "role_ams_staff");
         assertThat(BusinessRoleCatalog.all()).filteredOn(BusinessRole::exclusive)
                 .extracting(BusinessRole::id).containsExactlyInAnyOrder("role_director", "role_operations");
+    }
+
+    @Test
+    void amsRolesAreSeparateFromPdtAndDirectorOnlyReads() {
+        assertThat(role("role_pdt_operator").permissions()).noneMatch(n -> n.startsWith("ams."));
+        assertThat(role("role_director").permissions()).contains("ams.read")
+                .doesNotContain("ams.manage", "ams.workspace.access");
+        assertThat(role("role_ams_admin").permissions())
+                .contains("ams.read", "ams.manage", "ams.delete", "ams.finance", "ams.admin", "ams.workspace.access");
+        assertThat(role("role_ams_manager").permissions())
+                .contains("ams.read", "ams.manage", "ams.delete", "ams.finance").doesNotContain("ams.admin");
+        assertThat(role("role_ams_staff").permissions()).contains("ams.read", "ams.manage", "timekeeping.self")
+                .doesNotContain("timekeeping.approve");
+        assertThat(role("role_ams_manager").permissions()).contains("timekeeping.self", "timekeeping.approve");
+        assertThat(role("role_ams_staff").permissions()).contains("ams.read", "ams.manage")
+                .doesNotContain("ams.delete", "ams.finance", "ams.admin");
     }
 
     @Test
@@ -74,7 +91,9 @@ class BusinessRoleCatalogTest {
                 .doesNotContain("teacher.workspace.access", "student.workspace.access");
         assertThat(role("role_lms_teacher").permissions()).contains("teacher.workspace.access")
                 .doesNotContain("admin.workspace.access");
-        assertThat(role("role_lms_student").permissions()).contains("student.workspace.access");
+        // Students change their own password but never get the account/profile screens.
+        assertThat(role("role_lms_student").permissions()).contains("student.workspace.access", "account.self.password.change")
+                .doesNotContain("account.self.read", "profile.self");
         assertThat(role("role_admissions").permissions()).contains("crm.workspace.access")
                 .doesNotContain("admin.workspace.access");
     }

@@ -113,7 +113,8 @@ class UserOperationsUseCaseTest {
         operations = new UserOperations(
                 new UserQueryUseCase(userRepository, sessionRepository, userActivityRepository, roleRepository),
                 new UserProfileUseCase(userRepository, userActivityRepository),
-                new UserPasswordUseCase(userRepository, sessionRepository, userActivityRepository, passwordService, accountMailSender),
+                new UserPasswordUseCase(userRepository, sessionRepository, userActivityRepository, passwordService,
+                        accountMailSender, userRoleAssignmentRepository),
                 new UserSessionUseCase(sessionRepository, userActivityRepository),
                 new UserProvisioningUseCase(userRepository, sessionRepository, roleRepository,
                         userAccessScopeRepository, userActivityRepository, passwordService, accountMailSender,
@@ -292,8 +293,46 @@ class UserOperationsUseCaseTest {
 
     @Test
     void aNewPasswordWithoutUpperLowerAndSpecialCharacterIsRejected() {
+        User user = user("user-1");
+        user.setPasswordHash(passwordService.hash("old-secret"));
+        when(userRepository.findByIdAndTenantId("user-1", "erg")).thenReturn(Optional.of(user));
+
         assertThrows(com.erg.ergspringboot.exception.BadRequestException.class,
                 () -> operations.changePassword("user-1", "erg", null, new ChangePasswordRequest("old-secret", "newsecret1"), null));
+        assertTrue(passwordService.matches("old-secret", user.getPasswordHash()));
+    }
+
+    @Test
+    void aStudentMayPickASimplePasswordButMustStillKnowTheCurrentOne() {
+        User student = user("student-1");
+        student.setEmail("hs0001"); // student code, no mailbox
+        student.setPasswordHash(passwordService.hash("old-secret"));
+        student.setMustChangePassword(true);
+        student.setRecoveryEmailVerified(false);
+        student.setRoles(java.util.Set.of(studentRole()));
+        when(userRepository.findByIdAndTenantId("student-1", "erg")).thenReturn(Optional.of(student));
+        AuthSession current = session("session-1", "student-1");
+        AuthSession other = session("session-2", "student-1");
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull("student-1", "erg"))
+                .thenReturn(List.of(current, other));
+
+        assertThrows(BadRequestException.class, () -> operations.changePassword(
+                "student-1", "erg", "session-1", new ChangePasswordRequest("wrong", "123456"), null));
+        operations.changePassword("student-1", "erg", "session-1", new ChangePasswordRequest("old-secret", "123456"), null);
+
+        assertTrue(passwordService.matches("123456", student.getPasswordHash()));
+        assertFalse(student.getMustChangePassword());
+        assertEquals(null, current.getRevokedReason()); // stays signed in on this device
+        assertEquals("password_changed", other.getRevokedReason());
+        org.mockito.Mockito.verifyNoInteractions(accountMailSender);
+    }
+
+    private Role studentRole() {
+        Permission access = new Permission();
+        access.setName("student.workspace.access");
+        Role role = role("lms.learner");
+        role.setPermissions(java.util.Set.of(access));
+        return role;
     }
 
     @Test

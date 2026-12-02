@@ -5,5 +5,6 @@ public enum WorkspaceCapability {
     ADMIN,
     TEACHER,
     STUDENT,
-    CRM
+    CRM,
+    AMS
 }

@@ -56,6 +56,7 @@ public class LmsAttemptUseCase {
     private final AttemptProgressProjector progress;
     private final AttemptCompletionEffects effects;
     private TransactionTemplate submitTx; // null in explicit wiring: submit then runs in the caller's transaction
+    private AssignmentProgressRealtimeChannel live;
 
     @Autowired
     public LmsAttemptUseCase(LmsAssignmentAccessPolicy policy, LmsQuizService quizzes, LmsAttemptService attempts,
@@ -88,6 +89,16 @@ public class LmsAttemptUseCase {
     @Autowired
     public void setTransactionManager(@Qualifier("postgresTransactionManager") PlatformTransactionManager manager) {
         this.submitTx = new TransactionTemplate(manager);
+    }
+
+    /** Optional: the teacher's live progress view; hand-wired test fixtures leave it out. */
+    @Autowired(required = false)
+    void setLiveProgress(AssignmentProgressRealtimeChannel live) {
+        this.live = live;
+    }
+
+    private void liveChanged(Attempt saved) {
+        if (live != null) live.attemptChanged(saved);
     }
 
     @Transactional("postgresTransactionManager")
@@ -130,6 +141,7 @@ public class LmsAttemptUseCase {
             attempt.setLastActiveAt(now);
             Attempt saved = attempts.save(attempt);
             log.info("EXAM_ATTEMPT_RESUME studentId={} attemptId={} quizId={} assignmentId={}", persistedStudent, saved.getId(), request.quizId(), request.assignmentId());
+            liveChanged(saved);
             effects.evictReads(tenant, saved, assignment, studentId);
             AttemptResponse result = AttemptResponses.of(saved, deadlines.effectiveDeadline(saved, assignment));
             complete(receipt, result, version(saved));
@@ -153,6 +165,7 @@ public class LmsAttemptUseCase {
             throw new ConflictException("an attempt is already in progress for this quiz");
         }
         log.info("EXAM_ATTEMPT_START studentId={} attemptId={} quizId={} assignmentId={} mode={}", persistedStudent, saved.getId(), request.quizId(), request.assignmentId(), saved.getMode());
+        liveChanged(saved);
         effects.evictReads(tenant, saved, assignment, studentId); // studentId is the caller's login user id
         AttemptResponse result = AttemptResponses.of(saved);
         complete(receipt, result, version(saved));
@@ -176,7 +189,9 @@ public class LmsAttemptUseCase {
         });
         attempt.setAnswers(answers);
         attempt.setLastActiveAt(now);
-        return AttemptResponses.of(attempts.save(attempt));
+        Attempt saved = attempts.save(attempt);
+        liveChanged(saved);
+        return AttemptResponses.of(saved);
     }
 
     /** Legacy compatibility endpoint. Answers are accepted only in the final submit payload. */
@@ -241,6 +256,7 @@ public class LmsAttemptUseCase {
         Attempt saved = attempts.save(attempt);
         log.info("EXAM_ATTEMPT_SUBMIT studentId={} attemptId={} quizId={} assignmentId={} score={}/{} percent={}% passed={} late={}", saved.getStudentId(), saved.getId(), saved.getQuizId(), saved.getAssignmentId(), score.score(), score.max(), score.percent(), score.passed(), late);
         effects.submitted(saved, owned.assignment(), tenant, score, submitted, late, access.userId());
+        liveChanged(saved);
         if (request != null) events.recordClientBatch(saved.getTenantId(), saved.getId(), saved.getQuizId(), saved.getPackageId(), request.clientEvents());
         if (sample != null) sample.stop(meterRegistry.timer("erg.lms.attempt.submit", "result", score.passed() ? "passed" : "failed"));
         AttemptSubmitResponse result = new AttemptSubmitResponse(score.score(), score.max(), score.percent(), score.passed());
@@ -382,6 +398,7 @@ public class LmsAttemptUseCase {
         log.info("EXAM_ATTEMPT_AUTO_CLOSED attemptId={} studentId={} score={}", saved.getId(), saved.getStudentId(), score.score());
         events.record(null, saved.getTenantId(), saved.getId(), saved.getQuizId(), saved.getPackageId(), "attempt_auto_closed", null, null, Map.of("score", score.score(), "late", true), now);
         progress.project(saved, assignment, tenant);
+        liveChanged(saved);
         return saved;
     }
 

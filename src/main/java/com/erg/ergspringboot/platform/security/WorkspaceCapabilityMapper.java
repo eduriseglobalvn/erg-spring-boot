@@ -17,6 +17,7 @@ public final class WorkspaceCapabilityMapper {
             case "lms" -> Optional.of(WorkspaceCapability.TEACHER);
             case "elearning" -> Optional.of(WorkspaceCapability.STUDENT);
             case "crm" -> Optional.of(WorkspaceCapability.CRM);
+            case "ams" -> Optional.of(WorkspaceCapability.AMS);
             default -> Optional.empty();
         };
     }
@@ -88,6 +89,7 @@ public final class WorkspaceCapabilityMapper {
                 case "TEACHER" -> legacy.add("lms");
                 case "STUDENT" -> legacy.add("elearning");
                 case "CRM" -> legacy.add("crm");
+                case "AMS" -> legacy.add("ams");
                 default -> { }
             }
         }
@@ -140,6 +142,7 @@ public final class WorkspaceCapabilityMapper {
             case "teacher.workspace.access" -> Optional.of(WorkspaceCapability.TEACHER);
             case "student.workspace.access" -> Optional.of(WorkspaceCapability.STUDENT);
             case "crm.workspace.access" -> Optional.of(WorkspaceCapability.CRM);
+            case "ams.workspace.access" -> Optional.of(WorkspaceCapability.AMS);
             default -> Optional.empty();
         };
     }

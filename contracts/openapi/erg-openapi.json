@@ -153,6 +153,36 @@
         },
         "type": "object"
       },
+      "ActivityEntry": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ActivityListResponse": {
         "properties": {
           "items": {
@@ -163,6 +193,21 @@
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object"
+      },
+      "ActivityPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntry"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -502,6 +547,32 @@
         },
         "type": "object"
       },
+      "ApiResponseActivityPage": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ActivityPage"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseAdminSendResponse": {
         "properties": {
           "data": {
@@ -636,6 +707,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ArchiveResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseAsset": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Asset"
           },
           "errors": {},
           "message": {
@@ -844,6 +941,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/AuditPage"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseAuditRound": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AuditRound"
           },
           "errors": {},
           "message": {
@@ -1334,6 +1457,32 @@
         },
         "type": "object"
       },
+      "ApiResponseCaptureSession": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CaptureSession"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseCertificateResponse": {
         "properties": {
           "data": {
@@ -1598,6 +1747,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ContentItemResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseContract": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Contract"
           },
           "errors": {},
           "message": {
@@ -1984,6 +2159,32 @@
         },
         "type": "object"
       },
+      "ApiResponseDashboard": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Dashboard"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseDayDetailView": {
         "properties": {
           "data": {
@@ -2092,6 +2293,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/DeletedResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseDepreciationReport": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DepreciationReport"
           },
           "errors": {},
           "message": {
@@ -2634,6 +2861,32 @@
         },
         "type": "object"
       },
+      "ApiResponseIncident": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Incident"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseIpSecurityStatusResponse": {
         "properties": {
           "data": {
@@ -2894,6 +3147,35 @@
         },
         "type": "object"
       },
+      "ApiResponseListAssetEvent": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AssetEvent"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListAttainmentResponse": {
         "properties": {
           "data": {
@@ -2952,11 +3234,69 @@
         },
         "type": "object"
       },
+      "ApiResponseListAuditRound": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AuditRound"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListCalendarRoomOptionResponse": {
         "properties": {
           "data": {
             "items": {
               "$ref": "#/components/schemas/CalendarRoomOptionResponse"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListCategory": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Category"
             },
             "type": "array"
           },
@@ -3097,11 +3437,69 @@
         },
         "type": "object"
       },
+      "ApiResponseListContract": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Contract"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListHolidayConfig": {
         "properties": {
           "data": {
             "items": {
               "$ref": "#/components/schemas/HolidayConfig"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListIncident": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Incident"
             },
             "type": "array"
           },
@@ -3160,6 +3558,93 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/LoginAttemptResponse"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListLot": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Lot"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListMinutes": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Minutes"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListMovement": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Movement"
             },
             "type": "array"
           },
@@ -3300,6 +3785,64 @@
         },
         "type": "object"
       },
+      "ApiResponseListPhotoView": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoView"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListPrintJob": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PrintJob"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListRecipientCard": {
         "properties": {
           "data": {
@@ -3387,6 +3930,64 @@
         },
         "type": "object"
       },
+      "ApiResponseListRoleUser": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RoleUser"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListRoom": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListRoomSummary": {
         "properties": {
           "data": {
@@ -3421,6 +4022,64 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/SaturdayModeView"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListSchool": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/School"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListSheetLink": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SheetLink"
             },
             "type": "array"
           },
@@ -3532,6 +4191,35 @@
         },
         "type": "object"
       },
+      "ApiResponseListTask": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListTopicContentItemResponse": {
         "properties": {
           "data": {
@@ -3539,6 +4227,32 @@
               "$ref": "#/components/schemas/TopicContentItemResponse"
             },
             "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseLot": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Lot"
           },
           "errors": {},
           "message": {
@@ -3828,6 +4542,32 @@
         },
         "type": "object"
       },
+      "ApiResponseMovement": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Movement"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseMyTeachingMonth": {
         "properties": {
           "data": {
@@ -3858,6 +4598,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/NotificationItemResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseOnboardResult": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/OnboardResult"
           },
           "errors": {},
           "message": {
@@ -3962,6 +4728,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/PackageResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponsePageAsset": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PageAsset"
           },
           "errors": {},
           "message": {
@@ -4244,6 +5036,32 @@
         },
         "type": "object"
       },
+      "ApiResponsePhotoView": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PhotoView"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponsePolicyConfig": {
         "properties": {
           "data": {
@@ -4322,10 +5140,62 @@
         },
         "type": "object"
       },
+      "ApiResponsePrintJob": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PrintJob"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseProfileResponse": {
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ProfileResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponsePublicAsset": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PublicAsset"
           },
           "errors": {},
           "message": {
@@ -4790,6 +5660,32 @@
         },
         "type": "object"
       },
+      "ApiResponseRoom": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Room"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseRoomSummary": {
         "properties": {
           "data": {
@@ -4872,6 +5768,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SaveQuestionResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseSchool": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/School"
           },
           "errors": {},
           "message": {
@@ -5128,6 +6050,32 @@
         },
         "type": "object"
       },
+      "ApiResponseSheetLink": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SheetLink"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseShiftConfig": {
         "properties": {
           "data": {
@@ -5258,6 +6206,32 @@
         },
         "type": "object"
       },
+      "ApiResponseStudentLoginLockResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StudentLoginLockResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseStudentResponse": {
         "properties": {
           "data": {
@@ -5340,6 +6314,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SyncRunResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseTask": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Task"
           },
           "errors": {},
           "message": {
@@ -5995,6 +6995,174 @@
         "properties": {
           "archived": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Asset": {
+        "properties": {
+          "acceptanceDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "boardUuid": {
+            "type": "string"
+          },
+          "bookValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "contractCode": {
+            "type": "string"
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "labelState": {
+            "type": "string"
+          },
+          "lotCode": {
+            "type": "string"
+          },
+          "lotId": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "ownerUserName": {
+            "type": "string"
+          },
+          "ownership": {
+            "type": "string"
+          },
+          "purchaseDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "qrToken": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "roomName": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "seatNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "warrantyUntil": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AssetEvent": {
+        "properties": {
+          "actorName": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "refCode": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AssetPatch": {
+        "properties": {
+          "acceptanceDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "boardUuid": {
+            "type": "string"
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "depreciationMonths": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "ownerUserName": {
+            "type": "string"
+          },
+          "ownership": {
+            "type": "string"
+          },
+          "purchaseDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "warrantyUntil": {
+            "format": "date",
+            "type": "string"
           }
         },
         "type": "object"
@@ -6664,6 +7832,72 @@
         },
         "type": "object"
       },
+      "AuditRound": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "dueDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "expected": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "extra": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "found": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "missing": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AuditRoundInput": {
+        "properties": {
+          "dueDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AuditScanInput": {
+        "properties": {
+          "assetCode": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "roundId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AuthResponse": {
         "properties": {
           "accessLevel": {
@@ -6774,6 +8008,35 @@
           "roleId",
           "userIds"
         ],
+        "type": "object"
+      },
+      "BulkChanges": {
+        "properties": {
+          "contractId": {
+            "type": "string"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "depreciationMonths": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "ownerUserName": {
+            "type": "string"
+          },
+          "ownership": {
+            "type": "string"
+          },
+          "warrantyUntil": {
+            "format": "date",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "BulkDeleteRequest": {
@@ -6906,6 +8169,20 @@
           "requested": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "BulkUpdate": {
+        "properties": {
+          "assetIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "changes": {
+            "$ref": "#/components/schemas/BulkChanges"
           }
         },
         "type": "object"
@@ -7990,6 +9267,99 @@
         },
         "type": "object"
       },
+      "CaptureRow": {
+        "properties": {
+          "assetCode": {
+            "type": "string"
+          },
+          "boardUuid": {
+            "type": "string"
+          },
+          "hostName": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "seatNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CaptureRowInput": {
+        "properties": {
+          "boardUuid": {
+            "type": "string"
+          },
+          "hostName": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "seatNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CaptureSession": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "roomName": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CaptureRow"
+            },
+            "type": "array"
+          },
+          "schoolName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Category": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "depreciationMonths": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CertificateResponse": {
         "properties": {
           "certificateNumber": {
@@ -8455,6 +9825,77 @@
         },
         "type": "object"
       },
+      "Contract": {
+        "properties": {
+          "assetCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "documentName": {
+            "type": "string"
+          },
+          "documentUrl": {
+            "type": "string"
+          },
+          "endDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "monthlyFee": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "startDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ContractInput": {
+        "properties": {
+          "endDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "monthlyFee": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "startDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CostLine": {
         "properties": {
           "category": {
@@ -8584,6 +10025,17 @@
               "$ref": "#/components/schemas/AssignmentResourceResponse"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CreateCaptureSession": {
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -8900,6 +10352,27 @@
         ],
         "type": "object"
       },
+      "CreateLot": {
+        "properties": {
+          "invoiceNo": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LotLine"
+            },
+            "type": "array"
+          },
+          "purchaseDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "supplier": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CreateLtiRegistrationRequest": {
         "properties": {
           "allowedTargetHost": {
@@ -9042,6 +10515,23 @@
           "standard",
           "title"
         ],
+        "type": "object"
+      },
+      "CreatePrintJob": {
+        "properties": {
+          "assetIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "order": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "CreateProfileRequest": {
@@ -9941,6 +11431,49 @@
         },
         "type": "object"
       },
+      "Dashboard": {
+        "properties": {
+          "assetTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bookValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deployed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inRepair": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inStock": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "openIncidents": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recentEvents": {
+            "items": {
+              "$ref": "#/components/schemas/AssetEvent"
+            },
+            "type": "array"
+          },
+          "schoolsOnboarded": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schoolsTotal": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "DayCell": {
         "properties": {
           "code": {
@@ -10117,6 +11650,80 @@
         "properties": {
           "deleted": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "DepreciationReport": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DepreciationRow"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DepreciationSummary"
+          }
+        },
+        "type": "object"
+      },
+      "DepreciationRow": {
+        "properties": {
+          "accumulated": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "bookValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "monthly": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schoolName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DepreciationSummary": {
+        "properties": {
+          "accumulated": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bookValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "period": {
+            "type": "string"
+          },
+          "thisMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalCost": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -11156,6 +12763,83 @@
         },
         "type": "object"
       },
+      "Incident": {
+        "properties": {
+          "assetCode": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "assigneeName": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reportedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reporterName": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IncidentInput": {
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "photoCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IncidentPatch": {
+        "properties": {
+          "assigneeName": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "IpSecurityStatusResponse": {
         "properties": {
           "allowlisted": {
@@ -11863,6 +13547,64 @@
         ],
         "type": "object"
       },
+      "Lot": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "lineCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LotLine"
+            },
+            "type": "array"
+          },
+          "purchaseDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "supplier": {
+            "type": "string"
+          },
+          "totalCost": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "LotLine": {
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unitCost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warrantyMonths": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "LtiLaunchRequest": {
         "properties": {
           "nonce": {
@@ -12113,6 +13855,33 @@
         },
         "type": "object"
       },
+      "Minutes": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "fileUrl": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "movementId": {
+            "type": "string"
+          },
+          "signedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signerName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MissingReport": {
         "properties": {
           "className": {
@@ -12240,6 +14009,86 @@
           },
           "standardUnits": {
             "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "Movement": {
+        "properties": {
+          "assetCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "fromLabel": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "minutesId": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "signatureUrl": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "toLabel": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MovementInput": {
+        "properties": {
+          "assetIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "toName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MovementStatusChange": {
+        "properties": {
+          "status": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -12399,6 +14248,62 @@
               "type": "string"
             },
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "Onboard": {
+        "properties": {
+          "handoverDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardRow"
+            },
+            "type": "array"
+          },
+          "schoolId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OnboardResult": {
+        "properties": {
+          "created": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "skipped": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OnboardRow": {
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "seatNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "serial": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -12604,6 +14509,29 @@
         },
         "type": "object"
       },
+      "PageAsset": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PageResponseAttemptResponse": {
         "properties": {
           "hasNext": {
@@ -12732,6 +14660,17 @@
           "totalPages": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PairLabel": {
+        "properties": {
+          "assetCode": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -12995,6 +14934,21 @@
         },
         "type": "object"
       },
+      "PhotoView": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PlaceContentItemRequest": {
         "properties": {
           "contentItemId": {
@@ -13177,6 +15131,39 @@
         },
         "type": "object"
       },
+      "PrintJob": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "damagedCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "labelCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "order": {
+            "type": "string"
+          },
+          "pairedCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "printedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ProfileResponse": {
         "properties": {
           "address": {
@@ -13252,6 +15239,26 @@
             "type": "string"
           },
           "primaryEmail": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PublicAsset": {
+        "properties": {
+          "categoryName": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "schoolName": {
             "type": "string"
           },
           "status": {
@@ -14521,6 +16528,81 @@
         },
         "type": "object"
       },
+      "RoleUser": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "schoolNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Room": {
+        "properties": {
+          "cols": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "seatCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/Seat"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RoomInput": {
+        "properties": {
+          "cols": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "seatCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "RoomSummary": {
         "properties": {
           "accuracy": {
@@ -14823,6 +16905,43 @@
         ],
         "type": "object"
       },
+      "School": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "assetCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bookValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "contractCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onboardState": {
+            "type": "string"
+          },
+          "openIncidents": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "roomCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "SchoolContactResponse": {
         "properties": {
           "email": {
@@ -14953,6 +17072,24 @@
             "type": "string"
           },
           "userId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Seat": {
+        "properties": {
+          "assetIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seatNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "state": {
             "type": "string"
           }
         },
@@ -15484,6 +17621,56 @@
         },
         "type": "object"
       },
+      "SheetLink": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lastRunAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastStatus": {
+            "type": "string"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "tabs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SheetLinkInput": {
+        "properties": {
+          "schedule": {
+            "type": "string"
+          },
+          "tabs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ShiftCommand": {
         "properties": {
           "active": {
@@ -15903,6 +18090,21 @@
         },
         "type": "object"
       },
+      "StudentLoginLockResponse": {
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          },
+          "lockedUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StudentProgressRow": {
         "properties": {
           "answeredCount": {
@@ -16189,6 +18391,41 @@
           },
           "updatedAt": {
             "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Task": {
+        "properties": {
+          "dueAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "refId": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TaskPatch": {
+        "properties": {
+          "status": {
             "type": "string"
           }
         },
@@ -18854,6 +21091,1861 @@
         },
         "tags": [
           "admin-employee-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/activity-log": {
+      "get": {
+        "operationId": "listActivityLog",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseActivityPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/assets": {
+      "get": {
+        "operationId": "listAssets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "categoryId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schoolId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "roomId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lotId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ownership",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "warranty",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageAsset"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/assets/bulk": {
+      "post": {
+        "operationId": "bulkUpdateAssets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/assets/{id}": {
+      "delete": {
+        "operationId": "deleteAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      },
+      "get": {
+        "operationId": "getAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAsset"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      },
+      "patch": {
+        "operationId": "patchAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAsset"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/assets/{id}/events": {
+      "get": {
+        "operationId": "assetEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListAssetEvent"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/assets/{id}/photos": {
+      "get": {
+        "operationId": "assetPhotos",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPhotoView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      },
+      "post": {
+        "operationId": "addAssetPhoto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "photo": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "photo"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePhotoView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/audit-rounds": {
+      "get": {
+        "operationId": "listAuditRounds",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListAuditRound"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createAuditRound",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditRoundInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAuditRound"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/audit-rounds/{id}/finish": {
+      "post": {
+        "operationId": "finishAuditRound",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAuditRound"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/audit-scans": {
+      "post": {
+        "operationId": "recordAuditScan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditScanInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAuditRound"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/capture-sessions": {
+      "post": {
+        "operationId": "createCaptureSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCaptureSession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCaptureSession"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/capture-sessions/{id}": {
+      "get": {
+        "operationId": "getCaptureSession",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCaptureSession"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/capture-sessions/{id}/rows": {
+      "post": {
+        "operationId": "reportCaptureRow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureRowInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCaptureSession"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/categories": {
+      "get": {
+        "operationId": "listCategories",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListCategory"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/contracts": {
+      "get": {
+        "operationId": "listContracts",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListContract"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createContract",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseContract"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/contracts/{id}": {
+      "delete": {
+        "operationId": "deleteContract",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      },
+      "get": {
+        "operationId": "getContract",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseContract"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      },
+      "patch": {
+        "operationId": "patchContract",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseContract"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/contracts/{id}/document": {
+      "post": {
+        "operationId": "attachContractDocument",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseContract"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/dashboard": {
+      "get": {
+        "operationId": "getDashboard",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDashboard"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/depreciation/{period}": {
+      "get": {
+        "operationId": "getDepreciation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDepreciationReport"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/depreciation/{period}/close": {
+      "post": {
+        "operationId": "closeDepreciation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDepreciationReport"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/incidents": {
+      "get": {
+        "operationId": "listIncidents",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListIncident"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      },
+      "post": {
+        "operationId": "reportIncident",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseIncident"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/incidents/{id}": {
+      "get": {
+        "operationId": "getIncident",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseIncident"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      },
+      "patch": {
+        "operationId": "patchIncident",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseIncident"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/labels/pair": {
+      "post": {
+        "operationId": "pairLabel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairLabel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/lots": {
+      "get": {
+        "operationId": "listLots",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListLot"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createLot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLot"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/lots/{id}": {
+      "get": {
+        "operationId": "getLot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLot"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/minutes": {
+      "get": {
+        "operationId": "listMinutes",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListMinutes"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/movements": {
+      "get": {
+        "operationId": "listMovements",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListMovement"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createMovement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMovement"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/movements/{id}": {
+      "get": {
+        "operationId": "getMovement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMovement"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/movements/{id}/sign": {
+      "post": {
+        "operationId": "signMovement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "signerName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "minutes": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "signature": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "signature"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMovement"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/movements/{id}/status": {
+      "post": {
+        "operationId": "changeMovementStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMovement"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/onboard": {
+      "post": {
+        "operationId": "onboardAssets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Onboard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOnboardResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/print-jobs": {
+      "get": {
+        "operationId": "listPrintJobs",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPrintJob"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createPrintJob",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePrintJob"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePrintJob"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/print-jobs/{id}": {
+      "get": {
+        "operationId": "getPrintJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePrintJob"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/public/qr/{token}": {
+      "get": {
+        "operationId": "scanPublicQr",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePublicAsset"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "tags": [
+          "ams-public-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/qr/{token}": {
+      "get": {
+        "operationId": "getAssetByQr",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAsset"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-asset-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/role-users": {
+      "get": {
+        "operationId": "listRoleUsers",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListRoleUser"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/rooms/{id}": {
+      "delete": {
+        "operationId": "deleteRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      },
+      "get": {
+        "operationId": "getRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRoom"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      },
+      "patch": {
+        "operationId": "patchRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRoom"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/schools": {
+      "get": {
+        "operationId": "listSchools",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListSchool"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/schools/{id}": {
+      "get": {
+        "operationId": "getSchool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSchool"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/schools/{id}/rooms": {
+      "get": {
+        "operationId": "listRooms",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListRoom"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      },
+      "post": {
+        "operationId": "addMachineRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRoom"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-site-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/sheet-links": {
+      "get": {
+        "operationId": "listSheetLinks",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListSheetLink"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-admin-controller"
+        ]
+      },
+      "post": {
+        "operationId": "addSheetLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SheetLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSheetLink"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/sheet-links/{id}": {
+      "delete": {
+        "operationId": "deleteSheetLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "tags": [
+          "ams-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/tasks": {
+      "get": {
+        "operationId": "listTasks",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListTask"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/tasks/{id}": {
+      "patch": {
+        "operationId": "patchTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTask"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
         ]
       }
     },
@@ -25445,6 +29537,44 @@
         ]
       }
     },
+    "/api/v1/lms/classes/{classId}/students/{studentId}/login-lock": {
+      "get": {
+        "operationId": "loginLock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseStudentLoginLockResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-student-credential-controller"
+        ]
+      }
+    },
     "/api/v1/lms/classes/{classId}/students/{studentId}/reset-credential": {
       "post": {
         "operationId": "reset",
@@ -25472,6 +29602,44 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseStudentCredentialResetResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-student-credential-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/classes/{classId}/students/{studentId}/unlock": {
+      "post": {
+        "operationId": "unlock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseStudentLoginLockResponse"
                 }
               }
             },

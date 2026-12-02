@@ -95,7 +95,8 @@ public class RealtimeHub extends TextWebSocketHandler {
         });
     }
 
-    int subscriberCount(String topic) {
+    /** Lets a publisher skip building a costly frame when nobody follows {@code topic}. */
+    public int subscriberCount(String topic) {
         Set<Sub> subs = byTopic.get(topic);
         return subs == null ? 0 : subs.size();
     }

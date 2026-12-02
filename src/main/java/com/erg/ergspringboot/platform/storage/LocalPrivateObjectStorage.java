@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.timekeeping.internal.evidence;
+package com.erg.ergspringboot.platform.storage;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -23,14 +23,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Dev/default punch-photo store on local disk. URLs point at {@link #PHOTO_FILE_PATH} and carry an
+ * Dev/default private photo store on local disk. URLs point at {@link #PHOTO_FILE_PATH} and carry an
  * HMAC-SHA256 over key and expiry; the serving controller must call {@link #verify} before reading.
  */
 public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
 
     /** The one place the local photo-serving path is spelled; the controller maps this path. */
     public static final String PHOTO_FILE_PATH = "/api/v1/timekeeping/photos/file";
-    static final String KEY_PREFIX = "private/timekeeping/";
+    /** Punch selfies. */
+    public static final String KEY_PREFIX = "private/timekeeping/";
+    /** AMS asset photos ({@code ams/<tenant>/<yyyy>/<MM>/<uuid>.<ext>}). */
+    public static final String AMS_PREFIX = "ams/";
 
     private static final Logger log = LoggerFactory.getLogger(LocalPrivateObjectStorage.class);
 
@@ -114,7 +117,7 @@ public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
             if (Files.isSymbolicLink(target) || !target.toRealPath().startsWith(root.toRealPath())) {
                 throw new IllegalArgumentException("invalid punch photo key");
             }
-            String contentType = key.endsWith(".webp") ? "image/webp" : "image/jpeg";
+            String contentType = key.endsWith(".webp") ? "image/webp" : key.endsWith(".png") ? "image/png" : "image/jpeg";
             return Optional.of(new StoredPhoto(Files.readAllBytes(target), contentType));
         } catch (IOException exception) {
             throw new UncheckedIOException("cannot read punch photo", exception);
@@ -125,7 +128,7 @@ public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
     public record StoredPhoto(byte[] bytes, String contentType) {}
 
     private Path resolve(String key) {
-        if (key == null || !key.startsWith(KEY_PREFIX) || key.contains("..") || key.contains("\\")
+        if (key == null || !(key.startsWith(KEY_PREFIX) || key.startsWith(AMS_PREFIX)) || key.contains("..") || key.contains("\\")
                 || key.contains(":") || key.startsWith("/")) {
             throw new IllegalArgumentException("invalid punch photo key");
         }

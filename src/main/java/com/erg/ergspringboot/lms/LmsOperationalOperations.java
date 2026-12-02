@@ -25,6 +25,8 @@ public class LmsOperationalOperations {
     }
 
     public StudentCredentialResetResponse resetStudentCredential(UserAccessContext access, String classId, String studentId, String requestId, String ip, String userAgent) { return credentials.reset(access, classId, studentId, requestId, ip, userAgent); }
+    public StudentLoginLockResponse studentLoginLock(UserAccessContext access, String classId, String studentId) { return credentials.lockStatus(access, classId, studentId); }
+    public StudentLoginLockResponse unlockStudentLogin(UserAccessContext access, String classId, String studentId, String requestId, String ip, String userAgent) { return credentials.unlock(access, classId, studentId, requestId, ip, userAgent); }
 
     public SchoolClassTeachers classTeachers(String schoolId, UserAccessContext access) { return classTeachers.read(schoolId, access); }
     public List<String> replaceTeacherClasses(String schoolId, String teacherUserId, List<String> classIds, UserAccessContext access) { return classTeachers.replace(schoolId, teacherUserId, classIds, access); }

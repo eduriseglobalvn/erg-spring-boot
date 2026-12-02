@@ -1,0 +1,199 @@
+package com.erg.ergspringboot.lms.internal.attempt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.erg.ergspringboot.exception.ForbiddenException;
+import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy;
+import com.erg.ergspringboot.lms.internal.quiz.runtime.QuizAttemptGradingService;
+import com.erg.ergspringboot.lms.persistence.Attempt;
+import com.erg.ergspringboot.lms.persistence.AttemptAnswer;
+import com.erg.ergspringboot.lms.persistence.AttemptRepository;
+import com.erg.ergspringboot.platform.realtime.RealtimeChannel.Caller;
+import com.erg.ergspringboot.platform.realtime.RealtimeHub;
+import com.erg.ergspringboot.platform.realtime.RealtimeRejection;
+import com.erg.ergspringboot.platform.realtime.RealtimeSink;
+import com.erg.ergspringboot.platform.realtime.RealtimeSubscription;
+import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import com.erg.ergspringboot.platform.security.MethodAuthorizationEvaluator;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** Teacher live progress: who may follow it, what a row carries, and how a student's presence reaches it. */
+class AssignmentProgressRealtimeChannelTest {
+
+    private final AttemptRepository attempts = mock(AttemptRepository.class);
+    private final LmsAssignmentAccessPolicy policy = mock(LmsAssignmentAccessPolicy.class);
+    private final QuizAttemptGradingService grading = mock(QuizAttemptGradingService.class);
+    private final MethodAuthorizationEvaluator permissions = mock(MethodAuthorizationEvaluator.class);
+    private final RealtimeHub hub = mock(RealtimeHub.class);
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final AtomicLong now = new AtomicLong(1_000_000);
+    private final Clock clock = mock(Clock.class);
+    private final AssignmentProgressRealtimeChannel channel;
+
+    AssignmentProgressRealtimeChannelTest() {
+        when(clock.millis()).thenAnswer(call -> now.get());
+        when(grading.liveTally(any(), anyMap())).thenReturn(Optional.empty());
+        channel = new AssignmentProgressRealtimeChannel(attempts, policy, grading, permissions, hub, mapper, clock);
+    }
+
+    @Test
+    void callerWithoutTheProgressPermissionIsRefusedBeforeAnyRead() {
+        when(permissions.isAllowedAny(any(), any(String[].class))).thenReturn(false);
+
+        assertThatThrownBy(() -> channel.subscribe(teacher(), "asg-1", null, mock(RealtimeSink.class)))
+                .isInstanceOfSatisfying(RealtimeRejection.class, rejected -> assertThat(rejected.code()).isEqualTo("FORBIDDEN"));
+        verifyNoInteractions(attempts, policy);
+    }
+
+    @Test
+    void teacherOutsideTheAssignmentScopeSeesNotFound() {
+        when(permissions.isAllowedAny(any(), any(String[].class))).thenReturn(true);
+        when(policy.readableAssignment(eq("tenant-a"), eq("asg-1"), any())).thenThrow(new ForbiddenException("out of scope"));
+        RealtimeSink sink = mock(RealtimeSink.class);
+
+        assertThatThrownBy(() -> channel.subscribe(teacher(), "asg-1", null, sink))
+                .isInstanceOfSatisfying(RealtimeRejection.class, rejected -> assertThat(rejected.code()).isEqualTo("NOT_FOUND"));
+        verify(sink, never()).send(anyString());
+        verifyNoInteractions(attempts);
+    }
+
+    @Test
+    void allowedTeacherGetsASnapshotOfRunningAttemptsWithLiveCounts() throws Exception {
+        when(permissions.isAllowedAny(any(), any(String[].class))).thenReturn(true);
+        Attempt running = attempt("att-1", "in_progress");
+        when(attempts.findInProgressByAssignment("tenant-a", "asg-1")).thenReturn(List.of(running));
+        when(grading.liveTally(eq("ver-1"), anyMap())).thenReturn(Optional.of(new QuizAttemptGradingService.LiveTally(1, 1, 10)));
+        RealtimeSink sink = mock(RealtimeSink.class);
+
+        RealtimeSubscription subscription = channel.subscribe(teacher(), "asg-1", null, sink);
+
+        assertThat(subscription).isSameAs(RealtimeSubscription.NONE);
+        ArgumentCaptor<String> frame = ArgumentCaptor.forClass(String.class);
+        verify(sink).send(frame.capture());
+        JsonNode sent = mapper.readTree(frame.getValue());
+        assertThat(sent.path("topic").asString()).isEqualTo("progress:asg-1");
+        assertThat(sent.path("type").asString()).isEqualTo("snapshot");
+        JsonNode row = sent.path("data").path("rows").get(0);
+        assertThat(row.path("studentId").asString()).isEqualTo("stu-1");
+        assertThat(row.path("answered").asInt()).isEqualTo(2);
+        assertThat(row.path("correct").asInt()).isEqualTo(1);
+        assertThat(row.path("wrong").asInt()).isEqualTo(1);
+        assertThat(row.path("total").asInt()).isEqualTo(10);
+        assertThat(row.path("connected").asBoolean()).isFalse();
+    }
+
+    @Test
+    void attemptWritesCostNothingWhileNoTeacherFollows() {
+        when(hub.subscriberCount("progress:asg-1")).thenReturn(0);
+
+        channel.attemptChanged(attempt("att-1", "in_progress"));
+
+        verify(hub, never()).publishAfterCommit(anyString(), anyString(), any());
+        verifyNoInteractions(grading);
+    }
+
+    @Test
+    void attemptWritePublishesTheRowAfterCommitWhenFollowed() {
+        when(hub.subscriberCount("progress:asg-1")).thenReturn(1);
+        when(grading.liveTally(eq("ver-1"), anyMap())).thenReturn(Optional.of(new QuizAttemptGradingService.LiveTally(2, 0, 10)));
+
+        channel.attemptChanged(attempt("att-1", "submitted"));
+
+        ArgumentCaptor<Object> row = ArgumentCaptor.forClass(Object.class);
+        verify(hub).publishAfterCommit(eq("progress:asg-1"), eq("row"), row.capture());
+        assertThat(asRow(row.getValue())).containsEntry("status", "submitted").containsEntry("correct", 2)
+                .containsEntry("connected", false);
+    }
+
+    @Test
+    void studentPresenceIsPushedOnJoinHideAndLeaveButThrottledInBetween() throws Exception {
+        Attempt running = attempt("att-1", "in_progress");
+
+        RealtimeSubscription presence = channel.studentJoined(running, mapper.readTree("{\"index\":3,\"hidden\":false}"));
+        Map<String, Object> joined = lastPublished();
+        assertThat(joined).containsEntry("connected", true).containsEntry("index", 3).containsEntry("hidden", false);
+
+        clearInvocations(hub);
+        now.addAndGet(200);
+        presence.onMessage("presence", mapper.readTree("{\"index\":4,\"hidden\":false}"));
+        verify(hub, never()).publish(anyString(), anyString(), any());
+
+        presence.onMessage("presence", mapper.readTree("{\"index\":4,\"hidden\":true}"));
+        assertThat(lastPublished()).containsEntry("hidden", true).containsEntry("index", 4);
+
+        clearInvocations(hub);
+        presence.onMessage("presence", mapper.readTree("{\"index\":-5,\"hidden\":true}"));
+        now.addAndGet(5_000);
+        presence.onMessage("presence", mapper.readTree("{\"index\":9999,\"hidden\":true}"));
+        assertThat(lastPublished()).containsEntry("index", 4);
+
+        presence.onClose();
+        assertThat(lastPublished()).containsEntry("connected", false).containsEntry("studentId", "stu-1");
+    }
+
+    @Test
+    void secondTabKeepsTheStudentConnectedUntilBothClose() throws Exception {
+        Attempt running = attempt("att-1", "in_progress");
+        RealtimeSubscription first = channel.studentJoined(running, null);
+        RealtimeSubscription second = channel.studentJoined(running, null);
+        clearInvocations(hub);
+
+        first.onClose();
+        verify(hub, never()).publish(anyString(), anyString(), any());
+        second.onClose();
+        assertThat(lastPublished()).containsEntry("connected", false);
+    }
+
+    private Map<String, Object> lastPublished() {
+        ArgumentCaptor<Object> row = ArgumentCaptor.forClass(Object.class);
+        verify(hub, org.mockito.Mockito.atLeastOnce()).publish(eq("progress:asg-1"), eq("row"), row.capture());
+        return asRow(row.getAllValues().get(row.getAllValues().size() - 1));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asRow(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    private static Caller teacher() {
+        return new Caller(new ErgPrincipal("usr-t", "s-1", "tenant-a", List.of("teacher"),
+                List.of("lms.assignment.progress.read"), List.of(), List.of(), "staff", "teacher", Map.of()), null);
+    }
+
+    private static Attempt attempt(String id, String status) {
+        Attempt attempt = new Attempt();
+        attempt.setId(id);
+        attempt.setAssignmentId("asg-1");
+        attempt.setStudentId("stu-1");
+        attempt.setStatus(status);
+        attempt.setQuizVersionId("ver-1");
+        attempt.setTotalQuestions(10);
+        attempt.setAnswers(Map.of("q1", answer("b"), "q2", answer("a")));
+        return attempt;
+    }
+
+    private static AttemptAnswer answer(String choiceId) {
+        AttemptAnswer answer = new AttemptAnswer();
+        answer.setAnswer(Map.of("choiceId", choiceId));
+        return answer;
+    }
+}

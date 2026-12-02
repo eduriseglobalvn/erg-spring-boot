@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.timekeeping.internal.evidence;
 
+import com.erg.ergspringboot.platform.storage.PrivateObjectStorage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
