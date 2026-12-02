@@ -25,6 +25,7 @@ import com.erg.ergspringboot.common.request.quiz.AssignmentRequests.StudentGroup
 import com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateAssignmentRequest;
 import com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateRecipientsRequest;
 import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.CreateAssignmentResponse;
+import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.ReassignPreview;
 import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.StudentGroupResponse;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.lms.internal.core.LmsAssignmentCommandService;
@@ -67,6 +68,10 @@ public class LmsOperations {
 
     public ManualReviewResponse manualAnswers(String attemptId, UserAccessContext access) {
         return legacy.manualAnswers(attemptId, access);
+    }
+
+    public ReassignPreview reassignPreview(UserAccessContext access, String classId, String quizId, String title) {
+        return assignments.reassignPreview(access, classId, quizId, title);
     }
 
     public CreateAssignmentResponse createAssignment(UserAccessContext access, String idempotencyKey,

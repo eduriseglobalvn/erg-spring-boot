@@ -2,6 +2,7 @@ package com.erg.ergspringboot.lms.internal.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.erg.ergspringboot.common.response.quiz.AssignmentResponses.ReassignPreview;
 import com.erg.ergspringboot.config.PostgreSqlTestDatabase;
 import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.Classroom;
@@ -25,7 +26,8 @@ import org.testcontainers.DockerClientFactory;
 
 /** {@link AssignmentReassignNaming#number} against the real database, one committed create per call (owner rule 02/12/2026). */
 @ActiveProfiles("test")
-@SpringBootTest(properties = "erg.quiz.media.signing-secret=lms-reassign-naming-test-signing-secret-0123456789")
+// The media signing key comes from the test profile (application.yml), not a literal here.
+@SpringBootTest
 @EnabledIf("postgresAvailable")
 class AssignmentReassignNamingIntegrationTest {
     private static final String TENANT = "tenant-reassign-naming";
@@ -95,6 +97,29 @@ class AssignmentReassignNamingIntegrationTest {
         assertThat(title(visible)).isEqualTo(BASE);
         assertThat(title(archived)).isEqualTo(BASE);
         assertThat(title(draft)).isEqualTo(BASE);
+    }
+
+    @Test
+    void previewMatchesWhatTheNextCreateDoesAndWritesNothing() {
+        String classId = seedClass();
+        assertThat(preview(classId)).isEqualTo(new ReassignPreview(0, null, null));
+        String first = create(classId, 1);
+
+        assertThat(preview(classId)).isEqualTo(new ReassignPreview(1, BASE + " 2", BASE + " 1"));
+        assertThat(title(first)).isEqualTo(BASE);
+
+        create(classId, 2);
+        String third = create(classId, 3);
+        update(third, null, "archived");
+        // Two visible ("1", "2"), an archived "3" no longer counts: the next is 3, nothing is renamed.
+        assertThat(preview(classId)).isEqualTo(new ReassignPreview(2, BASE + " 3", null));
+        assertThat(title(create(classId, 4))).isEqualTo(BASE + " 3");
+    }
+
+    private ReassignPreview preview(String classId) {
+        ReassignPreview[] out = new ReassignPreview[1];
+        inTenant(() -> tx.executeWithoutResult(s -> out[0] = naming.preview(TENANT, classId, QUIZ, BASE)));
+        return out[0];
     }
 
     /** The create path: number the unsaved assignment, then persist it, in one transaction. */

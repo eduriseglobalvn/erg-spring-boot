@@ -5400,6 +5400,32 @@
         },
         "type": "object"
       },
+      "ApiResponseReassignPreview": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReassignPreview"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseRecentPunch": {
         "properties": {
           "data": {
@@ -15796,6 +15822,21 @@
           },
           "shared": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ReassignPreview": {
+        "properties": {
+          "earlierCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "firstRenamedTo": {
+            "type": "string"
+          },
+          "nextTitle": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -29985,6 +30026,52 @@
         },
         "tags": [
           "lms-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/classes/{classId}/assignments/reassign-preview": {
+      "get": {
+        "operationId": "reassignPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quizId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReassignPreview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-assignment-controller"
         ]
       }
     },
