@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.timekeeping.internal.evidence;
+package com.erg.ergspringboot.platform.storage;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -20,7 +20,7 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
  * Punch photos in their own private R2/S3 bucket. Deliberately separate from the lcms media bucket,
  * which is served publicly; this one has no public domain and is read only through presigned GETs.
  */
-final class R2PrivateObjectStorage implements PrivateObjectStorage, AutoCloseable {
+public final class R2PrivateObjectStorage implements PrivateObjectStorage, AutoCloseable {
 
     private final S3Client client;
     private final S3Presigner presigner;

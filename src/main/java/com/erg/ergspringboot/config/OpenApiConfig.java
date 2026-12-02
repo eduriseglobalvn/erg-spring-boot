@@ -34,7 +34,8 @@ public class OpenApiConfig {
             AccessRule.publicFor("POST", "/api/v1/auth/login", "/api/v1/auth/refresh"),
             AccessRule.publicFor("GET", "/api/v1/auth/login", "/oauth2/**", "/login/oauth2/**"),
             AccessRule.publicFor("PUT", "/api/v1/lcms/media/upload/quiz-media/**"),
-            AccessRule.publicFor("GET", "/api/v1/timekeeping/photos/file")
+            AccessRule.publicFor("GET", "/api/v1/timekeeping/photos/file"),
+            AccessRule.publicFor("GET", "/api/v1/ams/public/qr/*")
     );
 
     /** Unversioned duplicates of the v1 content/curriculum API, kept only for compatibility. */

@@ -1,10 +1,10 @@
-package com.erg.ergspringboot.timekeeping.internal.evidence;
+package com.erg.ergspringboot.platform.storage;
 
 import java.net.URI;
 import java.time.Duration;
 
-/** Private object store for punch selfies: nothing in it is ever publicly readable, reads go through short-lived URLs. */
-interface PrivateObjectStorage {
+/** Private object store (punch selfies, AMS asset photos): nothing in it is ever publicly readable, reads go through short-lived URLs. */
+public interface PrivateObjectStorage {
 
     void put(String key, byte[] bytes, String contentType);
 

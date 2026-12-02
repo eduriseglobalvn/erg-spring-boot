@@ -8,6 +8,7 @@ account.self.recovery_email.update
 account.self.sessions.read
 account.self.update
 admin.workspace.access
+ams.read
 audit.export
 audit.read
 content.resource.read
@@ -320,4 +321,47 @@ crm.school.create
 crm.school.read
 crm.workspace.access
 profile.self
+
+## role_ams_admin
+account.self.password.change
+account.self.read
+account.self.recovery_email.update
+account.self.sessions.read
+account.self.update
+ams.admin
+ams.delete
+ams.finance
+ams.manage
+ams.read
+ams.workspace.access
+profile.self
+timekeeping.approve
+timekeeping.self
+
+## role_ams_manager
+account.self.password.change
+account.self.read
+account.self.recovery_email.update
+account.self.sessions.read
+account.self.update
+ams.delete
+ams.finance
+ams.manage
+ams.read
+ams.workspace.access
+profile.self
+timekeeping.approve
+timekeeping.self
+
+## role_ams_staff
+account.self.password.change
+account.self.read
+account.self.recovery_email.update
+account.self.sessions.read
+account.self.update
+ams.manage
+ams.read
+ams.workspace.access
+profile.self
+timekeeping.self
 
