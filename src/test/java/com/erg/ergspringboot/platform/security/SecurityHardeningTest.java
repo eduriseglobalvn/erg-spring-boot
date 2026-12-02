@@ -157,6 +157,27 @@ class SecurityHardeningTest {
     }
 
     @Test
+    void socketHandshakeAuthenticatesFromTheSubprotocolTokenOnlyOnTheSocketPath() throws Exception {
+        ErgAuthenticationFilter filter = new ErgAuthenticationFilter(principalService, new ErgSecurityProperties());
+        ErgPrincipal principal = new ErgPrincipal("teacher-1", "session-1", "erg", List.of("teacher"),
+                List.of(), List.of(), List.of("lms"), "erg", "user", Map.of());
+        when(principalService.resolveTenantId("socket-token")).thenReturn(Optional.of("erg"));
+        when(principalService.fromBearerTokenForResolvedTenant("socket-token", "erg")).thenReturn(Optional.of(principal));
+        MockHttpServletRequest upgrade = new MockHttpServletRequest("GET", "/ws");
+        upgrade.addHeader("Sec-WebSocket-Protocol", "erg, bearer.socket-token");
+
+        filter.doFilter(upgrade, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).isEqualTo(principal);
+
+        SecurityContextHolder.clearContext();
+        MockHttpServletRequest api = new MockHttpServletRequest("GET", "/api/v1/lms/classes");
+        api.addHeader("Sec-WebSocket-Protocol", "erg, bearer.socket-token");
+        filter.doFilter(api, new MockHttpServletResponse(), new MockFilterChain());
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
     void bffModeRejectsBearerTransportInsteadOfMixingTokenAndCookieSessions() throws Exception {
         ErgAuthenticationFilter filter = new ErgAuthenticationFilter(
                 principalService, new ErgSecurityProperties(), true);

@@ -16,16 +16,21 @@ import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 import org.springframework.web.socket.server.HandshakeInterceptor;
+import org.springframework.web.socket.server.support.DefaultHandshakeHandler;
 
 /**
- * Registers {@code /ws}. The upgrade request passes the normal security filter chain (session cookie), so the
- * interceptor only copies the authenticated caller into the socket; each channel checks access per topic.
+ * Registers {@code /ws}. The upgrade request passes the normal security filter chain. A browser cannot send the
+ * {@code Authorization} header on it, so the access token rides in the subprotocol list ({@code erg},
+ * {@code bearer.<token>}) and the server answers {@code erg}: a browser drops a socket whose answer names no protocol
+ * it offered. The interceptor only copies the authenticated caller into the socket; each channel checks access per
+ * topic.
  */
 @Configuration
 @EnableWebSocket
 public class RealtimeSocketConfig implements WebSocketConfigurer {
 
     public static final String PATH = "/ws";
+    public static final String PROTOCOL = "erg";
 
     private final RealtimeHub hub;
     private final ErgHttpProperties http;
@@ -39,7 +44,10 @@ public class RealtimeSocketConfig implements WebSocketConfigurer {
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         String[] origins = Arrays.stream(String.valueOf(http.getCors().getAllowedOrigins()).split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new);
+        DefaultHandshakeHandler handshake = new DefaultHandshakeHandler();
+        handshake.setSupportedProtocols(PROTOCOL);
         registry.addHandler(hub, PATH)
+                .setHandshakeHandler(handshake)
                 .addInterceptors(new CallerInterceptor())
                 .setAllowedOriginPatterns(origins);
     }

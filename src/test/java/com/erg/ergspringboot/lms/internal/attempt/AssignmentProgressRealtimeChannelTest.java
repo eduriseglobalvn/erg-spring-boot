@@ -27,6 +27,7 @@ import com.erg.ergspringboot.platform.realtime.RealtimeSubscription;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.MethodAuthorizationEvaluator;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,12 +48,39 @@ class AssignmentProgressRealtimeChannelTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final AtomicLong now = new AtomicLong(1_000_000);
     private final Clock clock = mock(Clock.class);
+    private final MemoryActivityStore activity = new MemoryActivityStore();
     private final AssignmentProgressRealtimeChannel channel;
 
     AssignmentProgressRealtimeChannelTest() {
         when(clock.millis()).thenAnswer(call -> now.get());
         when(grading.liveTally(any(), anyMap())).thenReturn(Optional.empty());
-        channel = new AssignmentProgressRealtimeChannel(attempts, policy, grading, permissions, hub, mapper, clock);
+        channel = new AssignmentProgressRealtimeChannel(attempts, policy, grading, permissions, hub, mapper, activity, clock);
+    }
+
+    /** The store without Postgres: same transitions, rows kept in memory. */
+    static final class MemoryActivityStore extends AttemptActivityStore {
+        final Map<String, AttemptActivity> rows = new java.util.HashMap<>();
+
+        MemoryActivityStore() {
+            super(null, null, null);
+        }
+
+        @Override
+        public Optional<AttemptActivity> record(Attempt attempt, java.util.function.Consumer<AttemptActivity> change) {
+            AttemptActivity row = rows.computeIfAbsent(attempt.getId(), id ->
+                    new AttemptActivity(id, "tenant-a", attempt.getAssignmentId(), attempt.getStudentId()));
+            change.accept(row);
+            List<Map<String, Object>> log = new java.util.ArrayList<>(row.log);
+            log.addAll(row.added);
+            row.log = log;
+            row.added.clear();
+            return Optional.of(row);
+        }
+
+        @Override
+        public Map<String, AttemptActivity> byAssignment(String tenantId, String assignmentId) {
+            return Map.copyOf(rows);
+        }
     }
 
     @Test
@@ -112,26 +140,77 @@ class AssignmentProgressRealtimeChannelTest {
     }
 
     @Test
-    void attemptWritesCostNothingWhileNoTeacherFollows() {
+    void attemptWritesAreLoggedButNotPushedWhileNoTeacherFollows() {
         when(hub.subscriberCount("progress:asg-1")).thenReturn(0);
+        when(grading.liveTally(eq("ver-1"), anyMap())).thenReturn(Optional.of(new QuizAttemptGradingService.LiveTally(1, 0, 10, "c---------")));
 
         channel.attemptChanged(attempt("att-1", "in_progress"));
 
-        verify(hub, never()).publishAfterCommit(anyString(), anyString(), any());
-        verifyNoInteractions(grading);
+        verify(hub, never()).publish(anyString(), anyString(), any());
+        assertThat(activity.rows.get("att-1").log()).extracting(entry -> entry.get("t"), entry -> entry.get("q"))
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("answer", 1));
     }
 
     @Test
-    void attemptWritePublishesTheRowAfterCommitWhenFollowed() {
+    void attemptWritePublishesTheRowWhenFollowedAndLogsTheHandInOnce() {
         when(hub.subscriberCount("progress:asg-1")).thenReturn(1);
         when(grading.liveTally(eq("ver-1"), anyMap())).thenReturn(Optional.of(new QuizAttemptGradingService.LiveTally(2, 0, 10, "cc--------")));
 
         channel.attemptChanged(attempt("att-1", "submitted"));
+        channel.attemptChanged(attempt("att-1", "submitted"));
 
         ArgumentCaptor<Object> row = ArgumentCaptor.forClass(Object.class);
-        verify(hub).publishAfterCommit(eq("progress:asg-1"), eq("row"), row.capture());
+        verify(hub, org.mockito.Mockito.times(2)).publish(eq("progress:asg-1"), eq("row"), row.capture());
         assertThat(asRow(row.getValue())).containsEntry("status", "submitted").containsEntry("correct", 2)
                 .containsEntry("marks", "cc--------").containsEntry("connected", false);
+        assertThat(activity.rows.get("att-1").log()).extracting(entry -> entry.get("t"))
+                .containsExactly("answer", "answer", "submit");
+    }
+
+    @Test
+    void openedTwiceAndLeftTheTabThreeTimesIsCountedSo() throws Exception {
+        Attempt running = attempt("att-1", "in_progress");
+
+        RealtimeSubscription first = channel.studentJoined(running, mapper.readTree("{\"index\":0,\"hidden\":false,\"openId\":\"load-1\"}"));
+        leaveAndComeBack(first, 2_000);
+        // The socket drops and the same page load reconnects: not a new open.
+        first.onClose();
+        first = channel.studentJoined(running, mapper.readTree("{\"index\":0,\"hidden\":false,\"openId\":\"load-1\"}"));
+        leaveAndComeBack(first, 3_000);
+        // pagehide: the hide that comes with closing the page is not a tab leave.
+        first.onMessage("presence", mapper.readTree("{\"index\":0,\"hidden\":true,\"leaving\":true}"));
+        first.onClose();
+
+        RealtimeSubscription second = channel.studentJoined(running, mapper.readTree("{\"index\":0,\"hidden\":false,\"openId\":\"load-2\"}"));
+        leaveAndComeBack(second, 5_000);
+
+        AttemptActivity counted = activity.rows.get("att-1");
+        assertThat(counted.opens()).isEqualTo(2);
+        assertThat(counted.tabLeaves()).isEqualTo(3);
+        assertThat(counted.awayMs()).isEqualTo(10_000);
+        assertThat(counted.hiddenSince()).isNull();
+        assertThat(lastPublished()).containsEntry("opens", 2).containsEntry("tabLeaves", 3).containsEntry("leftAt", null);
+        assertThat(counted.log()).extracting(entry -> entry.get("t")).containsExactly(
+                "open", "hide", "back", "drop", "hide", "back", "close", "open", "hide", "back");
+    }
+
+    @Test
+    void aLeaveGoingOnShowsWhenItStarted() throws Exception {
+        RealtimeSubscription page = channel.studentJoined(attempt("att-1", "in_progress"),
+                mapper.readTree("{\"index\":0,\"hidden\":false,\"openId\":\"load-1\"}"));
+        now.addAndGet(5_000);
+        Instant left = Instant.ofEpochMilli(now.get());
+
+        page.onMessage("presence", mapper.readTree("{\"index\":0,\"hidden\":true}"));
+
+        assertThat(lastPublished()).containsEntry("leftAt", left.toString()).containsEntry("tabLeaves", 0);
+    }
+
+    private void leaveAndComeBack(RealtimeSubscription page, long awayMs) throws Exception {
+        now.addAndGet(5_000);
+        page.onMessage("presence", mapper.readTree("{\"index\":0,\"hidden\":true}"));
+        now.addAndGet(awayMs);
+        page.onMessage("presence", mapper.readTree("{\"index\":0,\"hidden\":false}"));
     }
 
     @Test
