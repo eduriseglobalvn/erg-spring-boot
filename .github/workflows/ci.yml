@@ -299,6 +299,22 @@ jobs:
           name: dependency-report
           path: reports
 
+  ops-bot:
+    name: Ops bot (Go vet and tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The runner image ships Go; the bot uses the standard library only.
+      - name: Vet, test and build
+        working-directory: ops/bot
+        run: |
+          go version
+          test -z "$(gofmt -l .)" || { gofmt -d .; echo "::error::run gofmt on ops/bot"; exit 1; }
+          go vet ./...
+          go test ./...
+          CGO_ENABLED=0 go build -o /dev/null .
+
   # The proof tested-before looks for: written only when every gate above passed on this tree.
   record-tree:
     name: Record the tested tree

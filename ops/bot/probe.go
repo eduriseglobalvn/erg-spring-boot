@@ -84,12 +84,15 @@ func checkReady(ctx context.Context, client *http.Client, target string) error {
 }
 
 // ipv4Client dials IPv4 only, on a connection of its own.
-func ipv4Client(timeout time.Duration) *http.Client {
+func ipv4Client(timeout time.Duration) *http.Client { return familyClient("tcp4", timeout) }
+
+// familyClient dials one address family ("tcp4", "tcp6", or "tcp" for either) and never reuses a connection.
+func familyClient(network string, timeout time.Duration) *http.Client {
 	dialer := &net.Dialer{Timeout: timeout}
 	return &http.Client{Timeout: timeout, Transport: &http.Transport{
 		DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "tcp4", addr)
+			return dialer.DialContext(ctx, network, addr)
 		},
 	}}
 }
