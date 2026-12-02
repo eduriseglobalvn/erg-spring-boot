@@ -55,12 +55,12 @@ import tools.jackson.databind.ObjectMapper;
 public class GameRoomService {
 
     /** Kinds the game cannot grade on its own. */
-    static final Set<String> FILTERED_KINDS = Set.of("essay", "likert_scale");
+    static final Set<String> FILTERED_KINDS = Set.of("essay", "likert_scale", "judgement_matrix");
     private static final int MAX_JOIN_FAILURES = 5;
     static final int ROSTER_LIMIT = 500;
     /** The same rule as {@code loadQuestions}: what a room can actually play. */
     static final String PLAYABLE_SQL = """
-             qq.kind not in ('essay', 'likert_scale') and qq.grading_policy = 'auto'
+             qq.kind not in ('essay', 'likert_scale', 'judgement_matrix') and qq.grading_policy = 'auto'
              and qq.answer_key is not null and qq.answer_key::text <> '{}'
             """;
 

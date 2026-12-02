@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /**
  * What the class log needs from the published timetable. Declared here and implemented by the calendar module,
@@ -34,6 +35,13 @@ public interface LessonScheduleReadPort {
 
     /** Published slots of one class (any subject), days {@code from}..{@code to} inclusive. */
     List<LessonSlot> classSlots(String tenantId, String classId, LocalDate from, LocalDate to);
+
+    /**
+     * Events of the days {@code from}..{@code to} that were entered into the timetable only after their teaching day was
+     * over (a school that starts using the system mid-year and back-fills its timetable). Nobody could have reported them
+     * on time, so the class log counts them neither as missing nor as late.
+     */
+    Set<String> backfilledEventIds(String tenantId, LocalDate from, LocalDate to);
 
     /** Published slots of every class of the tenant (with their MAIN teachers), days {@code from}..{@code to} inclusive. */
     List<LessonSlot> publishedWeekSlots(String tenantId, LocalDate from, LocalDate to);

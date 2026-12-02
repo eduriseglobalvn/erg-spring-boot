@@ -1,7 +1,8 @@
 # Legacy outbox cutover
 
-The custom V66 outbox remains only for the two legacy mail event types
-`ACCOUNT_TEACHER_INVITE` and `ACCOUNT_RECOVERY_CODE`. Calendar and future
+The custom V66 outbox remains only for the account mail event types
+`ACCOUNT_TEACHER_INVITE` and `ACCOUNT_RECOVERY_CODE`, plus
+`ACCOUNT_CREDENTIAL_RESET` and `ACCOUNT_PASSWORD_CHANGED`. Calendar and future
 business module events belong exclusively to Spring Modulith's Event
 Publication Registry; never publish one logical event to both mechanisms.
 

@@ -31,6 +31,9 @@ public class LessonLogCommandUseCase {
 
     public record AttendanceMark(String studentId, String status) {}
 
+    /** Lessons one period may cover; also keeps the stored list within its column. */
+    static final int MAX_LESSONS = 10;
+
     private final LessonScheduleReadPort schedule;
     private final LessonLogReader reader;
     private final LessonLogEntryRepository entries;
@@ -54,11 +57,11 @@ public class LessonLogCommandUseCase {
     /** Sets the actual period and comment of one period; creates the entry on the first edit and logs every changed field. */
     @Transactional
     public LessonLogPeriod update(String tenantId, String actorId, String eventId, String date, int periodNo,
-                                  int actualPeriod, String comment, Integer expectedVersion) {
+                                  int actualPeriod, List<Integer> extraPeriods, String comment, Integer expectedVersion) {
         LocalDate day = LessonLogQueryUseCase.date(date);
         Row row = ownPeriod(tenantId, actorId, eventId, day, periodNo);
         // The lesson log has no time gate: a teacher may fill it before the period. Only attendance waits for the period.
-        LessonLogEntry entry = apply(tenantId, actorId, row, actualPeriod, comment, expectedVersion, false);
+        LessonLogEntry entry = apply(tenantId, actorId, row, actualPeriod, extraPeriods, comment, expectedVersion, false);
         return reader.refreshed(tenantId, row, entry);
     }
 
@@ -84,7 +87,7 @@ public class LessonLogCommandUseCase {
             entry.setStatus("CONFIRMED");
             entry.setConfirmedAt(now);
             entry.setConfirmedBy(actorId);
-            entry.setLate(isLate(p.date(), now));
+            entry.setLate(!p.backfilled() && isLate(p.date(), now));
             entries.save(entry);
             confirmedNow.add(row);
             confirmedAny = true;
@@ -101,20 +104,20 @@ public class LessonLogCommandUseCase {
             if (isConfirmed) confirmed++;
         }
         return new LessonLogStats(taught, confirmed, (int) rows.stream()
-                .filter(r -> r.period().happened() && !"CONFIRMED".equals(r.period().status()) && !confirmedNow.contains(r)).count());
+                .filter(r -> r.period().owed() && !confirmedNow.contains(r)).count());
     }
 
     /** Saves the attendance of a period and its actual period/comment in one transaction. */
     @Transactional
     public LessonLogPeriod saveAttendanceAndLog(String tenantId, String actorId, String eventId, String date, int periodNo,
-                                                List<AttendanceMark> records, int actualPeriod, String comment,
-                                                Integer expectedVersion) {
+                                                List<AttendanceMark> records, int actualPeriod, List<Integer> extraPeriods,
+                                                String comment, Integer expectedVersion) {
         LocalDate day = LessonLogQueryUseCase.date(date);
         Row row = ownPeriod(tenantId, actorId, eventId, day, periodNo);
         if (!records.isEmpty()) requireStarted(row, periodNo);
         if (monthLock.isClosed(tenantId, YearMonth.from(day))) throw LessonLogException.monthClosed();
         // Validate the log fields first so a bad actual period cannot leave half of the attendance saved.
-        checkActual(tenantId, row, actualPeriod);
+        checkActual(tenantId, row, actualPeriod, extraPeriods);
         LessonSlot slot = row.slot();
         if (!records.isEmpty()) {
             // The students must belong to the class (one query), then one insert-on-conflict for the whole period.
@@ -123,7 +126,7 @@ public class LessonLogCommandUseCase {
                     records.stream().map(m -> new LmsAcademicRecordOperations.AttendanceMark(m.studentId(), m.status())).toList());
         }
         // Month lock and actual period were validated above for this same row; the entry is returned, not reloaded.
-        LessonLogEntry entry = apply(tenantId, actorId, row, actualPeriod, comment, expectedVersion, true);
+        LessonLogEntry entry = apply(tenantId, actorId, row, actualPeriod, extraPeriods, comment, expectedVersion, true);
         // Absentees changed with the marks, so they are read again for this one period.
         return reader.refreshed(tenantId, row, entry);
     }
@@ -141,19 +144,29 @@ public class LessonLogCommandUseCase {
         if (!LessonLogReader.started(row.slot(), periodNo, clock.instant())) throw LessonLogException.periodNotHappened();
     }
 
-    private void checkActual(String tenantId, Row row, int actualPeriod) {
+    private void checkActual(String tenantId, Row row, int actualPeriod, List<Integer> extraPeriods) {
         int max = reader.frameworkSize(tenantId, row.slot());
-        if (actualPeriod < 1 || (max > 0 && actualPeriod > max)) {
+        List<Integer> all = new ArrayList<>(List.of(actualPeriod));
+        if (extraPeriods != null) all.addAll(extraPeriods);
+        if (all.size() > MAX_LESSONS || all.stream().anyMatch(p -> p == null || p < 1 || (max > 0 && p > max))) {
             throw LessonLogException.actualPeriodOutOfRange(Math.max(max, 1));
         }
     }
 
+    /** The further lessons as stored: ascending, without repeats or the first lesson; null when there is none. */
+    static String stored(int actualPeriod, List<Integer> extraPeriods) {
+        String joined = extraPeriods.stream().filter(p -> p != actualPeriod).distinct().sorted()
+                .map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+        return joined.isEmpty() ? null : joined;
+    }
+
     /** Applies the edit and returns the entry now in effect; {@code validated} skips the month-lock and actual-period checks already done. */
-    private LessonLogEntry apply(String tenantId, String actorId, Row row, int actualPeriod, String rawComment, Integer expectedVersion,
+    private LessonLogEntry apply(String tenantId, String actorId, Row row, int actualPeriod, List<Integer> extraPeriods,
+                                 String rawComment, Integer expectedVersion,
                                  boolean validated) {
         LessonLogPeriod p = row.period();
         if (!validated && monthLock.isClosed(tenantId, YearMonth.from(p.date()))) throw LessonLogException.monthClosed();
-        if (!validated) checkActual(tenantId, row, actualPeriod);
+        if (!validated) checkActual(tenantId, row, actualPeriod, extraPeriods);
         if (expectedVersion != null && expectedVersion != p.version()) throw LessonLogException.staleVersion();
         String comment = normalize(rawComment);
 
@@ -163,13 +176,19 @@ public class LessonLogCommandUseCase {
         String oldComment = p.comment();
         boolean actualChanged = actualPeriod != p.actualPeriod();
         boolean commentChanged = !Objects.equals(comment, oldComment);
-        if (!isNew && !actualChanged && !commentChanged) return entry;
+        // null keeps the further lessons: a client from before several lessons per period (or a queued offline save) omits them
+        String oldExtra = entry.getExtraPeriods();
+        String extra = extraPeriods == null ? oldExtra : stored(actualPeriod, extraPeriods);
+        boolean extraChanged = !Objects.equals(extra, oldExtra);
+        if (!isNew && !actualChanged && !commentChanged && !extraChanged) return entry;
 
         entry.setActualPeriod(actualPeriod);
+        entry.setExtraPeriods(extra);
         entry.setComment(comment);
         LessonLogEntry saved = entries.saveAndFlush(entry);
         List<LessonLogChange> log = new ArrayList<>();
         if (actualChanged) log.add(change(tenantId, saved, actorId, "actualPeriod", oldActual, String.valueOf(actualPeriod)));
+        if (extraChanged) log.add(change(tenantId, saved, actorId, "extraPeriods", oldExtra, extra));
         if (commentChanged) log.add(change(tenantId, saved, actorId, "comment", oldComment, comment));
         changes.saveAll(log);
         return saved;

@@ -19,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
 
 /** GraphQL command adapter for the tenant-scoped school operations boundary. */
@@ -62,6 +63,25 @@ public class LcmsSchoolOperationsMutationGraphQlController {
         UserAccessContext access = access(principal, input.tenantId(), "lms.class.manage", "*");
         accessSupport.assertEducationUnitScope(principal, input.schoolId());
         return classResponse(operations.archiveClass(input.schoolId(), input.classId(), version(input.version()), access));
+    }
+
+    /** Read side of setSchoolTeacherClasses; kept here so both share the class-manage guard. */
+    @SchemaMapping(typeName = "LcmsQuery", field = "schoolClassTeachers")
+    @LcmsClassManage
+    public SchoolClassTeachers schoolClassTeachers(@Argument SchoolClassTeachersInput input) {
+        ErgPrincipal principal = principal();
+        UserAccessContext access = access(principal, input.tenantId(), "lms.class.manage", "*");
+        accessSupport.assertEducationUnitScope(principal, input.schoolId());
+        return operations.classTeachers(input.schoolId(), access);
+    }
+
+    @MutationMapping
+    @LcmsClassManage
+    public List<String> setSchoolTeacherClasses(@Argument SetSchoolTeacherClassesInput input) {
+        ErgPrincipal principal = principal();
+        UserAccessContext access = access(principal, input.tenantId(), "lms.class.manage", "*");
+        accessSupport.assertEducationUnitScope(principal, input.schoolId());
+        return operations.replaceTeacherClasses(input.schoolId(), input.teacherUserId(), input.classIds(), access);
     }
 
     @MutationMapping
@@ -210,6 +230,8 @@ public class LcmsSchoolOperationsMutationGraphQlController {
                                          String academicYear, String homeroomTeacherId, String status) {}
     public record UpdateSchoolClassInput(String tenantId, String schoolId, String classId, String version,
                                          String name, String grade, String academicYear, String homeroomTeacherId, String status) {}
+    public record SchoolClassTeachersInput(String tenantId, String schoolId) {}
+    public record SetSchoolTeacherClassesInput(String tenantId, String schoolId, String teacherUserId, List<String> classIds) {}
     public record ArchiveSchoolClassInput(String tenantId, String schoolId, String classId, String version) {}
     public record CreateSchoolStudentInput(String tenantId, String schoolId, String studentCode, String fullName, String academicClassId, String email,
                                            String username, String gender, String birthday, String phone, String address,

@@ -38,16 +38,27 @@ public final class SchoolOperationsResponses {
     /** status counts of a school's students (or of a filtered slice); "assigned" = in a class that has subjects. */
     public record SchoolStudentStats(long total, long atRisk, long studying, long profileComplete, long assigned) {}
 
+    /** studentDefaultPassword is null unless the caller may manage students (account-list export). */
     public record SchoolStudentPage(
             List<SchoolStudent> items, int page, int size, long totalItems, int totalPages,
-            boolean hasNext, boolean hasPrevious, SchoolStudentStats stats
-    ) {}
+            boolean hasNext, boolean hasPrevious, SchoolStudentStats stats, String studentDefaultPassword
+    ) {
+        public SchoolStudentPage withStudentDefaultPassword(String password) {
+            return new SchoolStudentPage(items, page, size, totalItems, totalPages, hasNext, hasPrevious, stats, password);
+        }
+
+        /** The record's default toString would put the shared password into logs. */
+        @Override
+        public String toString() {
+            return "SchoolStudentPage[page=" + page + ", size=" + size + ", totalItems=" + totalItems + "]";
+        }
+    }
 
     public record SchoolClass(String id, String name, String grade, String homeroomTeacher, long studentCount, String status) {}
 
     public record SchoolStudent(
             String id, String code, String fullName, String birthDate, String grade, String className,
-            String guardianPhone, List<String> subjectIds, String status, Double averageScore
+            String guardianPhone, List<String> subjectIds, String status, Double averageScore, String username
     ) {}
 
     public record SchoolSubject(String id, String name, String code, long studentCount, int teacherCount) {}

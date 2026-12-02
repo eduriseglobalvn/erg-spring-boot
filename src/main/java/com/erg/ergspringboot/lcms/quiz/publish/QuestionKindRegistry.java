@@ -41,6 +41,8 @@ public final class QuestionKindRegistry {
                     QuestionKindStrategy.DRAG_DROP),
             descriptor("likert_scale", Set.of("likert-scale"), QuestionKindMapping.POLICY_SURVEY, false,
                     QuestionKindStrategy.SURVEY),
+            descriptor("judgement_matrix", Set.of("judgement-matrix"), QuestionKindMapping.POLICY_AUTO, true,
+                    QuestionKindStrategy.JUDGEMENT),
             descriptor("essay", Set.of("essay"), QuestionKindMapping.POLICY_MANUAL, false,
                     QuestionKindStrategy.MANUAL)
     );

@@ -56,4 +56,19 @@ class TransactionalAccountMailSenderTest {
 
         verify(repository, never()).save(any());
     }
+
+    @Test
+    void resetAndPasswordChangedGetTheirOwnEventTypes() {
+        when(repository.findByTenantIdAndIdempotencyKey(any(), any())).thenReturn(Optional.empty());
+        TransactionalAccountMailSender sender = new TransactionalAccountMailSender(repository, new OutboxPayloadCipher("test-key"));
+
+        sender.sendCredentialReset("teacher@example.com", "Teacher", "one-time");
+        sender.sendPasswordChanged("teacher@example.com", "Teacher", java.time.OffsetDateTime.parse("2026-12-01T03:46:00Z"));
+
+        ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(repository, org.mockito.Mockito.times(2)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(OutboxEvent::getEventType)
+                .containsExactly("ACCOUNT_CREDENTIAL_RESET", "ACCOUNT_PASSWORD_CHANGED");
+        assertThat(captor.getAllValues().toString()).doesNotContain("teacher@example.com").doesNotContain("one-time");
+    }
 }

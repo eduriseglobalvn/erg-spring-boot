@@ -117,7 +117,7 @@ public class UserProvisioningUseCase {
         active.forEach(session -> { session.setRevokedAt(now); session.setRevokedReason("credential_reset"); });
         if (!active.isEmpty()) sessions.saveAll(active);
         loginAttempts.recordCredentialReset(user.getTenantId(), user.getId(), now);
-        mail.sendTeacherInvite(user.getEmail(), user.getFullName(), credential);
+        mail.sendCredentialReset(user.getEmail(), user.getFullName(), credential);
         record(user, audit, "EMAIL_INVITE".equals(delivery) ? "TEACHER_INVITE_RESENT" : "TEACHER_CREDENTIAL_RESET",
                 "Teacher temporary credential rotated", Map.of("mustChangePassword", previous),
                 Map.of("mustChangePassword", Boolean.TRUE.equals(user.getMustChangePassword()), "credentialDelivery", delivery, "revokedSessions", active.size()));

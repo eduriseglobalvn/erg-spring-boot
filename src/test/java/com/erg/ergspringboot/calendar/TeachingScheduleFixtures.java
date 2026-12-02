@@ -133,10 +133,12 @@ public abstract class TeachingScheduleFixtures {
         String id = id();
         OffsetDateTime end = start.plusMinutes(45);
         write("insert into teaching_schedule_events (id, tenant_id, batch_id, school_id, academic_class_id, subject_id,"
-                + " room_id, room_name, start_at, end_at, weekday, period_start, period_count, status)"
-                + " values (?, ?, ?, ?, ?, ?, ?, (select name from teaching_schedule_rooms where id = ?), ?, ?, ?, ?, 1, ?)",
+                + " room_id, room_name, start_at, end_at, weekday, period_start, period_count, status, created_at)"
+                + " values (?, ?, ?, ?, ?, ?, ?, (select name from teaching_schedule_rooms where id = ?), ?, ?, ?, ?, 1, ?, ?)",
                 id, tenant, batch, school, classId, subject, roomId, roomId, Timestamp.from(start.toInstant()),
-                Timestamp.from(end.toInstant()), start.atZoneSameInstant(VN).getDayOfWeek().getValue(), periodNo, status);
+                Timestamp.from(end.toInstant()), start.atZoneSameInstant(VN).getDayOfWeek().getValue(), periodNo, status,
+                // entered a month ahead: the tests run on a fixed clock, and an event created after its day is back-filled
+                Timestamp.from(start.minusDays(30).toInstant()));
         if (teacherId != null) link(tenant, id, teacherId, "MAIN");
         if (assistantId != null) link(tenant, id, assistantId, "ASSISTANT");
         return id;

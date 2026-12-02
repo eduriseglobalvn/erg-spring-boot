@@ -28,7 +28,8 @@ class LessonLogReportAdapter implements LessonLogReportPort {
     public List<PeriodState> periodStates(String tenantId, Collection<LessonSlot> slots, Instant now) {
         return reader.rows(tenantId, List.copyOf(slots), now).stream()
                 .map(r -> new PeriodState(r.period().eventId(), r.period().periodNo(), r.period().lessonTitle(),
-                        r.period().happened(), "CONFIRMED".equals(r.period().status())))
+                        // a back-filled period is never owed, so it reads as settled to the callers that list missing reports
+                        r.period().happened(), r.period().happened() && !r.period().owed()))
                 .toList();
     }
 
