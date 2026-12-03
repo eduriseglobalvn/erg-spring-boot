@@ -58,8 +58,9 @@ services:
       - idle_in_transaction_session_timeout=30s
       - -c
       - log_min_duration_statement=250ms
-    # Budget for a 16 GB host (fable/03 section 3): shared_buffers 3GB is ~60% of this limit.
-    mem_limit: ${POSTGRES_CONTAINER_MEMORY:-5g}
+    # Budget for a 16 GB host (fable/03 section 3): shared_buffers 3GB is ~65% of this limit; 512m went to mongo
+    # with the attempt_events table it took over.
+    mem_limit: ${POSTGRES_CONTAINER_MEMORY:-4608m}
     # Parallel workers use /dev/shm; Docker's 64 MB default fails large sorts/hash joins.
     shm_size: 512m
     volumes:
@@ -132,7 +133,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-erg-local-mongo}
     # WiredTiger would otherwise take ~50% of host RAM minus 1 GB, starving Postgres.
     command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
-    mem_limit: ${MONGO_CONTAINER_MEMORY:-768m}
+    mem_limit: ${MONGO_CONTAINER_MEMORY:-512m}
     volumes:
       - mongo-data:/data/db
     networks:

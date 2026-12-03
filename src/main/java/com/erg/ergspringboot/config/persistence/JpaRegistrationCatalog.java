@@ -23,7 +23,7 @@ public final class JpaRegistrationCatalog {
             owned("crm", 6, 6),
             owned("curriculum", 7, 7),
             owned("enterpriseconnectors", 3, 3),
-            owned("lcms", 18, 19),
+            owned("lcms", 17, 18),
             owned("learningcontent", 4, 5),
             owned("learningoutcomes", 7, 7),
             owned("learningstandards", 4, 4),
