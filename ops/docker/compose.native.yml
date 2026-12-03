@@ -30,6 +30,8 @@ services:
       ERG_REDIS_STATE_ENABLED: ${ERG_REDIS_STATE_ENABLED:-true}
       ERG_REDIS_CACHE_URL: redis://:${REDIS_CACHE_PASSWORD:?set REDIS_CACHE_PASSWORD}@redis-cache:6379
       ERG_REDIS_CACHE_ENABLED: ${ERG_REDIS_CACHE_ENABLED:-true}
+      # MONGO_PASSWORD goes into the URI as is: letters and digits only. Short timeouts keep an outage off exam requests.
+      SPRING_MONGODB_URI: mongodb://${MONGO_USER:-erg}:${MONGO_PASSWORD:?set MONGO_PASSWORD}@mongo:27017/${MONGO_DB:-erg}?authSource=admin&serverSelectionTimeoutMS=500&connectTimeoutMS=500&socketTimeoutMS=3000
       # Local punch photos survive redeploys only on a volume (PunchPhotoStorageConfig refuses the container layer).
       ERG_TK_PHOTOS_LOCAL_ROOT: /var/lib/erg/tk-photos
     volumes:
@@ -41,6 +43,9 @@ services:
         condition: service_healthy
       redis-cache:
         condition: service_healthy
+      # Started, not healthy: attempt events are best effort and the backend runs without MongoDB.
+      mongo:
+        condition: service_started
     networks:
       - edge
       - data

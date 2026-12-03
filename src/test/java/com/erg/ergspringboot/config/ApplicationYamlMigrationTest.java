@@ -20,7 +20,7 @@ class ApplicationYamlMigrationTest {
                 .doesNotContain("LEARNING_DATASOURCE_URL")
                 .doesNotContain("learning:")
                 .contains("ddl-auto: validate")
-                .doesNotContain("mongodb");
+                .doesNotContain("spring.data.mongodb"); // MongoDB holds only attempt events (spring.mongodb.uri)
     }
 
     @Test

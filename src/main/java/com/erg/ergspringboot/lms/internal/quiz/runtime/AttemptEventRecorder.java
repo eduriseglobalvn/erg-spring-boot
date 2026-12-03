@@ -1,31 +1,84 @@
 package com.erg.ergspringboot.lms.internal.quiz.runtime;
 
-import com.erg.ergspringboot.lcms.persistence.quiz.runtime.AttemptEvent;
-import com.erg.ergspringboot.lcms.persistence.quiz.runtime.AttemptEventRepository;
 import com.erg.ergspringboot.utils.IdGenerator;
-import java.time.OffsetDateTime;
+import com.mongodb.ConnectionString;
+import com.mongodb.MongoBulkWriteException;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.model.IndexOptions;
+import com.mongodb.client.model.Indexes;
+import com.mongodb.client.model.InsertManyOptions;
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneOffset;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import org.bson.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Appends attempt events idempotently (spec §1.7). Every runtime mutation (save-answer, submit, sync)
- * leaves an audit event so the append-only {@code attempt_events} table is the replayable source of
- * truth for an attempt. Idempotent by event id: a re-synced event with a known id is skipped, so an
- * offline client replaying its event log never double-records.
+ * Appends attempt events to the MongoDB collection {@code attempt_events} (spec §1.7): every runtime mutation (save-answer,
+ * submit, sync) leaves one. Nothing reads them back (grading and review use attempt_answers), so they are a best-effort audit
+ * trail kept out of Postgres: a MongoDB failure is logged and never fails the student's request. Idempotent by event id
+ * ({@code _id}): a replayed event hits a duplicate key and is skipped. A TTL index on {@code receivedAt} is the retention.
  */
 @Service
-@Transactional(value = "postgresTransactionManager")
 public class AttemptEventRecorder {
 
-    private final AttemptEventRepository attemptEventRepository;
+    static final String COLLECTION = "attempt_events";
+    private static final String DEFAULT_DATABASE = "erg";
+    private static final Logger log = LoggerFactory.getLogger(AttemptEventRecorder.class);
+    private static final InsertManyOptions UNORDERED = new InsertManyOptions().ordered(false);
+    private static final int DUPLICATE_KEY = 11000;
 
-    public AttemptEventRecorder(AttemptEventRepository attemptEventRepository) {
-        this.attemptEventRepository = attemptEventRepository;
+    /** Null when no MongoDB is configured (tests, a dev machine without it): events are then dropped. */
+    private final MongoCollection<Document> collection;
+    private final int retentionDays;
+
+    @Autowired
+    public AttemptEventRecorder(ObjectProvider<MongoClient> client,
+            @Value("${spring.mongodb.uri:mongodb://localhost:27017/erg}") String uri,
+            @Value("${erg.lms.attempt-events.retention-days:180}") int retentionDays) {
+        this(collectionOf(client.getIfAvailable(), uri), retentionDays);
+    }
+
+    AttemptEventRecorder(MongoCollection<Document> collection, int retentionDays) {
+        this.collection = collection;
+        this.retentionDays = Math.max(30, retentionDays); // a typo must not purge recent events
+    }
+
+    private static MongoCollection<Document> collectionOf(MongoClient client, String uri) {
+        if (client == null) {
+            log.warn("ATTEMPT_EVENT_STORE_DISABLED no MongoDB client: attempt events are not stored");
+            return null;
+        }
+        // A URI without a path names no database: fall back to the default database name (not a tenant).
+        String database = java.util.Objects.requireNonNullElse(new ConnectionString(uri).getDatabase(), DEFAULT_DATABASE);
+        return client.getDatabase(database).getCollection(COLLECTION);
+    }
+
+    // shortcut: indexes are created once at startup; if MongoDB is down then, or retention-days changes on an existing
+    // index (IndexOptionsConflict), restart with MongoDB up or run collMod by hand.
+    @EventListener(ApplicationReadyEvent.class)
+    void ensureIndexes() {
+        if (collection == null) return;
+        try {
+            collection.createIndex(Indexes.ascending("receivedAt"), new IndexOptions().expireAfter((long) retentionDays, TimeUnit.DAYS));
+            collection.createIndex(Indexes.ascending("attemptId", "createdAt"));
+        } catch (RuntimeException failure) {
+            log.warn("ATTEMPT_EVENT_INDEX_FAILED {}", failure.toString());
+        }
     }
 
     /** Records a single event; {@code eventId} null/blank generates a server id (non-replayable event). */
@@ -41,34 +94,27 @@ public class AttemptEventRecorder {
             Map<String, Object> result,
             OffsetDateTime clientCreatedAt
     ) {
-        String id = storableId(attemptId, eventId);
-        // A server-generated id is fresh, so only a client-supplied id can be a replay.
-        if (eventId != null && !eventId.isBlank() && attemptEventRepository.existsById(id)) {
-            return;
-        }
-        attemptEventRepository.save(newEvent(id, tenantId, attemptId, quizId, packageId, type, questionId, answer, result,
-                clientCreatedAt));
+        insert(List.of(newEvent(storableId(attemptId, eventId), tenantId, attemptId, quizId, packageId, type, questionId,
+                answer, result, clientCreatedAt)));
     }
 
-    private static AttemptEvent newEvent(String id, String tenantId, String attemptId, String quizId, String packageId,
+    private static Document newEvent(String id, String tenantId, String attemptId, String quizId, String packageId,
             String type, String questionId, Object answer, Map<String, Object> result, OffsetDateTime clientCreatedAt) {
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        AttemptEvent event = new AttemptEvent();
-        event.setId(id);
-        event.setAttemptId(attemptId);
-        event.setTenantId(tenantId);
-        event.setQuizId(quizId);
-        event.setPackageId(packageId);
-        event.setType(type);
-        event.setQuestionId(questionId);
-        event.setAnswer(answer);
-        event.setResult(result);
-        event.setCreatedAt(clientCreatedAt == null ? now : clientCreatedAt);
-        event.setReceivedAt(now);
-        return event;
+        Date now = new Date();
+        return new Document("_id", id)
+                .append("attemptId", attemptId)
+                .append("tenantId", tenantId)
+                .append("quizId", quizId)
+                .append("packageId", packageId)
+                .append("type", type)
+                .append("questionId", questionId)
+                .append("answer", answer)
+                .append("result", result)
+                .append("createdAt", clientCreatedAt == null ? now : Date.from(clientCreatedAt.toInstant()))
+                .append("receivedAt", now); // server clock: the TTL index counts from here, so a late offline sync is kept in full
     }
 
-    /** attempt_events.id is varchar(36) but clients send "evt_" + uuid (40 chars): map those to a stable uuid so replays stay idempotent. */
+    /** Clients send "evt_" + uuid (40 chars): keep the 36-char id the Postgres table used, so already-stored events still dedupe. */
     static String storableId(String attemptId, String eventId) {
         if (eventId == null || eventId.isBlank()) return IdGenerator.newId();
         String id = eventId.trim();
@@ -79,8 +125,8 @@ public class AttemptEventRecorder {
     static final int MAX_CLIENT_EVENTS = 500;
 
     /**
-     * Records a batch of client events (from a draft/sync payload), each idempotent by its own id. One select finds the ids
-     * already stored, one saveAll inserts the rest. At most {@link #MAX_CLIENT_EVENTS} are accepted: the newest ones win.
+     * Records a batch of client events (from a draft/sync payload) in one round trip, each idempotent by its own id.
+     * At most {@link #MAX_CLIENT_EVENTS} are accepted: the newest ones win.
      */
     @SuppressWarnings("unchecked")
     public void recordClientBatch(String tenantId, String attemptId, String quizId, String packageId, List<Map<String, Object>> events) {
@@ -89,7 +135,7 @@ public class AttemptEventRecorder {
         }
         List<Map<String, Object>> accepted = events.size() > MAX_CLIENT_EVENTS
                 ? events.subList(events.size() - MAX_CLIENT_EVENTS, events.size()) : events;
-        Map<String, AttemptEvent> byId = new java.util.LinkedHashMap<>(); // a duplicate id inside the batch counts once
+        Map<String, Document> byId = new LinkedHashMap<>(); // a duplicate id inside the batch counts once
         for (Map<String, Object> raw : accepted) {
             if (raw == null) {
                 continue;
@@ -102,13 +148,22 @@ public class AttemptEventRecorder {
             byId.putIfAbsent(id, newEvent(id, tenantId, attemptId, quizId, packageId, type, string(raw.get("questionId")),
                     raw.get("answer"), result, parseTime(raw.get("createdAt"))));
         }
-        if (byId.isEmpty()) {
+        insert(new ArrayList<>(byId.values()));
+    }
+
+    /** Unordered, so one replayed id (duplicate key) does not stop the fresh events after it. Never throws. */
+    private void insert(List<Document> events) {
+        if (collection == null || events.isEmpty()) {
             return;
         }
-        java.util.Set<String> stored = new java.util.HashSet<>(attemptEventRepository.findExistingIds(byId.keySet()));
-        List<AttemptEvent> fresh = byId.values().stream().filter(event -> !stored.contains(event.getId())).toList();
-        if (!fresh.isEmpty()) {
-            attemptEventRepository.saveAll(fresh);
+        try {
+            collection.insertMany(events, UNORDERED);
+        } catch (MongoBulkWriteException failure) {
+            if (failure.getWriteErrors().stream().anyMatch(error -> error.getCode() != DUPLICATE_KEY)) {
+                log.warn("ATTEMPT_EVENT_STORE_FAILED events={} {}", events.size(), failure.toString());
+            }
+        } catch (RuntimeException failure) {
+            log.warn("ATTEMPT_EVENT_STORE_FAILED events={} {}", events.size(), failure.toString());
         }
     }
 

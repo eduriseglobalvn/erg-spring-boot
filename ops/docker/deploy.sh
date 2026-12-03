@@ -75,7 +75,7 @@ e4a24e57bbcd91378ccd19bf08ba96e29d8bf5f1acfc55f61c5c2697c1ad1e0b"
 check_secrets() {
   local name value bad=0 grafana=GRAFANA_PASSWORD
   [ "${P:-erg}" = erg ] || grafana= # staging has no Grafana
-  for name in POSTGRES_PASSWORD POSTGRES_RUNTIME_PASSWORD REDIS_STATE_PASSWORD REDIS_CACHE_PASSWORD $grafana ERG_BOOTSTRAP_ADMIN_PASSWORD; do
+  for name in POSTGRES_PASSWORD POSTGRES_RUNTIME_PASSWORD REDIS_STATE_PASSWORD REDIS_CACHE_PASSWORD MONGO_PASSWORD $grafana ERG_BOOTSTRAP_ADMIN_PASSWORD; do
     value=$(envval "$name")
     if [ -z "$value" ]; then
       echo "$name is empty in $ENV_FILE" >&2; bad=1
