@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.lms.internal.attempt;
 
+import com.erg.ergspringboot.lms.LmsAttemptGraded;
 import com.erg.ergspringboot.lms.LmsAttemptSubmitted;
 import com.erg.ergspringboot.lms.LmsReadCacheInvalidator;
 import com.erg.ergspringboot.lms.internal.quiz.runtime.AttemptEventRecorder;
@@ -39,6 +40,12 @@ final class AttemptCompletionEffects {
         publisher.publishEvent(new LmsAttemptSubmitted("attempt-submitted:" + saved.getId(), tenant, saved.getId(),
                 saved.getAssignmentId(), saved.getStudentId(), saved.getStatus(), score.score(), score.max(), score.passed(),
                 submitted, late));
+    }
+
+    /** The last manual grade made the attempt final (the student rank waits for it). */
+    void graded(Attempt saved, String tenant) {
+        publisher.publishEvent(new LmsAttemptGraded("attempt-graded:" + saved.getId(), tenant, saved.getId(), saved.getAssignmentId(),
+                saved.getStudentId(), saved.getSubmittedAt()));
     }
 
     void evictReads(String tenant, Attempt attempt, Assignment assignment) {

@@ -1,8 +1,10 @@
 -- Student rank with league points ("Rank" kiểu LMHT): replaces the weekly percentile tier (student_tier_week stays, unused).
--- Every row is derived: StudentRankService recomputes a student's season from their first hand-ins and missed deadlines and
--- rewrites the ledger and moves of that season, so a replay gives the same rows. season_key: "2026-2027-HK1".
+-- The ledger is final: StudentRankService appends the first graded hand-ins and missed deadlines not written yet (stable ids)
+-- and never rewrites a written row, so later LMS edits do not change past LP and a replay only fills gaps.
+-- season_key: "2026-2027-HK1".
 
--- One row per student and season: the state after the last counted assignment. tier_key NULL: still in placement.
+-- One row per student and season: the state after the last counted assignment. tier_key NULL: still in placement
+-- (placement_sum: the scores of the placement games so far).
 CREATE TABLE IF NOT EXISTS student_rank (
     tenant_id           varchar(255) NOT NULL,
     student_id          varchar(36)  NOT NULL,
@@ -11,7 +13,8 @@ CREATE TABLE IF NOT EXISTS student_rank (
     division            smallint,
     lp                  integer      NOT NULL DEFAULT 0,
     placement_remaining smallint     NOT NULL DEFAULT 3,
-    shield_remaining    smallint     NOT NULL DEFAULT 0,
+    placement_sum       double precision NOT NULL DEFAULT 0,
+    shield_remaining   smallint     NOT NULL DEFAULT 0,
     -- The student has seen every move up to this time (acknowledgeRankMove); kept across recomputes.
     moves_seen_until    timestamp with time zone,
     updated_at          timestamp with time zone NOT NULL DEFAULT now(),
@@ -56,6 +59,10 @@ CREATE TABLE IF NOT EXISTS student_rank_move (
 );
 
 CREATE INDEX IF NOT EXISTS idx_student_rank_move_student ON student_rank_move (tenant_id, student_id, season_key, at);
+
+-- The 15-minute sweep reads, per tenant, hand-ins and deadlines of the last days (StudentRankService.FACTS windows).
+CREATE INDEX IF NOT EXISTS idx_lms_attempts_tenant_submitted ON lms_attempts (tenant_id, submitted_at);
+CREATE INDEX IF NOT EXISTS idx_lms_assignments_tenant_due ON lms_assignments (tenant_id, due_at);
 
 -- One row per tenant once the deploy replay of the current season ran; delete the rows to replay again.
 CREATE TABLE IF NOT EXISTS student_rank_replay (

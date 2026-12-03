@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The LP rules of the owner's spec (03/12/2026). */
@@ -55,9 +56,27 @@ class RankEngineTest {
     void lateHandInAfterMissedCountsOnlyItsSubmitPoints() {
         State start = new State("bac", 2, 50, 3, 0, 0);
         Result result = RankEngine.run(start, List.of(Event.missed("a1", at(0)), Event.submit("a1", at(1), 10, true, false)));
-        assertThat(result.changes()).extracting(RankEngine.Change::delta).containsExactly(-30, 25);
-        assertThat(result.state().lp()).isEqualTo(45);
+        assertThat(result.changes()).extracting(RankEngine.Change::delta).containsExactly(-50, 25);
+        assertThat(result.state().lp()).isEqualTo(25);
         assertThat(result.changes().get(1).reasons()).containsExactly(new RankEngine.Reason("SUBMIT", 25));
+        // A MISSED already in the ledger (an earlier append) has the same effect.
+        Result later = RankEngine.run(start, Set.of("a1"), List.of(Event.submit("a1", at(1), 5, true, true)));
+        assertThat(later.changes().getFirst().reasons()).containsExactly(new RankEngine.Reason("SUBMIT", 5));
+    }
+
+    @Test
+    void missedSortsBeforeASubmitAtTheSameTime() {
+        Result result = RankEngine.run(new State("bac", 2, 50, 3, 0, 0),
+                List.of(Event.submit("a1", at(0), 10, true, false), Event.missed("a1", at(0))));
+        assertThat(result.changes()).extracting(RankEngine.Change::kind).containsExactly("MISSED", "SUBMIT");
+        assertThat(result.changes()).extracting(RankEngine.Change::delta).containsExactly(-50, 25);
+    }
+
+    @Test
+    void noHandInLosesAsMuchAsMissing() {
+        Result worst = RankEngine.run(new State("bac", 2, 50, 3, 0, 0), List.of(Event.submit("a1", at(0), 0, true, true)));
+        assertThat(worst.changes().getFirst().delta()).isEqualTo(-45).isGreaterThan(RankEngine.MISSED);
+        assertThat(RankEngine.MISSED).isEqualTo(-50);
     }
 
     @Test

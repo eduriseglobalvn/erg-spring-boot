@@ -12,8 +12,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * League points of the student rank (owner's spec 03/12/2026), pure: a season is a fold of its counted assignments in time
- * order. Each assignment counts once, on the first hand-in; a deadline without a hand-in by {@link #MISSED_AFTER} is MISSED.
+ * League points of the student rank (owner's spec 03/12/2026), pure: the state is a fold of the counted assignments, each new
+ * batch in time order. Each assignment counts once, on the first graded hand-in; a deadline without a hand-in by
+ * {@link #MISSED_AFTER} is MISSED.
  */
 final class RankEngine {
 
@@ -28,7 +29,8 @@ final class RankEngine {
 
     static final int LATE = -20;
     static final int RUSHED = -10;
-    static final int MISSED = -30;
+    /** Owner's rule: skipping is the largest penalty; the worst hand-in is -15 - 20 - 10 = -45. */
+    static final int MISSED = -50;
 
     /** tier null: placement, with {@code placementGames} played and their score sum. */
     record State(String tier, Integer division, int lp, int placementGames, double placementSum, int shield) {
@@ -127,18 +129,22 @@ final class RankEngine {
         return LADDER.indexOf(tier) * 10 + (division == null ? 9 : 5 - division);
     }
 
-    /** Folds the season's events (sorted here by time) from {@code start}; the first event of a soft reset is the reset itself. */
     static Result run(State start, List<Event> events) {
+        return run(start, Set.of(), events);
+    }
+
+    /** Folds new events (sorted here by time) from {@code start}; {@code missedBefore}: assignments already MISSED in the ledger. */
+    static Result run(State start, Set<String> missedBefore, List<Event> events) {
         List<Event> ordered = new ArrayList<>(events);
         ordered.sort((a, b) -> a.at().compareTo(b.at()) != 0 ? a.at().compareTo(b.at())
                 : a.assignmentId().compareTo(b.assignmentId()) != 0 ? a.assignmentId().compareTo(b.assignmentId())
-                : b.kind().compareTo(a.kind())); // MISSED before SUBMIT
+                : a.kind().compareTo(b.kind())); // MISSED before SUBMIT
         State state = start;
         List<Change> changes = new ArrayList<>();
         List<Move> moves = new ArrayList<>();
         Set<String> reached = new LinkedHashSet<>();
         if (!state.placing()) reached.add(state.tier());
-        Set<String> missed = new HashSet<>();
+        Set<String> missed = new HashSet<>(missedBefore);
         for (Event event : ordered) {
             State before = state;
             List<Reason> reasons = new ArrayList<>();

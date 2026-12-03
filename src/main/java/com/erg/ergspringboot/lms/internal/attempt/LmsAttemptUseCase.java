@@ -314,6 +314,7 @@ public class LmsAttemptUseCase {
         boolean latest = attempts.findLatestSubmitted(tenant, saved.getAssignmentId(), saved.getStudentId())
                 .map(newest -> newest.getId().equals(saved.getId())).orElse(true);
         if (latest) progress.project(saved, assignment, tenant);
+        if (LmsStatePolicy.gradedAttemptState().equals(saved.getStatus())) effects.graded(saved, tenant);
         effects.evictReads(tenant, saved, assignment);
         return AttemptResponses.of(saved);
     }

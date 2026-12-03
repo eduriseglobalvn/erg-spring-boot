@@ -39,7 +39,10 @@ public class StudentRankReader {
             with board as (
                 select r.student_id, s.full_name, r.tier_key, r.division, r.lp, coalesce(s.leaderboard_hidden, false) as hidden,
                        case when fc.student_id is not null then fc.tier_key else r.tier_key end as frame_key,
-                       rank() over (order by array_position(%s, r.tier_key) desc, coalesce(r.division, 0), r.lp desc) as rank,
+                       rank() over (order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0), r.lp desc) as rank,
+                       -- Challenger has exactly CHALLENGER_SEATS seats: ties are broken by student id.
+                       row_number() over (order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0), r.lp desc,
+                                          r.student_id) as seat,
                        count(*) over () as size
                 from student_rank r
                 join lms_students s on s.tenant_id = r.tenant_id and s.id = r.student_id
@@ -78,14 +81,20 @@ public class StudentRankReader {
             state = RankEngine.seasonStart(previous);
         }
         Integer gradeRank = null;
+        Integer seat = null;
         int gradeSize = 0;
         StudentTierService.Cohort cohort = cohortOf(tenantId, student.studentId());
         if (cohort != null) {
             MapSqlParameterSource board = new MapSqlParameterSource(key.getValues()).addValue("school", cohort.schoolId()).addValue("grade", cohort.grade());
             gradeSize = jdbc.queryForObject(BOARD + "select count(*) from board", board, Integer.class);
-            gradeRank = jdbc.query(BOARD + "select rank from board where student_id = :s", board, rs -> rs.next() ? rs.getInt(1) : null);
+            int[] row = jdbc.query(BOARD + "select rank, seat from board where student_id = :s", board,
+                    rs -> rs.next() ? new int[] {rs.getInt(1), rs.getInt(2)} : null);
+            if (row != null) {
+                gradeRank = row[0];
+                seat = row[1];
+            }
         }
-        boolean challenger = RankEngine.TOP.equals(state.tier()) && gradeRank != null && gradeRank <= RankEngine.CHALLENGER_SEATS;
+        boolean challenger = RankEngine.TOP.equals(state.tier()) && seat != null && seat <= RankEngine.CHALLENGER_SEATS;
         return new StudentRankResponse(state.tier(), state.division(), state.lp(), state.placementRemaining(), challenger,
                 state.placing() ? null : gradeRank, gradeSize, state.shield(), season(season), recentChanges(key), pendingMove(key));
     }
@@ -103,7 +112,7 @@ public class StudentRankReader {
         List<RankBoardEntryResponse> entries = new ArrayList<>(jdbc.query(BOARD + """
                 select * from board
                 where student_id = :s or (not hidden and not exists (select 1 from board v where v.student_id = :s and v.hidden))
-                order by rank, full_name, student_id limit :limit
+                order by seat limit :limit
                 """, params, (rs, n) -> entry(rs, student.studentId())));
         if (entries.stream().noneMatch(RankBoardEntryResponse::isViewer)) {
             entries.addAll(jdbc.query(BOARD + "select * from board where student_id = :s", params, (rs, n) -> entry(rs, student.studentId())));
@@ -128,7 +137,7 @@ public class StudentRankReader {
                 select c.id, c.delta, c.reasons, c.assignment_id, a.title, c.at, c.lp_after, c.tier_key, c.division
                 from student_rank_lp_change c
                 left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
-                where c.tenant_id = :t and c.student_id = :s
+                where c.tenant_id = :t and c.student_id = :s and c.season_key = :k
                 order by c.at desc, c.id desc limit %d
                 """.formatted(RECENT_CHANGES), key, (rs, n) -> new RankLpChangeResponse(rs.getString("id"), rs.getInt("delta"),
                 RankEngine.parseReasons(rs.getString("reasons")).stream().map(r -> new RankLpReasonResponse(r.reason(), r.delta())).toList(),
@@ -152,7 +161,7 @@ public class StudentRankReader {
         String tier = rs.getString("tier_key");
         int rank = rs.getInt("rank");
         return new RankBoardEntryResponse(rank, rs.getString("student_id"), rs.getString("full_name"), tier, (Integer) rs.getObject("division"),
-                rs.getInt("lp"), RankEngine.TOP.equals(tier) && rank <= RankEngine.CHALLENGER_SEATS,
+                rs.getInt("lp"), RankEngine.TOP.equals(tier) && rs.getInt("seat") <= RankEngine.CHALLENGER_SEATS,
                 viewerId.equals(rs.getString("student_id")), rs.getString("frame_key"));
     }
 

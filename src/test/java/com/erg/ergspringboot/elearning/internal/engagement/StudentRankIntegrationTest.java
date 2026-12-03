@@ -93,14 +93,14 @@ class StudentRankIntegrationTest {
         ranks.recompute(TENANT, "s-a", Instant.now());
         StudentRankResponse rank = reader.myRank(TENANT, "usr-s-a");
 
-        // vang 4 after placement; x4: +17 SUBMIT -20 LATE = -3 drops to bac 1 / 75; m5 MISSED -30 -> bac 1 / 45.
+        // vang 4 after placement; x4: +17 SUBMIT -20 LATE = -3 drops to bac 1 / 75; m5 MISSED -50 -> bac 1 / 25.
         assertThat(rank.tierKey()).isEqualTo("bac");
         assertThat(rank.division()).isEqualTo(1);
-        assertThat(rank.lp()).isEqualTo(45);
+        assertThat(rank.lp()).isEqualTo(25);
         assertThat(rank.placementRemaining()).isZero();
         assertThat(rank.season().key()).isEqualTo(Season.at(Instant.now()).key());
         assertThat(rank.recentChanges()).hasSize(5);
-        assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -30));
+        assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -50));
         assertThat(rank.recentChanges().get(0).assignmentTitle()).isEqualTo("Bài m5");
         assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("SUBMIT", 17), new RankLpReasonResponse("LATE", -20));
         assertThat(rank.recentChanges().get(1).delta()).isEqualTo(-3);
@@ -112,10 +112,11 @@ class StudentRankIntegrationTest {
         assertThat(jdbc.queryForList("select tier_key from student_frame where tenant_id = ? and student_id = 's-a' order by tier_key", String.class, TENANT))
                 .containsExactly("bac", "vang");
 
-        // Seen once; a recompute keeps the ids, so the move stays seen.
+        // Seen once; a recompute keeps the ids, so the move stays seen. Written LP is final: archiving m5 changes nothing.
         assertThat(reader.acknowledgeMove(TENANT, "usr-s-a", rank.pendingMove().id())).isTrue();
         assertThat(reader.acknowledgeMove(TENANT, "usr-s-b", rank.pendingMove().id())).isFalse();
         assertThat(reader.myRank(TENANT, "usr-s-a").pendingMove()).isNull();
+        jdbc.update("update lms_assignments set status = 'archived' where tenant_id = ? and id = 'm5'", TENANT);
         ranks.recompute(TENANT, "s-a", Instant.now());
         StudentRankResponse again = reader.myRank(TENANT, "usr-s-a");
         assertThat(again.pendingMove()).isNull();
@@ -125,9 +126,7 @@ class StudentRankIntegrationTest {
     @Test
     void theSweepFindsMissedDeadlinesAndTheReplayIsIdempotent() {
         Season season = Season.at(Instant.now());
-        assertThat(ranks.pending(season, Instant.now(), StudentRankJob.SWEEP_DAYS))
-                .filteredOn(ref -> ref.tenantId().equals(TENANT)).extracting(StudentRankService.StudentRef::studentId)
-                .containsExactlyInAnyOrder("s-a", "s-b", "s-h");
+        assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b", "s-h");
 
         assertThat(job.replay(TENANT, season, Instant.now())).isEqualTo(3);
         List<Map<String, Object>> first = ledger();
@@ -135,21 +134,73 @@ class StudentRankIntegrationTest {
         assertThat(ledger()).isEqualTo(first);
         assertThat(jdbc.queryForObject("select students from student_rank_replay where tenant_id = ? and name = ?", Integer.class,
                 TENANT, StudentRankJob.REPLAY)).isEqualTo(3);
-        assertThat(ranks.pending(season, Instant.now(), StudentRankJob.SWEEP_DAYS)).noneMatch(ref -> ref.tenantId().equals(TENANT));
+        assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).isEmpty();
 
         // Bình at the go 4 floor: two MISSED keep 0 LP.
         StudentRankResponse binh = reader.myRank(TENANT, "usr-s-b");
         assertThat(binh.tierKey()).isEqualTo("go");
         assertThat(binh.lp()).isZero();
-        assertThat(binh.recentChanges().get(0).delta()).isEqualTo(-30);
+        assertThat(binh.recentChanges().get(0).delta()).isEqualTo(-50);
+    }
 
+    @Test
+    void aHandInAwaitingReviewCountsOnceGradedAndLateComesFromTheDueDate() {
+        assignment("r6", NOW.minusHours(1));
+        assignment("e7", NOW.plusDays(1));
+        String review = attempt("s-a", "r6", 7, NOW.minusMinutes(90));
+        String early = attempt("s-a", "e7", 7, NOW.minusMinutes(30));
+        entityManager.flush();
+        jdbc.update("update lms_attempts set status = 'needs_review' where id = ?", review);
+        jdbc.update("update lms_attempts set late = true where id = ?", early);
+
+        // Awaiting review: neither a SUBMIT nor a MISSED for r6.
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        assertThat(kinds("s-a", "r6")).isEmpty();
+        // The late flag is ignored: e7 was handed in before its due date.
+        assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'e7'",
+                String.class, TENANT)).doesNotContain("LATE");
+
+        jdbc.update("update lms_attempts set status = 'graded' where id = ?", review);
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        assertThat(kinds("s-a", "r6")).containsExactly("SUBMIT");
+    }
+
+    @Test
+    void aStudentAssignedAfterTheDeadlineIsNotMissed() {
+        student("s-n", "Nam");
+        entityManager.flush();
+        jdbc.update("update lms_students set created_at = ? where tenant_id = ? and id = 's-n'", NOW.minusHours(1), TENANT);
+        assertThat(ranks.pending(TENANT, Season.at(Instant.now()), Instant.now(), StudentRankJob.SWEEP_DAYS)).doesNotContain("s-n");
+        ranks.recompute(TENANT, "s-n", Instant.now());
+        assertThat(jdbc.queryForObject("select count(*) from student_rank_lp_change where tenant_id = ? and student_id = 's-n'",
+                Integer.class, TENANT)).isZero();
+    }
+
+    @Test
+    void challengerHasExactlyTenSeatsEvenWithTies() {
+        Season season = Season.at(Instant.now());
+        for (int i = 0; i < 11; i++) student("s-c" + i, "Cao " + i);
+        entityManager.flush();
+        for (int i = 0; i < 11; i++) {
+            jdbc.update("insert into student_rank (tenant_id, student_id, season_key, tier_key, lp, placement_remaining) values (?, ?, ?, 'ct', 300, 0)",
+                    TENANT, "s-c" + i, season.key());
+        }
+        List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-c0", null);
+        assertThat(board).hasSize(11).allMatch(entry -> entry.rank() == 1);
+        assertThat(board).filteredOn(RankBoardEntryResponse::challenger).hasSize(10);
+        assertThat(board.getLast().studentId()).isEqualTo("s-c9"); // ties broken by student id: "s-c10" sorts before "s-c2"
+    }
+
+    private List<String> kinds(String studentId, String assignmentId) {
+        return jdbc.queryForList("select kind from student_rank_lp_change where tenant_id = ? and student_id = ? and assignment_id = ?",
+                String.class, TENANT, studentId, assignmentId);
     }
 
     @Test
     void theGradeBoardHidesHiddenStudentsAndMarksChallengers() {
         Season season = Season.at(Instant.now());
         job.replay(TENANT, season, Instant.now());
-        // An bac 1 / 45, Hạnh go 1 / 45 (sat 4 then two MISSED), Bình go 4 / 0.
+        // An bac 1 / 25, Hạnh go 1 / 25 (sat 4 then two MISSED), Bình go 4 / 0.
         List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-a", null);
         assertThat(board).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
         assertThat(board).extracting(RankBoardEntryResponse::rank).containsExactly(1, 3);
@@ -215,7 +266,7 @@ class StudentRankIntegrationTest {
         entityManager.persist(student);
     }
 
-    private void attempt(String studentId, String assignmentId, double score10, OffsetDateTime submittedAt) {
+    private String attempt(String studentId, String assignmentId, double score10, OffsetDateTime submittedAt) {
         Attempt attempt = new Attempt();
         attempt.setId("att-rank-" + (++attempts)); attempt.setTenantId(TENANT); attempt.setAssignmentId(assignmentId);
         attempt.setQuizId("qz_math_g6_base"); attempt.setStudentId(studentId); attempt.setStatus("submitted");
@@ -223,5 +274,6 @@ class StudentRankIntegrationTest {
         attempt.setScore(score10); attempt.setMaxScore(10.0D); attempt.setPassed(score10 >= 5);
         attempt.setStartedAt(submittedAt.minus(Duration.ofMinutes(20))); attempt.setSubmittedAt(submittedAt); attempt.setUpdatedAt(submittedAt);
         entityManager.persist(attempt);
+        return attempt.getId();
     }
 }
