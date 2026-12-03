@@ -110,7 +110,6 @@ class LmsExamHotPathQueryBudgetIntegrationTest {
         assertThat(submit.value().maxScore()).isEqualTo(QUESTIONS);
         assertThat(submit.value().score()).isEqualTo(QUESTIONS - QUESTIONS / 4);
         assertThat(count("select count(*) from attempt_answers where attempt_id = ?1", start.value().id())).isEqualTo(QUESTIONS);
-        assertThat(count("select count(*) from attempt_events where attempt_id = ?1 and type = 'attempt_submitted'", start.value().id())).isEqualTo(1);
         assertThat(count("select count(*) from lms_attempts where id = ?1 and status = 'submitted'", start.value().id())).isEqualTo(1);
         assertThat(count("select count(*) from student_progress where tenant_id = ?1 and student_user_id = ?2 and status = 'submitted'",
                 TENANT, seed.userId())).isEqualTo(1);

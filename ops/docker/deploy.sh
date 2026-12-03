@@ -75,7 +75,7 @@ e4a24e57bbcd91378ccd19bf08ba96e29d8bf5f1acfc55f61c5c2697c1ad1e0b"
 check_secrets() {
   local name value bad=0 grafana=GRAFANA_PASSWORD
   [ "${P:-erg}" = erg ] || grafana= # staging has no Grafana
-  for name in POSTGRES_PASSWORD POSTGRES_RUNTIME_PASSWORD REDIS_STATE_PASSWORD REDIS_CACHE_PASSWORD $grafana ERG_BOOTSTRAP_ADMIN_PASSWORD; do
+  for name in POSTGRES_PASSWORD POSTGRES_RUNTIME_PASSWORD REDIS_STATE_PASSWORD REDIS_CACHE_PASSWORD MONGO_PASSWORD $grafana ERG_BOOTSTRAP_ADMIN_PASSWORD; do
     value=$(envval "$name")
     if [ -z "$value" ]; then
       echo "$name is empty in $ENV_FILE" >&2; bad=1
@@ -168,6 +168,8 @@ SWITCHED=1 # from here the env file names the new image, even if the container i
 sed -i "s|^ERG_APP_IMAGE=.*|ERG_APP_IMAGE=$IMAGE|" "$ENV_FILE"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$IMAGE" ] && sed -i "s|^ERG_ROLLBACK_IMAGE=.*|ERG_ROLLBACK_IMAGE=$PREVIOUS|" "$ENV_FILE"
 $C config --quiet
+# The backend reaches mongo by name and creates its indexes at startup: start mongo first (no-op when running).
+$C up -d --no-recreate mongo
 $C up -d --no-deps backend
 wait_healthy $P-backend-1
 # Start whatever is not running yet (first install, a new service in this commit); never recreates a running one.

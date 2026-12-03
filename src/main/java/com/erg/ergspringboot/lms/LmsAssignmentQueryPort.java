@@ -20,6 +20,7 @@ public interface LmsAssignmentQueryPort {
     /** Missing/late rows of just these students (the flags of one recipients page). */
     List<MissingLateStudentProjection> findMissingLateOf(String tenantId, String assignmentId, Collection<String> studentIds);
     Page<AssignmentCardProjection> findTeacherAssignmentCards(String tenantId, String teacherId, String status, Pageable pageable);
+    Page<AssignmentCardProjection> findClassAssignmentCards(String tenantId, String academicClassId, String status, Pageable pageable);
     TeacherHomeworkSummaryProjection summarizeTeacherHomeworkWorkspace(String tenantId, String teacherId);
     List<AssignmentCountProjection> countSavedRecipients(String tenantId, Collection<String> assignmentIds);
     List<AssignmentCountProjection> countClassRosterRecipients(String tenantId, Collection<String> assignmentIds);
