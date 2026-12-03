@@ -175,17 +175,16 @@ public class StudentTierService {
         return result;
     }
 
-    /** Tier and frame to show beside each student on the board. */
+    /** Rank tier (current season of student_rank) and frame to show beside each student on the board. */
     Map<String, Tier> tiersFor(String tenantId, Collection<String> studentIds) {
         Map<String, Tier> result = new HashMap<>();
         if (studentIds.isEmpty()) return result;
         Map<String, String> current = new HashMap<>();
         Map<String, Integer> divisions = new HashMap<>();
         jdbc.query("""
-                select distinct on (student_id) student_id, tier_key, division from student_tier_week
-                where tenant_id = :t and student_id in (:ids) and school_year = :year and tier_key is not null
-                order by student_id, week_start desc
-                """, Map.of("t", tenantId, "ids", studentIds, "year", schoolYear(LocalDate.now(LeaderboardXp.ZONE))), rs -> {
+                select student_id, tier_key, division from student_rank
+                where tenant_id = :t and student_id in (:ids) and season_key = :season and tier_key is not null
+                """, Map.of("t", tenantId, "ids", studentIds, "season", RankEngine.Season.at(java.time.Instant.now()).key()), rs -> {
             current.put(rs.getString("student_id"), rs.getString("tier_key"));
             divisions.put(rs.getString("student_id"), (Integer) rs.getObject("division"));
         });

@@ -171,6 +171,31 @@ public final class StudentEngagementResponses {
     public record MyFramesResponse(String selected, List<FrameResponse> frames) {
     }
 
+    // ---- LP rank (V213) ----
+
+    public record RankSeasonResponse(String key, String label, String startsOn, String endsOn) {
+    }
+
+    public record RankLpReasonResponse(String reason, int delta) {
+    }
+
+    public record RankLpChangeResponse(String id, int delta, List<RankLpReasonResponse> reasons, String assignmentId, String assignmentTitle,
+                                       String at, int lpAfter, String tierKey, Integer division) {
+    }
+
+    public record RankMoveResponse(String id, String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, String at) {
+    }
+
+    /** tierKey null while placing; gradeRank null while placing. */
+    public record StudentRankResponse(String tierKey, Integer division, int lp, int placementRemaining, boolean challenger, Integer gradeRank,
+                                      int gradeSize, int shieldRemaining, RankSeasonResponse season, List<RankLpChangeResponse> recentChanges,
+                                      RankMoveResponse pendingMove) {
+    }
+
+    public record RankBoardEntryResponse(int rank, String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
+                                         boolean isViewer, String frameKey) {
+    }
+
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {
     }
 }

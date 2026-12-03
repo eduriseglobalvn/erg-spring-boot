@@ -48,6 +48,9 @@ class StudentTierIntegrationTest {
     private StudentTierReader reader;
 
     @Autowired
+    private StudentRankService ranks;
+
+    @Autowired
     private ClassLeaderboardService leaderboard;
 
     @Autowired
@@ -120,8 +123,9 @@ class StudentTierIntegrationTest {
 
     @Test
     void framesOpenWithTheTierAndCannotBeSelectedBeforeThat() {
-        service.refreshCohort(new Cohort(TENANT, "school-tier", "10"), WEEK);
-        String tier = reader.myTier(TENANT, "usr-s-an").tierKey();
+        // Frames and the board follow the LP rank: three 5/10 hand-ins place An in sat.
+        ranks.recompute(TENANT, "s-an", java.time.Instant.now());
+        String tier = "sat";
         MyFramesResponse frames = reader.myFrames(TENANT, "usr-s-an");
         assertThat(frames.selected()).isEqualTo(tier); // default: the frame of the current tier
         assertThat(frames.frames()).filteredOn(frame -> frame.unlocked()).extracting(frame -> frame.tierKey()).containsExactly(tier);

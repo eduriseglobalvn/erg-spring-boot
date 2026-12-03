@@ -2,7 +2,10 @@ package com.erg.ergspringboot.elearning;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyFramesResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
+import com.erg.ergspringboot.elearning.internal.engagement.StudentRankReader;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierJob;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierReader;
 import java.util.List;
@@ -14,8 +17,10 @@ public class StudentTierOperations {
 
     private final StudentTierReader tiers;
     private final StudentTierJob job;
+    private final StudentRankReader ranks;
 
-    public StudentTierOperations(StudentTierReader tiers, StudentTierJob job) {
+    public StudentTierOperations(StudentTierReader tiers, StudentTierJob job, StudentRankReader ranks) {
+        this.ranks = ranks;
         this.tiers = tiers;
         this.job = job;
     }
@@ -43,5 +48,17 @@ public class StudentTierOperations {
 
     public boolean acknowledgeTierPromotion(String tenantId, String userId, String weekStart) {
         return tiers.acknowledgePromotion(tenantId, userId, weekStart);
+    }
+
+    public StudentRankResponse myRank(String tenantId, String userId) {
+        return ranks.myRank(tenantId, userId);
+    }
+
+    public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit) {
+        return ranks.gradeRankBoard(tenantId, userId, limit);
+    }
+
+    public boolean acknowledgeRankMove(String tenantId, String userId, String moveId) {
+        return ranks.acknowledgeMove(tenantId, userId, moveId);
     }
 }
