@@ -65,6 +65,17 @@ public class LmsAttemptService {
         return repository.findTop3SummariesByAssignmentsAndStudent(tenantId, assignmentIds, studentId);
     }
 
+    /**
+     * True when the student may not start (or import) another attempt: completed attempts reached {@code limit} plus one
+     * per retake a teacher granted ({@code lms_attempt_grants}). Grants are only read once the plain limit is reached,
+     * so a normal start pays no extra query.
+     */
+    public boolean limitReached(String tenantId, String assignmentId, String quizId, String studentId, Integer limit) {
+        if (limit == null || limit <= 0) return false;
+        long used = countCompletedForLimit(tenantId, assignmentId, quizId, studentId);
+        return used >= limit && used >= limit + repository.countRetakeGrants(tenantId, assignmentId, studentId);
+    }
+
     public long countCompletedForLimit(String tenantId, String assignmentId, String quizId, String studentId) {
         return repository.countByStatusInForStudentAssignmentQuiz(
                 tenantId,

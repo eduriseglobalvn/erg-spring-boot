@@ -206,6 +206,48 @@ class AssignmentProgressRealtimeChannelTest {
         assertThat(lastPublished()).containsEntry("leftAt", left.toString()).containsEntry("tabLeaves", 0);
     }
 
+    @Test
+    void theRowCarriesTheRuntimeQuestionAndOnlyAKnownDeviceIsStored() throws Exception {
+        RealtimeSubscription page = channel.studentJoined(attempt("att-1", "in_progress"),
+                mapper.readTree("{\"index\":2,\"question\":\"q-7\",\"hidden\":false,\"openId\":\"load-1\",\"device\":\"phone\"}"));
+        assertThat(lastPublished()).containsEntry("index", 2).containsEntry("question", "q-7");
+        assertThat(activity.rows.get("att-1").device()).isEqualTo("phone");
+        assertThat(activity.rows.get("att-1").log().getFirst()).containsEntry("t", "open").containsEntry("d", "phone");
+        page.onMessage("presence", mapper.readTree("{\"index\":2,\"hidden\":true,\"leaving\":true}"));
+        page.onClose();
+
+        channel.studentJoined(attempt("att-1", "in_progress"),
+                mapper.readTree("{\"index\":0,\"hidden\":false,\"openId\":\"load-2\",\"device\":\"Mozilla/5.0 (iPhone)\"}"));
+        assertThat(activity.rows.get("att-1").device()).isEqualTo("phone");
+        assertThat(activity.rows.get("att-1").log().getLast()).containsEntry("t", "open").doesNotContainKey("d");
+    }
+
+    @Test
+    void aBurstOfAnswerWritesIsGradedAndPushedOnceWithTheLatestAnswers() {
+        List<Runnable> queued = new java.util.ArrayList<>();
+        AssignmentProgressRealtimeChannel deferred = new AssignmentProgressRealtimeChannel(attempts, policy, grading,
+                permissions, hub, mapper, activity, clock, (task, delayMs) -> queued.add(task), null);
+        when(hub.subscriberCount("progress:asg-1")).thenReturn(1);
+        Attempt first = attempt("att-1", "in_progress");
+        Attempt last = attempt("att-1", "in_progress");
+        last.setAnswers(Map.of("q1", answer("b"), "q2", answer("a"), "q3", answer("c")));
+
+        deferred.attemptChanged(first);
+        deferred.attemptChanged(attempt("att-1", "in_progress"));
+        deferred.attemptChanged(last);
+        assertThat(queued).hasSize(1);
+        verify(hub, never()).publish(anyString(), anyString(), any());
+
+        queued.getFirst().run();
+        assertThat(lastPublished()).containsEntry("answered", 3);
+        verify(hub, org.mockito.Mockito.times(1)).publish(eq("progress:asg-1"), eq("row"), any());
+
+        // The hand-in is not held back behind a pending flush.
+        deferred.attemptChanged(attempt("att-1", "in_progress"));
+        deferred.attemptChanged(attempt("att-1", "submitted"));
+        assertThat(queued).hasSize(3);
+    }
+
     private void leaveAndComeBack(RealtimeSubscription page, long awayMs) throws Exception {
         now.addAndGet(5_000);
         page.onMessage("presence", mapper.readTree("{\"index\":0,\"hidden\":true}"));
@@ -271,6 +313,7 @@ class AssignmentProgressRealtimeChannelTest {
     private static Attempt attempt(String id, String status) {
         Attempt attempt = new Attempt();
         attempt.setId(id);
+        attempt.setTenantId("tenant-a");
         attempt.setAssignmentId("asg-1");
         attempt.setStudentId("stu-1");
         attempt.setStatus(status);

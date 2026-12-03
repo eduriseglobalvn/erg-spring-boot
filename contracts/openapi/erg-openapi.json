@@ -5400,6 +5400,32 @@
         },
         "type": "object"
       },
+      "ApiResponseReassignPreview": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReassignPreview"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseRecentPunch": {
         "properties": {
           "data": {
@@ -5482,6 +5508,58 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/RemindResult"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseReminderResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReminderResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseReminders": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Reminders"
           },
           "errors": {},
           "message": {
@@ -5612,6 +5690,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ResolvePeopleResult"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseRetakeGrant": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RetakeGrant"
           },
           "errors": {},
           "message": {
@@ -7546,6 +7650,9 @@
       "AttemptActivityEntry": {
         "properties": {
           "at": {
+            "type": "string"
+          },
+          "device": {
             "type": "string"
           },
           "mark": {
@@ -15800,6 +15907,21 @@
         },
         "type": "object"
       },
+      "ReassignPreview": {
+        "properties": {
+          "earlierCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "firstRenamedTo": {
+            "type": "string"
+          },
+          "nextTitle": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RecentPunch": {
         "properties": {
           "code": {
@@ -16100,6 +16222,53 @@
           "skipped": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ReminderRequest": {
+        "properties": {
+          "studentIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ReminderResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ReminderResult"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ReminderResult": {
+        "properties": {
+          "remindedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Reminders": {
+        "properties": {
+          "remindedAt": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -16583,6 +16752,23 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RetakeGrant": {
+        "properties": {
+          "assignmentId": {
+            "type": "string"
+          },
+          "grantedAt": {
+            "type": "string"
+          },
+          "grantedBy": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -18231,12 +18417,22 @@
       },
       "StudentActivity": {
         "properties": {
+          "answers": {
+            "additionalProperties": {},
+            "type": "object"
+          },
           "attemptId": {
             "type": "string"
           },
           "awayMs": {
             "format": "int64",
             "type": "integer"
+          },
+          "canGrantRetake": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": "string"
           },
           "lastClosedAt": {
             "type": "string"
@@ -18256,6 +18452,22 @@
           "opens": {
             "format": "int32",
             "type": "integer"
+          },
+          "questionMs": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionDigest"
+            },
+            "type": "array"
+          },
+          "quizVersionId": {
+            "type": "string"
           },
           "startedAt": {
             "type": "string"
@@ -29466,9 +29678,123 @@
         ]
       }
     },
+    "/api/v1/lms/assignments/{assignmentId}/progress/reminders": {
+      "get": {
+        "operationId": "reminders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReminders"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-live-progress-controller"
+        ]
+      },
+      "post": {
+        "operationId": "remind_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReminderResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-live-progress-controller"
+        ]
+      }
+    },
     "/api/v1/lms/assignments/{assignmentId}/progress/students/{studentId}": {
       "get": {
         "operationId": "student",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attemptId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseStudentActivity"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-live-progress-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/assignments/{assignmentId}/progress/students/{studentId}/retake": {
+      "post": {
+        "operationId": "retake",
         "parameters": [
           {
             "in": "path",
@@ -29492,7 +29818,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseStudentActivity"
+                  "$ref": "#/components/schemas/ApiResponseRetakeGrant"
                 }
               }
             },
@@ -29985,6 +30311,52 @@
         },
         "tags": [
           "lms-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/classes/{classId}/assignments/reassign-preview": {
+      "get": {
+        "operationId": "reassignPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quizId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReassignPreview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-assignment-controller"
         ]
       }
     },

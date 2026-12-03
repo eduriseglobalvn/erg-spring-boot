@@ -24,6 +24,13 @@ public final class AttemptActivity {
     public Instant hiddenSince() { return hiddenSince; }
     public Instant handedInAt() { return handedInAt; }
     public List<Map<String, Object>> log() { return log; }
+    /** Visible-tab time per runtime question id, including the question on screen up to {@code now}. */
+    public Map<String, Long> questionMs(Instant now) {
+        Map<String, Long> out = new LinkedHashMap<>(questionMs);
+        if (focusQuestion != null && focusSince != null) out.merge(focusQuestion, elapsed(focusSince, now), Long::sum);
+        return out;
+    }
+    public String device() { return device; }
 
     final String attemptId;
     final String tenantId;
@@ -38,6 +45,11 @@ public final class AttemptActivity {
     Instant hiddenSince;
     Instant handedInAt;
     String lastMarks;
+    /** Runtime question id on screen, and since when it is counted (null while the tab is hidden or closed). */
+    String focusQuestion;
+    Instant focusSince;
+    Map<String, Long> questionMs = new LinkedHashMap<>();
+    String device;
     /** Stored log, oldest first; only filled when the teacher reads one student's detail. */
     List<Map<String, Object>> log = List.of();
     final List<Map<String, Object>> added = new ArrayList<>();
@@ -55,13 +67,21 @@ public final class AttemptActivity {
      * that a dropped socket interrupted.
      */
     void opened(String openId, boolean hidden, Instant now) {
+        opened(openId, hidden, null, now);
+    }
+
+    /** {@code device}: phone, tablet or desktop from the player's hint, logged on the open (never the raw user agent). */
+    void opened(String openId, boolean hidden, String device, Instant now) {
         String id = openId == null ? "" : openId;
         if (id.isEmpty() || !Objects.equals(id, lastOpenId)) {
             opens++;
             lastOpenId = id.isEmpty() ? null : id;
             lastOpenedAt = now;
             hiddenSince = null;
-            add("open", now, null, null);
+            stopClock(now);
+            if (device != null) this.device = device;
+            Map<String, Object> entry = add("open", now, null, null);
+            if (device != null) entry.put("d", device);
         } else if (!hidden) {
             returned(now);
         }
@@ -75,6 +95,7 @@ public final class AttemptActivity {
 
     /** {@code leaving}: the page said goodbye (pagehide); otherwise the socket just dropped and a leave may go on. */
     void closed(boolean leaving, Instant now) {
+        stopClock(now);
         lastClosedAt = now;
         if (leaving) hiddenSince = null;
         add(leaving ? "close" : "drop", now, null, null);
@@ -99,17 +120,41 @@ public final class AttemptActivity {
         if (handedInAt != null) return false;
         handedInAt = now;
         hiddenSince = null;
+        stopClock(now);
+        focusQuestion = null;
         add("submit", now, null, null);
         return true;
     }
 
+    /** The student moved to another question; false when it is the one already counted. */
+    boolean focused(String questionId, boolean hidden, Instant now) {
+        if (questionId == null || handedInAt != null) return false;
+        boolean same = questionId.equals(focusQuestion) && (hidden || focusSince != null);
+        if (same) return false;
+        stopClock(now);
+        focusQuestion = questionId;
+        focusSince = hidden ? null : now;
+        return true;
+    }
+
+    private void stopClock(Instant now) {
+        if (focusQuestion != null && focusSince != null) questionMs.merge(focusQuestion, elapsed(focusSince, now), Long::sum);
+        focusSince = null;
+    }
+
+    private static long elapsed(Instant from, Instant to) {
+        return Math.max(0, to.toEpochMilli() - from.toEpochMilli());
+    }
+
     private void hide(Instant now) {
+        stopClock(now);
         if (hiddenSince != null) return;
         hiddenSince = now;
         add("hide", now, null, null);
     }
 
     private void returned(Instant now) {
+        if (focusQuestion != null && focusSince == null && handedInAt == null) focusSince = now;
         if (hiddenSince == null) return;
         long ms = Math.max(0, now.toEpochMilli() - hiddenSince.toEpochMilli());
         tabLeaves++;

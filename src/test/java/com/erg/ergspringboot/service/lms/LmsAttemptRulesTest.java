@@ -86,6 +86,24 @@ class LmsAttemptRulesTest {
     }
 
     @Test
+    void aGrantedRetakeAllowsExactlyOneMoreAttemptOnATestingAssignment() {
+        Assignment assignment = assignment();
+        assignment.setKind(Assignment.KIND_TESTING);
+        when(fixture.assignments.findByTenantIdAndId("erg", "assignment-1")).thenReturn(Optional.of(assignment));
+        when(fixture.packages.startInfo("erg", "quiz-1", null))
+                .thenReturn(com.erg.ergspringboot.lms.QuizStartInfo.of(quiz(), null));
+        when(fixture.attempts.countCompletedForLimit("erg", "assignment-1", "quiz-1", "student-1")).thenReturn(1L);
+        fixture.retakeGrants = 1;
+
+        assertThat(service.start("student-1", startRequest(), null, access()).assignmentId()).isEqualTo("assignment-1");
+
+        when(fixture.attempts.countCompletedForLimit("erg", "assignment-1", "quiz-1", "student-1")).thenReturn(2L);
+        assertThatThrownBy(() -> service.start("student-1", startRequest(), null, access()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("attempt limit");
+    }
+
+    @Test
     void trainingAssignmentIgnoresAStoredAttemptLimit() {
         Assignment assignment = assignment();
         assignment.setKind(Assignment.KIND_TRAINING);

@@ -53,7 +53,7 @@ public class LmsAttemptLogOperations {
         return log(assignmentId, target, Assignment.kindOf(assignment.getKind()), rows);
     }
 
-    /** Numbers attempts in start order and flags the best (same tie-break as the score summaries) and the latest. */
+    /** Numbers attempts in start order and flags the one that counts (same rule as the score summaries) and the latest. */
     static AttemptLogResponse log(String assignmentId, String studentId, String kind, List<AttemptLogProjection> rows) {
         int best = -1;
         int latest = -1;
@@ -61,6 +61,8 @@ public class LmsAttemptLogOperations {
             if (best < 0 || beats(rows.get(i), rows.get(best))) best = i;
             if (latest < 0 || newer(rows.get(i), rows.get(latest))) latest = i;
         }
+        // Testing counts the latest hand-in (a granted retake replaces the earlier score), as BestHandedInAttempt does.
+        if (Assignment.KIND_TESTING.equals(kind)) best = latest;
         List<AttemptLogEntry> entries = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
             AttemptLogProjection row = rows.get(i);
