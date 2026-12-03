@@ -30,10 +30,12 @@ public class LmsTeacherHomeworkReadUseCase {
     @Autowired
     public LmsTeacherHomeworkReadUseCase(LmsAssignmentQueryPort assignments, AssignmentResourceRepository resources,
             ClassroomRepository classrooms, LmsAttemptQueryPort attempts, StudentRepository students){this.assignments=assignments;this.resources=resources;this.classrooms=classrooms;this.attempts=attempts;this.students=students;}
-    @Cacheable(cacheNames="lmsHomeworkWorkspace",key="{#tenantId, #teacherId, #status, #page, #size}",unless="#result == null")
-    public TeacherHomeworkWorkspaceResponse query(String tenantId,String teacherId,String status,Integer page,Integer size){
+    @Cacheable(cacheNames="lmsHomeworkWorkspace",key="{#tenantId, #teacherId, #academicClassId, #status, #page, #size}",unless="#result == null")
+    public TeacherHomeworkWorkspaceResponse query(String tenantId,String teacherId,String academicClassId,String status,Integer page,Integer size){
         String tenant=require(tenantId,"tenantId"),teacher=require(teacherId,"teacherId");Pageable pageable=PageRequest.of(page==null||page<0?0:page,size==null||size<1?20:Math.min(size,50));String normalized=LmsStatePolicy.assignmentFilter(status);
-        Page<AssignmentCardProjection> cards=assignments.findTeacherAssignmentCards(tenant,teacher,normalized,pageable);
+        String classId=academicClassId==null||academicClassId.isBlank()?null:academicClassId.trim();
+        // A teacher added to a second school must see what colleagues gave that class, not only their own assignments.
+        Page<AssignmentCardProjection> cards=classId==null?assignments.findTeacherAssignmentCards(tenant,teacher,normalized,pageable):assignments.findClassAssignmentCards(tenant,classId,normalized,pageable);
         TeacherHomeworkSummaryProjection summary=assignments.summarizeTeacherHomeworkWorkspace(tenant,teacher);
         List<ClassOptionProjection> options=classrooms.findTeacherClassOptions(tenant,teacher);
         Page<PendingReviewProjection> pending=attempts.findTeacherPendingReviews(tenant,teacher,pageable);
