@@ -168,6 +168,8 @@ SWITCHED=1 # from here the env file names the new image, even if the container i
 sed -i "s|^ERG_APP_IMAGE=.*|ERG_APP_IMAGE=$IMAGE|" "$ENV_FILE"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$IMAGE" ] && sed -i "s|^ERG_ROLLBACK_IMAGE=.*|ERG_ROLLBACK_IMAGE=$PREVIOUS|" "$ENV_FILE"
 $C config --quiet
+# The backend reaches mongo by name and creates its indexes at startup: start mongo first (no-op when running).
+$C up -d --no-recreate mongo
 $C up -d --no-deps backend
 wait_healthy $P-backend-1
 # Start whatever is not running yet (first install, a new service in this commit); never recreates a running one.
