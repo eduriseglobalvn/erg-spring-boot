@@ -30,7 +30,6 @@ type ElearningQuery {
 }
 
 type MyTier { tierKey: String, division: Int, gradeRank: Int, gradeSize: Int, courseXp: Int!, eligible: Boolean!, submittedCount: Int!, protected: Boolean!, nextDivision: TierStep, nextTier: TierStep, pendingPromotion: TierPromotion }
-"""nextDivision: the next division of the same tier; nextTier: the entry division of the next tier. studentsToPass: grade ranks still to climb to get in."""
 "tierKey null while placing; division 1..4, null for ct or while placing"
 type StudentRank { tierKey: String, division: Int, lp: Int!, placementRemaining: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove }
 type RankSeason { key: String!, label: String!, startsOn: String!, endsOn: String! }
@@ -41,6 +40,7 @@ type RankLpReason { reason: String!, delta: Int! }
 type RankMove { id: ID!, kind: String!, fromKey: String, fromDivision: Int, toKey: String!, toDivision: Int, at: String! }
 type RankBoardEntry { rank: Int!, studentId: String!, name: String!, tierKey: String!, division: Int, lp: Int!, challenger: Boolean!, isViewer: Boolean!, frameKey: String }
 
+"""nextDivision: the next division of the same tier; nextTier: the entry division of the next tier. studentsToPass: grade ranks still to climb to get in."""
 type TierStep { tierKey: String!, division: Int, minXp: Int!, studentsToPass: Int! }
 type TierPromotion { weekStart: String!, fromKey: String!, fromDivision: Int, toKey: String!, toDivision: Int, studentsPassed: Int!, gradePercentile: Int! }
 type TierTableRow { tierKey: String!, share: String!, seats: Int!, divisions: [TierCell!]! }
