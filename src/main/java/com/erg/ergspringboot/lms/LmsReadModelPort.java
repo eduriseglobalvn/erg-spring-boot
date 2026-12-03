@@ -26,5 +26,6 @@ public interface LmsReadModelPort {
             boolean includeScoreSummary, boolean includeRiskSummary);
     TeacherHomeworkWorkspaceResponse teacherHomeworkWorkspace(String tenantId, String teacherId, String status, Integer page, Integer size);
     /** With a class: every assignment of that class, whoever gave it (the caller checked class scope). */
-    TeacherHomeworkWorkspaceResponse teacherHomeworkWorkspace(String tenantId, String teacherId, String academicClassId, String status, Integer page, Integer size);
+    TeacherHomeworkWorkspaceResponse teacherHomeworkWorkspace(String tenantId, String teacherId, String academicClassId,
+            String status, Integer page, Integer size);
 }
