@@ -1,0 +1,124 @@
+package com.erg.ergspringboot.elearning.internal.engagement;
+
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
+import com.erg.ergspringboot.lms.LmsAttemptGraded;
+import com.erg.ergspringboot.lms.LmsAttemptSubmitted;
+import com.erg.ergspringboot.platform.events.ClusterJobLock;
+import com.erg.ergspringboot.platform.security.TenantContext;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+
+/**
+ * Keeps student_rank current: a hand-in (or the manual grade that makes it final) appends its student's new facts at once; every
+ * 15 minutes the sweep, per tenant, appends the deadlines that became MISSED (and hand-ins the hooks did not see, e.g.
+ * auto-closed attempts) and the season roll-overs. The first sweep after deploy replays the current season of each tenant (marker
+ * {@link #REPLAY} in student_rank_replay); the ledger is append-only, so deleting the marker only fills gaps.
+ */
+@Component
+public class StudentRankJob {
+
+    static final String JOB_NAME = "student-rank-lp";
+    static final String REPLAY = "lp-v1";
+    /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
+    static final int SWEEP_DAYS = 7;
+    private static final Logger log = LoggerFactory.getLogger(StudentRankJob.class);
+
+    private final StudentRankService ranks;
+    private final ClusterJobLock jobLock;
+    private final boolean enabled;
+
+    public StudentRankJob(StudentRankService ranks, ObjectProvider<ClusterJobLock> jobLock,
+            @Value("${erg.elearning.rank.enabled:true}") boolean enabled) {
+        this.ranks = ranks;
+        this.jobLock = jobLock.getIfAvailable();
+        this.enabled = enabled;
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void on(LmsAttemptSubmitted event) {
+        onFact(event.tenantId(), event.studentId(), event.occurredAt());
+    }
+
+    /** A hand-in that waited for a manual grade counts once the grade is final. */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void on(LmsAttemptGraded event) {
+        onFact(event.tenantId(), event.studentId(), event.submittedAt());
+    }
+
+    private void onFact(String tenantId, String studentId, OffsetDateTime at) {
+        if (!enabled) return;
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
+            ranks.recompute(tenantId, studentId, at == null ? Instant.now() : at.toInstant());
+        }
+    }
+
+    @Scheduled(initialDelayString = "${erg.elearning.rank.initial-delay-ms:60000}",
+            fixedDelayString = "${erg.elearning.rank.fixed-delay-ms:900000}")
+    public void sweep() {
+        if (!enabled) return;
+        if (jobLock == null) runOnce();
+        else jobLock.runExclusively(JOB_NAME, this::runOnce);
+    }
+
+    /** Replays the tenants without the marker, then appends the pending students of each tenant. Returns the students done. */
+    int runOnce() {
+        Instant now = Instant.now();
+        Season season = Season.at(now);
+        List<String> unreplayed;
+        List<String> tenants;
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
+            unreplayed = ranks.tenantsWithoutReplay(REPLAY);
+            tenants = ranks.tenants();
+        }
+        int done = 0;
+        for (String tenantId : unreplayed) done += replay(tenantId, season, now);
+        for (String tenantId : tenants) {
+            List<String> pending;
+            try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
+                pending = ranks.pending(tenantId, season, now, SWEEP_DAYS);
+            }
+            for (String studentId : pending) {
+                if (recompute(tenantId, studentId, now)) done++;
+            }
+        }
+        if (done > 0) log.info("STUDENT_RANK_SWEEP season={} replayedTenants={} students={}", season.key(), unreplayed.size(), done);
+        return done;
+    }
+
+    /** Appends every student of the tenant with a fact this season; the marker is set only when all of them succeeded. */
+    int replay(String tenantId, Season season, Instant now) {
+        int done = 0;
+        int failed = 0;
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
+            List<String> students = ranks.studentsOf(tenantId, season);
+            for (String studentId : students) {
+                if (recompute(tenantId, studentId, now)) done++;
+                else failed++;
+            }
+            // Without the marker the next sweep replays the tenant again; the appends already made are skipped.
+            if (failed == 0) ranks.markReplayed(tenantId, REPLAY, season, done);
+        }
+        log.info("Rank replay for tenant {} season {}: {} student(s), {} failed", tenantId, season.key(), done, failed);
+        return done;
+    }
+
+    private boolean recompute(String tenantId, String studentId, Instant now) {
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
+            ranks.recompute(tenantId, studentId, now);
+            return true;
+        } catch (RuntimeException error) {
+            // One broken student must not stop the others; the next sweep picks them up again.
+            log.warn("Rank recompute failed for student {} of tenant {}: {}", studentId, tenantId, error.getMessage());
+            return false;
+        }
+    }
+}

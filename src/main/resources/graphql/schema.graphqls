@@ -248,6 +248,10 @@ type ElearningQuery {
   classLeaderboard(input: ClassLeaderboardInput!): ClassLeaderboard!
   "Tier of the authenticated student; dates are yyyy-MM-dd strings"
   myTier(tenantId: String): MyTier!
+  "LP rank of the student in the current season (semester)"
+  myRank(tenantId: String): StudentRank!
+  "Rank board of the student's school + grade; a hidden student only sees their own row"
+  gradeRankBoard(limit: Int = 50, tenantId: String): [RankBoardEntry!]!
   "Cutoffs of the student's own grade for weekStart (default: the latest update)"
   tierTable(weekStart: String, tenantId: String): [TierTableRow!]!
   myFrames(tenantId: String): MyFrames!
@@ -260,6 +264,16 @@ type ElearningQuery {
 }
 
 type MyTier { tierKey: String, division: Int, gradeRank: Int, gradeSize: Int, courseXp: Int!, eligible: Boolean!, submittedCount: Int!, protected: Boolean!, nextDivision: TierStep, nextTier: TierStep, pendingPromotion: TierPromotion }
+"tierKey null while placing; division 1..4, null for ct or while placing"
+type StudentRank { tierKey: String, division: Int, lp: Int!, placementRemaining: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove }
+type RankSeason { key: String!, label: String!, startsOn: String!, endsOn: String! }
+type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int }
+"reason: SUBMIT, LOW_SCORE, LATE, RUSHED, MISSED, PLACEMENT or SEASON_RESET"
+type RankLpReason { reason: String!, delta: Int! }
+"kind: PROMOTED, DEMOTED or PLACED"
+type RankMove { id: ID!, kind: String!, fromKey: String, fromDivision: Int, toKey: String!, toDivision: Int, at: String! }
+type RankBoardEntry { rank: Int!, studentId: String!, name: String!, tierKey: String!, division: Int, lp: Int!, challenger: Boolean!, isViewer: Boolean!, frameKey: String }
+
 """nextDivision: the next division of the same tier; nextTier: the entry division of the next tier. studentsToPass: grade ranks still to climb to get in."""
 type TierStep { tierKey: String!, division: Int, minXp: Int!, studentsToPass: Int! }
 type TierPromotion { weekStart: String!, fromKey: String!, fromDivision: Int, toKey: String!, toDivision: Int, studentsPassed: Int!, gradePercentile: Int! }
@@ -1157,6 +1171,8 @@ type Mutation {
   "tierKey null = no frame; a frame that is not unlocked is rejected"
   selectFrame(tierKey: String, tenantId: String): MyFrames!
   acknowledgeTierPromotion(weekStart: String!, tenantId: String): Boolean!
+  "Marks the rank move (and earlier ones of its season) as seen"
+  acknowledgeRankMove(id: ID!, tenantId: String): Boolean!
   "Admin: runs the weekly tier update now for the caller's tenant; returns the number of students tiered. Safe to repeat."
   runStudentTierUpdate(tenantId: String): Int!
   previewTeachingSchedule(input: TeachingScheduleBulkInput!): TeachingSchedulePreviewPayload!

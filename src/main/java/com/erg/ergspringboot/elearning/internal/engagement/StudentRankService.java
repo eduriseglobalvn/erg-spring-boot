@@ -1,0 +1,309 @@
+package com.erg.ergspringboot.elearning.internal.engagement;
+
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Change;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Event;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Move;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Result;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.State;
+import com.erg.ergspringboot.lms.LmsStatePolicy;
+import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Writes the student rank (V213). The ledger is final: a recompute appends, with {@link RankEngine} from the stored state, only
+ * the facts in the LMS tables (first graded hand-ins, missed deadlines) that are not in the ledger yet, with stable ids. Later
+ * LMS changes (an archived assignment, a new due date, a class move) never rewrite written LP. So the submit and grade hooks,
+ * the MISSED sweep and the deploy replay are the same call, and repeating it changes nothing.
+ */
+@Service
+public class StudentRankService {
+
+    /**
+     * Params tenantId, studentId (nullable = all), from, to, states. Kind SUBMIT: the first hand-in of each assignment, once
+     * it no longer awaits a manual grade. MISSED: a deadline without any hand-in (needs_review included) by due + 15 minutes,
+     * for a student assigned before the due time. Both windows are on indexed columns (V213).
+     */
+    static final String FACTS = """
+            select a.tenant_id, a.student_id, a.assignment_id, 'SUBMIT' as kind, a.submitted_at as at, a.started_at, a.score,
+                   a.max_score, a.percent, a.total_questions,
+                   (asg.due_at is not null and a.submitted_at > asg.due_at) as late,
+                   asg.max_duration_minutes
+            from lms_attempts a
+            join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
+            where a.tenant_id = :tenantId
+              and (cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))
+              and a.submitted_at >= cast(:from as timestamptz) and a.submitted_at < cast(:to as timestamptz)
+              and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0
+              and lower(a.status) not in ('needs_review', 'review_required')
+              and not exists (select 1 from lms_attempts e
+                              where e.tenant_id = a.tenant_id and e.assignment_id = a.assignment_id and e.student_id = a.student_id
+                                and e.submitted_at is not null and lower(e.status) in (:states) and coalesce(e.submitted_count, 0) > 0
+                                and (e.submitted_at < a.submitted_at or (e.submitted_at = a.submitted_at and e.id < a.id)))
+
+            union all
+
+            select x.tenant_id, x.student_id, x.assignment_id, 'MISSED' as kind, x.missed_at as at, cast(null as timestamptz),
+                   cast(null as double precision), cast(null as double precision), cast(null as double precision), cast(null as integer),
+                   false, cast(null as integer)
+            from (
+                with due as (
+                    select asg.tenant_id, asg.id, asg.academic_class_id, asg.recipient_mode, asg.due_at,
+                           asg.due_at + interval '15 minutes' as missed_at
+                    from lms_assignments asg
+                    where asg.tenant_id = :tenantId and asg.due_at is not null
+                      and lower(asg.status) in ('assigned', 'active', 'published')
+                      and asg.due_at >= cast(:from as timestamptz) - interval '15 minutes'
+                      and asg.due_at < least(cast(:to as timestamptz), now()) - interval '15 minutes'
+                )
+                select d.tenant_id, d.id as assignment_id, d.due_at, d.missed_at, r.student_id, r.created_at as assigned_at
+                from due d
+                join assignment_recipients r on r.tenant_id = d.tenant_id and r.assignment_id = d.id
+                where cast(:studentId as varchar) is null or r.student_id = cast(:studentId as varchar)
+                union all
+                select d.tenant_id, d.id, d.due_at, d.missed_at, s.id,
+                       coalesce((select max(e.created_at) from lms_student_enrollments e
+                                 where e.tenant_id = d.tenant_id and e.student_id = s.id and e.class_id = d.academic_class_id
+                                   and upper(e.status) = 'ENROLLED'), s.created_at)
+                from due d
+                join lms_students s on s.tenant_id = d.tenant_id and s.academic_class_id = d.academic_class_id
+                where lower(coalesce(d.recipient_mode, 'class')) = 'class'
+                  and (cast(:studentId as varchar) is null or s.id = cast(:studentId as varchar))
+                  and not exists (select 1 from assignment_recipients r where r.tenant_id = d.tenant_id and r.assignment_id = d.id)
+            ) x
+            join lms_students s on s.tenant_id = x.tenant_id and s.id = x.student_id
+            where (s.status is null or lower(s.status) in ('active', 'enrolled')) and x.assigned_at < x.due_at
+              and not exists (select 1 from lms_attempts a
+                              where a.tenant_id = x.tenant_id and a.assignment_id = x.assignment_id and a.student_id = x.student_id
+                                and a.submitted_at is not null and a.submitted_at < x.missed_at
+                                and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0)
+            """;
+
+    private static final String ROW = "from student_rank where tenant_id = :t and student_id = :s and season_key = :k";
+
+    private final NamedParameterJdbcTemplate jdbc;
+
+    public StudentRankService(JdbcTemplate jdbc) {
+        this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+    }
+
+    /** Appends the student's unwritten facts of the season containing {@code at}; serialized per student by the row lock. */
+    @Transactional
+    public void recompute(String tenantId, String studentId, Instant at) {
+        append(tenantId, studentId, Season.at(at), true);
+    }
+
+    private void append(String tenantId, String studentId, Season season, boolean catchUpPrevious) {
+        MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
+        MapSqlParameterSource previousKey = new MapSqlParameterSource(key.getValues()).addValue("k", season.previous().key());
+        boolean exists = !jdbc.queryForList("select 1 " + ROW, key).isEmpty();
+        // The soft reset is final too, so the previous season's unwritten facts go in before it is computed.
+        if (!exists && catchUpPrevious && !jdbc.queryForList("select 1 " + ROW, previousKey).isEmpty()) {
+            append(tenantId, studentId, season.previous(), false);
+        }
+        State previous = exists ? null : jdbc.query("select tier_key, division, lp " + ROW, previousKey,
+                rs -> rs.next() ? new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3), 0, 0, 0) : null);
+        boolean created = jdbc.update("insert into student_rank (tenant_id, student_id, season_key) values (:t, :s, :k) on conflict do nothing",
+                key) == 1;
+        State start = created ? RankEngine.seasonStart(previous) : jdbc.query(
+                "select tier_key, division, lp, placement_remaining, placement_sum, shield_remaining " + ROW + " for update", key,
+                rs -> {
+                    rs.next();
+                    return new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3), RankEngine.PLACEMENT_GAMES - rs.getInt(4),
+                            rs.getDouble(5), rs.getInt(6));
+                });
+
+        Set<String> written = new HashSet<>(jdbc.query("select assignment_id || '|' || kind from student_rank_lp_change "
+                + "where tenant_id = :t and student_id = :s and season_key = :k and assignment_id is not null", key, (rs, n) -> rs.getString(1)));
+        Set<String> missed = written.stream().filter(w -> w.endsWith("|MISSED")).map(w -> w.substring(0, w.indexOf('|'))).collect(Collectors.toSet());
+        // A MISSED after the SUBMIT was written is late news about a counted assignment: skip it (pending() does the same).
+        List<Event> events = events(tenantId, studentId, season).stream().filter(e -> !written.contains(e.assignmentId() + "|" + e.kind())
+                && !written.contains(e.assignmentId() + "|SUBMIT")).toList();
+        if (!created && events.isEmpty()) return;
+        Result result = RankEngine.run(start, missed, events);
+
+        List<SqlParameterSource> changeRows = new ArrayList<>();
+        List<SqlParameterSource> moveRows = new ArrayList<>();
+        Instant seasonStart = season.start().toInstant();
+        if (created && previous != null && !previous.placing()) {
+            String id = id(tenantId, studentId, season.key(), null, "SEASON_RESET");
+            changeRows.add(changeRow(key, id, null, "SEASON_RESET", 0, "SEASON_RESET:0", 0, start.tier(), start.division(), seasonStart));
+            if (RankEngine.position(previous.tier(), previous.division()) != RankEngine.position(start.tier(), start.division())) {
+                moveRows.add(moveRow(key, id(id, "move"), "DEMOTED", previous.tier(), previous.division(), start.tier(), start.division(), seasonStart));
+            }
+        }
+        List<String> changeIds = new ArrayList<>();
+        for (Change change : result.changes()) {
+            String id = id(tenantId, studentId, season.key(), change.assignmentId(), change.kind());
+            changeIds.add(id);
+            changeRows.add(changeRow(key, id, change.assignmentId(), change.kind(), change.delta(), RankEngine.reasonsText(change.reasons()),
+                    change.lpAfter(), change.tier(), change.division(), change.at()));
+        }
+        for (Move move : result.moves()) {
+            moveRows.add(moveRow(key, id(changeIds.get(move.changeIndex()), "move"), move.kind(), move.fromKey(), move.fromDivision(),
+                    move.toKey(), move.toDivision(), move.at()));
+        }
+        jdbc.batchUpdate("""
+                insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after,
+                    tier_key, division, at)
+                values (:id, :t, :s, :k, :assignment, :kind, :delta, :reasons, :lp, :tier, :division, cast(:at as timestamptz))
+                """, changeRows.toArray(SqlParameterSource[]::new));
+        jdbc.batchUpdate("""
+                insert into student_rank_move (id, tenant_id, student_id, season_key, kind, from_key, from_division, to_key, to_division, at)
+                values (:id, :t, :s, :k, :kind, :fromKey, :fromDivision, :toKey, :toDivision, cast(:at as timestamptz))
+                """, moveRows.toArray(SqlParameterSource[]::new));
+
+        State state = result.state();
+        jdbc.update("""
+                update student_rank set tier_key = :tier, division = :division, lp = :lp, placement_remaining = :placement,
+                    placement_sum = :placementSum, shield_remaining = :shield, updated_at = now()
+                where tenant_id = :t and student_id = :s and season_key = :k
+                """, new MapSqlParameterSource(key.getValues()).addValue("tier", state.tier()).addValue("division", state.division())
+                .addValue("lp", state.lp()).addValue("placement", state.placementRemaining()).addValue("placementSum", state.placementSum())
+                .addValue("shield", state.shield()));
+        unlockFrames(key, created ? start : null, result, seasonStart);
+    }
+
+    /**
+     * The tenant's students with facts in the last {@code days} of {@code season} not in the ledger yet, plus season roll-overs.
+     * Earlier seasons need no sweep: their unwritten facts are appended before the soft reset (see append).
+     */
+    List<String> pending(String tenantId, Season season, Instant now, int days) {
+        Instant from = season.start().toInstant().isAfter(now.minus(java.time.Duration.ofDays(days)))
+                ? season.start().toInstant() : now.minus(java.time.Duration.ofDays(days));
+        return jdbc.queryForList("""
+                select distinct f.student_id from (""" + FACTS + """
+                ) f
+                where not exists (select 1 from student_rank_lp_change c
+                                  where c.tenant_id = f.tenant_id and c.student_id = f.student_id and c.season_key = :k
+                                    and c.assignment_id = f.assignment_id and c.kind in (f.kind, 'SUBMIT'))
+                union
+                select p.student_id from student_rank p
+                where p.tenant_id = :tenantId and p.season_key = :prev and p.tier_key is not null
+                  and not exists (select 1 from student_rank c where c.tenant_id = p.tenant_id and c.student_id = p.student_id and c.season_key = :k)
+                """, factParams(tenantId, null, OffsetDateTime.ofInstant(from, LeaderboardXp.ZONE), season.end().toOffsetDateTime())
+                .addValue("k", season.key()).addValue("prev", season.previous().key()), String.class);
+    }
+
+    /** Every student of the tenant with a fact in {@code season} or a ranked row in the previous one: the replay set. */
+    List<String> studentsOf(String tenantId, Season season) {
+        return jdbc.queryForList("""
+                select distinct f.student_id from (""" + FACTS + """
+                ) f
+                union
+                select student_id from student_rank where tenant_id = :tenantId and season_key = :prev and tier_key is not null
+                """, factParams(tenantId, null, season.start().toOffsetDateTime(), season.end().toOffsetDateTime())
+                .addValue("prev", season.previous().key()), String.class);
+    }
+
+    /** Tenants that have students: the sweep runs per tenant so its windows use the tenant-leading indexes. */
+    List<String> tenants() {
+        return jdbc.queryForList("select distinct tenant_id from lms_students where tenant_id is not null", Map.of(), String.class);
+    }
+
+    /** Tenants that have students and no replay marker {@code name} yet. */
+    List<String> tenantsWithoutReplay(String name) {
+        return jdbc.queryForList("""
+                select distinct s.tenant_id from lms_students s
+                where s.tenant_id is not null
+                  and not exists (select 1 from student_rank_replay r where r.tenant_id = s.tenant_id and r.name = :name)
+                """, Map.of("name", name), String.class);
+    }
+
+    void markReplayed(String tenantId, String name, Season season, int students) {
+        jdbc.update("""
+                insert into student_rank_replay (tenant_id, name, season_key, students) values (:t, :name, :k, :n)
+                on conflict (tenant_id, name) do update set season_key = excluded.season_key, students = excluded.students, finished_at = now()
+                """, new MapSqlParameterSource("t", tenantId).addValue("name", name).addValue("k", season.key()).addValue("n", students));
+    }
+
+    private List<Event> events(String tenantId, String studentId, Season season) {
+        return jdbc.query(FACTS, factParams(tenantId, studentId, season.start().toOffsetDateTime(), season.end().toOffsetDateTime()),
+                (rs, n) -> event(rs));
+    }
+
+    private static Event event(ResultSet rs) throws SQLException {
+        String assignmentId = rs.getString("assignment_id");
+        Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
+        if ("MISSED".equals(rs.getString("kind"))) return Event.missed(assignmentId, at);
+        OffsetDateTime started = rs.getObject("started_at", OffsetDateTime.class);
+        Number limit = (Number) rs.getObject("max_duration_minutes");
+        Number questions = (Number) rs.getObject("total_questions");
+        boolean rushed = RankEngine.rushedTime(started == null ? null : started.toInstant(), at,
+                limit == null ? null : limit.intValue(), questions == null ? null : questions.intValue());
+        return Event.submit(assignmentId, at, score10(number(rs, "score"), number(rs, "max_score"), number(rs, "percent")),
+                rs.getBoolean("late"), rushed);
+    }
+
+    private static Double number(ResultSet rs, String column) throws SQLException {
+        Object value = rs.getObject(column);
+        return value == null ? null : ((Number) value).doubleValue();
+    }
+
+    /** Score on a 10 scale: score / max, else the stored percent. Only final (graded) scores reach here. */
+    static double score10(Double score, Double maxScore, Double percent) {
+        double value = maxScore != null && maxScore > 0 && score != null ? score / maxScore * 10 : percent == null ? 0 : percent / 10;
+        return Math.max(0, Math.min(10, value));
+    }
+
+    private static MapSqlParameterSource factParams(String tenantId, String studentId, OffsetDateTime from, OffsetDateTime to) {
+        return new MapSqlParameterSource("tenantId", tenantId).addValue("studentId", studentId).addValue("from", from)
+                .addValue("to", to).addValue("states", LmsStatePolicy.completedAttemptStates());
+    }
+
+    /** A frame opens the first time its tier is reached (V140 student_frame, kept for good); {@code start} only for a new season row. */
+    private void unlockFrames(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
+        Map<String, Instant> firstReached = new LinkedHashMap<>();
+        if (start != null && !start.placing()) firstReached.put(start.tier(), seasonStart);
+        for (Change change : result.changes()) {
+            if (change.tier() != null) firstReached.putIfAbsent(change.tier(), change.at());
+        }
+        List<SqlParameterSource> rows = firstReached.entrySet().stream().map(entry -> {
+            LocalDate day = entry.getValue().atZone(LeaderboardXp.ZONE).toLocalDate();
+            return (SqlParameterSource) new MapSqlParameterSource(key.getValues()).addValue("tier", entry.getKey())
+                    .addValue("day", day).addValue("year", StudentTierService.schoolYear(day));
+        }).toList();
+        jdbc.batchUpdate("""
+                insert into student_frame (tenant_id, student_id, tier_key, unlocked_at, school_year) values (:t, :s, :tier, :day, :year)
+                on conflict (tenant_id, student_id, tier_key) do nothing
+                """, rows.toArray(SqlParameterSource[]::new));
+    }
+
+    private static SqlParameterSource changeRow(MapSqlParameterSource key, String id, String assignmentId, String kind, int delta,
+            String reasons, int lpAfter, String tier, Integer division, Instant at) {
+        return new MapSqlParameterSource(key.getValues()).addValue("id", id).addValue("assignment", assignmentId).addValue("kind", kind)
+                .addValue("delta", delta).addValue("reasons", reasons).addValue("lp", lpAfter).addValue("tier", tier)
+                .addValue("division", division).addValue("at", OffsetDateTime.ofInstant(at, LeaderboardXp.ZONE));
+    }
+
+    private static SqlParameterSource moveRow(MapSqlParameterSource key, String id, String kind, String fromKey, Integer fromDivision,
+            String toKey, Integer toDivision, Instant at) {
+        return new MapSqlParameterSource(key.getValues()).addValue("id", id).addValue("kind", kind).addValue("fromKey", fromKey)
+                .addValue("fromDivision", fromDivision).addValue("toKey", toKey).addValue("toDivision", toDivision)
+                .addValue("at", OffsetDateTime.ofInstant(at, LeaderboardXp.ZONE));
+    }
+
+    /** Stable, so a repeated append can never write a fact twice and an acknowledged move keeps its id. */
+    static String id(String... parts) {
+        return UUID.nameUUIDFromBytes(String.join("|", java.util.Arrays.stream(parts).map(p -> p == null ? "" : p).toList())
+                .getBytes(StandardCharsets.UTF_8)).toString();
+    }
+}

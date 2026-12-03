@@ -10,7 +10,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Monday 00:00 (Asia/Ho_Chi_Minh): stores the week's tier of every student. Safe to run twice (it replaces the week). */
+/**
+ * Stores the week's percentile tier of every student. Replaced by the LP rank (StudentRankJob): the cron is off unless
+ * {@code erg.elearning.tier.cron} sets one; the manual runStudentTierUpdate still works. Safe to run twice (it replaces the week).
+ */
 @Component
 public class StudentTierJob {
 
@@ -25,7 +28,7 @@ public class StudentTierJob {
         this.jobLock = jobLock.getIfAvailable();
     }
 
-    @Scheduled(cron = "${erg.elearning.tier.cron:0 0 0 * * MON}", zone = "Asia/Ho_Chi_Minh")
+    @Scheduled(cron = "${erg.elearning.tier.cron:-}", zone = "Asia/Ho_Chi_Minh")
     public void weekly() {
         // One instance runs the update, like the other cluster jobs.
         if (jobLock == null) run(mondayOf(LocalDate.now(LeaderboardXp.ZONE)));

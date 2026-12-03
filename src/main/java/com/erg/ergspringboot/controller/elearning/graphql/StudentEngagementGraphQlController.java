@@ -13,6 +13,8 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyFramesResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.QuestionThreadResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
 import com.erg.ergspringboot.elearning.ElearningOperations;
 import com.erg.ergspringboot.elearning.StudentQuestionThreadOperations;
@@ -265,6 +267,20 @@ public class StudentEngagementGraphQlController {
         return tiers.myTier(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
     }
 
+    @SchemaMapping(typeName = "ElearningQuery", field = "myRank")
+    @ElearningDashboardRead
+    public StudentRankResponse myRank(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.myRank(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "gradeRankBoard")
+    @ElearningDashboardRead
+    public List<RankBoardEntryResponse> gradeRankBoard(@Argument Integer limit, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.gradeRankBoard(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), limit);
+    }
+
     @SchemaMapping(typeName = "ElearningQuery", field = "tierTable")
     @ElearningDashboardRead
     public List<TierTableRowResponse> tierTable(@Argument String weekStart, @Argument String tenantId) {
@@ -291,6 +307,13 @@ public class StudentEngagementGraphQlController {
     public boolean acknowledgeTierPromotion(@Argument String weekStart, @Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
         return tiers.acknowledgeTierPromotion(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), weekStart);
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public boolean acknowledgeRankMove(@Argument String id, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.acknowledgeRankMove(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), id);
     }
 
     /** Same guard as the leaderboard admin screens, narrowed to tenant-wide admins; runs for the caller's tenant only. */

@@ -2,3 +2,5 @@
 4f068d8cae6f09a030cd0ac5238d2c70f0da3b27:src/test/java/com/erg/ergspringboot/ams/internal/drive/GoogleDriveClientTest.java:private-key:75
 # Historical commit only: the test now takes the key from the test profile; the nightly full-history scan still reads this commit.
 c5a036e7b6dca9291bfd109ef5bfbae1b513e1ed:src/test/java/com/erg/ergspringboot/lms/internal/core/AssignmentReassignNamingIntegrationTest.java:generic-api-key:28
+# False positive: trail's cache maps branch names to commit hashes; gitleaks reads the hashes as API keys.
+65f942e89dcec63197bbc1335e7ead768c6aac27:.trail/cache/.cache/trail-branches.json:generic-api-key:1
