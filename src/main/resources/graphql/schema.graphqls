@@ -252,6 +252,8 @@ type ElearningQuery {
   myRank(tenantId: String): StudentRank!
   "Rank board of the student's school + grade; a hidden student only sees their own row"
   gradeRankBoard(limit: Int = 50, tenantId: String): [RankBoardEntry!]!
+  "The student's PET, brought up to date; an egg at 0 degrees before any hand-in"
+  myPet(tenantId: String): StudentPet!
   "Cutoffs of the student's own grade for weekStart (default: the latest update)"
   tierTable(weekStart: String, tenantId: String): [TierTableRow!]!
   myFrames(tenantId: String): MyFrames!
@@ -268,8 +270,13 @@ type MyTier { tierKey: String, division: Int, gradeRank: Int, gradeSize: Int, co
 type StudentRank { tierKey: String, division: Int, lp: Int!, placementRemaining: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove }
 type RankSeason { key: String!, label: String!, startsOn: String!, endsOn: String! }
 type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int }
-"reason: SUBMIT, LOW_SCORE, LATE, RUSHED, MISSED, PLACEMENT or SEASON_RESET"
+"reason: SUBMIT, LOW_SCORE, LATE, RUSHED, MISSED, PET_BONUS, PLACEMENT or SEASON_RESET"
 type RankLpReason { reason: String!, delta: Int! }
+"warmth 0..100 until the hatch; stage 1..6 from growth (stageFrom..nextStageAt, null at the last); bonusPct: LP bonus now (0 before the hatch or while sad); fullness 0..100 decays daily"
+type StudentPet { warmth: Int!, hatched: Boolean!, hatchedAt: String, "owl, pig, cat, dog, rabbit, panda, fox, penguin, hamster, turtle, koala or tiger; null until chosen" species: String, name: String, growth: Int!, stage: Int!, stageFrom: Int!, nextStageAt: Int, bonusPct: Int!, seeds: Int!, fullness: Int!, sad: Boolean!, hatchStats: PetHatchStats, "Newest first, at most 10" recent: [PetEvent!]! }
+type PetHatchStats { onTime: Int!, averageScore: Float, early: Int! }
+"kind: SUBMIT, MISSED or FEED"
+type PetEvent { id: ID!, kind: String!, assignmentId: String, assignmentTitle: String, warmthDelta: Int!, growthDelta: Int!, seedsDelta: Int!, bonusPct: Int!, at: String! }
 "kind: PROMOTED, DEMOTED or PLACED"
 type RankMove { id: ID!, kind: String!, fromKey: String, fromDivision: Int, toKey: String!, toDivision: Int, at: String! }
 type RankBoardEntry { rank: Int!, studentId: String!, name: String!, tierKey: String!, division: Int, lp: Int!, challenger: Boolean!, isViewer: Boolean!, frameKey: String }
@@ -1173,6 +1180,10 @@ type Mutation {
   acknowledgeTierPromotion(weekStart: String!, tenantId: String): Boolean!
   "Marks the rank move (and earlier ones of its season) as seen"
   acknowledgeRankMove(id: ID!, tenantId: String): Boolean!
+  "Once, after the hatch: species from StudentPet.species; name optional, at most 20 characters"
+  choosePet(species: String!, name: String, tenantId: String): StudentPet!
+  "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
+  feedPet(tenantId: String): StudentPet!
   "Admin: runs the weekly tier update now for the caller's tenant; returns the number of students tiered. Safe to repeat."
   runStudentTierUpdate(tenantId: String): Int!
   previewTeachingSchedule(input: TeachingScheduleBulkInput!): TeachingSchedulePreviewPayload!

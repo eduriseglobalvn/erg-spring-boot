@@ -46,7 +46,7 @@ public class StudentRankService {
             select a.tenant_id, a.student_id, a.assignment_id, 'SUBMIT' as kind, a.submitted_at as at, a.started_at, a.score,
                    a.max_score, a.percent, a.total_questions,
                    (asg.due_at is not null and a.submitted_at > asg.due_at) as late,
-                   asg.max_duration_minutes
+                   asg.max_duration_minutes, coalesce(asg.start_at, asg.created_at) as opened_at
             from lms_attempts a
             join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
             where a.tenant_id = :tenantId
@@ -63,7 +63,7 @@ public class StudentRankService {
 
             select x.tenant_id, x.student_id, x.assignment_id, 'MISSED' as kind, x.missed_at as at, cast(null as timestamptz),
                    cast(null as double precision), cast(null as double precision), cast(null as double precision), cast(null as integer),
-                   false, cast(null as integer)
+                   false, cast(null as integer), cast(null as timestamptz)
             from (
                 with due as (
                     select asg.tenant_id, asg.id, asg.academic_class_id, asg.recipient_mode, asg.due_at,
@@ -100,14 +100,20 @@ public class StudentRankService {
     private static final String ROW = "from student_rank where tenant_id = :t and student_id = :s and season_key = :k";
 
     private final NamedParameterJdbcTemplate jdbc;
+    private final StudentPetService pets;
 
-    public StudentRankService(JdbcTemplate jdbc) {
+    public StudentRankService(JdbcTemplate jdbc, StudentPetService pets) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.pets = pets;
     }
 
-    /** Appends the student's unwritten facts of the season containing {@code at}; serialized per student by the row lock. */
+    /**
+     * Appends the student's unwritten facts of the season containing {@code at}; serialized per student by the row lock. The PET
+     * goes first, so each new SUBMIT finds its LP bonus in the PET ledger.
+     */
     @Transactional
     public void recompute(String tenantId, String studentId, Instant at) {
+        pets.append(tenantId, studentId, Season.at(at));
         append(tenantId, studentId, Season.at(at), true);
     }
 
@@ -236,8 +242,15 @@ public class StudentRankService {
     }
 
     private List<Event> events(String tenantId, String studentId, Season season) {
+        Map<String, Integer> bonus = new java.util.HashMap<>();
+        jdbc.query("""
+                select assignment_id, bonus_pct from student_pet_ledger
+                where tenant_id = :t and student_id = :s and kind = 'SUBMIT' and bonus_pct > 0
+                """, Map.of("t", tenantId, "s", studentId), rs -> {
+            bonus.put(rs.getString(1), rs.getInt(2));
+        });
         return jdbc.query(FACTS, factParams(tenantId, studentId, season.start().toOffsetDateTime(), season.end().toOffsetDateTime()),
-                (rs, n) -> event(rs));
+                (rs, n) -> event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0)));
     }
 
     private static Event event(ResultSet rs) throws SQLException {
@@ -264,7 +277,7 @@ public class StudentRankService {
         return Math.max(0, Math.min(10, value));
     }
 
-    private static MapSqlParameterSource factParams(String tenantId, String studentId, OffsetDateTime from, OffsetDateTime to) {
+    static MapSqlParameterSource factParams(String tenantId, String studentId, OffsetDateTime from, OffsetDateTime to) {
         return new MapSqlParameterSource("tenantId", tenantId).addValue("studentId", studentId).addValue("from", from)
                 .addValue("to", to).addValue("states", LmsStatePolicy.completedAttemptStates());
     }
