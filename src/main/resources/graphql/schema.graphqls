@@ -442,6 +442,8 @@ input ClassWorkspaceInput {
 
 input TeacherHomeworkWorkspaceInput {
   tenantId: String
+  """Every assignment of this class, whoever gave it. Omit for the caller's own assignments."""
+  academicClassId: String
   status: String
   page: Int
   size: Int
