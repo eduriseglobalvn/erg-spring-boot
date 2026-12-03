@@ -55,10 +55,21 @@ docker compose --project-directory "$DOCKER_DIR" \
   -f "$DOCKER_DIR/compose.yml" \
   cp redis-state:/data/dump.rdb "$BACKUP_DIR/redis_state_$DATE.rdb" 2>/dev/null || true
 
+# 2b. MongoDB dump (attempt events); local only. Skipped on a stack that has no mongo service running yet.
+if [[ -n "$(docker compose --project-directory "$DOCKER_DIR" -f "$DOCKER_DIR/compose.yml" ps -q mongo 2>/dev/null)" ]]; then
+  echo "Dumping MongoDB..."
+  # The password goes through a config file descriptor so it never shows in `ps`.
+  docker compose --project-directory "$DOCKER_DIR" \
+    -f "$DOCKER_DIR/compose.yml" \
+    exec -T mongo bash -c 'mongodump --quiet --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase admin --config <(printf "password: %s\n" "$MONGO_INITDB_ROOT_PASSWORD")' \
+    > "$BACKUP_DIR/mongo_$DATE.archive.gz"
+fi
+
 # 3. Cleanup old backups
 echo "Cleaning up backups older than $RETENTION_DAYS days..."
 find "$BACKUP_DIR" -name "*.sql.gz" -mtime "+$RETENTION_DAYS" -delete
 find "$BACKUP_DIR" -name "*.rdb" -mtime "+$RETENTION_DAYS" -delete
+find "$BACKUP_DIR" -name "mongo_*.archive.gz" -mtime "+$RETENTION_DAYS" -delete
 
 # 4. Freshness metric for node-exporter's textfile collector; BackupStale alerts when it ages.
 METRICS_DIR="$ROOT/ops/backup/metrics"

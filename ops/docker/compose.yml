@@ -122,6 +122,28 @@ services:
       retries: 20
       start_period: 5s
 
+  # Attempt events (append-only audit trail of quiz attempts) live here instead of Postgres.
+  mongo:
+    image: mongo:8.0.38
+    restart: unless-stopped
+    environment:
+      # shortcut: the app uses this root user; create a least-privilege user when MongoDB holds more than event logs.
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-erg}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-erg-local-mongo}
+    # WiredTiger would otherwise take ~50% of host RAM minus 1 GB, starving Postgres.
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    mem_limit: ${MONGO_CONTAINER_MEMORY:-768m}
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
 networks:
   edge:
   data:
@@ -131,3 +153,4 @@ volumes:
   postgres-data:
   redis-state-data:
   redis-cache-data:
+  mongo-data:
