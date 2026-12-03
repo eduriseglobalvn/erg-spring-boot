@@ -37,6 +37,7 @@ import org.springframework.stereotype.Service;
 public class AttemptEventRecorder {
 
     static final String COLLECTION = "attempt_events";
+    private static final String DEFAULT_DATABASE = "erg";
     private static final Logger log = LoggerFactory.getLogger(AttemptEventRecorder.class);
     private static final InsertManyOptions UNORDERED = new InsertManyOptions().ordered(false);
     private static final int DUPLICATE_KEY = 11000;
@@ -62,8 +63,9 @@ public class AttemptEventRecorder {
             log.warn("ATTEMPT_EVENT_STORE_DISABLED no MongoDB client: attempt events are not stored");
             return null;
         }
-        String database = new ConnectionString(uri).getDatabase();
-        return client.getDatabase(database == null ? "erg" : database).getCollection(COLLECTION);
+        // A URI without a path names no database: fall back to the default database name (not a tenant).
+        String database = java.util.Objects.requireNonNullElse(new ConnectionString(uri).getDatabase(), DEFAULT_DATABASE);
+        return client.getDatabase(database).getCollection(COLLECTION);
     }
 
     // shortcut: indexes are created once at startup; if MongoDB is down then, or retention-days changes on an existing
