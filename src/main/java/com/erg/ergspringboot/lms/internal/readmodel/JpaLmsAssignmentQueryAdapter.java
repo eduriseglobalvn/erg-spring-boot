@@ -52,6 +52,7 @@ public class JpaLmsAssignmentQueryAdapter implements LmsAssignmentQueryPort {
                 : recipientProgress.missingLateOf(tenantId, assignmentId, studentIds, LmsStatePolicy.completedAttemptStates());
     }
     @Override public Page<AssignmentCardProjection> findTeacherAssignmentCards(String tenantId, String teacherId, String status, Pageable pageable) { return assignments.findTeacherAssignmentCards(tenantId, teacherId, status, pageable); }
+    @Override public Page<AssignmentCardProjection> findClassAssignmentCards(String tenantId, String academicClassId, String status, Pageable pageable) { return assignments.findClassAssignmentCards(tenantId, academicClassId, status, pageable); }
     @Override public TeacherHomeworkSummaryProjection summarizeTeacherHomeworkWorkspace(String tenantId, String teacherId) { return assignments.summarizeTeacherHomeworkWorkspace(tenantId, teacherId); }
     @Override public List<AssignmentCountProjection> countSavedRecipients(String tenantId, Collection<String> assignmentIds) { return progressCounts.countSavedRecipients(tenantId, assignmentIds); }
     @Override public List<AssignmentCountProjection> countClassRosterRecipients(String tenantId, Collection<String> assignmentIds) { return progressCounts.countClassRosterRecipients(tenantId, assignmentIds); }

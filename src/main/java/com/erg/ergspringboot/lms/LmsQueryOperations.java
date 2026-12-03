@@ -23,9 +23,9 @@ public class LmsQueryOperations {
                 assignmentPage, assignmentSize, includeScoreSummary, includeRiskSummary);
     }
 
-    public TeacherHomeworkWorkspaceResponse teacherHomeworkWorkspace(String tenantId, String teacherId, String status,
-            Integer page, Integer size) {
-        return reads.teacherHomeworkWorkspace(tenantId, teacherId, status, page, size);
+    public TeacherHomeworkWorkspaceResponse teacherHomeworkWorkspace(String tenantId, String teacherId, String academicClassId,
+            String status, Integer page, Integer size) {
+        return reads.teacherHomeworkWorkspace(tenantId, teacherId, academicClassId, status, page, size);
     }
 
     public AssignmentProgressWorkspaceResponse assignmentProgressWorkspace(String tenantId, String assignmentId,

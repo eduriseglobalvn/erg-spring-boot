@@ -58,12 +58,27 @@ class LmsHomeworkWorkspaceGraphQlControllerTest {
     void teacherHomeworkWorkspaceUsesPrincipalTenantAndTeacherId() {
         authenticate(principal("teacher-1", "tenant-a", List.of("lms.assignment.read"), List.of()));
         TeacherHomeworkWorkspaceResponse expected = response("tenant-a", "teacher-1");
-        when(lmsReadModelService.teacherHomeworkWorkspace("tenant-a", "teacher-1", "active", 0, 25))
+        when(lmsReadModelService.teacherHomeworkWorkspace("tenant-a", "teacher-1", null, "active", 0, 25))
                 .thenReturn(expected);
 
-        controller.teacherHomeworkWorkspace(new TeacherHomeworkWorkspaceInput(null, "active", 0, 25));
+        controller.teacherHomeworkWorkspace(new TeacherHomeworkWorkspaceInput(null, null, "active", 0, 25));
 
-        verify(lmsReadModelService).teacherHomeworkWorkspace("tenant-a", "teacher-1", "active", 0, 25);
+        verify(lmsReadModelService).teacherHomeworkWorkspace("tenant-a", "teacher-1", null, "active", 0, 25);
+    }
+
+    @Test
+    void teacherHomeworkWorkspaceForAClassChecksClassScopeFirst() {
+        authenticate(principal("teacher-1", "tenant-a", List.of("lms.assignment.read"), List.of()));
+        org.mockito.Mockito.doThrow(new ForbiddenException("no")).when(assignmentAccess)
+                .ensureClassScope(org.mockito.ArgumentMatchers.eq("tenant-a"), org.mockito.ArgumentMatchers.eq("class-x"), org.mockito.ArgumentMatchers.any());
+
+        assertThatThrownBy(() -> controller.teacherHomeworkWorkspace(
+                new TeacherHomeworkWorkspaceInput(null, "class-x", "active", 0, 25)
+        )).isInstanceOf(ForbiddenException.class);
+        verifyNoInteractions(lmsReadModelService);
+
+        controller.teacherHomeworkWorkspace(new TeacherHomeworkWorkspaceInput(null, " class-1 ", "active", 0, 25));
+        verify(lmsReadModelService).teacherHomeworkWorkspace("tenant-a", "teacher-1", "class-1", "active", 0, 25);
     }
 
     @Test
@@ -71,7 +86,7 @@ class LmsHomeworkWorkspaceGraphQlControllerTest {
         authenticate(principal("teacher-1", "tenant-a", List.of("lms.assignment.read"), List.of()));
 
         assertThatThrownBy(() -> controller.teacherHomeworkWorkspace(
-                new TeacherHomeworkWorkspaceInput("tenant-b", "active", 0, 25)
+                new TeacherHomeworkWorkspaceInput("tenant-b", null, "active", 0, 25)
         )).isInstanceOf(ForbiddenException.class);
         verifyNoInteractions(lmsReadModelService);
     }
@@ -81,7 +96,7 @@ class LmsHomeworkWorkspaceGraphQlControllerTest {
         authenticate(principal("teacher-1", "tenant-a", List.of("lms.class.read"), List.of()));
 
         assertThatThrownBy(() -> controller.teacherHomeworkWorkspace(
-                new TeacherHomeworkWorkspaceInput(null, "active", 0, 25)
+                new TeacherHomeworkWorkspaceInput(null, null, "active", 0, 25)
         )).isInstanceOf(ForbiddenException.class);
         verifyNoInteractions(lmsReadModelService);
     }
@@ -96,7 +111,7 @@ class LmsHomeworkWorkspaceGraphQlControllerTest {
         ));
 
         assertThatThrownBy(() -> controller.teacherHomeworkWorkspace(
-                new TeacherHomeworkWorkspaceInput(null, "active", 0, 25)
+                new TeacherHomeworkWorkspaceInput(null, null, "active", 0, 25)
         )).isInstanceOf(ForbiddenException.class);
         verifyNoInteractions(lmsReadModelService);
     }

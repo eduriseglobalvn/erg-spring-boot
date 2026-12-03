@@ -46,6 +46,9 @@ spring:
     locations: ${FLYWAY_LOCATIONS:classpath:db/migration}
     baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:true}
     baseline-version: ${FLYWAY_BASELINE_VERSION:0}
+  mongodb:
+    # Attempt events only (AttemptEventRecorder). Short timeouts: a MongoDB outage must not hold exam requests.
+    uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/erg?serverSelectionTimeoutMS=500&connectTimeoutMS=500&socketTimeoutMS=3000}
   data:
     redis:
       repositories:
@@ -456,6 +459,7 @@ spring:
       on-profile: test
   autoconfigure:
     exclude:
+      - org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration
       - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
       - org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration
   datasource:

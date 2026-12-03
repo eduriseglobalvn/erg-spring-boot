@@ -43,10 +43,16 @@ public class LmsHomeworkWorkspaceGraphQlController {
         accessSupport.assertPermission(principal, "lms.assignment.read", "*");
         String tenantId = accessSupport.verifiedTenantId(principal, safeInput.tenantId());
         String teacherId = requirePrincipalUserId(principal);
+        String classId = safeInput.academicClassId() == null || safeInput.academicClassId().isBlank() ? null : safeInput.academicClassId().trim();
+        if (classId != null && !accessSupport.isWildcardPrincipal(principal)) {
+            assignmentAccess.ensureClassScope(tenantId, classId, new UserAccessContext(
+                    principal.userId(), tenantId, null, null, null, null, AccessScopeAssembler.from(principal)));
+        }
 
         return queries.teacherHomeworkWorkspace(
                 tenantId,
                 teacherId,
+                classId,
                 safeInput.status(),
                 safeInput.page(),
                 safeInput.size()
@@ -114,13 +120,14 @@ public class LmsHomeworkWorkspaceGraphQlController {
 
     public record TeacherHomeworkWorkspaceInput(
             String tenantId,
+            String academicClassId,
             String status,
             Integer page,
             Integer size
     ) {
 
         static TeacherHomeworkWorkspaceInput empty() {
-            return new TeacherHomeworkWorkspaceInput(null, null, null, null);
+            return new TeacherHomeworkWorkspaceInput(null, null, null, null, null);
         }
     }
 
