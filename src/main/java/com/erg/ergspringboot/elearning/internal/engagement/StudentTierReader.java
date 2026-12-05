@@ -194,7 +194,9 @@ public class StudentTierReader {
         }
         Map<String, Object> choice = jdbc.query("select tier_key from student_frame_choice where tenant_id = :t and student_id = :s",
                 Map.of("t", tenantId, "s", studentId), rs -> rs.next() ? java.util.Collections.singletonMap("tier", rs.getString("tier_key")) : null);
-        String selected = choice != null ? (String) choice.get("tier") : row == null ? null : row.tierKey();
+        String selected = choice != null ? (String) choice.get("tier") : jdbc.query(
+                "select tier_key from student_rank where tenant_id = :t and student_id = :s and season_key = :k",
+                Map.of("t", tenantId, "s", studentId, "k", RankEngine.Season.at(Instant.now()).key()), rs -> rs.next() ? rs.getString(1) : null);
         return new MyFramesResponse(selected, frames);
     }
 

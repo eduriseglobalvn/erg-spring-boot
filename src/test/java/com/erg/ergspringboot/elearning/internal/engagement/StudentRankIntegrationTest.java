@@ -1,0 +1,315 @@
+package com.erg.ergspringboot.elearning.internal.engagement;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
+import com.erg.ergspringboot.lms.persistence.Assignment;
+import com.erg.ergspringboot.lms.persistence.Attempt;
+import com.erg.ergspringboot.lms.persistence.Classroom;
+import com.erg.ergspringboot.lms.persistence.Student;
+import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import jakarta.persistence.EntityManager;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * LP rank (V213) against the real schema: placement, LATE and MISSED from the LMS tables, the idempotent replay, the grade
+ * board with hidden students, and moves shown once. Times are hours before now, so the test assumes "now" is not in the
+ * first hours of a season.
+ */
+@ActiveProfiles("test")
+@SpringBootTest
+@Transactional
+class StudentRankIntegrationTest {
+
+    private static final String TENANT = "tenant-rank";
+    private static final String CLASS_ID = "class-rank";
+    private static final OffsetDateTime NOW = OffsetDateTime.now(LeaderboardXp.ZONE);
+
+    @Autowired
+    private StudentRankService ranks;
+
+    @Autowired
+    private StudentRankReader reader;
+
+    @Autowired
+    private StudentRankJob job;
+
+    @Autowired
+    private StudentPetService pets;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private int attempts;
+
+    @BeforeEach
+    void seed() {
+        EducationUnit school = new EducationUnit();
+        school.setId("school-rank"); school.setTenantId(TENANT); school.setName("Rank School"); school.setType("school");
+        entityManager.persist(school);
+        user("usr-teacher-rank");
+        Classroom classroom = new Classroom();
+        classroom.setId(CLASS_ID); classroom.setTenantId(TENANT); classroom.setSchoolId("school-rank"); classroom.setName(CLASS_ID);
+        classroom.setGrade("11"); classroom.setAcademicYear("2026"); classroom.setStatus("active"); classroom.setHomeroomTeacherId("usr-teacher-rank");
+        entityManager.persist(classroom);
+        for (String a : List.of("p1", "p2", "p3")) assignment(a, NOW.plusDays(10));
+        assignment("x4", NOW.minusHours(5));
+        assignment("m5", NOW.minusHours(2));
+        student("s-a", "An");
+        student("s-b", "Bình");
+        student("s-h", "Hạnh");
+        // An: placement 10, 10, 9 (avg 9.67 -> vang 4); x4 handed in 5 minutes late with 8/10; m5 never handed in.
+        attempt("s-a", "p1", 10, NOW.minusHours(10));
+        attempt("s-a", "p2", 10, NOW.minusHours(9));
+        attempt("s-a", "p3", 9, NOW.minusHours(8));
+        attempt("s-a", "x4", 8, NOW.minusMinutes(295)); // late, but inside the 15 minutes before MISSED
+        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a retry: only the first hand-in counts
+        for (String a : List.of("p1", "p2", "p3")) attempt("s-b", a, 4, NOW.minusHours(7));  // go 4
+        for (String a : List.of("p1", "p2", "p3")) attempt("s-h", a, 6, NOW.minusHours(7));  // sat 4
+        entityManager.flush();
+        // Students existed before the deadlines; Hạnh hides from the boards.
+        jdbc.update("update lms_students set created_at = now() - interval '30 days' where tenant_id = ?", TENANT);
+        jdbc.update("update lms_students set leaderboard_hidden = true where tenant_id = ? and id = 's-h'", TENANT);
+    }
+
+    @Test
+    void placementLateAndMissedWriteTheLedgerAndTheMoves() {
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        StudentRankResponse rank = reader.myRank(TENANT, "usr-s-a");
+
+        // vang 4 after placement; x4: +17 SUBMIT -20 LATE = -3 drops to bac 1 / 75; m5 MISSED -50 -> bac 1 / 25.
+        assertThat(rank.tierKey()).isEqualTo("bac");
+        assertThat(rank.division()).isEqualTo(1);
+        assertThat(rank.lp()).isEqualTo(25);
+        assertThat(rank.placementRemaining()).isZero();
+        assertThat(rank.season().key()).isEqualTo(Season.at(Instant.now()).key());
+        assertThat(rank.recentChanges()).hasSize(5);
+        assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -50));
+        assertThat(rank.recentChanges().get(0).assignmentTitle()).isEqualTo("Bài m5");
+        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("SUBMIT", 17), new RankLpReasonResponse("LATE", -20));
+        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(-3);
+        assertThat(rank.recentChanges().get(4).reasons()).containsExactly(new RankLpReasonResponse("PLACEMENT", 0));
+        assertThat(rank.pendingMove()).isNotNull();
+        assertThat(rank.pendingMove().kind()).isEqualTo("DEMOTED");
+        assertThat(rank.pendingMove().fromKey()).isEqualTo("vang");
+        assertThat(rank.pendingMove().toKey()).isEqualTo("bac");
+        assertThat(jdbc.queryForList("select tier_key from student_frame where tenant_id = ? and student_id = 's-a' order by tier_key", String.class, TENANT))
+                .containsExactly("bac", "vang");
+
+        // Seen once; a recompute keeps the ids, so the move stays seen. Written LP is final: archiving m5 changes nothing.
+        assertThat(reader.acknowledgeMove(TENANT, "usr-s-a", rank.pendingMove().id())).isTrue();
+        assertThat(reader.acknowledgeMove(TENANT, "usr-s-b", rank.pendingMove().id())).isFalse();
+        assertThat(reader.myRank(TENANT, "usr-s-a").pendingMove()).isNull();
+        jdbc.update("update lms_assignments set status = 'archived' where tenant_id = ? and id = 'm5'", TENANT);
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        StudentRankResponse again = reader.myRank(TENANT, "usr-s-a");
+        assertThat(again.pendingMove()).isNull();
+        assertThat(again.recentChanges()).usingRecursiveComparison().isEqualTo(rank.recentChanges());
+    }
+
+    @Test
+    void theSweepFindsMissedDeadlinesAndTheReplayIsIdempotent() {
+        Season season = Season.at(Instant.now());
+        assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b", "s-h");
+
+        assertThat(job.replay(TENANT, season, Instant.now())).isEqualTo(3);
+        List<Map<String, Object>> first = ledger();
+        assertThat(job.replay(TENANT, season, Instant.now())).isEqualTo(3);
+        assertThat(ledger()).isEqualTo(first);
+        assertThat(jdbc.queryForObject("select students from student_rank_replay where tenant_id = ? and name = ?", Integer.class,
+                TENANT, StudentRankJob.REPLAY)).isEqualTo(3);
+        assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).isEmpty();
+
+        // Bình at the go 4 floor: two MISSED keep 0 LP.
+        StudentRankResponse binh = reader.myRank(TENANT, "usr-s-b");
+        assertThat(binh.tierKey()).isEqualTo("go");
+        assertThat(binh.lp()).isZero();
+        assertThat(binh.recentChanges().get(0).delta()).isEqualTo(-50);
+    }
+
+    @Test
+    void aHandInAwaitingReviewCountsOnceGradedAndLateComesFromTheDueDate() {
+        assignment("r6", NOW.minusHours(1));
+        assignment("e7", NOW.plusDays(1));
+        String review = attempt("s-a", "r6", 7, NOW.minusMinutes(90));
+        String early = attempt("s-a", "e7", 7, NOW.minusMinutes(30));
+        entityManager.flush();
+        jdbc.update("update lms_attempts set status = 'needs_review' where id = ?", review);
+        jdbc.update("update lms_attempts set late = true where id = ?", early);
+
+        // Awaiting review: neither a SUBMIT nor a MISSED for r6.
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        assertThat(kinds("s-a", "r6")).isEmpty();
+        // The late flag is ignored: e7 was handed in before its due date.
+        assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'e7'",
+                String.class, TENANT)).doesNotContain("LATE");
+
+        jdbc.update("update lms_attempts set status = 'graded' where id = ?", review);
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        assertThat(kinds("s-a", "r6")).containsExactly("SUBMIT");
+    }
+
+    @Test
+    void aStudentAssignedAfterTheDeadlineIsNotMissed() {
+        student("s-n", "Nam");
+        entityManager.flush();
+        jdbc.update("update lms_students set created_at = ? where tenant_id = ? and id = 's-n'", NOW.minusHours(1), TENANT);
+        assertThat(ranks.pending(TENANT, Season.at(Instant.now()), Instant.now(), StudentRankJob.SWEEP_DAYS)).doesNotContain("s-n");
+        ranks.recompute(TENANT, "s-n", Instant.now());
+        assertThat(jdbc.queryForObject("select count(*) from student_rank_lp_change where tenant_id = ? and student_id = 's-n'",
+                Integer.class, TENANT)).isZero();
+    }
+
+    @Test
+    void challengerHasExactlyTenSeatsEvenWithTies() {
+        Season season = Season.at(Instant.now());
+        for (int i = 0; i < 11; i++) student("s-c" + i, "Cao " + i);
+        entityManager.flush();
+        for (int i = 0; i < 11; i++) {
+            jdbc.update("insert into student_rank (tenant_id, student_id, season_key, tier_key, lp, placement_remaining) values (?, ?, ?, 'ct', 300, 0)",
+                    TENANT, "s-c" + i, season.key());
+        }
+        List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-c0", null);
+        assertThat(board).hasSize(11).allMatch(entry -> entry.rank() == 1);
+        assertThat(board).filteredOn(RankBoardEntryResponse::challenger).hasSize(10);
+        assertThat(board.getLast().studentId()).isEqualTo("s-c9"); // ties broken by student id: "s-c10" sorts before "s-c2"
+    }
+
+    @Test
+    void theEggWarmsFromHandInsAndAHatchedPetAddsItsBonusToTheRank() {
+        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (8 + 3 + 4 each), then x4 and m5 MISSED (-10 each).
+        StudentPetResponse egg = pets.myPet(TENANT, "usr-s-b");
+        assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds)
+                .containsExactly(25, false, 6);
+        assertThat(egg.recent()).hasSize(5);
+
+        // An's PET hatched long ago. b8 (10/10, on time, early) comes after placement: +25 SUBMIT and 3% of it at stage 1.
+        assignment("b8", NOW.plusDays(2));
+        attempt("s-a", "b8", 10, NOW.minusHours(6));
+        entityManager.flush();
+        jdbc.update("insert into student_pet (tenant_id, student_id, warmth, hatched_at, fed_at) values (?, 's-a', 100, ?, ?)", TENANT,
+                NOW.minusDays(30), NOW.minusDays(30));
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
+                String.class, TENANT)).isEqualTo("SUBMIT:25,PET_BONUS:1");
+        // p1-p3 and b8: 6 + 8 + 4 each, x4 late 8/10: 8; then m5 MISSED makes it sad.
+        StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
+        assertThat(pet).extracting(StudentPetResponse::growth, StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct,
+                StudentPetResponse::seeds).containsExactly(80, 2, true, 0, 12);
+
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "dragon", null)).hasMessageContaining("species");
+        assertThat(pets.choose(TENANT, "usr-s-a", "owl", "  Cú ").name()).isEqualTo("Cú");
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "cat", null)).hasMessageContaining("already");
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "cat", null)).hasMessageContaining("not hatched");
+        // Fullness starts at 100 at the hatch and loses 20 a day: empty after 30 days, so one seed feeds it.
+        StudentPetResponse fed = pets.feed(TENANT, "usr-s-a");
+        assertThat(fed).extracting(StudentPetResponse::fullness, StudentPetResponse::seeds, StudentPetResponse::growth).containsExactly(25, 11, 82);
+        assertThat(fed.recent().getFirst().kind()).isEqualTo("FEED");
+    }
+
+    private List<String> kinds(String studentId, String assignmentId) {
+        return jdbc.queryForList("select kind from student_rank_lp_change where tenant_id = ? and student_id = ? and assignment_id = ?",
+                String.class, TENANT, studentId, assignmentId);
+    }
+
+    @Test
+    void theGradeBoardHidesHiddenStudentsAndMarksChallengers() {
+        Season season = Season.at(Instant.now());
+        job.replay(TENANT, season, Instant.now());
+        // An bac 1 / 25, Hạnh go 1 / 25 (sat 4 then two MISSED), Bình go 4 / 0.
+        List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-a", null);
+        assertThat(board).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
+        assertThat(board).extracting(RankBoardEntryResponse::rank).containsExactly(1, 3);
+        assertThat(board.getFirst().isViewer()).isTrue();
+        assertThat(board.getFirst().frameKey()).isEqualTo("bac");
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-h", 50)).singleElement()
+                .satisfies(entry -> assertThat(entry).extracting(RankBoardEntryResponse::studentId, RankBoardEntryResponse::rank,
+                        RankBoardEntryResponse::tierKey, RankBoardEntryResponse::division).containsExactly("s-h", 2, "go", 1));
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-b", 1)).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
+
+        StudentRankResponse an = reader.myRank(TENANT, "usr-s-a");
+        assertThat(an.gradeRank()).isEqualTo(1);
+        assertThat(an.gradeSize()).isEqualTo(3);
+        assertThat(an.challenger()).isFalse();
+
+        jdbc.update("update student_rank set tier_key = 'ct', division = null, lp = 300 where tenant_id = ? and student_id = 's-b' and season_key = ?",
+                TENANT, season.key());
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-a", null).getFirst())
+                .extracting(RankBoardEntryResponse::studentId, RankBoardEntryResponse::challenger).containsExactly("s-b", true);
+        assertThat(reader.myRank(TENANT, "usr-s-b").challenger()).isTrue();
+    }
+
+    @Test
+    void aStudentWithoutHandInsIsPlacingAndOthersCannotReadIt() {
+        StudentRankResponse fresh = reader.myRank(TENANT, "usr-s-a");
+        assertThat(fresh.tierKey()).isNull();
+        assertThat(fresh.placementRemaining()).isEqualTo(3);
+        assertThat(fresh.gradeRank()).isNull();
+        assertThat(fresh.recentChanges()).isEmpty();
+        assertThatThrownBy(() -> reader.myRank(TENANT, "usr-teacher-rank")).hasMessageContaining("student");
+        assertThatThrownBy(() -> reader.gradeRankBoard("other-tenant", "usr-s-a", null)).hasMessageContaining("student");
+    }
+
+    private List<Map<String, Object>> ledger() {
+        return jdbc.queryForList("""
+                select c.id, c.student_id, c.kind, c.delta, c.reasons, c.lp_after, c.tier_key, c.division, r.tier_key as now_tier, r.lp as now_lp
+                from student_rank_lp_change c join student_rank r on r.tenant_id = c.tenant_id and r.student_id = c.student_id and r.season_key = c.season_key
+                where c.tenant_id = ? order by c.id
+                """, TENANT);
+    }
+
+    private void user(String id) {
+        User user = new User();
+        user.setId(id); user.setTenantId(TENANT); user.setEmail(id + "@example.test"); user.setFullName(id); user.setStatus("active");
+        user.setAccountType("student"); user.setMustChangePassword(false); user.setIsProfileCompleted(true); user.setRecoveryEmailVerified(false);
+        entityManager.persist(user);
+    }
+
+    private void assignment(String id, OffsetDateTime dueAt) {
+        Assignment assignment = new Assignment();
+        assignment.setId(id); assignment.setTenantId(TENANT); assignment.setAcademicClassId(CLASS_ID); assignment.setQuizId("qz_math_g6_base");
+        assignment.setSubjectId("sub_math"); assignment.setDueAt(dueAt); assignment.setStatus("active"); assignment.setTitle("Bài " + id);
+        assignment.setAssignedBy("usr-teacher-rank"); assignment.setRecipientMode("CLASS");
+        entityManager.persist(assignment);
+    }
+
+    private void student(String id, String name) {
+        user("usr-" + id);
+        Student student = new Student();
+        student.setId(id); student.setTenantId(TENANT); student.setSchoolId("school-rank"); student.setAcademicClassId(CLASS_ID);
+        student.setStudentCode(id.toUpperCase()); student.setFullName(name); student.setUsername(id); student.setAuthUserId("usr-" + id);
+        student.setStatus("active");
+        entityManager.persist(student);
+    }
+
+    private String attempt(String studentId, String assignmentId, double score10, OffsetDateTime submittedAt) {
+        Attempt attempt = new Attempt();
+        attempt.setId("att-rank-" + (++attempts)); attempt.setTenantId(TENANT); attempt.setAssignmentId(assignmentId);
+        attempt.setQuizId("qz_math_g6_base"); attempt.setStudentId(studentId); attempt.setStatus("submitted");
+        attempt.setTotalQuestions(10); attempt.setSubmittedCount(10); attempt.setLate(false); attempt.setPercent(score10 * 10);
+        attempt.setScore(score10); attempt.setMaxScore(10.0D); attempt.setPassed(score10 >= 5);
+        attempt.setStartedAt(submittedAt.minus(Duration.ofMinutes(20))); attempt.setSubmittedAt(submittedAt); attempt.setUpdatedAt(submittedAt);
+        entityManager.persist(attempt);
+        return attempt.getId();
+    }
+}
