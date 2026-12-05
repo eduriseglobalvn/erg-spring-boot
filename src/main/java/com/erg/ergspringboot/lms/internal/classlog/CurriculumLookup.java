@@ -66,7 +66,8 @@ class CurriculumLookup {
 
         /**
          * KCT of a class slot: the slot's own (subject, level) program; when that is empty (a timetable subject that is not a
-         * curriculum subject, or no level) the curriculum subjects allocated to the class ("Thêm môn vào trường") give the program.
+         * curriculum subject, or no level) the curriculum subjects allocated to the class ("Thêm môn vào trường") give the program
+         * of the level they were allocated with.
          */
         TreeMap<Integer, CurriculumProgramRow> framework(String schoolId, String classId, String subjectId, String levelId, LocalDate date) {
             TreeMap<Integer, CurriculumProgramRow> own = framework(subjectId, levelId, date);
@@ -78,12 +79,7 @@ class CurriculumLookup {
                         allocatedSubject.put(k, a.getSubjectId());
                         return framework(a.getSubjectId(), a.getLevelId(), date);
                     }
-                    Optional<CurriculumProgram> program = programs.findFirstByTenantIdAndSubjectIdAndAcademicYearAndStatusOrderByLevelIdAsc(
-                            tenantId, a.getSubjectId(), year, "published");
-                    if (program.isPresent()) {
-                        allocatedSubject.put(k, a.getSubjectId());
-                        return framework(a.getSubjectId(), program.get().getLevelId(), date);
-                    }
+                    // No level on the allocation: no KCT. Each level is its own KCT, so guessing one shows another level's lessons.
                 }
                 return new TreeMap<>();
             });
