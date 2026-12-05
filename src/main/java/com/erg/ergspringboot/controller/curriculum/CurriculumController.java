@@ -59,14 +59,14 @@ public class CurriculumController {
     public ApiResponse<CurriculumProgramResponse> program(
             @RequestParam String subjectId, @RequestParam String levelId, @RequestParam String academicYear,
             HttpServletRequest request) {
-        return ok("Curriculum program loaded", programService.get(subjectId, levelId, academicYear, access(request)), request);
+        return ok("Curriculum program loaded", programService.get(subjectId, levelId, canonicalYear(academicYear),access(request)), request);
     }
 
     @org.springframework.web.bind.annotation.PutMapping("/program")
     public ApiResponse<CurriculumProgramResponse> upsertProgram(
             @RequestParam String subjectId, @RequestParam String levelId, @RequestParam String academicYear,
             @RequestBody CurriculumProgramRequest body, HttpServletRequest request) {
-        return ok("Curriculum program saved", programService.upsert(subjectId, levelId, academicYear, body, access(request)), request);
+        return ok("Curriculum program saved", programService.upsert(subjectId, levelId, canonicalYear(academicYear),body, access(request)), request);
     }
 
     @GetMapping("/teaching-plan")
@@ -74,7 +74,7 @@ public class CurriculumController {
             @RequestParam String schoolId, @RequestParam String subjectId, @RequestParam String academicYear,
             HttpServletRequest request) {
         return ok("Curriculum teaching plan loaded",
-                teachingPlanService.get(schoolId, subjectId, academicYear, access(request), hasGlobalCurriculumPermission()), request);
+                teachingPlanService.get(schoolId, subjectId, canonicalYear(academicYear),access(request), hasGlobalCurriculumPermission()), request);
     }
 
     @org.springframework.web.bind.annotation.PutMapping("/teaching-plan")
@@ -82,14 +82,14 @@ public class CurriculumController {
             @RequestParam String schoolId, @RequestParam String subjectId, @RequestParam String academicYear,
             @RequestBody CurriculumTeachingPlanRequest body, HttpServletRequest request) {
         return ok("Curriculum teaching plan saved",
-                teachingPlanService.upsert(schoolId, subjectId, academicYear, body, access(request), hasGlobalCurriculumPermission()), request);
+                teachingPlanService.upsert(schoolId, subjectId, canonicalYear(academicYear),body, access(request), hasGlobalCurriculumPermission()), request);
     }
 
     @GetMapping("/class-subjects")
     public ApiResponse<CurriculumClassSubjectsResponse> classSubjects(
             @RequestParam String schoolId, @RequestParam(required = false) String academicYear, HttpServletRequest request) {
         return ok("Curriculum class subjects loaded",
-                classSubjectService.get(schoolId, academicYear, access(request), hasGlobalCurriculumPermission()), request);
+                classSubjectService.get(schoolId, canonicalYear(academicYear),access(request), hasGlobalCurriculumPermission()), request);
     }
 
     @org.springframework.web.bind.annotation.PutMapping("/class-subjects")
@@ -97,7 +97,15 @@ public class CurriculumController {
             @RequestParam String schoolId, @RequestParam String academicYear,
             @RequestBody CurriculumClassSubjectsRequest body, HttpServletRequest request) {
         return ok("Curriculum class subjects saved",
-                classSubjectService.replace(schoolId, academicYear, body, access(request), hasGlobalCurriculumPermission()), request);
+                classSubjectService.replace(schoolId, canonicalYear(academicYear),body, access(request), hasGlobalCurriculumPermission()), request);
+    }
+
+    /**
+     * "2026–2027" (the school year's display name, with an en dash) and "2026 - 2027" are stored as "2026-2027":
+     * the class log looks rows up by the hyphen form, so any other spelling is never found.
+     */
+    static String canonicalYear(String academicYear) {
+        return academicYear == null ? null : academicYear.replaceAll("\\s*[\\u2010-\\u2015\\u2212]\\s*|\\s*-\\s*", "-").trim();
     }
 
     private boolean hasGlobalCurriculumPermission() {
