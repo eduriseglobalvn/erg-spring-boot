@@ -3,8 +3,10 @@ package com.erg.ergspringboot.elearning;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyFramesResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
+import com.erg.ergspringboot.elearning.internal.engagement.StudentPetService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentRankReader;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierJob;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierReader;
@@ -18,9 +20,11 @@ public class StudentTierOperations {
     private final StudentTierReader tiers;
     private final StudentTierJob job;
     private final StudentRankReader ranks;
+    private final StudentPetService pets;
 
-    public StudentTierOperations(StudentTierReader tiers, StudentTierJob job, StudentRankReader ranks) {
+    public StudentTierOperations(StudentTierReader tiers, StudentTierJob job, StudentRankReader ranks, StudentPetService pets) {
         this.ranks = ranks;
+        this.pets = pets;
         this.tiers = tiers;
         this.job = job;
     }
@@ -60,5 +64,17 @@ public class StudentTierOperations {
 
     public boolean acknowledgeRankMove(String tenantId, String userId, String moveId) {
         return ranks.acknowledgeMove(tenantId, userId, moveId);
+    }
+
+    public StudentPetResponse myPet(String tenantId, String userId) {
+        return pets.myPet(tenantId, userId);
+    }
+
+    public StudentPetResponse choosePet(String tenantId, String userId, String species, String name) {
+        return pets.choose(tenantId, userId, species, name);
+    }
+
+    public StudentPetResponse feedPet(String tenantId, String userId) {
+        return pets.feed(tenantId, userId);
     }
 }

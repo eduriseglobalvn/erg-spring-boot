@@ -14,6 +14,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.QuestionThreadResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
 import com.erg.ergspringboot.elearning.ElearningOperations;
@@ -314,6 +315,27 @@ public class StudentEngagementGraphQlController {
     public boolean acknowledgeRankMove(@Argument String id, @Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
         return tiers.acknowledgeRankMove(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), id);
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "myPet")
+    @ElearningDashboardRead
+    public StudentPetResponse myPet(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.myPet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentPetResponse choosePet(@Argument String species, @Argument String name, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.choosePet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), species, name);
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentPetResponse feedPet(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.feedPet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
     }
 
     /** Same guard as the leaderboard admin screens, narrowed to tenant-wide admins; runs for the caller's tenant only. */

@@ -43,14 +43,18 @@ final class RankEngine {
         }
     }
 
-    /** kind SUBMIT (score10, late, rushedTime) or MISSED. */
-    record Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean rushedTime) {
+    /** kind SUBMIT (score10, late, rushedTime, the PET's {@code bonusPct}) or MISSED. */
+    record Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean rushedTime, int bonusPct) {
         static Event missed(String assignmentId, Instant at) {
-            return new Event(assignmentId, "MISSED", at, 0, false, false);
+            return new Event(assignmentId, "MISSED", at, 0, false, false, 0);
         }
 
         static Event submit(String assignmentId, Instant at, double score10, boolean late, boolean rushedTime) {
-            return new Event(assignmentId, "SUBMIT", at, score10, late, rushedTime);
+            return new Event(assignmentId, "SUBMIT", at, score10, late, rushedTime, 0);
+        }
+
+        Event withBonus(int pct) {
+            return new Event(assignmentId, kind, at, score10, late, rushedTime, pct);
         }
     }
 
@@ -185,6 +189,9 @@ final class RankEngine {
             // After MISSED only SUBMIT counts.
             if (!wasMissed && event.late()) reasons.add(new Reason("LATE", LATE));
             if (!wasMissed && event.rushedTime() && event.score10() < 8) reasons.add(new Reason("RUSHED", RUSHED));
+            int gain = reasons.stream().mapToInt(Reason::delta).sum();
+            int bonus = (int) Math.round(gain * event.bonusPct() / 100.0);
+            if (gain > 0 && bonus > 0) reasons.add(new Reason("PET_BONUS", bonus));
         }
         int delta = reasons.stream().mapToInt(Reason::delta).sum();
         return move(state, delta);
