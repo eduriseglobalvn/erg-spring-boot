@@ -27,6 +27,7 @@ class LessonLogIT extends TeachingScheduleITBase {
     private String classId;
     private String schoolId;
     private String curriculumSubject;
+    private String curriculumLevel;
     private String mondayFirst;
     private String mondaySecond;
     private String friday;
@@ -42,6 +43,7 @@ class LessonLogIT extends TeachingScheduleITBase {
         curriculumSubject = subject;
         teacher = user(tenant, "Nguyen Quoc Vuong");
         String level = id();
+        curriculumLevel = level;
         write("insert into curriculum_levels (id, tenant_id, subject_id, code, name, created_at, updated_at)"
                 + " values (?, ?, ?, 'l1', 'Level 1', now(), now())", level, tenant, subject);
         String program = id();
@@ -182,8 +184,13 @@ class LessonLogIT extends TeachingScheduleITBase {
 
         assertThat(queries.teacherWeek(tenant, teacher, MONDAY, null, null).days().get(0).periods().get(0).lessonTitle()).isNull();
 
+        String allocation = id();
         write("insert into curriculum_class_subject_allocations (id, tenant_id, school_id, academic_year, academic_class_id, subject_id, version, created_at, updated_at)"
-                + " values (?, ?, ?, '2026-2027', ?, ?, 1, now(), now())", id(), tenant, schoolId, classId, curriculumSubject);
+                + " values (?, ?, ?, '2026-2027', ?, ?, 1, now(), now())", allocation, tenant, schoolId, classId, curriculumSubject);
+        // Each level is its own KCT: an allocation without a level names none, so no level is guessed.
+        assertThat(queries.teacherWeek(tenant, teacher, MONDAY, null, null).days().get(0).periods().get(0).lessonTitle()).isNull();
+
+        write("update curriculum_class_subject_allocations set level_id = ? where id = ?", curriculumLevel, allocation);
         LessonLogPeriod first = queries.teacherWeek(tenant, teacher, MONDAY, null, null).days().get(0).periods().get(0);
         assertThat(first.curriculumPeriodCount()).as("kct size").isEqualTo(20);
         assertThat(first.actualPeriod()).as("actual").isEqualTo(10);
