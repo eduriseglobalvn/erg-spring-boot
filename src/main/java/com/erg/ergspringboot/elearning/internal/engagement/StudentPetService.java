@@ -28,7 +28,7 @@ import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The student PET (V214): appends the rank facts to its ledger with {@link PetEngine}, and the student's own reads and actions. */
+/** The student PET (V215): appends the rank facts to its ledger with {@link PetEngine}, and the student's own reads and actions. */
 @Service
 public class StudentPetService {
 
