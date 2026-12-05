@@ -198,4 +198,18 @@ public final class StudentEngagementResponses {
 
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {
     }
+
+    /** stage 1-6 from growth; nextStageAt null at the last stage; bonusPct: the LP bonus now (0 before the hatch or while sad). */
+    public record StudentPetResponse(int warmth, boolean hatched, String hatchedAt, String species, String name, int growth, int stage,
+                                     int stageFrom, Integer nextStageAt, int bonusPct, int seeds, int fullness, boolean sad,
+                                     PetHatchStatsResponse hatchStats, List<PetEventResponse> recent) {
+    }
+
+    /** The hand-ins up to the hatch. */
+    public record PetHatchStatsResponse(int onTime, Double averageScore, int early) {
+    }
+
+    public record PetEventResponse(String id, String kind, String assignmentId, String assignmentTitle, int warmthDelta, int growthDelta,
+                                   int seedsDelta, int bonusPct, String at) {
+    }
 }

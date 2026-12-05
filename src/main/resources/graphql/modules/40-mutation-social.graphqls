@@ -30,6 +30,10 @@ type Mutation {
   acknowledgeTierPromotion(weekStart: String!, tenantId: String): Boolean!
   "Marks the rank move (and earlier ones of its season) as seen"
   acknowledgeRankMove(id: ID!, tenantId: String): Boolean!
+  "Once, after the hatch: species from StudentPet.species; name optional, at most 20 characters"
+  choosePet(species: String!, name: String, tenantId: String): StudentPet!
+  "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
+  feedPet(tenantId: String): StudentPet!
   "Admin: runs the weekly tier update now for the caller's tenant; returns the number of students tiered. Safe to repeat."
   runStudentTierUpdate(tenantId: String): Int!
   previewTeachingSchedule(input: TeachingScheduleBulkInput!): TeachingSchedulePreviewPayload!
