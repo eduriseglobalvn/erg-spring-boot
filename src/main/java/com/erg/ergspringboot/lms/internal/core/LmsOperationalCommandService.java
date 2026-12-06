@@ -95,11 +95,18 @@ public class LmsOperationalCommandService {
     public ClassResponse createClass(String schoolId, CreateClassRequest request, UserAccessContext access) {
         guard.assertSchool(access, schoolId);
         guard.school(access, schoolId);
+        Classroom saved = insertClass(schoolId, request, access);
+        evictSchool(access.tenantId(), schoolId);
+        return classResponse(saved);
+    }
+
+    /** Creates and audits one class; the caller has checked the school scope and evicts the caches. */
+    private Classroom insertClass(String schoolId, CreateClassRequest request, UserAccessContext access) {
         String name = required(request.name(), "Class name");
         String year = trim(request.academicYear());
         if (classrooms.existsByTenantIdAndSchoolIdAndNameIgnoreCaseAndAcademicYear(
                 access.tenantId(), schoolId, name, year)) {
-            throw new ConflictException("A class with the same name already exists in this academic year.");
+            throw new ConflictException("A class with the same name already exists in this academic year: " + name);
         }
         Classroom classroom = new Classroom();
         classroom.setId(IdGenerator.newId());
@@ -112,8 +119,7 @@ public class LmsOperationalCommandService {
         classroom.setStatus(status(request.status(), "ACTIVE"));
         Classroom saved = classrooms.save(classroom);
         audit(access, "LMS_CLASS_CREATED", saved.getId(), Map.of("schoolId", schoolId));
-        evictSchool(access.tenantId(), schoolId);
-        return classResponse(saved);
+        return saved;
     }
 
     @Transactional
@@ -262,6 +268,13 @@ public class LmsOperationalCommandService {
         List<String> replayedIds = new ArrayList<>();
         java.util.Set<String> createdLogins = new java.util.LinkedHashSet<>();
         Map<String, Classroom> classes = new java.util.HashMap<>();
+        // New classes join the same transaction, so a failing row leaves no empty classes behind; rows name them by name.
+        if (request.classes() != null) {
+            for (CreateClassRequest classRequest : request.classes()) {
+                Classroom created = insertClass(schoolId, classRequest, access);
+                classes.put(created.getName(), created);
+            }
+        }
         for (CreateStudentRequest item : request.items()) {
             var existing = identity.forImportRow(access.tenantId(), schoolId, item);
             if (existing.isPresent()) {
