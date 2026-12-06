@@ -91,6 +91,24 @@ class LmsOperationalCommandServiceTest {
     }
 
     @Test
+    void archivingAnEmptyClassDeletesItAndOneWithStudentsOnlyArchivesIt() {
+        Classroom empty = classroom("class-1", 4L);
+        Classroom used = classroom("class-2", 2L);
+        when(classrooms.findByTenantIdAndId("tenant-1", "class-1")).thenReturn(Optional.of(empty));
+        when(classrooms.findByTenantIdAndId("tenant-1", "class-2")).thenReturn(Optional.of(used));
+        when(students.existsByTenantIdAndAcademicClassId("tenant-1", "class-1")).thenReturn(false);
+        when(students.existsByTenantIdAndAcademicClassId("tenant-1", "class-2")).thenReturn(true);
+        when(classrooms.save(any(Classroom.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.archiveClass("school-1", "class-1", 4L, access);
+        var archived = service.archiveClass("school-1", "class-2", 2L, access);
+
+        verify(classrooms).delete(empty);
+        verify(classrooms, never()).delete(used);
+        assertThat(archived.status()).isEqualTo("ARCHIVED");
+    }
+
+    @Test
     void repeatedImportWithTheSameStudentCodesIsReplaySafe() {
         Student existing = student("student-1", "S-001", "Alice");
         when(schools.findByIdAndTenantId("school-1", "tenant-1")).thenReturn(Optional.of(school()));

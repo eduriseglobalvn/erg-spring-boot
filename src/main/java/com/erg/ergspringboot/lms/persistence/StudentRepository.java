@@ -46,6 +46,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
     List<Student> findByTenantIdAndSchoolIdOrderByFullNameAsc(
             String tenantId, String schoolId, Pageable pageable);
 
+    boolean existsByTenantIdAndAcademicClassId(String tenantId, String academicClassId);
+
     List<Student> findByTenantIdAndAcademicClassIdOrderByFullNameAsc(String tenantId, String academicClassId);
 
     /** Notification audiences: students with a login who are still on the roll (status vocabulary as in the risk query below). */
