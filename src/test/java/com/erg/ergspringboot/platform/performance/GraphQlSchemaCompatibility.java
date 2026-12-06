@@ -85,7 +85,8 @@ final class GraphQlSchemaCompatibility {
             InputValueDefinition revisionField = revisionFields.get(name);
             if (revisionField == null) {
                 changes.add(base.getName() + "." + name + ": input field removed");
-            } else if (!baseField.getType().toString().equals(revisionField.getType().toString())) {
+            } else if (!baseField.getType().toString().equals(revisionField.getType().toString())
+                    && !relaxedToNullable(baseField, revisionField)) {
                 String suffix = !isNonNull(baseField) && isNonNull(revisionField)
                         ? "input field became non-null" : "input field type changed";
                 changes.add(base.getName() + "." + name + ": " + suffix);
@@ -113,6 +114,12 @@ final class GraphQlSchemaCompatibility {
                 changes.add(coordinate + "(" + name + "): required argument added");
             }
         });
+    }
+
+    /** T! -> T on an input still accepts every request old clients send, so it is not breaking. */
+    private static boolean relaxedToNullable(InputValueDefinition base, InputValueDefinition revision) {
+        return base.getType() instanceof NonNullType nonNull
+                && nonNull.getType().toString().equals(revision.getType().toString());
     }
 
     private static boolean isNonNull(InputValueDefinition value) {
