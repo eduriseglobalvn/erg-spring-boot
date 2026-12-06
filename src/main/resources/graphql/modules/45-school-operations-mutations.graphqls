@@ -58,7 +58,7 @@ input ArchiveSchoolClassInput { tenantId: String, schoolId: String!, classId: St
 input CreateSchoolStudentInput {
   tenantId: String
   schoolId: String
-  studentCode: String!
+  studentCode: String
   fullName: String!
   academicClassId: String
   email: String

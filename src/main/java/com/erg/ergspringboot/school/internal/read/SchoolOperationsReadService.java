@@ -210,7 +210,8 @@ public class SchoolOperationsReadService {
     private SchoolClass classResponse(Classroom classroom, Map<String, Long> studentsByClass) {
         long count = studentsByClass.getOrDefault(classroom.getId(), 0L);
         return new SchoolClass(classroom.getId(), classroom.getName(), classroom.getGrade(),
-                classroom.getHomeroomTeacherId(), count, classroom.getStatus());
+                classroom.getHomeroomTeacherId(), count, classroom.getStatus(),
+                classroom.getRecordVersion() == null ? null : classroom.getRecordVersion().toString());
     }
 
     private SchoolStudent studentResponse(

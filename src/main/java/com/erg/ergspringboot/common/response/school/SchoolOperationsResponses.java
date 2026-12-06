@@ -54,7 +54,8 @@ public final class SchoolOperationsResponses {
         }
     }
 
-    public record SchoolClass(String id, String name, String grade, String homeroomTeacher, long studentCount, String status) {}
+    public record SchoolClass(String id, String name, String grade, String homeroomTeacher, long studentCount, String status,
+            String version) {}
 
     public record SchoolStudent(
             String id, String code, String fullName, String birthDate, String grade, String className,

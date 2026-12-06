@@ -17,6 +17,15 @@ class GraphQlSchemaCompatibilityTest {
     }
 
     @Test
+    void anInputFieldThatBecomesOptionalIsCompatible() {
+        var changes = GraphQlSchemaCompatibility.breakingChanges(
+                "type Query { ping: String }\ninput PingInput { value: String! }\n",
+                "type Query { ping: String }\ninput PingInput { value: String }\n");
+
+        assertThat(changes).isEmpty();
+    }
+
+    @Test
     void removedFieldsAndRequiredInputArgumentsAreBreaking() {
         var changes = GraphQlSchemaCompatibility.breakingChanges(
                 "type Query { ping(input: PingInput): String! }\n"

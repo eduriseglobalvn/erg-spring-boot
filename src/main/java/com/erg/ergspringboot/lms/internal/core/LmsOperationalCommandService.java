@@ -149,6 +149,15 @@ public class LmsOperationalCommandService {
         Classroom classroom = guard.classroom(access, classId);
         if (!schoolId.equals(classroom.getSchoolId())) throw new ResourceNotFoundException("Class not found.");
         assertVersion(version, classroom.getRecordVersion(), "Class");
+        // An empty class (e.g. a bad import) is removed for good, so the same name can be imported again.
+        if (!students.existsByTenantIdAndAcademicClassId(access.tenantId(), classId)) {
+            ClassResponse response = classResponse(classroom);
+            classrooms.delete(classroom);
+            audit(access, "LMS_CLASS_DELETED", classId, Map.of("schoolId", schoolId));
+            evictClasses(access.tenantId(), classId);
+            evictSchool(access.tenantId(), schoolId);
+            return response;
+        }
         classroom.setStatus("ARCHIVED");
         Classroom saved = classrooms.save(classroom);
         audit(access, "LMS_CLASS_ARCHIVED", saved.getId(), Map.of("schoolId", schoolId));
