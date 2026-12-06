@@ -114,7 +114,7 @@ type SchoolStudentPage { items: [SchoolStudent!]!, page: Int!, size: Int!, total
 type SchoolOperationsPermissions { canCreateSchool: Boolean!, canUpdateSchool: Boolean!, canArchiveSchool: Boolean!, canManageClasses: Boolean! }
 type SchoolAcademicYear { id: String!, startYear: Int!, endYear: Int!, displayName: String!, status: String!, startsOn: String, endsOn: String, version: String! }
 type SchoolGrade { id: String!, academicYearId: String!, gradeCode: String!, label: String!, sortOrder: Int!, status: String!, source: String! }
-type SchoolClass { id: String!, name: String!, grade: String, homeroomTeacher: String, studentCount: Int!, status: String }
+type SchoolClass { id: String!, name: String!, grade: String, homeroomTeacher: String, studentCount: Int!, status: String, version: String }
 type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float, username: String }
 type SchoolSubject { id: String!, name: String!, code: String, studentCount: Int!, teacherCount: Int! }
 
@@ -1313,7 +1313,7 @@ input ArchiveSchoolClassInput { tenantId: String, schoolId: String!, classId: St
 input CreateSchoolStudentInput {
   tenantId: String
   schoolId: String
-  studentCode: String!
+  studentCode: String
   fullName: String!
   academicClassId: String
   email: String
