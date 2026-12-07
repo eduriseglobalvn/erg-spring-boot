@@ -199,10 +199,19 @@ public final class StudentEngagementResponses {
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {
     }
 
-    /** stage 1-6 from growth; nextStageAt null at the last stage; bonusPct: the LP bonus now (0 before the hatch or while sad). */
+    /**
+     * stage 1-6 from growth; nextStageAt null at the last stage; bonusPct: the LP bonus now (0 before the hatch, while sad or hungry).
+     * streak: hand-in days in a row now (0 once broken); streakDays: local days (yyyy-MM-dd) with a hand-in in the last 7;
+     * hungryDays: days in a row ended at 0% fullness (3 = the PET leaves); leftPet: the PET that left last, if any.
+     */
     public record StudentPetResponse(int warmth, boolean hatched, String hatchedAt, String species, String name, int growth, int stage,
                                      int stageFrom, Integer nextStageAt, int bonusPct, int seeds, int fullness, boolean sad,
-                                     PetHatchStatsResponse hatchStats, List<PetEventResponse> recent) {
+                                     PetHatchStatsResponse hatchStats, List<PetEventResponse> recent, int streak, List<String> streakDays,
+                                     int hungryDays, PetLeftResponse leftPet) {
+    }
+
+    /** days: from the hatch to the leaving day. */
+    public record PetLeftResponse(String species, String name, int stage, int days, String at) {
     }
 
     /** The hand-ins up to the hatch. */
@@ -210,6 +219,6 @@ public final class StudentEngagementResponses {
     }
 
     public record PetEventResponse(String id, String kind, String assignmentId, String assignmentTitle, int warmthDelta, int growthDelta,
-                                   int seedsDelta, int bonusPct, String at) {
+                                   int seedsDelta, int bonusPct, String at, Integer streak) {
     }
 }

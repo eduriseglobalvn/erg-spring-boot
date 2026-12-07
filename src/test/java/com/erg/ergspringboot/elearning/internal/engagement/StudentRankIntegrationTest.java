@@ -197,11 +197,13 @@ class StudentRankIntegrationTest {
 
     @Test
     void theEggWarmsFromHandInsAndAHatchedPetAddsItsBonusToTheRank() {
-        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (8 + 3 + 4 = 15 points: 2 degrees each), then x4 and m5 MISSED (-1 each).
+        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (+1 degree and 2 seeds each, one streak day),
+        // then x4 and m5 MISSED (-1 each).
         StudentPetResponse egg = pets.myPet(TENANT, "usr-s-b");
-        assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds)
-                .containsExactly(4, false, 6);
+        assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds, StudentPetResponse::streak)
+                .containsExactly(1, false, 6, 1);
         assertThat(egg.recent()).hasSize(5);
+        assertThat(egg.streakDays()).hasSize(1);
 
         // An's PET hatched long ago. b8 (10/10, on time, early) comes after placement: +25 SUBMIT and 3% of it at stage 1.
         assignment("b8", NOW.plusDays(2));
@@ -212,18 +214,20 @@ class StudentRankIntegrationTest {
         ranks.recompute(TENANT, "s-a", Instant.now());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
                 String.class, TENANT)).isEqualTo("SUBMIT:25,PET_BONUS:1");
-        // p1-p3 and b8: 6 + 8 + 4 each, x4 late 8/10: 8; then m5 MISSED makes it sad.
+        // p1-p3, b8 and x4: +1 each (+1 more if the hand-ins span two local days); then m5 MISSED makes it sad and -20% full.
         StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
-        assertThat(pet).extracting(StudentPetResponse::growth, StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct,
-                StudentPetResponse::seeds).containsExactly(80, 2, true, 0, 12);
+        assertThat(pet).extracting(StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct, StudentPetResponse::seeds,
+                StudentPetResponse::fullness).containsExactly(1, true, 0, 12, 80);
+        assertThat(pet.growth()).isBetween(5, 6);
 
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "dragon", null)).hasMessageContaining("species");
         assertThat(pets.choose(TENANT, "usr-s-a", "owl", "  Cú ").name()).isEqualTo("Cú");
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "cat", null)).hasMessageContaining("already");
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "cat", null)).hasMessageContaining("not hatched");
-        // Fullness starts at 100 at the hatch and loses 20 a day: empty after 30 days, so one seed feeds it.
+        // A seed: +25% up to 100, no growth.
         StudentPetResponse fed = pets.feed(TENANT, "usr-s-a");
-        assertThat(fed).extracting(StudentPetResponse::fullness, StudentPetResponse::seeds, StudentPetResponse::growth).containsExactly(25, 11, 82);
+        assertThat(fed).extracting(StudentPetResponse::fullness, StudentPetResponse::seeds, StudentPetResponse::growth)
+                .containsExactly(100, 11, pet.growth());
         assertThat(fed.recent().getFirst().kind()).isEqualTo("FEED");
     }
 
