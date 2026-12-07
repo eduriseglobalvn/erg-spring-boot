@@ -83,6 +83,14 @@ class ClassLeaderboardIntegrationTest {
         attempt("s-em", "a2", "submitted", 10, false, NOW.minusMinutes(2));
         attempt("s-em", "b1", "submitted", 10, false, NOW.minusMinutes(2));
         student("s-other", "Giang", CLASS_B);
+        // The board reads XP from the rank ledger (StudentRankService writes it from the hand-ins above).
+        xp("s-an", "a1", 35, NOW.minusMinutes(5));
+        xp("s-an", "a2", 50, NOW.minusMinutes(3));
+        xp("s-binh", "a1", 25, NOW.minusMinutes(3));
+        xp("s-cuong", "a1", 20, NOW.minusMinutes(3));
+        xp("s-cuong", "a3", 50, lastWeek);
+        xp("s-em", "a2", 35, NOW.minusMinutes(2));
+        xp("s-em", "b1", 35, NOW.minusMinutes(2));
         entityManager.flush();
         entityManager.clear();
     }
@@ -252,6 +260,16 @@ class ClassLeaderboardIntegrationTest {
         enrollment.setClassId(classId);
         enrollment.setStatus("ENROLLED");
         entityManager.persist(enrollment);
+    }
+
+    private void xp(String studentId, String assignmentId, int delta, OffsetDateTime at) {
+        entityManager.createNativeQuery("""
+                        insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons,
+                            lp_after, tier_key, division, at)
+                        values (:id, :t, :s, 'test', :a, 'SUBMIT', :d, '', 0, 'go', 4, :at)
+                        """)
+                .setParameter("id", "lp-" + studentId + "-" + assignmentId).setParameter("t", TENANT).setParameter("s", studentId)
+                .setParameter("a", assignmentId).setParameter("d", delta).setParameter("at", at).executeUpdate();
     }
 
     private int attempts;

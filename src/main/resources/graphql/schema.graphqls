@@ -275,7 +275,7 @@ type ElearningQuery {
 
 type MyTier { tierKey: String, division: Int, gradeRank: Int, gradeSize: Int, courseXp: Int!, eligible: Boolean!, submittedCount: Int!, protected: Boolean!, nextDivision: TierStep, nextTier: TierStep, pendingPromotion: TierPromotion }
 "division 1..4, null for ct; lp: XP in the division (0..XP per division: go 100, sat 150, dong 200, bac 300, vang 400, bk 500, kc 600; ct uncapped); series fields: the promotion series once division 1 is full"
-type StudentRank { tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove }
+type StudentRank { tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, placementRemaining: Int! @deprecated(reason: "Placement removed in rank v2; always 0"), season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove }
 type RankSeason { key: String!, label: String!, startsOn: String!, endsOn: String! }
 type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int }
 "reason: ACCURACY, SPEED, ON_TIME, LATE, RUSHED, MISSED, REDO, PET_BONUS or SEASON_RESET"

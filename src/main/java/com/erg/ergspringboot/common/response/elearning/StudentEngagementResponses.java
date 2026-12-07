@@ -192,6 +192,11 @@ public final class StudentEngagementResponses {
                                       int seriesGamesLeft, boolean challenger, Integer gradeRank,
                                       int gradeSize, int shieldRemaining, RankSeasonResponse season, List<RankLpChangeResponse> recentChanges,
                                       RankMoveResponse pendingMove) {
+        /** Placement was dropped in rank v2; kept for clients built before it. */
+        @Deprecated
+        public int placementRemaining() {
+            return 0;
+        }
     }
 
     /** hidden: a student who hid their name, shown to others without name, id, frame, school or class. */

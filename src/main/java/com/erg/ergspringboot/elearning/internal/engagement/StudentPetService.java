@@ -215,7 +215,8 @@ public class StudentPetService {
             int stage = PetEngine.stage(state.growth());
             Instant leftAt = instant(rs, "left_at");
             PetLeftResponse left = leftAt == null ? null
-                    : new PetLeftResponse(rs.getString("left_species"), rs.getString("left_name"), rs.getInt("left_stage"), rs.getInt("left_days"), text(leftAt));
+                    : new PetLeftResponse(rs.getString("left_species"), rs.getString("left_name"), rs.getInt("left_stage"),
+                            rs.getInt("left_days"), text(leftAt));
             return new StudentPetResponse(state.warmth(), state.hatched(), text(state.hatchedAt()), rs.getString("species"), rs.getString("name"),
                     state.growth(), stage, PetEngine.STAGE_FROM.get(stage - 1),
                     stage < PetEngine.STAGE_FROM.size() ? PetEngine.STAGE_FROM.get(stage) : null, PetEngine.bonusPct(state), state.seeds(),
