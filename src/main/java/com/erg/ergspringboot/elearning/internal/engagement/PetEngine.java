@@ -10,10 +10,11 @@ import java.util.Set;
  * The student PET (owner's rules 03/12/2026), pure. Graded hand-ins warm the egg to {@link #HATCH} degrees; after the hatch they
  * grow the PET through six stages, each with an LP bonus on positive SUBMIT deltas. A MISSED cools the egg, or makes the hatched
  * PET sad (no bonus) until the next hand-in. Seeds come from on-time hand-ins and feed the PET. The PET never dies.
+ * Warmth scale (owner 08/12/2026): the egg hatches at 30 degrees; V217 divided the old 0..100 warmth by 10, rounded up.
  */
 final class PetEngine {
 
-    static final int HATCH = 100;
+    static final int HATCH = 30;
     static final List<Integer> STAGE_FROM = List.of(0, 60, 180, 400, 750, 1200);
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
     static final Set<String> SPECIES = Set.of("owl", "pig", "cat", "dog", "rabbit", "panda", "fox", "penguin", "hamster", "turtle",
@@ -96,8 +97,10 @@ final class PetEngine {
         int seeds = submit && !event.late() ? 1 + (good ? 1 : 0) + (event.early() ? 1 : 0) : 0;
         int bonus = submit ? bonusPct(state) : 0;
         if (!state.hatched()) {
-            if (!submit) return new Row(event, -Math.min(10, state.warmth()), 0, seeds, 0);
-            int warm = (event.late() ? 0 : 8) + (good ? 8 : (int) Math.round(event.score10() * 0.8)) + (event.early() ? 4 : 0);
+            if (!submit) return new Row(event, -Math.min(1, state.warmth()), 0, seeds, 0);
+            // The old 0..20 points per hand-in on the new scale: divided by 10, rounded up (so 1 or 2 degrees, 0 for a late zero).
+            int points = (event.late() ? 0 : 8) + (good ? 8 : (int) Math.round(event.score10() * 0.8)) + (event.early() ? 4 : 0);
+            int warm = (points + 9) / 10;
             // The hatching hand-in only hatches: no growth.
             return new Row(event, Math.min(warm, HATCH - state.warmth()), 0, seeds, 0);
         }
