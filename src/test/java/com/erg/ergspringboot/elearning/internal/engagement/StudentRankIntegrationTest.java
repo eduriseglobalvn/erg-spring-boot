@@ -197,17 +197,17 @@ class StudentRankIntegrationTest {
 
     @Test
     void theEggWarmsFromHandInsAndAHatchedPetAddsItsBonusToTheRank() {
-        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (8 + 3 + 4 each), then x4 and m5 MISSED (-10 each).
+        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (8 + 3 + 4 = 15 points: 2 degrees each), then x4 and m5 MISSED (-1 each).
         StudentPetResponse egg = pets.myPet(TENANT, "usr-s-b");
         assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds)
-                .containsExactly(25, false, 6);
+                .containsExactly(4, false, 6);
         assertThat(egg.recent()).hasSize(5);
 
         // An's PET hatched long ago. b8 (10/10, on time, early) comes after placement: +25 SUBMIT and 3% of it at stage 1.
         assignment("b8", NOW.plusDays(2));
         attempt("s-a", "b8", 10, NOW.minusHours(6));
         entityManager.flush();
-        jdbc.update("insert into student_pet (tenant_id, student_id, warmth, hatched_at, fed_at) values (?, 's-a', 100, ?, ?)", TENANT,
+        jdbc.update("insert into student_pet (tenant_id, student_id, warmth, hatched_at, fed_at) values (?, 's-a', 30, ?, ?)", TENANT,
                 NOW.minusDays(30), NOW.minusDays(30));
         ranks.recompute(TENANT, "s-a", Instant.now());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
