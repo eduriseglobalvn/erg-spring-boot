@@ -1,7 +1,10 @@
 package com.erg.ergspringboot.controller.elearning.graphql;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AnnouncementReadResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AssignmentXpPreviewResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassRankStudentResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.LeaderboardClassResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentDiscussionCommentPageResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentDiscussionCommentResponse;
@@ -282,6 +285,27 @@ public class StudentEngagementGraphQlController {
         return tiers.gradeRankBoard(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), limit);
     }
 
+    @SchemaMapping(typeName = "ElearningQuery", field = "masterRankBoard")
+    @ElearningDashboardRead
+    public List<RankBoardEntryResponse> masterRankBoard(@Argument Integer limit, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.masterRankBoard(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), limit);
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "assignmentXpPreview")
+    @ElearningDashboardRead
+    public AssignmentXpPreviewResponse assignmentXpPreview(@Argument String assignmentId, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.assignmentXpPreview(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), assignmentId);
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "assignmentRankChanges")
+    @ElearningDashboardRead
+    public List<RankLpChangeResponse> assignmentRankChanges(@Argument String assignmentId, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.assignmentRankChanges(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), assignmentId);
+    }
+
     @SchemaMapping(typeName = "ElearningQuery", field = "tierTable")
     @ElearningDashboardRead
     public List<TierTableRowResponse> tierTable(@Argument String weekStart, @Argument String tenantId) {
@@ -357,6 +381,12 @@ public class StudentEngagementGraphQlController {
     @ElearningLeaderboardManage
     public ClassLeaderboardResponse classLeaderboard(@Argument ClassLeaderboardInput input) {
         return service.classLeaderboard(manager(input.tenantId()), input.classId(), input.period());
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "classRanks")
+    @ElearningLeaderboardManage
+    public List<ClassRankStudentResponse> classRanks(@Argument ClassLeaderboardInput input) {
+        return service.classRanks(manager(input.tenantId()), input.classId());
     }
 
     @MutationMapping

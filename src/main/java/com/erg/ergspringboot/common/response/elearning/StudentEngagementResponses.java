@@ -127,7 +127,8 @@ public final class StudentEngagementResponses {
     public record ClassLeaderboardEntryResponse(Integer rank, String studentId, String studentName, int xp,
                                                 int streakDays, Integer rankChange, boolean isViewer,
                                                 Integer rankDelta, int submittedInPeriod, int xpToday,
-                                                String tierKey, Integer division, String frameKey, boolean hidden) {
+                                                String tierKey, Integer division, String frameKey, boolean hidden,
+                                                boolean challenger) {
     }
 
     public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled) {
@@ -186,14 +187,33 @@ public final class StudentEngagementResponses {
     public record RankMoveResponse(String id, String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, String at) {
     }
 
-    /** tierKey null while placing; gradeRank null while placing. */
-    public record StudentRankResponse(String tierKey, Integer division, int lp, int placementRemaining, boolean challenger, Integer gradeRank,
+    /** lp: the XP in the division (0-100; ct uncapped). seriesGamesLeft: 0 outside a promotion series. gradeRank null when not on the board. */
+    public record StudentRankResponse(String tierKey, Integer division, int lp, boolean inSeries, int seriesWins, int seriesLosses,
+                                      int seriesGamesLeft, boolean challenger, Integer gradeRank,
                                       int gradeSize, int shieldRemaining, RankSeasonResponse season, List<RankLpChangeResponse> recentChanges,
                                       RankMoveResponse pendingMove) {
     }
 
+    /** hidden: a student who hid their name, shown to others without name, id, frame, school or class. */
     public record RankBoardEntryResponse(int rank, String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
-                                         boolean isViewer, String frameKey) {
+                                         boolean isViewer, String frameKey, String schoolName, String className, boolean hidden) {
+    }
+
+    /**
+     * Most XP the first hand-in of an assignment can earn (RankEngine rules). counts: false once a hand-in was made (a retake earns none).
+     * deadlineXp: ON_TIME, or LATE (negative) once the deadline passed. timeLimitMinutes null: secondsPerQuestion per question.
+     */
+    public record AssignmentXpPreviewResponse(boolean counts, int accuracyXp, int speedXp, int speedMinAccuracyPct, Integer timeLimitMinutes,
+                                              int secondsPerQuestion, int deadlineXp, String dueAt, int maxXp) {
+    }
+
+    public record RankReasonCountResponse(String reason, int count, int delta) {
+    }
+
+    /** A class member's rank this season, with this week's XP, reasons and latest move (teacher view; hidden students included). */
+    public record ClassRankStudentResponse(String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
+                                           Integer gradeRank, int gradeSize, int weekXp, List<RankReasonCountResponse> weekReasons,
+                                           RankMoveResponse weekMove) {
     }
 
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {

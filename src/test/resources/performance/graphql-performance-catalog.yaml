@@ -352,6 +352,70 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.masterRankBoard
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.masterRankBoard
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 10
+    row-budget: 2000
+    payload-budget-bytes: 262144
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.assignmentXpPreview
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.assignmentXpPreview
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 5
+    row-budget: 10
+    payload-budget-bytes: 16384
+    selection-scenario: explicit-selection
+    latency-budget-ms: 300
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.assignmentRankChanges
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.assignmentRankChanges
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 5
+    row-budget: 50
+    payload-budget-bytes: 32768
+    selection-scenario: explicit-selection
+    latency-budget-ms: 300
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.classRanks
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.classRanks
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 12
+    row-budget: 5000
+    payload-budget-bytes: 262144
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.tierTable
     owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.tierTable
     auth: tenant-and-permission

@@ -246,12 +246,20 @@ type ElearningQuery {
   studentClassLeaderboard(input: StudentClassLeaderboardInput, viewerOnly: Boolean = false): ClassLeaderboard!
   leaderboardClasses(tenantId: String): [LeaderboardClass!]!
   classLeaderboard(input: ClassLeaderboardInput!): ClassLeaderboard!
+  "Rank of every member of a class this season with this week's XP, reasons and latest move (teachers; period is ignored)"
+  classRanks(input: ClassLeaderboardInput!): [ClassRankStudent!]!
   "Tier of the authenticated student; dates are yyyy-MM-dd strings"
   myTier(tenantId: String): MyTier!
   "LP rank of the student in the current season (semester)"
   myRank(tenantId: String): StudentRank!
   "Rank board of the student's school + grade; a hidden student only sees their own row"
   gradeRankBoard(limit: Int = 50, tenantId: String): [RankBoardEntry!]!
+  "Cao thủ of the viewer's grade in every school of the tenant, by XP; plus the viewer's own row when they are Cao thủ"
+  masterRankBoard(limit: Int = 50, tenantId: String): [RankBoardEntry!]!
+  "Most XP the student's first hand-in of the assignment can earn (rank rules); the quiz player shows it"
+  assignmentXpPreview(assignmentId: String!, tenantId: String): AssignmentXpPreview!
+  "The student's rank XP ledger rows of one assignment this season, newest first (result screen breakdown)"
+  assignmentRankChanges(assignmentId: String!, tenantId: String): [RankLpChange!]!
   "The student's PET, brought up to date; an egg at 0 degrees before any hand-in"
   myPet(tenantId: String): StudentPet!
   "Cutoffs of the student's own grade for weekStart (default: the latest update)"
@@ -266,11 +274,11 @@ type ElearningQuery {
 }
 
 type MyTier { tierKey: String, division: Int, gradeRank: Int, gradeSize: Int, courseXp: Int!, eligible: Boolean!, submittedCount: Int!, protected: Boolean!, nextDivision: TierStep, nextTier: TierStep, pendingPromotion: TierPromotion }
-"tierKey null while placing; division 1..4, null for ct or while placing"
-type StudentRank { tierKey: String, division: Int, lp: Int!, placementRemaining: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove }
+"division 1..4, null for ct; lp: XP in the division (0..XP per division: go 100, sat 150, dong 200, bac 300, vang 400, bk 500, kc 600; ct uncapped); series fields: the promotion series once division 1 is full"
+type StudentRank { tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove }
 type RankSeason { key: String!, label: String!, startsOn: String!, endsOn: String! }
 type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int }
-"reason: SUBMIT, LOW_SCORE, LATE, RUSHED, MISSED, PET_BONUS, PLACEMENT or SEASON_RESET"
+"reason: ACCURACY, SPEED, ON_TIME, LATE, RUSHED, MISSED, REDO, PET_BONUS or SEASON_RESET"
 type RankLpReason { reason: String!, delta: Int! }
 "warmth 0..30 until the hatch; stage 1..6 from growth (stageFrom..nextStageAt, null at the last); bonusPct: LP bonus now (0 before the hatch, while sad or under 30% fullness); fullness 0..100 loses 20 each day with open work"
 type StudentPet { warmth: Int!, hatched: Boolean!, hatchedAt: String, "owl, pig, cat, dog, rabbit, panda, fox, penguin, hamster, turtle, koala or tiger; null until chosen" species: String, name: String, growth: Int!, stage: Int!, stageFrom: Int!, nextStageAt: Int, bonusPct: Int!, seeds: Int!, fullness: Int!, sad: Boolean!, hatchStats: PetHatchStats, "Newest first, at most 10" recent: [PetEvent!]!, "Hand-in days in a row now, 0 once broken" streak: Int!, "Local days (yyyy-MM-dd) with a hand-in in the last 7" streakDays: [String!]!, "Days in a row ended at 0% fullness; the PET leaves at 3" hungryDays: Int!, "The PET that left last, if any" leftPet: PetLeft }
@@ -279,9 +287,14 @@ type PetHatchStats { onTime: Int!, averageScore: Float, early: Int! }
 type PetLeft { species: String, name: String, stage: Int!, days: Int!, at: String! }
 "kind: SUBMIT, MISSED, STREAK, FEED or LEFT; streak: the streak length on a STREAK row"
 type PetEvent { id: ID!, kind: String!, assignmentId: String, assignmentTitle: String, warmthDelta: Int!, growthDelta: Int!, seedsDelta: Int!, bonusPct: Int!, at: String!, streak: Int }
-"kind: PROMOTED, DEMOTED or PLACED"
+"kind: PROMOTED or DEMOTED"
 type RankMove { id: ID!, kind: String!, fromKey: String, fromDivision: Int, toKey: String!, toDivision: Int, at: String! }
-type RankBoardEntry { rank: Int!, studentId: String!, name: String!, tierKey: String!, division: Int, lp: Int!, challenger: Boolean!, isViewer: Boolean!, frameKey: String }
+type RankBoardEntry { rank: Int!, studentId: String!, name: String!, tierKey: String!, division: Int, lp: Int!, challenger: Boolean!, isViewer: Boolean!, frameKey: String, schoolName: String, className: String, "Another student who hid their name: name is empty, studentId a board-only key, no frame, school or class" hidden: Boolean! }
+"""counts: false once the assignment was handed in (a retake earns no XP). deadlineXp: ON_TIME, or LATE (negative) after dueAt. Speed: from speedMinAccuracyPct correct, within timeLimitMinutes, or secondsPerQuestion per question when null."""
+type AssignmentXpPreview { counts: Boolean!, accuracyXp: Int!, speedXp: Int!, speedMinAccuracyPct: Int!, timeLimitMinutes: Int, secondsPerQuestion: Int!, deadlineXp: Int!, dueAt: String, maxXp: Int! }
+type RankReasonCount { reason: String!, count: Int!, delta: Int! }
+"""weekXp, weekReasons: rank ledger since Monday; weekMove: the latest tier or division change this week"""
+type ClassRankStudent { studentId: String!, name: String, tierKey: String, division: Int, lp: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, weekXp: Int!, weekReasons: [RankReasonCount!]!, weekMove: RankMove }
 
 """nextDivision: the next division of the same tier; nextTier: the entry division of the next tier. studentsToPass: grade ranks still to climb to get in."""
 type TierStep { tierKey: String!, division: Int, minXp: Int!, studentsToPass: Int! }
@@ -299,7 +312,7 @@ input ClassLeaderboardInput { tenantId: String, classId: String!, period: String
 """Ranked by XP only; scores are never returned. enabled = false for a student: the teacher switched the board off, entries are empty."""
 type ClassLeaderboard { classId: String!, className: String, enabled: Boolean!, period: String!, scope: String!, periodEndsAt: String!, viewerHidden: Boolean!, entries: [ClassLeaderboardEntry!]!, "Only for the student board" me: LeaderboardMe }
 """rank is null with no XP in the period (listed last). rankChange > 0: moved up since the previous period."""
-type ClassLeaderboardEntry { rank: Int, studentId: String!, studentName: String, xp: Int!, streakDays: Int!, rankChange: Int, isViewer: Boolean!, "Rank gained since yesterday (>0 = moved up); null when unranked yesterday" rankDelta: Int, submittedInPeriod: Int!, xpToday: Int!, "Tier of the student; null without a tier or when hidden from others" tierKey: String, division: Int, "Frame worn; null when none or hidden" frameKey: String, hidden: Boolean! }
+type ClassLeaderboardEntry { rank: Int, studentId: String!, studentName: String, xp: Int!, streakDays: Int!, rankChange: Int, isViewer: Boolean!, "Rank gained since yesterday (>0 = moved up); null when unranked yesterday" rankDelta: Int, submittedInPeriod: Int!, xpToday: Int!, "Tier of the student; null without a tier or when hidden from others" tierKey: String, division: Int, "Frame worn; null when none or hidden" frameKey: String, hidden: Boolean!, "Holds a Thách đấu seat of the school + grade; false when hidden from others" challenger: Boolean! }
 """rank/size in the requested scope (size = students listed); gradeRank/gradeSize in the whole grade; xpToNextRank: XP to pass the student above, null at rank 1"""
 type LeaderboardMe { rank: Int, size: Int!, xp: Int!, gradeRank: Int, gradeSize: Int!, xpToNextRank: Int, nextRankName: String }
 type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean! }

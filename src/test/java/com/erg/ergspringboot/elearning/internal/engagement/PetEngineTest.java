@@ -118,18 +118,20 @@ class PetEngineTest {
     }
 
     @Test
-    void theRankAddsThePetBonusOnlyToPositiveDeltasAfterPlacement() {
-        RankEngine.State ranked = new RankEngine.State("bac", 3, 10, 3, 27, 0);
+    void theRankAddsThePetBonusOnlyToPositiveDeltas() {
+        RankEngine.State ranked = RankEngine.State.of("bac", 3, 10);
         List<RankEngine.Reason> reasons = new ArrayList<>();
         RankEngine.apply(ranked, RankEngine.Event.submit("a", T0, 10, false, false).withBonus(10), new HashSet<>(), reasons);
-        assertThat(reasons).containsExactly(new RankEngine.Reason("SUBMIT", 25), new RankEngine.Reason("PET_BONUS", 3));
+        assertThat(reasons).containsExactly(new RankEngine.Reason("ACCURACY", 50), new RankEngine.Reason("ON_TIME", 10),
+                new RankEngine.Reason("PET_BONUS", 6));
 
         reasons.clear();
-        RankEngine.apply(ranked, RankEngine.Event.submit("b", T0, 9, true, false).withBonus(10), new HashSet<>(), reasons);
+        RankEngine.apply(ranked, RankEngine.Event.submit("b", T0, 1, true, true).withBonus(10), new HashSet<>(), reasons);
         assertThat(reasons).extracting(RankEngine.Reason::reason).doesNotContain("PET_BONUS");
 
         reasons.clear();
         RankEngine.apply(RankEngine.fresh(), RankEngine.Event.submit("c", T0, 10, false, false).withBonus(15), new HashSet<>(), reasons);
-        assertThat(reasons).containsExactly(new RankEngine.Reason("PLACEMENT", 0));
+        assertThat(reasons).containsExactly(new RankEngine.Reason("ACCURACY", 50), new RankEngine.Reason("ON_TIME", 10),
+                new RankEngine.Reason("PET_BONUS", 9));
     }
 }

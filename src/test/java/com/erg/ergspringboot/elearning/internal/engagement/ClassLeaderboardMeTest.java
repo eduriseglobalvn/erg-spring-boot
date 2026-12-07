@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class ClassLeaderboardMeTest {
 
     private static ClassLeaderboardEntryResponse entry(Integer rank, String id, int xp, boolean viewer) {
-        return new ClassLeaderboardEntryResponse(rank, id, id, xp, 0, null, viewer, null, 0, 0, null, null, null, false);
+        return new ClassLeaderboardEntryResponse(rank, id, id, xp, 0, null, viewer, null, 0, 0, null, null, null, false, false);
     }
 
     @Test

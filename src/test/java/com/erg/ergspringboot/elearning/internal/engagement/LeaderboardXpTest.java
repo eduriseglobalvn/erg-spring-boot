@@ -38,23 +38,19 @@ class LeaderboardXpTest {
     }
 
     @Test
-    void handInEarnsTenToFortyPlusTenBeforeTheDeadline() {
-        assertThat(LeaderboardXp.handInXp(null, false)).isEqualTo(10);
-        assertThat(LeaderboardXp.handInXp(10, false)).isEqualTo(25);
-        assertThat(LeaderboardXp.handInXp(20, true)).isEqualTo(50);
-        assertThat(LeaderboardXp.handInXp(60, false)).isEqualTo(40);
+    void theMostAHandInCanEarnIsTheRankLedgersMaximum() {
+        assertThat(LeaderboardXp.maxHandInXp(true)).isEqualTo(75);
+        assertThat(LeaderboardXp.maxHandInXp(false)).isEqualTo(65);
     }
 
     @Test
-    void streakEndsTodayOrYesterdayAndSevenDaysGiveTheBonus() {
+    void streakEndsTodayOrYesterday() {
         LocalDate today = LocalDate.of(2026, 11, 12);
         Set<LocalDate> sevenUpToYesterday = Set.of(today.minusDays(1), today.minusDays(2), today.minusDays(3),
                 today.minusDays(4), today.minusDays(5), today.minusDays(6), today.minusDays(7));
         assertThat(LeaderboardXp.streak(sevenUpToYesterday, today)).isEqualTo(7);
         assertThat(LeaderboardXp.streak(Set.of(today, today.minusDays(2)), today)).isEqualTo(1);
         assertThat(LeaderboardXp.streak(Set.of(today.minusDays(2)), today)).isZero();
-        assertThat(LeaderboardXp.withStreakBonus(100, 7)).isEqualTo(120);
-        assertThat(LeaderboardXp.withStreakBonus(100, 6)).isEqualTo(100);
     }
 
     @Test
@@ -65,18 +61,5 @@ class LeaderboardXpTest {
         Window spring = LeaderboardXp.window(Period.COURSE, vn(2027, 3, 3, 9));
         assertThat(spring.start()).isEqualTo(vn(2026, 9, 1, 0));
         assertThat(LeaderboardXp.window(Period.COURSE, vn(2027, 8, 31, 23)).end()).isEqualTo(vn(2027, 9, 1, 0));
-    }
-
-    @Test
-    void courseXpAppliesTheStreakBonusPerWeek() {
-        LocalDate week1 = LocalDate.of(2026, 11, 2);
-        LocalDate week2 = LocalDate.of(2026, 11, 9);
-        // Week 1 has a full 7-day streak (2-8 Nov), week 2 only two days.
-        Set<LocalDate> days = new java.util.HashSet<>();
-        for (int d = 0; d < 7; d++) days.add(week1.plusDays(d));
-        days.add(week2.plusDays(1));
-        java.util.Map<LocalDate, Integer> xp = java.util.Map.of(week1, 100, week2, 50);
-        // Week 1: 100 x 1.2 = 120; week 2: the streak ending 12 Nov is only 2 days (10-11 Nov... 12 is today), so 50.
-        assertThat(LeaderboardXp.courseXp(xp, days, LocalDate.of(2026, 11, 12))).isEqualTo(170);
     }
 }

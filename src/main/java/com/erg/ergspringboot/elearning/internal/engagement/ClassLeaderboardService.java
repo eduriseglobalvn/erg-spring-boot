@@ -2,6 +2,7 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassRankStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.LeaderboardClassResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.LeaderboardMeResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.LeaderboardXp.Period;
@@ -25,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -75,6 +77,12 @@ public class ClassLeaderboardService {
             where submitted_at >= :since
             """;
 
+    /** XP changes of the rank ledger (StudentRankService) from {@code since}; SEASON_RESET rows carry no XP. */
+    static final String LEDGER_XP = """
+            select student_id, at, delta from student_rank_lp_change
+            where tenant_id = :tenantId and student_id in (:studentIds) and at >= :since and kind <> 'SEASON_RESET'
+            """;
+
     static final String ACTIVE_DAYS = """
             select distinct a.student_id, cast(a.submitted_at at time zone 'Asia/Ho_Chi_Minh' as date) as day
             from lms_attempts a
@@ -104,14 +112,16 @@ public class ClassLeaderboardService {
     private final LmsStudentIdentityLookup identities;
     private final LmsReadCacheInvalidator caches;
     private final StudentTierService tiers;
+    private final StudentRankReader ranks;
     private final NamedParameterJdbcTemplate jdbc;
     // Per instance on purpose: a board holds no per-viewer data (isViewer and "me" are applied after the read), so classmates share it.
     private final Cache<String, Board> boards = Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(45))
             .maximumWeight(MAX_BOARD_WEIGHT).<String, Board>weigher((key, board) -> board.ranked().size() + 1).build();
 
     public ClassLeaderboardService(ClassroomRepository classrooms, LmsStudentIdentityLookup identities,
-                                   LmsReadCacheInvalidator caches, JdbcTemplate jdbc, StudentTierService tiers) {
+                                   LmsReadCacheInvalidator caches, JdbcTemplate jdbc, StudentTierService tiers, StudentRankReader ranks) {
         this.tiers = tiers;
+        this.ranks = ranks;
         this.classrooms = classrooms;
         this.identities = identities;
         this.caches = caches;
@@ -178,6 +188,17 @@ public class ClassLeaderboardService {
         LeaderboardClassResponse target = requireClass(manager, classId);
         Board board = cachedBoard(manager.tenantId(), target, boardPeriod(period), boardScope(null));
         return board.response(target.leaderboardEnabled(), false, forViewer(board, manager.userId()), null);
+    }
+
+    /** Rank (tier, XP in the division, this week's changes) of every member of a class the manager may see, hidden students included. */
+    @Transactional(readOnly = true)
+    public List<ClassRankStudentResponse> classRanks(Manager manager, String classId) {
+        LeaderboardClassResponse target = requireClass(manager, classId);
+        Map<String, String> names = new LinkedHashMap<>();
+        byName(jdbc.query(MEMBERS, Map.of("tenantId", manager.tenantId(), "classIds", List.of(target.id())), (rs, row) ->
+                new Member(rs.getString("id"), rs.getString("full_name"), rs.getString("auth_user_id"), rs.getBoolean("leaderboard_hidden"))))
+                .forEach(member -> names.put(member.studentId(), member.fullName()));
+        return ranks.classRanks(manager.tenantId(), target.id(), names);
     }
 
     @Transactional
@@ -269,39 +290,30 @@ public class ClassLeaderboardService {
                 days.computeIfAbsent(rs.getString("student_id"), key -> new HashSet<>()).add(rs.getObject("day", LocalDate.class));
             });
             days.forEach((studentId, set) -> streaks.put(studentId, LeaderboardXp.streak(set, today)));
-            // Course XP is the sum of weekly XP, each week with its own streak bonus (spec 5.2).
-            Map<String, Map<LocalDate, Integer>> weekly = new HashMap<>();
-            Map<String, Map<LocalDate, Integer>> weeklyYesterday = new HashMap<>();
-            jdbc.query(HAND_INS, Map.of("tenantId", tenantId, "studentIds", ids, "states", LmsStatePolicy.completedAttemptStates(),
-                    "since", (course ? current.start() : previous.start()).toOffsetDateTime()), rs -> {
-                ZonedDateTime at = rs.getObject("submitted_at", java.time.OffsetDateTime.class).atZoneSameInstant(LeaderboardXp.ZONE);
-                int earned = LeaderboardXp.handInXp((Integer) rs.getObject("total_questions"), rs.getBoolean("before_deadline"));
-                String studentId = rs.getString("student_id");
-                if (!at.isBefore(current.start())) {
-                    submitted.merge(studentId, 1, Integer::sum);
-                    boolean beforeToday = at.isBefore(todayStart);
-                    if (course) {
-                        LocalDate week = at.toLocalDate().with(java.time.DayOfWeek.MONDAY);
-                        weekly.computeIfAbsent(studentId, key -> new HashMap<>()).merge(week, earned, Integer::sum);
-                        if (beforeToday) weeklyYesterday.computeIfAbsent(studentId, key -> new HashMap<>()).merge(week, earned, Integer::sum);
-                    } else {
-                        xp.merge(studentId, earned, Integer::sum);
-                        if (beforeToday) yesterdayXp.merge(studentId, earned, Integer::sum);
-                    }
-                } else if (previous != null && at.isBefore(previous.end())) {
-                    previousXp.merge(studentId, earned, Integer::sum);
+            ZonedDateTime since = course ? current.start() : previous.start();
+            Map<String, Object> params = Map.of("tenantId", tenantId, "studentIds", ids, "states", LmsStatePolicy.completedAttemptStates(),
+                    "since", since.toOffsetDateTime());
+            jdbc.query(HAND_INS, params, rs -> {
+                if (!rs.getObject("submitted_at", java.time.OffsetDateTime.class).toInstant().isBefore(current.start().toInstant())) {
+                    submitted.merge(rs.getString("student_id"), 1, Integer::sum);
                 }
             });
-            if (course) {
-                weekly.forEach((studentId, byWeek) -> xp.put(studentId,
-                        LeaderboardXp.courseXp(byWeek, days.getOrDefault(studentId, Set.of()), today)));
-                weeklyYesterday.forEach((studentId, byWeek) -> yesterdayXp.put(studentId,
-                        LeaderboardXp.courseXp(byWeek, days.getOrDefault(studentId, Set.of()), today.minusDays(1))));
-            } else {
-                xp.replaceAll((studentId, value) -> LeaderboardXp.withStreakBonus(value, streaks.getOrDefault(studentId, 0)));
-                yesterdayXp.replaceAll((studentId, value) -> LeaderboardXp.withStreakBonus(value,
-                        LeaderboardXp.streak(days.getOrDefault(studentId, Set.of()), today.minusDays(1))));
-            }
+            // XP is the rank ledger's (same formula, penalties included); no streak multiplier, it would count twice.
+            jdbc.query(LEDGER_XP, params, rs -> {
+                ZonedDateTime at = rs.getObject("at", java.time.OffsetDateTime.class).atZoneSameInstant(LeaderboardXp.ZONE);
+                int delta = rs.getInt("delta");
+                String studentId = rs.getString("student_id");
+                if (!at.isBefore(current.start())) {
+                    xp.merge(studentId, delta, Integer::sum);
+                    if (at.isBefore(todayStart)) yesterdayXp.merge(studentId, delta, Integer::sum);
+                } else if (previous != null && at.isBefore(previous.end())) {
+                    previousXp.merge(studentId, delta, Integer::sum);
+                }
+            });
+            // A period's penalties can outweigh its gains; the board shows 0, not negative XP.
+            xp.replaceAll((studentId, value) -> Math.max(0, value));
+            yesterdayXp.replaceAll((studentId, value) -> Math.max(0, value));
+            previousXp.replaceAll((studentId, value) -> Math.max(0, value));
         }
         Map<String, Tier> memberTiers = tiers.tiersFor(tenantId, members.stream().map(Member::studentId).toList());
         List<ClassLeaderboardEntryResponse> ranked = rank(members, xp, previousXp, yesterdayXp, streaks, submitted, memberTiers);
@@ -349,7 +361,7 @@ public class ClassLeaderboardService {
                     submitted.getOrDefault(member.studentId(), 0),
                     Math.max(0, xp - yesterdayXp.getOrDefault(member.studentId(), 0)),
                     tier == null ? null : tier.tierKey(), tier == null ? null : tier.division(),
-                    tier == null ? null : tier.frameKey(), member.hidden()));
+                    tier == null ? null : tier.frameKey(), member.hidden(), tier != null && tier.challenger()));
         }
         return entries;
     }
@@ -364,7 +376,7 @@ public class ClassLeaderboardService {
         entries.set(index, new ClassLeaderboardEntryResponse(own.rank(), own.studentId(), own.studentName(), own.xp(),
                 own.streakDays(), own.rankChange(), true, own.rankDelta(), own.submittedInPeriod(), own.xpToday(),
                 tier == null ? null : tier.tierKey(), tier == null ? null : tier.division(),
-                tier == null ? null : tier.frameKey(), own.hidden()));
+                tier == null ? null : tier.frameKey(), own.hidden(), tier != null && tier.challenger()));
         return entries;
     }
 
@@ -432,7 +444,7 @@ public class ClassLeaderboardService {
     public record Manager(String tenantId, String userId, boolean tenantWide) { }
 
     /** Tier shown next to a student (null fields when untiered or no frame is worn). */
-    record Tier(String tierKey, Integer division, String frameKey) { }
+    record Tier(String tierKey, Integer division, String frameKey, boolean challenger) { }
 
     record Member(String studentId, String fullName, String authUserId, boolean hidden) { }
 
