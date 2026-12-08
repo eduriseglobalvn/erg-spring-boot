@@ -10,6 +10,7 @@ public interface SchoolDirectoryRowProjection {
     Integer getAcademicYearStart();
     Integer getAcademicYearEnd();
     Long getClassCount();
+    Long getScheduledClassCount();
     Long getStudentCount();
     Long getVersion();
 }

@@ -66,7 +66,7 @@ class TeacherQuizOwnershipTest {
         signIn("teacher-1", false);
         Quiz quiz = quiz("lcms", "teacher-1");
 
-        ownership.claim("tenant-1", "quiz-1");
+        ownership.claim("tenant-1", "quiz-1", null);
 
         assertThat(quiz.getPortal()).isEqualTo("teacher");
         verify(quizzes).save(quiz);
@@ -76,9 +76,32 @@ class TeacherQuizOwnershipTest {
     void theTrainingOfficeQuizStaysASystemQuiz() {
         signIn("pdt-1", true);
 
-        ownership.claim("tenant-1", "quiz-1");
+        ownership.claim("tenant-1", "quiz-1", "quiz-editor-create-1");
 
         verify(quizzes, never()).save(any());
+    }
+
+    @Test
+    void anExerciseBuiltInTheTeacherBankIsTheCallersEvenWhenTheyMayPublishSystemQuizzes() {
+        signIn("pdt-teacher-1", true);
+        Quiz quiz = quiz("lcms", "pdt-teacher-1");
+
+        ownership.claim("tenant-1", "quiz-1", TeacherQuizOwnership.TEACHER_BANK_KEY_PREFIX + "create-uuid");
+
+        // portal "teacher" is what keeps it out of the system bank (scope «Giáo viên») and lets its owner manage it
+        assertThat(quiz.getPortal()).isEqualTo("teacher");
+        verify(quizzes).save(quiz);
+        ownership.requireOwn("tenant-1", "quiz-1");
+        signIn("teacher-2", false);
+        assertThatThrownBy(() -> ownership.requireOwn("tenant-1", "quiz-1")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> ownership.requireVisible("tenant-1", "quiz-1")).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void aBankCreateKeyWithoutASignedInCallerClaimsNothing() {
+        ownership.claim("tenant-1", "quiz-1", TeacherQuizOwnership.TEACHER_BANK_KEY_PREFIX + "create-uuid");
+
+        verify(quizzes, never()).findByIdAndTenantId(any(), any());
     }
 
     @Test

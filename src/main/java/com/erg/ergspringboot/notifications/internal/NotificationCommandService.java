@@ -274,6 +274,14 @@ public class NotificationCommandService {
         return byUser.values();
     }
 
+    /** Users who switched this event type on: for a type that stays silent until asked for (no stored row is off). */
+    public List<String> optedIn(String tenantId, String portal, String eventType, java.util.Collection<String> userIds) {
+        return effectivePreferences(tenantId, portal, eventType, userIds).stream()
+                .filter(preference -> Boolean.TRUE.equals(preference.getPushEnabled()))
+                .map(NotificationPreferenceEntity::getUserId)
+                .toList();
+    }
+
     private String preferenceScope(NotificationCommand command, NotificationMessageEntity message) {
         return firstText(command.portal(), "lms") + "\u0001" + message.getEventType();
     }

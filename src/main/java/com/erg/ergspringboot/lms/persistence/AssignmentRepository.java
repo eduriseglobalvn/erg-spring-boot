@@ -126,7 +126,8 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                         assignment.createdAt,
                         assignment.updatedAt,
                         assignment.title,
-                        assignment.kind
+                        assignment.kind,
+                        assignment.startAt
                     )
                     from Assignment assignment
                     where assignment.tenantId = :tenantId
@@ -163,7 +164,8 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                         assignment.createdAt,
                         assignment.updatedAt,
                         assignment.title,
-                        assignment.kind
+                        assignment.kind,
+                        assignment.startAt
                     )
                     from Assignment assignment
                     where assignment.tenantId = :tenantId
