@@ -24,7 +24,10 @@ if [ "${1:-}" = staging ] && [ "${ERG_ENV:-}" != staging ]; then
 fi
 case "$action" in
   status)
-    rev=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container" 2>/dev/null) || rev=
+    rev=
+    # The frontend container outlives releases (its deploy.sh swaps files in the volume), so its label is stale.
+    case "$target" in frontend*) rev=$(cat "$ROOT/fe/DEPLOYED" 2>/dev/null) || rev= ;; esac
+    [ -n "$rev" ] || rev=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container" 2>/dev/null) || rev=
     echo "${rev:-none}"
     ;;
   deploy)

@@ -4,7 +4,9 @@ name: deploy-production
 # the same code goes to production. Both stacks are on the ERG server. No script to run by hand.
 # - The CI run on that push is short (under a minute) when its tree already passed CI in the pull request:
 #   ci.yml job tested-before skips the tests, so this deploy starts right after the merge.
-# - It runs at any hour. The server builds the image itself and the switch drops requests for about a minute.
+# - It runs at any hour. The server builds the image itself. The switch drops no request (a second backend
+#   serves while the main one restarts), except for a commit whose migrations drop or rename something:
+#   that one is switched the old way, about a minute without the backend (ops/docker/deploy.sh).
 # - "Run workflow" deploys again by hand, optionally a chosen commit.
 # - The job reaches the server through the Cloudflare tunnel with a key that can only run
 #   ops/docker/ci-entry.sh (status/deploy). The server builds, backs up, rehearses the migrations,
