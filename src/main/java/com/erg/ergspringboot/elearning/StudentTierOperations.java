@@ -1,6 +1,8 @@
 package com.erg.ergspringboot.elearning;
 
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AssignmentXpPreviewResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyFramesResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
@@ -60,6 +62,18 @@ public class StudentTierOperations {
 
     public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit) {
         return ranks.gradeRankBoard(tenantId, userId, limit);
+    }
+
+    public List<RankBoardEntryResponse> masterRankBoard(String tenantId, String userId, Integer limit) {
+        return ranks.masterRankBoard(tenantId, userId, limit);
+    }
+
+    public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
+        return ranks.assignmentXpPreview(tenantId, userId, assignmentId);
+    }
+
+    public List<RankLpChangeResponse> assignmentRankChanges(String tenantId, String userId, String assignmentId) {
+        return ranks.assignmentRankChanges(tenantId, userId, assignmentId);
     }
 
     public boolean acknowledgeRankMove(String tenantId, String userId, String moveId) {

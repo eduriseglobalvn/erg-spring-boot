@@ -8415,11 +8415,19 @@
       },
       "BulkStudentImportRequest": {
         "properties": {
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/CreateClassRequest"
+            },
+            "maxItems": 200,
+            "minItems": 0,
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CreateStudentRequest"
             },
-            "maxItems": 500,
+            "maxItems": 2000,
             "minItems": 0,
             "type": "array"
           }

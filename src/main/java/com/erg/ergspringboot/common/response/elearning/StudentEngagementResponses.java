@@ -127,7 +127,8 @@ public final class StudentEngagementResponses {
     public record ClassLeaderboardEntryResponse(Integer rank, String studentId, String studentName, int xp,
                                                 int streakDays, Integer rankChange, boolean isViewer,
                                                 Integer rankDelta, int submittedInPeriod, int xpToday,
-                                                String tierKey, Integer division, String frameKey, boolean hidden) {
+                                                String tierKey, Integer division, String frameKey, boolean hidden,
+                                                boolean challenger) {
     }
 
     public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled) {
@@ -186,23 +187,56 @@ public final class StudentEngagementResponses {
     public record RankMoveResponse(String id, String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, String at) {
     }
 
-    /** tierKey null while placing; gradeRank null while placing. */
-    public record StudentRankResponse(String tierKey, Integer division, int lp, int placementRemaining, boolean challenger, Integer gradeRank,
+    /** lp: the XP in the division (0-100; ct uncapped). seriesGamesLeft: 0 outside a promotion series. gradeRank null when not on the board. */
+    public record StudentRankResponse(String tierKey, Integer division, int lp, boolean inSeries, int seriesWins, int seriesLosses,
+                                      int seriesGamesLeft, boolean challenger, Integer gradeRank,
                                       int gradeSize, int shieldRemaining, RankSeasonResponse season, List<RankLpChangeResponse> recentChanges,
                                       RankMoveResponse pendingMove) {
+        /** Placement was dropped in rank v2; kept for clients built before it. */
+        @Deprecated
+        public int placementRemaining() {
+            return 0;
+        }
     }
 
+    /** hidden: a student who hid their name, shown to others without name, id, frame, school or class. */
     public record RankBoardEntryResponse(int rank, String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
-                                         boolean isViewer, String frameKey) {
+                                         boolean isViewer, String frameKey, String schoolName, String className, boolean hidden) {
+    }
+
+    /**
+     * Most XP the first hand-in of an assignment can earn (RankEngine rules). counts: false once a hand-in was made (a retake earns none).
+     * deadlineXp: ON_TIME, or LATE (negative) once the deadline passed. timeLimitMinutes null: secondsPerQuestion per question.
+     */
+    public record AssignmentXpPreviewResponse(boolean counts, int accuracyXp, int speedXp, int speedMinAccuracyPct, Integer timeLimitMinutes,
+                                              int secondsPerQuestion, int deadlineXp, String dueAt, int maxXp) {
+    }
+
+    public record RankReasonCountResponse(String reason, int count, int delta) {
+    }
+
+    /** A class member's rank this season, with this week's XP, reasons and latest move (teacher view; hidden students included). */
+    public record ClassRankStudentResponse(String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
+                                           Integer gradeRank, int gradeSize, int weekXp, List<RankReasonCountResponse> weekReasons,
+                                           RankMoveResponse weekMove) {
     }
 
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {
     }
 
-    /** stage 1-6 from growth; nextStageAt null at the last stage; bonusPct: the LP bonus now (0 before the hatch or while sad). */
+    /**
+     * stage 1-6 from growth; nextStageAt null at the last stage; bonusPct: the LP bonus now (0 before the hatch, while sad or hungry).
+     * streak: hand-in days in a row now (0 once broken); streakDays: local days (yyyy-MM-dd) with a hand-in in the last 7;
+     * hungryDays: days in a row ended at 0% fullness (3 = the PET leaves); leftPet: the PET that left last, if any.
+     */
     public record StudentPetResponse(int warmth, boolean hatched, String hatchedAt, String species, String name, int growth, int stage,
                                      int stageFrom, Integer nextStageAt, int bonusPct, int seeds, int fullness, boolean sad,
-                                     PetHatchStatsResponse hatchStats, List<PetEventResponse> recent) {
+                                     PetHatchStatsResponse hatchStats, List<PetEventResponse> recent, int streak, List<String> streakDays,
+                                     int hungryDays, PetLeftResponse leftPet) {
+    }
+
+    /** days: from the hatch to the leaving day. */
+    public record PetLeftResponse(String species, String name, int stage, int days, String at) {
     }
 
     /** The hand-ins up to the hatch. */
@@ -210,6 +244,6 @@ public final class StudentEngagementResponses {
     }
 
     public record PetEventResponse(String id, String kind, String assignmentId, String assignmentTitle, int warmthDelta, int growthDelta,
-                                   int seedsDelta, int bonusPct, String at) {
+                                   int seedsDelta, int bonusPct, String at, Integer streak) {
     }
 }

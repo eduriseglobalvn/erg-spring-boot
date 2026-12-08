@@ -19,7 +19,6 @@ import com.erg.ergspringboot.lms.LmsReadCacheInvalidator;
 import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
-import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -87,7 +86,7 @@ public class StudentTierService {
                 where s.tenant_id = :t and c.school_id = :school and c.grade = :grade and %s
                 """.formatted(ACTIVE), Map.of("t", cohort.tenantId(), "school", cohort.schoolId(), "grade", cohort.grade()), String.class);
         if (ids.isEmpty()) return 0;
-        Map<String, Candidate> xp = readXp(cohort.tenantId(), ids, yearStart(lastDay), weekStart.atStartOfDay(LeaderboardXp.ZONE), lastDay);
+        Map<String, Candidate> xp = readXp(cohort.tenantId(), ids, yearStart(lastDay), weekStart.atStartOfDay(LeaderboardXp.ZONE));
         Standing standing = TierMath.standings(new ArrayList<>(xp.values()));
         Map<String, Placement> placed = new HashMap<>();
         standing.placements().forEach(placement -> placed.put(placement.studentId(), placement));
@@ -146,31 +145,25 @@ public class StudentTierService {
         return states;
     }
 
-    /** Course XP (weekly streak bonus), hand-in count and the moment of the last hand-in, for every id (zeros when none). */
-    Map<String, Candidate> readXp(String tenantId, Collection<String> ids, LocalDate yearStart, ZonedDateTime until, LocalDate asOf) {
-        Map<String, Map<LocalDate, Integer>> weekly = new HashMap<>();
+    /** Course XP (the rank ledger's, floored at 0), hand-in count and the moment of the last hand-in, for every id (zeros when none). */
+    Map<String, Candidate> readXp(String tenantId, Collection<String> ids, LocalDate yearStart, ZonedDateTime until) {
+        Map<String, Integer> xp = new HashMap<>();
         Map<String, Integer> counts = new HashMap<>();
         Map<String, Instant> last = new HashMap<>();
-        Map<String, Set<LocalDate>> days = new HashMap<>();
-        List<String> states = LmsStatePolicy.completedAttemptStates().stream().toList();
-        jdbc.query(ClassLeaderboardService.HAND_INS + " and submitted_at < :until", Map.of("tenantId", tenantId, "studentIds", ids,
-                "states", states, "since", yearStart.atStartOfDay(LeaderboardXp.ZONE).toOffsetDateTime(), "until", until.toOffsetDateTime()), rs -> {
+        Map<String, Object> params = Map.of("tenantId", tenantId, "studentIds", ids,
+                "states", LmsStatePolicy.completedAttemptStates().stream().toList(),
+                "since", yearStart.atStartOfDay(LeaderboardXp.ZONE).toOffsetDateTime(), "until", until.toOffsetDateTime());
+        jdbc.query(ClassLeaderboardService.HAND_INS + " and submitted_at < :until", params, rs -> {
             String id = rs.getString("student_id");
             OffsetDateTime at = rs.getObject("submitted_at", OffsetDateTime.class);
-            LocalDate week = at.atZoneSameInstant(LeaderboardXp.ZONE).toLocalDate().with(DayOfWeek.MONDAY);
-            weekly.computeIfAbsent(id, k -> new HashMap<>()).merge(week,
-                    LeaderboardXp.handInXp((Integer) rs.getObject("total_questions"), rs.getBoolean("before_deadline")), Integer::sum);
             counts.merge(id, 1, Integer::sum);
             last.merge(id, at.toInstant(), (a, b) -> a.isAfter(b) ? a : b);
         });
-        jdbc.query(ClassLeaderboardService.ACTIVE_DAYS, Map.of("tenantId", tenantId, "studentIds", ids, "states", states,
-                "since", yearStart.minusDays(7).atStartOfDay(LeaderboardXp.ZONE).toOffsetDateTime()), rs -> {
-            days.computeIfAbsent(rs.getString("student_id"), k -> new HashSet<>()).add(rs.getObject("day", LocalDate.class));
-        });
+        jdbc.query(ClassLeaderboardService.LEDGER_XP + " and at < :until", params,
+                rs -> { xp.merge(rs.getString("student_id"), rs.getInt("delta"), Integer::sum); });
         Map<String, Candidate> result = new HashMap<>();
         for (String id : ids) {
-            int xp = LeaderboardXp.courseXp(weekly.getOrDefault(id, Map.of()), days.getOrDefault(id, Set.of()), asOf);
-            result.put(id, new Candidate(id, xp, counts.getOrDefault(id, 0), last.get(id)));
+            result.put(id, new Candidate(id, Math.max(0, xp.getOrDefault(id, 0)), counts.getOrDefault(id, 0), last.get(id)));
         }
         return result;
     }
@@ -195,11 +188,33 @@ public class StudentTierService {
             hasChoice.add(rs.getString("student_id"));
             chosen.put(rs.getString("student_id"), rs.getString("tier_key"));
         });
+        Set<String> challengers = current.containsValue(RankEngine.TOP) ? challengers(tenantId, studentIds) : Set.of();
         for (String id : studentIds) {
             String frame = hasChoice.contains(id) ? chosen.get(id) : current.get(id);
-            if (current.containsKey(id) || frame != null) result.put(id, new Tier(current.get(id), divisions.get(id), frame));
+            if (current.containsKey(id) || frame != null) {
+                result.put(id, new Tier(current.get(id), divisions.get(id), frame, challengers.contains(id)));
+            }
         }
         return result;
+    }
+
+    /** Which of the students hold one of the CHALLENGER_SEATS of their school + grade (seat order as StudentRankReader's board). */
+    private Set<String> challengers(String tenantId, Collection<String> studentIds) {
+        return new HashSet<>(jdbc.queryForList("""
+                with seats as (
+                    select r.student_id, row_number() over (partition by c.school_id, c.grade order by r.lp desc, r.student_id) as seat
+                    from student_rank r
+                    join lms_students s on s.tenant_id = r.tenant_id and s.id = r.student_id
+                    join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
+                    where r.tenant_id = :t and r.season_key = :season and r.tier_key = :top
+                      and (s.status is null or lower(s.status) in ('active', 'enrolled'))
+                      and (c.school_id, c.grade) in (select c2.school_id, c2.grade from lms_students s2
+                                                     join academic_classes c2 on c2.tenant_id = s2.tenant_id and c2.id = s2.academic_class_id
+                                                     where s2.tenant_id = :t and s2.id in (:ids))
+                )
+                select student_id from seats where student_id in (:ids) and seat <= :seats
+                """, Map.of("t", tenantId, "ids", studentIds, "season", RankEngine.Season.at(java.time.Instant.now()).key(),
+                "top", RankEngine.TOP, "seats", RankEngine.CHALLENGER_SEATS), String.class));
     }
 
     /** "2026-2027" for 1 Sep 2026 - 31 Aug 2027. */

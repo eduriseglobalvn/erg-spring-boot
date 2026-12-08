@@ -71,7 +71,7 @@ public class StudentTierReader {
         StudentIdentity student = requireStudent(tenantId, userId);
         LocalDate today = LocalDate.now(LeaderboardXp.ZONE);
         String year = schoolYear(today);
-        Candidate live = service.readXp(tenantId, List.of(student.studentId()), yearStart(today), ZonedDateTime.now(LeaderboardXp.ZONE), today).get(student.studentId());
+        Candidate live = service.readXp(tenantId, List.of(student.studentId()), yearStart(today), ZonedDateTime.now(LeaderboardXp.ZONE)).get(student.studentId());
         Row row = latestRow(tenantId, student.studentId(), year);
         if (row == null || row.tierKey() == null) {
             return new MyTierResponse(null, null, row == null ? null : row.gradeRank(), row == null ? null : row.gradeSize(),

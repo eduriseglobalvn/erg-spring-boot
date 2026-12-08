@@ -153,6 +153,23 @@ class StudentAccountImportTest {
         verify(caches, org.mockito.Mockito.times(1)).evictAfterCommit(eq("tenant-1"), any());
     }
 
+    @Test
+    void classesSentWithTheImportAreCreatedFirstAndRowsNamingThemJoinThem() {
+        givenSchool();
+        when(students.findFirstByTenantIdAndSchoolIdAndStudentCodeIgnoreCase(eq("tenant-1"), eq("school-1"), anyString())).thenReturn(Optional.empty());
+        when(classrooms.save(any(com.erg.ergspringboot.lms.persistence.Classroom.class))).thenAnswer(call -> call.getArgument(0));
+        when(students.saveAndFlush(any(Student.class))).thenAnswer(call -> call.getArgument(0));
+        var newClass = new com.erg.ergspringboot.common.request.lms.LmsOperationalRequests.CreateClassRequest("5/3", "5", "2026-2027", null, "ACTIVE");
+
+        var result = service.importStudents("school-1", new BulkStudentImportRequest(List.of(new CreateStudentRequest(
+                null, "Trần An", "5/3", null, null, null, null, null, null,
+                null, null, null, null, null, null, "ACTIVE")), List.of(newClass)), null, access);
+
+        String classId = result.items().get(0).academicClassId();
+        assertThat(classId).isNotBlank().isNotEqualTo("5/3");
+        verify(classrooms).save(org.mockito.ArgumentMatchers.argThat(c -> c.getId().equals(classId) && "5/3".equals(c.getName())));
+    }
+
     private void givenSchool() {
         EducationUnit school = new EducationUnit();
         school.setId("school-1");

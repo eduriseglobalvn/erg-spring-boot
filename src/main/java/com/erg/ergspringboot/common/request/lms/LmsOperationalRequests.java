@@ -61,9 +61,18 @@ public final class LmsOperationalRequests {
         }
     }
 
+    /**
+     * One transaction: if any row fails, none of the classes, students or logins of the request stay.
+     * {@code classes} are created first; a row whose {@code academicClassId} is the name of one of them joins that class.
+     */
     public record BulkStudentImportRequest(
-            @NotEmpty @Size(max = 500) List<@Valid CreateStudentRequest> items
-    ) {}
+            @NotEmpty @Size(max = 2000) List<@Valid CreateStudentRequest> items,
+            @Size(max = 200) List<@Valid CreateClassRequest> classes
+    ) {
+        public BulkStudentImportRequest(List<CreateStudentRequest> items) {
+            this(items, null);
+        }
+    }
 
     public record UpdateStudentRequest(
             Long version,

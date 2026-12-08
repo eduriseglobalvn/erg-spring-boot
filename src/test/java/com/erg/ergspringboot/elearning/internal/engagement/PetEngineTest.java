@@ -3,87 +3,135 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.erg.ergspringboot.elearning.internal.engagement.PetEngine.Event;
+import com.erg.ergspringboot.elearning.internal.engagement.PetEngine.Hunger;
 import com.erg.ergspringboot.elearning.internal.engagement.PetEngine.Result;
 import com.erg.ergspringboot.elearning.internal.engagement.PetEngine.Row;
 import com.erg.ergspringboot.elearning.internal.engagement.PetEngine.State;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class PetEngineTest {
 
+    // 08:00 in Asia/Ho_Chi_Minh on 01/12/2026.
     private static final Instant T0 = Instant.parse("2026-12-01T01:00:00Z");
+    private static final LocalDate D0 = LocalDate.parse("2026-12-01");
 
     private static Instant at(int hours) {
         return T0.plus(Duration.ofHours(hours));
     }
 
-    @Test
-    void handInsWarmTheEggAndMissedCoolsItToZeroAtMost() {
-        Result result = PetEngine.run(PetEngine.fresh(), List.of(
-                Event.submit("a1", at(1), 6.5, false, false),  // 8 on time + round(5.2) = 13
-                Event.submit("a2", at(2), 9.0, false, true),   // 8 + 8 + 4 early = 20
-                Event.submit("a3", at(3), 7.0, true, true),    // late: score only, never early = 6
-                Event.missed("a4", at(4))));                   // -10
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(13, 20, 6, -10);
-        assertThat(result.rows()).extracting(Row::seedsDelta).containsExactly(1, 3, 0, 0);
-        assertThat(result.state().warmth()).isEqualTo(29);
-        assertThat(result.state().seeds()).isEqualTo(4);
-        assertThat(PetEngine.run(new State(4, null, 0, 0, false), List.of(Event.missed("m", at(1)))).state().warmth()).isZero();
+    private static State egg(int warmth) {
+        return new State(warmth, null, 0, 0, false, 100, 0, null);
+    }
+
+    private static State hatched(int growth, boolean sad, int fullness) {
+        return new State(30, T0, growth, 0, sad, fullness, 0, null);
     }
 
     @Test
-    void theHatchingHandInOnlyHatchesThenHandInsGrowWithTheStageBonus() {
-        Result result = PetEngine.run(new State(90, null, 0, 0, false), List.of(
+    void eachHandInWarmsTheEggOneDegreeAndMissedCoolsItToZeroAtMost() {
+        Result result = PetEngine.run(PetEngine.fresh(), List.of(
+                Event.submit("a1", at(1), 6.5, false, false),
+                Event.submit("a2", at(2), 9.0, false, true),
+                Event.submit("a3", at(3), 7.0, true, true),
+                Event.submit("a4", at(4), 0, true, false),
+                Event.missed("a5", at(5))), Set.of());
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1, 1, 1, -1);
+        assertThat(result.rows()).extracting(Row::seedsDelta).containsExactly(1, 3, 0, 0, 0);
+        assertThat(result.state().warmth()).isEqualTo(3);
+        assertThat(result.state().streak()).isEqualTo(1);
+        assertThat(PetEngine.run(PetEngine.fresh(), List.of(Event.missed("m", at(1))), Set.of()).rows().get(0).warmthDelta()).isZero();
+    }
+
+    @Test
+    void theFirstHandInOfTheNextDayKeepsTheStreakAndAddsADegree() {
+        Result result = PetEngine.run(egg(0), List.of(
+                Event.submit("a", at(0), 9, false, false),
+                Event.submit("b", at(24), 9, false, false),
+                Event.submit("c", at(25), 9, false, false)), Set.of());
+        assertThat(result.rows()).extracting(r -> r.event().kind()).containsExactly("SUBMIT", "SUBMIT", "STREAK", "SUBMIT");
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1, 1, 1);
+        assertThat(result.rows().get(2).streak()).isEqualTo(2);
+        assertThat(result.state()).extracting(State::warmth, State::streak, State::streakDay).containsExactly(4, 2, D0.plusDays(1));
+    }
+
+    @Test
+    void aDayWithOpenWorkAndNoHandInBreaksTheStreakButADayWithoutWorkDoesNot() {
+        State onStreak = new State(10, null, 0, 0, false, 100, 4, D0);
+        Result kept = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false)), Set.of());
+        assertThat(kept.state().streak()).isEqualTo(5);
+        assertThat(kept.state().warmth()).isEqualTo(12);
+
+        Result broken = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false)), Set.of(D0.plusDays(1)));
+        assertThat(broken.rows()).hasSize(1);
+        assertThat(broken.state()).extracting(State::warmth, State::streak).containsExactly(11, 1);
+    }
+
+    @Test
+    void theHatchingHandInHatchesThenHandInsGrowOneWithTheStageBonus() {
+        Result result = PetEngine.run(egg(29), List.of(
                 Event.submit("h", at(1), 10, false, false),
-                Event.submit("g", at(2), 10, false, true)));
-        assertThat(result.rows().get(0)).extracting(Row::warmthDelta, Row::growthDelta, Row::bonusPct).containsExactly(10, 0, 0);
-        assertThat(result.rows().get(1)).extracting(Row::growthDelta, Row::bonusPct).containsExactly(18, 3);
+                Event.submit("g", at(2), 10, false, true)), Set.of());
+        assertThat(result.rows().get(0)).extracting(Row::warmthDelta, Row::growthDelta, Row::bonusPct).containsExactly(1, 0, 0);
+        assertThat(result.rows().get(1)).extracting(Row::growthDelta, Row::bonusPct).containsExactly(1, 3);
         assertThat(result.state().hatchedAt()).isEqualTo(at(1));
+        assertThat(result.state().fullness()).isEqualTo(100);
         assertThat(result.state().warmth()).isEqualTo(PetEngine.HATCH);
     }
 
     @Test
-    void missedMakesTheHatchedPetSadUntilTheNextHandInWhichGetsNoBonus() {
-        State hatched = new State(100, T0, 60, 0, false);
-        Result result = PetEngine.run(hatched, List.of(
+    void missedMakesTheHatchedPetSadAndHungrierUntilTheNextHandInWhichGetsNoBonus() {
+        State pet = hatched(40, false, 100);
+        Result result = PetEngine.run(pet, List.of(
                 Event.missed("m", at(1)),
                 Event.submit("x", at(2), 9, false, false),
-                Event.submit("y", at(3), 9, false, false)));
+                Event.submit("y", at(3), 9, false, false)), Set.of());
         assertThat(result.rows()).extracting(Row::bonusPct).containsExactly(0, 0, 5);
-        assertThat(result.rows()).extracting(Row::growthDelta).containsExactly(0, 14, 14);
+        assertThat(result.rows()).extracting(Row::growthDelta).containsExactly(0, 1, 1);
         assertThat(result.state().sad()).isFalse();
-        assertThat(PetEngine.run(hatched, List.of(Event.missed("m", at(1)))).state().sad()).isTrue();
+        assertThat(result.state().fullness()).isEqualTo(80);
+        assertThat(PetEngine.run(pet, List.of(Event.missed("m", at(1))), Set.of()).state().sad()).isTrue();
     }
 
     @Test
-    void stagesFullnessAndBonus() {
-        assertThat(List.of(0, 59, 60, 179, 180, 400, 750, 1199, 1200, 5000).stream().map(PetEngine::stage).toList())
+    void hungerTakesTwentyADayWithOpenWorkAndCountsTheDaysAtZero() {
+        assertThat(PetEngine.hunger(70, 0, 1)).isEqualTo(new Hunger(50, 0));
+        assertThat(PetEngine.hunger(30, 0, 2)).isEqualTo(new Hunger(0, 1));
+        assertThat(PetEngine.hunger(0, 1, 2)).isEqualTo(new Hunger(0, 3));
+        assertThat(PetEngine.hunger(40, 2, 0)).isEqualTo(new Hunger(40, 2));
+    }
+
+    @Test
+    void stagesAndBonus() {
+        assertThat(List.of(0, 39, 40, 139, 140, 340, 640, 1039, 1040, 5000).stream().map(PetEngine::stage).toList())
                 .containsExactly(1, 1, 2, 2, 3, 4, 5, 5, 6, 6);
-        assertThat(PetEngine.bonusPct(new State(100, T0, 1200, 0, false))).isEqualTo(15);
-        assertThat(PetEngine.bonusPct(new State(100, T0, 1200, 0, true))).isZero();
-        assertThat(PetEngine.bonusPct(new State(99, null, 0, 0, false))).isZero();
-        assertThat(PetEngine.fullness(100, T0, at(24))).isEqualTo(80);
-        assertThat(PetEngine.fullness(100, T0, at(12))).isEqualTo(90);
-        assertThat(PetEngine.fullness(60, T0, at(24 * 5))).isZero();
+        assertThat(PetEngine.bonusPct(hatched(1040, false, 100))).isEqualTo(15);
+        assertThat(PetEngine.bonusPct(hatched(1040, true, 100))).isZero();
+        assertThat(PetEngine.bonusPct(hatched(1040, false, 20))).isZero();
+        assertThat(PetEngine.bonusPct(egg(29))).isZero();
     }
 
     @Test
-    void theRankAddsThePetBonusOnlyToPositiveDeltasAfterPlacement() {
-        RankEngine.State ranked = new RankEngine.State("bac", 3, 10, 3, 27, 0);
+    void theRankAddsThePetBonusOnlyToPositiveDeltas() {
+        RankEngine.State ranked = RankEngine.State.of("bac", 3, 10);
         List<RankEngine.Reason> reasons = new ArrayList<>();
         RankEngine.apply(ranked, RankEngine.Event.submit("a", T0, 10, false, false).withBonus(10), new HashSet<>(), reasons);
-        assertThat(reasons).containsExactly(new RankEngine.Reason("SUBMIT", 25), new RankEngine.Reason("PET_BONUS", 3));
+        assertThat(reasons).containsExactly(new RankEngine.Reason("ACCURACY", 50), new RankEngine.Reason("ON_TIME", 10),
+                new RankEngine.Reason("PET_BONUS", 6));
 
         reasons.clear();
-        RankEngine.apply(ranked, RankEngine.Event.submit("b", T0, 9, true, false).withBonus(10), new HashSet<>(), reasons);
+        RankEngine.apply(ranked, RankEngine.Event.submit("b", T0, 1, true, true).withBonus(10), new HashSet<>(), reasons);
         assertThat(reasons).extracting(RankEngine.Reason::reason).doesNotContain("PET_BONUS");
 
         reasons.clear();
         RankEngine.apply(RankEngine.fresh(), RankEngine.Event.submit("c", T0, 10, false, false).withBonus(15), new HashSet<>(), reasons);
-        assertThat(reasons).containsExactly(new RankEngine.Reason("PLACEMENT", 0));
+        assertThat(reasons).containsExactly(new RankEngine.Reason("ACCURACY", 50), new RankEngine.Reason("ON_TIME", 10),
+                new RankEngine.Reason("PET_BONUS", 9));
     }
 }
