@@ -180,8 +180,8 @@ class RankEngineTest {
                 Event.submit("new", RankEngine.RANK_START, 10, false, false)));
         assertThat(result.changes()).extracting(Change::assignmentId).containsExactly("new");
         assertThat(Season.at(T0).countedFrom().toInstant()).isEqualTo(RankEngine.RANK_START);
-        Season hk2 = Season.at(Instant.parse("2027-03-01T00:00:00Z"));
-        assertThat(hk2.countedFrom()).isEqualTo(hk2.start());
+        Season next = Season.at(Instant.parse("2027-10-01T00:00:00Z"));
+        assertThat(next.countedFrom()).isEqualTo(next.start());
     }
 
     @Test
@@ -229,16 +229,16 @@ class RankEngineTest {
     }
 
     @Test
-    void seasonsFollowTheTermWindowAndResetSoftly() {
-        Season hk1 = Season.at(Instant.parse("2026-10-01T03:00:00Z"));
-        assertThat(hk1.key()).isEqualTo("2026-2027-HK1");
-        assertThat(hk1.label()).isEqualTo("Mùa HK1 2026–2027");
-        assertThat(hk1.startsOn()).isEqualTo(LocalDate.of(2026, 9, 1));
-        assertThat(hk1.endsOn()).isEqualTo(LocalDate.of(2027, 1, 15));
-        Season hk2 = Season.at(Instant.parse("2027-03-01T00:00:00Z"));
-        assertThat(hk2.key()).isEqualTo("2026-2027-HK2");
-        assertThat(hk2.endsOn()).isEqualTo(LocalDate.of(2027, 8, 31));
-        assertThat(hk2.previous()).isEqualTo(hk1);
+    void seasonsFollowTheSchoolYearAndResetSoftly() {
+        Season year = Season.at(Instant.parse("2026-10-01T03:00:00Z"));
+        assertThat(year.key()).isEqualTo("2026-2027");
+        assertThat(year.label()).isEqualTo("Mùa 2026–2027");
+        assertThat(year.startsOn()).isEqualTo(LocalDate.of(2026, 9, 1));
+        assertThat(year.endsOn()).isEqualTo(LocalDate.of(2027, 8, 31));
+        assertThat(Season.at(Instant.parse("2027-03-01T00:00:00Z"))).isEqualTo(year); // no reset at HK2
+        Season next = Season.at(Instant.parse("2027-08-31T17:00:00Z")); // 01/09/2027 00:00 Vietnam time
+        assertThat(next.key()).isEqualTo("2027-2028");
+        assertThat(next.previous()).isEqualTo(year);
 
         assertThat(RankEngine.seasonStart(State.of("ct", null, 900))).isEqualTo(State.of("kc", 4, 0));
         assertThat(RankEngine.seasonStart(new State("bac", 1, 100, true, 1, 1, 0))).isEqualTo(State.of("dong", 4, 0));

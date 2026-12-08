@@ -104,15 +104,12 @@ final class RankEngine {
 
     record Result(State state, List<Change> changes, List<Move> moves, Set<String> tiersReached) { }
 
-    /** A season, {@code [start, end)} in Vietnam time: HK1 1 Sep - 15 Jan, HK2 16 Jan - 31 Aug (the TERM board). */
+    /** A season is the school year, {@code [1 Sep, 1 Sep)} in Vietnam time (owner, 08/12/2026; the COURSE board). */
     record Season(String key, String label, ZonedDateTime start, ZonedDateTime end) {
         static Season at(Instant at) {
-            LeaderboardXp.Window window = LeaderboardXp.window(LeaderboardXp.Period.TERM, at.atZone(LeaderboardXp.ZONE));
-            boolean termOne = window.start().getMonthValue() == 9;
-            int yearStart = termOne ? window.start().getYear() : window.start().getYear() - 1;
-            String term = termOne ? "HK1" : "HK2";
-            return new Season(yearStart + "-" + (yearStart + 1) + "-" + term, "Mùa " + term + " " + yearStart + "–" + (yearStart + 1),
-                    window.start(), window.end());
+            LeaderboardXp.Window window = LeaderboardXp.window(LeaderboardXp.Period.COURSE, at.atZone(LeaderboardXp.ZONE));
+            int yearStart = window.start().getYear();
+            return new Season(yearStart + "-" + (yearStart + 1), "Mùa " + yearStart + "–" + (yearStart + 1), window.start(), window.end());
         }
 
         Season previous() {
