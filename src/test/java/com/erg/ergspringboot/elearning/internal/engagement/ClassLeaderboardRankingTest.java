@@ -20,7 +20,7 @@ class ClassLeaderboardRankingTest {
             new Member("s-a", "An", "u-a", false),
             new Member("s-c", "Cường", "u-c", true),
             new Member("s-d", "Dũng", "u-d", false));
-    private static final Map<String, Tier> TIERS = Map.of("s-a", new Tier("silver", 2, "silver"), "s-c", new Tier("gold", 1, "gold"));
+    private static final Map<String, Tier> TIERS = Map.of("s-a", new Tier("silver", 2, "silver", false), "s-c", new Tier("gold", 1, "gold", false));
 
     private static List<ClassLeaderboardEntryResponse> ranked() {
         Map<String, Integer> xp = Map.of("s-a", 50, "s-b", 50, "s-c", 80);

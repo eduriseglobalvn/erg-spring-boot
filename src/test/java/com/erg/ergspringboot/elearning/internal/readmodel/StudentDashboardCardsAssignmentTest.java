@@ -28,7 +28,7 @@ class StudentDashboardCardsAssignmentTest {
         assertThat(card.estimatedMinutes()).isEqualTo(15);
         assertThat(card.kind()).isEqualTo("PRACTICE");
         assertThat(card.answeredCount()).isEqualTo(12);
-        assertThat(card.xpReward()).isEqualTo(40 + 10); // min(40, 10 + 30) + on-time bonus
+        assertThat(card.xpReward()).isEqualTo(50 + 15 + 10); // full accuracy + speed + on time
         assertThat(card.onTime()).isNull();
         assertThat(card.closed()).isFalse();
         assertThat(card.attemptCount()).isEqualTo(2);
@@ -57,7 +57,7 @@ class StudentDashboardCardsAssignmentTest {
         StudentDashboardAssignmentCardResponse open = StudentDashboardCards.toAssignmentCard(
                 projection(NOW.minusDays(1), null, null, null, null, "train"), NOW);
         assertThat(open.closed()).isTrue();
-        assertThat(open.xpReward()).isEqualTo(40); // no on-time bonus any more
+        assertThat(open.xpReward()).isEqualTo(50 + 15); // no on-time bonus any more
         StudentDashboardAssignmentCardResponse late = StudentDashboardCards.toAssignmentCard(
                 projection(NOW.minusDays(1), "submitted", 50D, NOW.minusHours(1), true, "train"), NOW);
         assertThat(late.onTime()).isFalse();

@@ -3,6 +3,7 @@ package com.erg.ergspringboot.elearning;
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AnnouncementReadResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassRankStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.LeaderboardClassResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentDiscussionCommentPageResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentDiscussionCommentResponse;
@@ -145,6 +146,10 @@ public class ElearningOperations {
 
     public ClassLeaderboardResponse classLeaderboard(LeaderboardManager manager, String classId, String period) {
         return leaderboard.forManager(manager(manager), classId, period);
+    }
+
+    public java.util.List<ClassRankStudentResponse> classRanks(LeaderboardManager manager, String classId) {
+        return leaderboard.classRanks(manager(manager), classId);
     }
 
     public LeaderboardClassResponse setClassLeaderboardEnabled(LeaderboardManager manager, String classId, boolean enabled) {

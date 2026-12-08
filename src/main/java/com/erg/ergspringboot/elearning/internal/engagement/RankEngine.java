@@ -8,53 +8,85 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * League points of the student rank (owner's spec 03/12/2026), pure: the state is a fold of the counted assignments, each new
- * batch in time order. Each assignment counts once, on the first graded hand-in; a deadline without a hand-in by
- * {@link #MISSED_AFTER} is MISSED.
+ * XP of the student rank (owner's spec 07/12/2026), pure: the state is a fold of the counted assignments, each new batch in
+ * time order. Each assignment counts once, on the first graded hand-in; a deadline without a hand-in by {@link #MISSED_AFTER}
+ * is MISSED; a later 100% hand-in of a training assignment is one REDO. The same ledger feeds the class/grade board. The
+ * stored column and API field are still named {@code lp}; they hold XP.
  */
 final class RankEngine {
 
     /** Low to high; ct has no divisions. */
     static final List<String> LADDER = List.of("go", "sat", "dong", "bac", "vang", "bk", "kc", "ct");
     static final String TOP = "ct";
-    static final int PLACEMENT_GAMES = 3;
+    /** Hand-ins and deadlines before this moment (00:00 07/12/2026, Vietnam time) do not count. */
+    static final Instant RANK_START = LocalDate.of(2026, 12, 7).atStartOfDay(LeaderboardXp.ZONE).toInstant();
+    /** XP one division takes (Rank v2): higher tiers take longer; ct has no divisions and keeps adding up. */
+    static final Map<String, Integer> DIVISION_XP = Map.of("go", 100, "sat", 150, "dong", 200, "bac", 300, "vang", 400, "bk", 500, "kc", 600);
     static final int SHIELD_GAMES = 3;
     static final int CHALLENGER_SEATS = 10;
     /** A deadline becomes MISSED this long after it passed (the sweep's period); a hand-in before that is only LATE. */
     static final Duration MISSED_AFTER = Duration.ofMinutes(15);
 
+    static final int ACCURACY_XP = 50;
+    static final int SPEED_XP = 15;
+    /** The speed bonus needs at least this accuracy. */
+    static final double SPEED_MIN_ACCURACY = 0.8;
+    /** Without a time limit, a question is expected to take one minute. */
+    static final Duration EXPECTED_PER_QUESTION = Duration.ofSeconds(60);
+    static final int ON_TIME = 10;
+    static final int REDO = 10;
+
     static final int LATE = -20;
     static final int RUSHED = -10;
-    /** Owner's rule: skipping is the largest penalty; the worst hand-in is -15 - 20 - 10 = -45. */
     static final int MISSED = -50;
 
-    /** tier null: placement, with {@code placementGames} played and their score sum. */
-    record State(String tier, Integer division, int lp, int placementGames, double placementSum, int shield) {
-        boolean placing() {
-            return tier == null;
+    static final int SERIES_GAMES = 3;
+    static final int SERIES_WINS = 2;
+    /** A series game is won with a score of at least this (out of 10). */
+    static final double SERIES_WIN_SCORE = 8;
+
+    /** {@code lp}: XP; {@code series}: in a promotion series with {@code seriesWins}/{@code seriesLosses} so far. */
+    record State(String tier, Integer division, int lp, boolean series, int seriesWins, int seriesLosses, int shield) {
+        static State of(String tier, Integer division, int lp) {
+            return new State(tier, division, lp, false, 0, 0, 0);
         }
 
-        int placementRemaining() {
-            return placing() ? PLACEMENT_GAMES - placementGames : 0;
+        int seriesGamesLeft() {
+            return series ? SERIES_GAMES - seriesWins - seriesLosses : 0;
         }
     }
 
-    /** kind SUBMIT (score10, late, rushedTime, the PET's {@code bonusPct}) or MISSED. */
-    record Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean rushedTime, int bonusPct) {
+    /**
+     * kind SUBMIT, MISSED or REDO. A SUBMIT carries its score (out of 10), accuracy (0-1), the time taken and expected (null:
+     * unknown, no speed bonus), whether it was late or rushed, and the PET's {@code bonusPct}.
+     */
+    record Event(String assignmentId, String kind, Instant at, double score10, double accuracy, Duration taken, Duration expected,
+                 boolean late, boolean rushedTime, int bonusPct) {
         static Event missed(String assignmentId, Instant at) {
-            return new Event(assignmentId, "MISSED", at, 0, false, false, 0);
+            return new Event(assignmentId, "MISSED", at, 0, 0, null, null, false, false, 0);
         }
 
+        static Event redo(String assignmentId, Instant at) {
+            return new Event(assignmentId, "REDO", at, 10, 1, null, null, false, false, 0);
+        }
+
+        /** Accuracy from the score, no speed data. */
         static Event submit(String assignmentId, Instant at, double score10, boolean late, boolean rushedTime) {
-            return new Event(assignmentId, "SUBMIT", at, score10, late, rushedTime, 0);
+            return submit(assignmentId, at, score10, score10 / 10, null, null, late, rushedTime);
+        }
+
+        static Event submit(String assignmentId, Instant at, double score10, double accuracy, Duration taken, Duration expected,
+                            boolean late, boolean rushedTime) {
+            return new Event(assignmentId, "SUBMIT", at, score10, accuracy, taken, expected, late, rushedTime, 0);
         }
 
         Event withBonus(int pct) {
-            return new Event(assignmentId, kind, at, score10, late, rushedTime, pct);
+            return new Event(assignmentId, kind, at, score10, accuracy, taken, expected, late, rushedTime, pct);
         }
     }
 
@@ -62,7 +94,7 @@ final class RankEngine {
 
     record Change(String assignmentId, String kind, Instant at, int delta, List<Reason> reasons, int lpAfter, String tier, Integer division) { }
 
-    /** kind PROMOTED, DEMOTED or PLACED; {@code changeIndex}: the change that caused it (-1: the season reset). */
+    /** kind PROMOTED or DEMOTED; {@code changeIndex}: the change that caused it (-1: the season reset). */
     record Move(String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, Instant at, int changeIndex) { }
 
     record Result(State state, List<Change> changes, List<Move> moves, Set<String> tiersReached) { }
@@ -89,25 +121,45 @@ final class RankEngine {
         LocalDate endsOn() {
             return end.toLocalDate().minusDays(1);
         }
+
+        /** The counted part of the season: from {@link #RANK_START} on. */
+        ZonedDateTime countedFrom() {
+            return start.toInstant().isBefore(RANK_START) ? RANK_START.atZone(LeaderboardXp.ZONE) : start;
+        }
     }
 
     private RankEngine() {
     }
 
+    /** Everyone starts at go IV with 0 XP. */
     static State fresh() {
-        return new State(null, null, 0, 0, 0, 0);
+        return State.of("go", 4, 0);
     }
 
-    /** Soft reset into a new season: one tier down, division 4, 0 LP (go stays go 4); an unplaced student places again. */
+    /** Soft reset into a new season: one tier down, division 4, 0 XP (go stays go 4); no previous season starts fresh. */
     static State seasonStart(State previous) {
-        if (previous == null || previous.placing()) return fresh();
+        if (previous == null || previous.tier() == null) return fresh();
         int index = LADDER.indexOf(previous.tier());
-        return new State(LADDER.get(Math.max(0, index - 1)), 4, 0, 0, 0, 0);
+        return State.of(LADDER.get(Math.max(0, index - 1)), 4, 0);
     }
 
-    /** SUBMIT base: round(4s - 15), clamped to [-15, +25]. */
-    static int submitPoints(double score10) {
-        return (int) Math.max(-15, Math.min(25, Math.round(4 * score10 - 15)));
+    /** round(50 x accuracy). */
+    static int accuracyXp(double accuracy) {
+        return (int) Math.round(ACCURACY_XP * Math.max(0, Math.min(1, accuracy)));
+    }
+
+    /** Up to 15 when accuracy is at least 80%: 15 x (1 - taken / expected); as slow as expected or slower gives 0. */
+    static int speedXp(double accuracy, Duration taken, Duration expected) {
+        if (accuracy < SPEED_MIN_ACCURACY || taken == null || expected == null || expected.isZero() || taken.isNegative()) return 0;
+        double ratio = (double) taken.toMillis() / expected.toMillis();
+        return ratio >= 1 ? 0 : (int) Math.round(SPEED_XP * (1 - ratio));
+    }
+
+    /** The time limit, else {@link #EXPECTED_PER_QUESTION} per question; null when neither is known. */
+    static Duration expectedTime(Integer maxDurationMinutes, Integer totalQuestions) {
+        if (maxDurationMinutes != null && maxDurationMinutes > 0) return Duration.ofMinutes(maxDurationMinutes);
+        if (totalQuestions != null && totalQuestions > 0) return EXPECTED_PER_QUESTION.multipliedBy(totalQuestions);
+        return null;
     }
 
     /** Under 30% of the time limit, or without a limit under 15 s per question. */
@@ -118,16 +170,7 @@ final class RankEngine {
         return totalQuestions != null && totalQuestions > 0 && seconds < totalQuestions * 15L;
     }
 
-    /** Placement average to the starting tier, division 4. */
-    static String placementTier(double average) {
-        if (average < 5) return "go";
-        if (average < 6.5) return "sat";
-        if (average < 8) return "dong";
-        if (average < 9.5) return "bac";
-        return "vang";
-    }
-
-    /** Ordering position of a tier and division (higher is better); placement is -1. */
+    /** Ordering position of a tier and division (higher is better). */
     static int position(String tier, Integer division) {
         if (tier == null) return -1;
         return LADDER.indexOf(tier) * 10 + (division == null ? 9 : 5 - division);
@@ -137,17 +180,20 @@ final class RankEngine {
         return run(start, Set.of(), events);
     }
 
-    /** Folds new events (sorted here by time) from {@code start}; {@code missedBefore}: assignments already MISSED in the ledger. */
+    /**
+     * Folds new events (sorted here by time; those before {@link #RANK_START} are dropped) from {@code start};
+     * {@code missedBefore}: assignments already MISSED in the ledger.
+     */
     static Result run(State start, Set<String> missedBefore, List<Event> events) {
-        List<Event> ordered = new ArrayList<>(events);
+        List<Event> ordered = new ArrayList<>(events.stream().filter(e -> !e.at().isBefore(RANK_START)).toList());
         ordered.sort((a, b) -> a.at().compareTo(b.at()) != 0 ? a.at().compareTo(b.at())
                 : a.assignmentId().compareTo(b.assignmentId()) != 0 ? a.assignmentId().compareTo(b.assignmentId())
-                : a.kind().compareTo(b.kind())); // MISSED before SUBMIT
+                : a.kind().compareTo(b.kind())); // MISSED before REDO before SUBMIT
         State state = start;
         List<Change> changes = new ArrayList<>();
         List<Move> moves = new ArrayList<>();
         Set<String> reached = new LinkedHashSet<>();
-        if (!state.placing()) reached.add(state.tier());
+        reached.add(state.tier());
         Set<String> missed = new HashSet<>(missedBefore);
         for (Event event : ordered) {
             State before = state;
@@ -155,62 +201,71 @@ final class RankEngine {
             state = apply(state, event, missed, reasons);
             int delta = reasons.stream().mapToInt(Reason::delta).sum();
             changes.add(new Change(event.assignmentId(), event.kind(), event.at(), delta, List.copyOf(reasons), state.lp(), state.tier(), state.division()));
-            if (!state.placing()) reached.add(state.tier());
+            reached.add(state.tier());
             if (position(before.tier(), before.division()) != position(state.tier(), state.division())) {
                 boolean up = position(state.tier(), state.division()) > position(before.tier(), before.division());
-                String kind = before.placing() ? "PLACED" : up ? "PROMOTED" : "DEMOTED";
-                moves.add(new Move(kind, before.tier(), before.division(), state.tier(), state.division(), event.at(), changes.size() - 1));
+                moves.add(new Move(up ? "PROMOTED" : "DEMOTED", before.tier(), before.division(), state.tier(), state.division(),
+                        event.at(), changes.size() - 1));
             }
         }
         return new Result(state, changes, moves, reached);
     }
 
-    /** One event; appends its reasons (they sum to the LP delta). */
+    /** One event; appends its reasons (they sum to the XP delta). */
     static State apply(State state, Event event, Set<String> missed, List<Reason> reasons) {
         boolean wasMissed = missed.contains(event.assignmentId());
-        if ("MISSED".equals(event.kind())) missed.add(event.assignmentId());
-        if (state.placing()) {
-            // A hand-in after MISSED was already played as a 0 in placement.
-            if (wasMissed) {
-                reasons.add(new Reason("PLACEMENT", 0));
-                return state;
+        switch (event.kind()) {
+            case "MISSED" -> {
+                missed.add(event.assignmentId());
+                reasons.add(new Reason("MISSED", MISSED));
             }
-            int games = state.placementGames() + 1;
-            double sum = state.placementSum() + ("MISSED".equals(event.kind()) ? 0 : event.score10());
-            reasons.add(new Reason("PLACEMENT", 0));
-            if (games < PLACEMENT_GAMES) return new State(null, null, 0, games, sum, 0);
-            return new State(placementTier(sum / games), 4, 0, games, sum, 0);
-        }
-        if ("MISSED".equals(event.kind())) {
-            reasons.add(new Reason("MISSED", MISSED));
-        } else {
-            int base = submitPoints(event.score10());
-            reasons.add(new Reason(base < 0 ? "LOW_SCORE" : "SUBMIT", base));
-            // After MISSED only SUBMIT counts.
-            if (!wasMissed && event.late()) reasons.add(new Reason("LATE", LATE));
-            if (!wasMissed && event.rushedTime() && event.score10() < 8) reasons.add(new Reason("RUSHED", RUSHED));
-            int gain = reasons.stream().mapToInt(Reason::delta).sum();
-            int bonus = (int) Math.round(gain * event.bonusPct() / 100.0);
-            if (gain > 0 && bonus > 0) reasons.add(new Reason("PET_BONUS", bonus));
+            case "REDO" -> reasons.add(new Reason("REDO", REDO));
+            default -> {
+                reasons.add(new Reason("ACCURACY", accuracyXp(event.accuracy())));
+                int speed = speedXp(event.accuracy(), event.taken(), event.expected());
+                if (speed > 0) reasons.add(new Reason("SPEED", speed));
+                // After MISSED the assignment was already charged: no on-time bonus and no late or rushed penalty.
+                if (!event.late() && !wasMissed) reasons.add(new Reason("ON_TIME", ON_TIME));
+                if (!wasMissed && event.late()) reasons.add(new Reason("LATE", LATE));
+                if (!wasMissed && event.rushedTime() && event.score10() < 8) reasons.add(new Reason("RUSHED", RUSHED));
+                int gain = reasons.stream().mapToInt(Reason::delta).sum();
+                int bonus = (int) Math.round(gain * event.bonusPct() / 100.0);
+                if (gain > 0 && bonus > 0) reasons.add(new Reason("PET_BONUS", bonus));
+            }
         }
         int delta = reasons.stream().mapToInt(Reason::delta).sum();
-        return move(state, delta);
+        // A series game: a first hand-in or a missed deadline; a redo or a hand-in after its MISSED is not a new game.
+        boolean game = !"REDO".equals(event.kind()) && !wasMissed;
+        boolean won = "SUBMIT".equals(event.kind()) && event.score10() >= SERIES_WIN_SCORE;
+        return move(state, delta, game, won);
     }
 
-    private static State move(State state, int delta) {
+    private static State move(State state, int delta, boolean game, boolean won) {
         String tier = state.tier();
         Integer division = state.division();
+        int shield = Math.max(0, state.shield() - 1);
+        if (state.series()) {
+            // XP is capped at a full division in a series and nobody drops out of it before it ends.
+            int lp = Math.max(0, Math.min(divisionXp(tier), state.lp() + delta));
+            if (!game) return new State(tier, division, lp, true, state.seriesWins(), state.seriesLosses(), shield);
+            int wins = state.seriesWins() + (won ? 1 : 0);
+            int losses = state.seriesLosses() + (won ? 0 : 1);
+            if (wins >= SERIES_WINS) {
+                String next = LADDER.get(LADDER.indexOf(tier) + 1);
+                return new State(next, TOP.equals(next) ? null : 4, 0, false, 0, 0, SHIELD_GAMES);
+            }
+            if (losses > SERIES_GAMES - SERIES_WINS) return new State(tier, division, divisionXp(tier) / 2, false, 0, 0, shield);
+            return new State(tier, division, lp, true, wins, losses, shield);
+        }
         int lp = state.lp() + delta;
         boolean shielded = state.shield() > 0;
-        int shield = Math.max(0, state.shield() - 1);
-        while (lp >= 100 && !TOP.equals(tier)) {
-            lp -= 100;
+        while (!TOP.equals(tier) && lp >= divisionXp(tier)) {
             if (division > 1) {
+                lp -= divisionXp(tier);
                 division--;
             } else {
-                tier = LADDER.get(LADDER.indexOf(tier) + 1);
-                division = TOP.equals(tier) ? null : 4;
-                shield = SHIELD_GAMES;
+                // Division I full: the next tier needs a promotion series.
+                return new State(tier, division, divisionXp(tier), true, 0, 0, shield);
             }
         }
         if (lp < 0) {
@@ -220,17 +275,22 @@ final class RankEngine {
             } else if (TOP.equals(tier)) {
                 tier = "kc";
                 division = 1;
-                lp = 75;
+                lp = divisionXp(tier) * 3 / 4;
             } else if (division < 4) {
                 division++;
-                lp = 75;
+                lp = divisionXp(tier) * 3 / 4;
             } else {
                 tier = LADDER.get(LADDER.indexOf(tier) - 1);
                 division = 1;
-                lp = 75;
+                lp = divisionXp(tier) * 3 / 4;
             }
         }
-        return new State(tier, division, lp, state.placementGames(), state.placementSum(), shield);
+        return new State(tier, division, lp, false, 0, 0, shield);
+    }
+
+    /** XP one division of {@code tier} takes; a demotion lands at three quarters of it, a failed series at half. */
+    static int divisionXp(String tier) {
+        return DIVISION_XP.getOrDefault(tier, 100);
     }
 
     static String reasonsText(List<Reason> reasons) {

@@ -99,7 +99,7 @@ final class StudentDashboardCards {
                 p.attemptCount() == null ? 0 : p.attemptCount().intValue(),
                 onTime,
                 Boolean.TRUE.equals(onTime) && dueAt != null ? Math.max(0, Duration.between(p.handedInAt(), dueAt).toMinutes()) : null,
-                handedIn ? 0 : LeaderboardXp.handInXp(questions, !pastDue),
+                handedIn ? 0 : LeaderboardXp.maxHandInXp(!pastDue),
                 null, // there is no late-submission window policy; an attempt in progress gets the server grace only
                 pastDue,
                 latestHandedIn,

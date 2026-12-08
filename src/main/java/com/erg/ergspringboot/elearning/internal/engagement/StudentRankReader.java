@@ -1,6 +1,9 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AssignmentXpPreviewResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassRankStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankReasonCountResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankMoveResponse;
@@ -16,6 +19,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -35,24 +39,32 @@ public class StudentRankReader {
     private static final String LADDER_SQL = RankEngine.LADDER.stream().map(t -> "'" + t + "'").collect(Collectors.joining(",", "array[", "]"));
 
     /** The ranked students of a school + grade in the season, competition-ranked by (tier, division, LP). Hidden ones keep their seat. */
-    private static final String BOARD = """
+    private static final String BOARD = board("c.school_id = :school and c.grade = :grade");
+    /** Cao thủ of a grade in every school of the tenant, ranked by XP (Cao thủ has no divisions). */
+    private static final String MASTER_BOARD = board("c.grade = :grade and r.tier_key = '" + RankEngine.TOP + "'");
+
+    private static String board(String where) {
+        return """
             with board as (
                 select r.student_id, s.full_name, r.tier_key, r.division, r.lp, coalesce(s.leaderboard_hidden, false) as hidden,
                        case when fc.student_id is not null then fc.tier_key else r.tier_key end as frame_key,
+                       c.name as class_name, u.name as school_name,
                        rank() over (order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0), r.lp desc) as rank,
-                       -- Challenger has exactly CHALLENGER_SEATS seats: ties are broken by student id.
-                       row_number() over (order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0), r.lp desc,
-                                          r.student_id) as seat,
+                       -- Challenger has exactly CHALLENGER_SEATS seats per school + grade: ties are broken by student id.
+                       row_number() over (partition by c.school_id order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0),
+                                          r.lp desc, r.student_id) as seat,
                        count(*) over () as size
                 from student_rank r
                 join lms_students s on s.tenant_id = r.tenant_id and s.id = r.student_id
                 join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
+                left join education_units u on u.tenant_id = c.tenant_id and u.id = c.school_id
                 left join student_frame_choice fc on fc.tenant_id = r.tenant_id and fc.student_id = r.student_id
                 where r.tenant_id = :t and r.season_key = :k and r.tier_key is not null
-                  and c.school_id = :school and c.grade = :grade
+                  and %2$s
                   and (s.status is null or lower(s.status) in ('active', 'enrolled'))
             )
-            """.formatted(LADDER_SQL);
+            """.formatted(LADDER_SQL, where);
+    }
 
     private final LmsStudentIdentityLookup identities;
     private final NamedParameterJdbcTemplate jdbc;
@@ -68,16 +80,16 @@ public class StudentRankReader {
         Season season = Season.at(Instant.now());
         MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("k", season.key());
         State state = jdbc.query("""
-                select tier_key, division, lp, placement_remaining, shield_remaining from student_rank
+                select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining from student_rank
                 where tenant_id = :t and student_id = :s and season_key = :k
                 """, key, rs -> rs.next() ? new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3),
-                RankEngine.PLACEMENT_GAMES - rs.getInt(4), 0, rs.getInt(5)) : null);
+                rs.getBoolean(4), rs.getInt(5), rs.getInt(6), rs.getInt(7)) : null);
         if (state == null) {
             // Not written yet this season (the sweep adds roll-overs within 15 minutes): show what it will be.
             State previous = jdbc.query("""
                     select tier_key, division, lp from student_rank where tenant_id = :t and student_id = :s and season_key = :p
                     """, new MapSqlParameterSource(key.getValues()).addValue("p", season.previous().key()),
-                    rs -> rs.next() ? new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3), 0, 0, 0) : null);
+                    rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
             state = RankEngine.seasonStart(previous);
         }
         Integer gradeRank = null;
@@ -95,8 +107,9 @@ public class StudentRankReader {
             }
         }
         boolean challenger = RankEngine.TOP.equals(state.tier()) && seat != null && seat <= RankEngine.CHALLENGER_SEATS;
-        return new StudentRankResponse(state.tier(), state.division(), state.lp(), state.placementRemaining(), challenger,
-                state.placing() ? null : gradeRank, gradeSize, state.shield(), season(season), recentChanges(key), pendingMove(key));
+        return new StudentRankResponse(state.tier(), state.division(), state.lp(), state.series(), state.seriesWins(),
+                state.seriesLosses(), state.seriesGamesLeft(), challenger, gradeRank, gradeSize, state.shield(), season(season),
+                recentChanges(key), pendingMove(key));
     }
 
     /** Top {@code limit} of the viewer's school + grade, plus the viewer's own row; a hidden student only sees themself. */
@@ -113,9 +126,30 @@ public class StudentRankReader {
                 select * from board
                 where student_id = :s or (not hidden and not exists (select 1 from board v where v.student_id = :s and v.hidden))
                 order by seat limit :limit
-                """, params, (rs, n) -> entry(rs, student.studentId())));
+                """, params, (rs, n) -> entry(rs, n, student.studentId())));
         if (entries.stream().noneMatch(RankBoardEntryResponse::isViewer)) {
-            entries.addAll(jdbc.query(BOARD + "select * from board where student_id = :s", params, (rs, n) -> entry(rs, student.studentId())));
+            entries.addAll(jdbc.query(BOARD + "select * from board where student_id = :s", params, (rs, n) -> entry(rs, n, student.studentId())));
+        }
+        return entries;
+    }
+
+    /** Cao thủ of the viewer's grade in every school, top {@code limit} by XP, plus the viewer's own row when they are Cao thủ. */
+    @Transactional(readOnly = true)
+    public List<RankBoardEntryResponse> masterRankBoard(String tenantId, String userId, Integer limit) {
+        StudentIdentity student = requireStudent(tenantId, userId);
+        StudentTierService.Cohort cohort = cohortOf(tenantId, student.studentId());
+        if (cohort == null) return List.of();
+        int size = Math.max(1, Math.min(MAX_BOARD, limit == null ? 50 : limit));
+        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId())
+                .addValue("k", Season.at(Instant.now()).key()).addValue("grade", cohort.grade()).addValue("limit", size);
+        // Hidden Cao thủ stay on the board as anonymous rows ("Bạn ẩn tên"); a hidden viewer still sees only themself.
+        List<RankBoardEntryResponse> entries = new ArrayList<>(jdbc.query(MASTER_BOARD + """
+                select * from board
+                where student_id = :s or not exists (select 1 from board v where v.student_id = :s and v.hidden)
+                order by rank, student_id limit :limit
+                """, params, (rs, n) -> entry(rs, n, student.studentId())));
+        if (entries.stream().noneMatch(RankBoardEntryResponse::isViewer)) {
+            entries.addAll(jdbc.query(MASTER_BOARD + "select * from board where student_id = :s", params, (rs, n) -> entry(rs, n, student.studentId())));
         }
         return entries;
     }
@@ -132,17 +166,111 @@ public class StudentRankReader {
                 """, Map.of("id", moveId == null ? "" : moveId, "t", tenantId, "s", student.studentId())) > 0;
     }
 
+    /** XP the first hand-in of the assignment can still earn, by RankEngine's rules (the player shows it before the hand-in). */
+    @Transactional(readOnly = true)
+    public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
+        StudentIdentity student = requireStudent(tenantId, userId);
+        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId);
+        record Facts(OffsetDateTime dueAt, Integer limit, boolean handedIn) { }
+        Facts facts = jdbc.query("""
+                select a.due_at, a.max_duration_minutes,
+                       exists (select 1 from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
+                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as handed_in
+                from lms_assignments a where a.tenant_id = :t and a.id = :a
+                """, params, rs -> rs.next() ? new Facts(rs.getObject("due_at", OffsetDateTime.class),
+                (Integer) rs.getObject("max_duration_minutes"), rs.getBoolean("handed_in")) : null);
+        if (facts == null) throw new ResourceNotFoundException("Assignment was not found.");
+        boolean late = facts.dueAt() != null && Instant.now().isAfter(facts.dueAt().toInstant());
+        int deadlineXp = late ? RankEngine.LATE : RankEngine.ON_TIME;
+        return new AssignmentXpPreviewResponse(!facts.handedIn(), RankEngine.ACCURACY_XP, RankEngine.SPEED_XP,
+                (int) Math.round(RankEngine.SPEED_MIN_ACCURACY * 100), facts.limit(), (int) RankEngine.EXPECTED_PER_QUESTION.toSeconds(),
+                deadlineXp, facts.dueAt() == null ? null : facts.dueAt().atZoneSameInstant(LeaderboardXp.ZONE).toOffsetDateTime().toString(),
+                facts.handedIn() ? 0 : RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + deadlineXp);
+    }
+
+    /** The viewer's ledger rows of one assignment this season (SUBMIT, MISSED, REDO), newest first: the result screen's XP breakdown. */
+    @Transactional(readOnly = true)
+    public List<RankLpChangeResponse> assignmentRankChanges(String tenantId, String userId, String assignmentId) {
+        StudentIdentity student = requireStudent(tenantId, userId);
+        return jdbc.query(CHANGES + "and c.assignment_id = :a order by c.at desc, c.id desc", new MapSqlParameterSource("t", tenantId)
+                .addValue("s", student.studentId()).addValue("k", Season.at(Instant.now()).key()).addValue("a", assignmentId), StudentRankReader::change);
+    }
+
+    /**
+     * Rank of every member of a class this season (the caller checked the teacher's scope), with this week's XP, reason counts and
+     * latest move; grade rank on the board of the class's own school + grade.
+     */
+    @Transactional(readOnly = true)
+    public List<ClassRankStudentResponse> classRanks(String tenantId, String classId, Map<String, String> namesById) {
+        if (namesById.isEmpty()) return List.of();
+        Season season = Season.at(Instant.now());
+        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("k", season.key()).addValue("ids", namesById.keySet())
+                .addValue("since", LeaderboardXp.window(LeaderboardXp.Period.WEEK, java.time.ZonedDateTime.now(LeaderboardXp.ZONE)).start().toOffsetDateTime());
+        Map<String, State> states = new HashMap<>();
+        jdbc.query("select student_id, tier_key, division, lp from student_rank where tenant_id = :t and season_key = :k and student_id in (:ids)",
+                params, rs -> { states.put(rs.getString(1), State.of(rs.getString(2), (Integer) rs.getObject(3), rs.getInt(4))); });
+        Map<String, int[]> board = new HashMap<>(); // rank, seat, size
+        String[] cohort = jdbc.query("""
+                select school_id, grade from academic_classes where tenant_id = :t and id = :c and school_id is not null and grade is not null
+                """, Map.of("t", tenantId, "c", classId), rs -> rs.next() ? new String[] {rs.getString(1), rs.getString(2)} : null);
+        if (cohort != null) {
+            jdbc.query(BOARD + "select student_id, rank, seat, size from board where student_id in (:ids)",
+                    new MapSqlParameterSource(params.getValues()).addValue("school", cohort[0]).addValue("grade", cohort[1]),
+                    rs -> { board.put(rs.getString(1), new int[] {rs.getInt(2), rs.getInt(3), rs.getInt(4)}); });
+        }
+        Map<String, Integer> weekXp = new HashMap<>();
+        Map<String, Map<String, int[]>> reasons = new HashMap<>(); // reason -> count, delta
+        jdbc.query("""
+                select student_id, delta, reasons from student_rank_lp_change
+                where tenant_id = :t and student_id in (:ids) and at >= :since and kind <> 'SEASON_RESET'
+                """, params, rs -> {
+            String id = rs.getString(1);
+            weekXp.merge(id, rs.getInt(2), Integer::sum);
+            for (RankEngine.Reason reason : RankEngine.parseReasons(rs.getString(3))) {
+                int[] sum = reasons.computeIfAbsent(id, key -> new java.util.LinkedHashMap<>()).computeIfAbsent(reason.reason(), key -> new int[2]);
+                sum[0]++;
+                sum[1] += reason.delta();
+            }
+        });
+        Map<String, RankMoveResponse> moves = new HashMap<>();
+        jdbc.query("""
+                select distinct on (student_id) * from student_rank_move
+                where tenant_id = :t and student_id in (:ids) and season_key = :k and at >= :since
+                order by student_id, at desc, id desc
+                """, params, rs -> { moves.put(rs.getString("student_id"), new RankMoveResponse(rs.getString("id"), rs.getString("kind"),
+                rs.getString("from_key"), (Integer) rs.getObject("from_division"), rs.getString("to_key"), (Integer) rs.getObject("to_division"),
+                time(rs, "at"))); });
+        List<ClassRankStudentResponse> result = new ArrayList<>();
+        namesById.forEach((id, name) -> {
+            State state = states.get(id);
+            int[] place = board.get(id);
+            String tier = state == null ? null : state.tier();
+            result.add(new ClassRankStudentResponse(id, name, tier, state == null ? null : state.division(), state == null ? 0 : state.lp(),
+                    RankEngine.TOP.equals(tier) && place != null && place[1] <= RankEngine.CHALLENGER_SEATS,
+                    place == null ? null : place[0], place == null ? 0 : place[2], weekXp.getOrDefault(id, 0),
+                    reasons.getOrDefault(id, Map.of()).entrySet().stream()
+                            .map(e -> new RankReasonCountResponse(e.getKey(), e.getValue()[0], e.getValue()[1])).toList(),
+                    moves.get(id)));
+        });
+        return result;
+    }
+
+    private static final String CHANGES = """
+            select c.id, c.delta, c.reasons, c.assignment_id, a.title, c.at, c.lp_after, c.tier_key, c.division
+            from student_rank_lp_change c
+            left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
+            where c.tenant_id = :t and c.student_id = :s and c.season_key = :k
+            """;
+
     private List<RankLpChangeResponse> recentChanges(MapSqlParameterSource key) {
-        return jdbc.query("""
-                select c.id, c.delta, c.reasons, c.assignment_id, a.title, c.at, c.lp_after, c.tier_key, c.division
-                from student_rank_lp_change c
-                left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
-                where c.tenant_id = :t and c.student_id = :s and c.season_key = :k
-                order by c.at desc, c.id desc limit %d
-                """.formatted(RECENT_CHANGES), key, (rs, n) -> new RankLpChangeResponse(rs.getString("id"), rs.getInt("delta"),
+        return jdbc.query(CHANGES + "order by c.at desc, c.id desc limit " + RECENT_CHANGES, key, StudentRankReader::change);
+    }
+
+    private static RankLpChangeResponse change(ResultSet rs, int row) throws SQLException {
+        return new RankLpChangeResponse(rs.getString("id"), rs.getInt("delta"),
                 RankEngine.parseReasons(rs.getString("reasons")).stream().map(r -> new RankLpReasonResponse(r.reason(), r.delta())).toList(),
                 rs.getString("assignment_id"), rs.getString("title"), time(rs, "at"), rs.getInt("lp_after"), rs.getString("tier_key"),
-                (Integer) rs.getObject("division")));
+                (Integer) rs.getObject("division"));
     }
 
     /** The newest move of the season after the last acknowledged one. */
@@ -157,12 +285,20 @@ public class StudentRankReader {
                 (Integer) rs.getObject("from_division"), rs.getString("to_key"), (Integer) rs.getObject("to_division"), time(rs, "at")) : null);
     }
 
-    private static RankBoardEntryResponse entry(ResultSet rs, String viewerId) throws SQLException {
+    /** {@code row}: position in the result, so an anonymous row gets a key unique within the board. */
+    private static RankBoardEntryResponse entry(ResultSet rs, int row, String viewerId) throws SQLException {
         String tier = rs.getString("tier_key");
         int rank = rs.getInt("rank");
+        boolean viewer = viewerId.equals(rs.getString("student_id"));
+        boolean challenger = RankEngine.TOP.equals(tier) && rs.getInt("seat") <= RankEngine.CHALLENGER_SEATS;
+        if (rs.getBoolean("hidden") && !viewer) {
+            // Nothing that identifies the student: the id is replaced by a key unique within the board.
+            return new RankBoardEntryResponse(rank, "hidden-" + row, "", tier, (Integer) rs.getObject("division"),
+                    rs.getInt("lp"), challenger, false, null, null, null, true);
+        }
         return new RankBoardEntryResponse(rank, rs.getString("student_id"), rs.getString("full_name"), tier, (Integer) rs.getObject("division"),
-                rs.getInt("lp"), RankEngine.TOP.equals(tier) && rs.getInt("seat") <= RankEngine.CHALLENGER_SEATS,
-                viewerId.equals(rs.getString("student_id")), rs.getString("frame_key"));
+                rs.getInt("lp"), challenger, viewer, rs.getString("frame_key"), rs.getString("school_name"), rs.getString("class_name"),
+                rs.getBoolean("hidden"));
     }
 
     private static RankSeasonResponse season(Season season) {

@@ -2,29 +2,205 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Change;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Event;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Reason;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Result;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.State;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
-/** The LP rules of the owner's spec (03/12/2026). */
+/** The XP rules of the owner's spec (07/12/2026). */
 class RankEngineTest {
 
-    private static final Instant T0 = Instant.parse("2026-10-01T03:00:00Z");
+    /** 08/12/2026 10:00 Vietnam time: after the ranking start. */
+    private static final Instant T0 = Instant.parse("2026-12-08T03:00:00Z");
 
     @Test
-    void submitPointsFollowTheTable() {
-        assertThat(RankEngine.submitPoints(10)).isEqualTo(25);
-        assertThat(RankEngine.submitPoints(8)).isEqualTo(17);
-        assertThat(RankEngine.submitPoints(5)).isEqualTo(5);
-        assertThat(RankEngine.submitPoints(3.75)).isZero();
-        assertThat(RankEngine.submitPoints(0)).isEqualTo(-15);
+    void firstHandInAddsAccuracySpeedAndOnTime() {
+        Result result = RankEngine.run(State.of("bac", 2, 0), List.of(
+                Event.submit("a1", at(0), 9, 0.9, Duration.ofMinutes(5), Duration.ofMinutes(20), false, false)));
+        assertThat(result.changes().getFirst().reasons()).containsExactly(
+                new Reason("ACCURACY", 45), new Reason("SPEED", 11), new Reason("ON_TIME", 10)); // 15 x (1 - 5/20) = 11.25
+        assertThat(result.state().lp()).isEqualTo(66);
+
+        assertThat(RankEngine.accuracyXp(0.55)).isEqualTo(28);
+        assertThat(RankEngine.accuracyXp(0)).isZero();
+        assertThat(RankEngine.accuracyXp(1)).isEqualTo(50);
+        assertThat(LeaderboardXp.maxHandInXp(true)).isEqualTo(75);
+        assertThat(LeaderboardXp.maxHandInXp(false)).isEqualTo(65);
+        // Without a correct count the score ratio is the accuracy; no timing data, no speed bonus.
+        assertThat(RankEngine.run(State.of("bac", 2, 0), List.of(submit("a1", 0, 5))).changes().getFirst().reasons())
+                .containsExactly(new Reason("ACCURACY", 25), new Reason("ON_TIME", 10));
+    }
+
+    @Test
+    void speedNeedsEightyPercentAndBeatingTheExpectedTime() {
+        Duration tenMinutes = Duration.ofMinutes(10);
+        assertThat(RankEngine.speedXp(0.79, Duration.ofMinutes(1), tenMinutes)).isZero();
+        assertThat(RankEngine.speedXp(0.8, Duration.ofMinutes(1), tenMinutes)).isEqualTo(14); // 15 x 0.9 = 13.5
+        assertThat(RankEngine.speedXp(1, Duration.ZERO, tenMinutes)).isEqualTo(15);
+        assertThat(RankEngine.speedXp(1, tenMinutes, tenMinutes)).isZero();
+        assertThat(RankEngine.speedXp(1, Duration.ofMinutes(12), tenMinutes)).isZero();
+        assertThat(RankEngine.speedXp(1, null, tenMinutes)).isZero();
+        assertThat(RankEngine.speedXp(1, Duration.ofMinutes(1), null)).isZero();
+
+        assertThat(RankEngine.expectedTime(20, 30)).isEqualTo(Duration.ofMinutes(20));
+        assertThat(RankEngine.expectedTime(null, 30)).isEqualTo(Duration.ofMinutes(30));
+        assertThat(RankEngine.expectedTime(0, 5)).isEqualTo(Duration.ofMinutes(5));
+        assertThat(RankEngine.expectedTime(null, null)).isNull();
+
+        Result gated = RankEngine.run(State.of("bac", 2, 0), List.of(
+                Event.submit("a1", at(0), 7.9, 0.79, Duration.ofMinutes(1), tenMinutes, false, false)));
+        assertThat(gated.changes().getFirst().reasons()).containsExactly(new Reason("ACCURACY", 40), new Reason("ON_TIME", 10));
+    }
+
+    @Test
+    void redoGivesTenAndIsNotASeriesGame() {
+        Result result = RankEngine.run(State.of("bac", 2, 0), List.of(Event.redo("a1", at(0))));
+        assertThat(result.changes()).singleElement().satisfies(change -> {
+            assertThat(change.kind()).isEqualTo("REDO");
+            assertThat(change.reasons()).containsExactly(new Reason("REDO", 10));
+        });
+        assertThat(result.state().lp()).isEqualTo(10);
+
+        State inSeries = new State("bac", 1, 300, true, 1, 0, 0);
+        assertThat(RankEngine.run(inSeries, List.of(Event.redo("a1", at(0)))).state()).isEqualTo(inSeries);
+    }
+
+    @Test
+    void noPlacementEveryoneStartsAtGoFour() {
+        assertThat(RankEngine.fresh()).isEqualTo(State.of("go", 4, 0));
+        assertThat(RankEngine.seasonStart(null)).isEqualTo(RankEngine.fresh());
+        assertThat(RankEngine.seasonStart(State.of(null, null, 0))).isEqualTo(RankEngine.fresh());
+        Result first = RankEngine.run(RankEngine.fresh(), List.of(submit("a1", 0, 10)));
+        assertThat(first.state()).isEqualTo(State.of("go", 4, 60));
+        assertThat(first.moves()).isEmpty();
+    }
+
+    @Test
+    void divisionStepsWithinATierAreAutomatic() {
+        Result step = RankEngine.run(State.of("bac", 3, 280), List.of(submit("a1", 0, 10))); // Bạc takes 300 XP a division
+        assertThat(step.state()).isEqualTo(State.of("bac", 2, 40));
+        assertThat(step.moves()).singleElement().satisfies(move -> {
+            assertThat(move.kind()).isEqualTo("PROMOTED");
+            assertThat(move.toDivision()).isEqualTo(2);
+        });
+        assertThat(RankEngine.run(State.of("bac", 2, 290), List.of(submit("a1", 0, 10))).state()).isEqualTo(State.of("bac", 1, 50));
+        // A full division I starts the series instead of a tier step.
+        Result series = RankEngine.run(State.of("bac", 1, 270), List.of(submit("a1", 0, 10)));
+        assertThat(series.state()).isEqualTo(new State("bac", 1, 300, true, 0, 0, 0));
+        assertThat(series.state().seriesGamesLeft()).isEqualTo(3);
+        assertThat(series.moves()).isEmpty();
+        assertThat(RankEngine.run(State.of("ct", null, 400), List.of(submit("a1", 0, 10))).state().lp()).isEqualTo(460); // no cap
+    }
+
+    @Test
+    void wonSeriesPromotesToDivisionFourOfTheNextTier() {
+        Result result = RankEngine.run(new State("bac", 1, 300, true, 0, 0, 0),
+                List.of(submit("a1", 0, 9), submit("a2", 1, 5), submit("a3", 2, 8)));
+        assertThat(result.changes()).extracting(Change::lpAfter).containsExactly(300, 300, 0); // capped at a full division during the series
+        assertThat(result.changes()).extracting(Change::tier).containsExactly("bac", "bac", "vang");
+        assertThat(result.state()).isEqualTo(new State("vang", 4, 0, false, 0, 0, RankEngine.SHIELD_GAMES));
+        assertThat(result.moves()).singleElement().satisfies(move -> {
+            assertThat(move.kind()).isEqualTo("PROMOTED");
+            assertThat(move.changeIndex()).isEqualTo(2);
+        });
+        assertThat(RankEngine.run(new State("kc", 1, 100, true, 1, 0, 0), List.of(submit("a1", 0, 10))).state())
+                .extracting(State::tier, State::division, State::lp).containsExactly("ct", null, 0);
+    }
+
+    @Test
+    void lostSeriesFallsBackToDivisionOneWithHalfADivision() {
+        Result result = RankEngine.run(new State("bac", 1, 300, true, 0, 0, 0),
+                List.of(submit("a1", 0, 9), submit("a2", 1, 5), Event.missed("a3", at(2))));
+        assertThat(result.state()).isEqualTo(State.of("bac", 1, 150));
+        assertThat(result.moves()).isEmpty();
+    }
+
+    @Test
+    void penaltiesAndTheirCombinations() {
+        Result bad = RankEngine.run(State.of("bac", 2, 50), List.of(Event.submit("a1", at(0), 5, true, true)));
+        assertThat(bad.changes().getFirst().reasons()).containsExactly(
+                new Reason("ACCURACY", 25), new Reason("LATE", -20), new Reason("RUSHED", -10));
+        assertThat(bad.state().lp()).isEqualTo(45);
+        Result rushedButGood = RankEngine.run(State.of("bac", 2, 0), List.of(Event.submit("a1", at(0), 8, false, true)));
+        assertThat(rushedButGood.changes().getFirst().reasons()).containsExactly(new Reason("ACCURACY", 40), new Reason("ON_TIME", 10));
+        assertThat(RankEngine.run(State.of("bac", 2, 60), List.of(Event.missed("a1", at(0)))).state().lp()).isEqualTo(10);
+    }
+
+    @Test
+    void handInAfterMissedCountsOnlyItsHandInXp() {
+        State start = State.of("bac", 2, 60);
+        // Same time: MISSED sorts first.
+        Result result = RankEngine.run(start, List.of(Event.submit("a1", at(0), 10, true, false), Event.missed("a1", at(0))));
+        assertThat(result.changes()).extracting(Change::kind).containsExactly("MISSED", "SUBMIT");
+        assertThat(result.changes()).extracting(Change::delta).containsExactly(-50, 50);
+        assertThat(result.changes().get(1).reasons()).containsExactly(new Reason("ACCURACY", 50));
+        // A MISSED already in the ledger has the same effect.
+        Result later = RankEngine.run(start, Set.of("a1"), List.of(Event.submit("a1", at(1), 5, true, true)));
+        assertThat(later.changes().getFirst().reasons()).containsExactly(new Reason("ACCURACY", 25));
+    }
+
+    @Test
+    void demotionGivesThreeQuartersOfADivisionAndGoFourIsTheFloor() {
+        assertThat(RankEngine.divisionXp("go")).isEqualTo(100);
+        assertThat(RankEngine.divisionXp("kc")).isEqualTo(600);
+        assertThat(RankEngine.run(State.of("bac", 2, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("bac", 3, 225));
+        assertThat(RankEngine.run(State.of("bac", 4, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("dong", 1, 150));
+        assertThat(RankEngine.run(State.of("ct", null, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("kc", 1, 450));
+        assertThat(RankEngine.run(State.of("go", 4, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("go", 4, 0));
+        assertThat(RankEngine.run(State.of("go", 4, 0), List.of(Event.submit("a1", at(0), 0, true, false))).state().lp()).isZero();
+    }
+
+    @Test
+    void theShieldHoldsTheNewTierForThreeGames() {
+        State promoted = new State("vang", 4, 0, false, 0, 0, RankEngine.SHIELD_GAMES);
+        List<Event> misses = new ArrayList<>();
+        for (int i = 1; i <= 4; i++) misses.add(Event.missed("m" + i, at(i)));
+        Result result = RankEngine.run(promoted, misses);
+        assertThat(result.changes()).extracting(Change::tier).containsExactly("vang", "vang", "vang", "bac");
+        assertThat(result.changes()).extracting(Change::lpAfter).containsExactly(0, 0, 0, 225);
+    }
+
+    @Test
+    void nothingBeforeTheRankingStartCounts() {
+        assertThat(RankEngine.RANK_START).isEqualTo(Instant.parse("2026-12-06T17:00:00Z")); // 07/12/2026 00:00 Vietnam time
+        Result result = RankEngine.run(RankEngine.fresh(), List.of(
+                Event.submit("old", RankEngine.RANK_START.minusSeconds(1), 10, false, false),
+                Event.missed("oldMissed", Instant.parse("2026-11-20T03:00:00Z")),
+                Event.submit("new", RankEngine.RANK_START, 10, false, false)));
+        assertThat(result.changes()).extracting(Change::assignmentId).containsExactly("new");
+        assertThat(Season.at(T0).countedFrom().toInstant()).isEqualTo(RankEngine.RANK_START);
+        Season hk2 = Season.at(Instant.parse("2027-03-01T00:00:00Z"));
+        assertThat(hk2.countedFrom()).isEqualTo(hk2.start());
+    }
+
+    @Test
+    void replayIsIdempotent() {
+        State start = RankEngine.fresh();
+        List<Event> events = List.of(submit("a1", 0, 6), Event.redo("a1", at(2)), Event.missed("a2", at(3)), submit("a3", 4, 10));
+        Result first = RankEngine.run(start, events);
+        assertThat(RankEngine.run(start, events)).isEqualTo(first);
+        assertThat(RankEngine.run(start, List.of(events.get(3), events.get(1), events.get(0), events.get(2)))).isEqualTo(first);
+
+        // A second append filters what the ledger already holds (StudentRankService.append) and writes nothing new.
+        Set<String> written = first.changes().stream().map(c -> c.assignmentId() + "|" + c.kind()).collect(Collectors.toSet());
+        List<Event> unwritten = events.stream().filter(e -> !written.contains(e.assignmentId() + "|" + e.kind())
+                && ("REDO".equals(e.kind()) || !written.contains(e.assignmentId() + "|SUBMIT"))).toList();
+        Result again = RankEngine.run(first.state(), unwritten);
+        assertThat(again.changes()).isEmpty();
+        assertThat(again.state()).isEqualTo(first.state());
+        // Ledger ids are stable per fact, so even a rewrite hits the same rows.
+        assertThat(StudentRankService.id("t", "s", "k", "a1", "REDO")).isEqualTo(StudentRankService.id("t", "s", "k", "a1", "REDO"))
+                .isNotEqualTo(StudentRankService.id("t", "s", "k", "a1", "SUBMIT"));
     }
 
     @Test
@@ -38,98 +214,8 @@ class RankEngineTest {
     }
 
     @Test
-    void placementAveragesThreeGamesWithMissedAsZero() {
-        assertThat(RankEngine.placementTier(4.99)).isEqualTo("go");
-        assertThat(RankEngine.placementTier(5)).isEqualTo("sat");
-        assertThat(RankEngine.placementTier(6.5)).isEqualTo("dong");
-        assertThat(RankEngine.placementTier(8)).isEqualTo("bac");
-        assertThat(RankEngine.placementTier(9.5)).isEqualTo("vang");
-
-        Result result = RankEngine.run(RankEngine.fresh(), List.of(submit("a1", 0, 10), submit("a2", 1, 10), Event.missed("a3", at(2))));
-        assertThat(result.state()).extracting(State::tier, State::division, State::lp).containsExactly("dong", 4, 0); // (10 + 10 + 0) / 3
-        assertThat(result.changes()).allSatisfy(change -> assertThat(change.reasons()).containsExactly(new RankEngine.Reason("PLACEMENT", 0)));
-        assertThat(result.moves()).singleElement().satisfies(move -> assertThat(move.kind()).isEqualTo("PLACED"));
-        assertThat(RankEngine.run(RankEngine.fresh(), List.of(submit("a1", 0, 10), submit("a2", 1, 10))).state().placementRemaining()).isEqualTo(1);
-    }
-
-    @Test
-    void lateHandInAfterMissedCountsOnlyItsSubmitPoints() {
-        State start = new State("bac", 2, 50, 3, 0, 0);
-        Result result = RankEngine.run(start, List.of(Event.missed("a1", at(0)), Event.submit("a1", at(1), 10, true, false)));
-        assertThat(result.changes()).extracting(RankEngine.Change::delta).containsExactly(-50, 25);
-        assertThat(result.state().lp()).isEqualTo(25);
-        assertThat(result.changes().get(1).reasons()).containsExactly(new RankEngine.Reason("SUBMIT", 25));
-        // A MISSED already in the ledger (an earlier append) has the same effect.
-        Result later = RankEngine.run(start, Set.of("a1"), List.of(Event.submit("a1", at(1), 5, true, true)));
-        assertThat(later.changes().getFirst().reasons()).containsExactly(new RankEngine.Reason("SUBMIT", 5));
-    }
-
-    @Test
-    void missedSortsBeforeASubmitAtTheSameTime() {
-        Result result = RankEngine.run(new State("bac", 2, 50, 3, 0, 0),
-                List.of(Event.submit("a1", at(0), 10, true, false), Event.missed("a1", at(0))));
-        assertThat(result.changes()).extracting(RankEngine.Change::kind).containsExactly("MISSED", "SUBMIT");
-        assertThat(result.changes()).extracting(RankEngine.Change::delta).containsExactly(-50, 25);
-    }
-
-    @Test
-    void noHandInLosesAsMuchAsMissing() {
-        Result worst = RankEngine.run(new State("bac", 2, 50, 3, 0, 0), List.of(Event.submit("a1", at(0), 0, true, true)));
-        assertThat(worst.changes().getFirst().delta()).isEqualTo(-45).isGreaterThan(RankEngine.MISSED);
-        assertThat(RankEngine.MISSED).isEqualTo(-50);
-    }
-
-    @Test
-    void oneAssignmentCanCarrySeveralReasons() {
-        Result result = RankEngine.run(new State("bac", 2, 50, 3, 0, 0), List.of(Event.submit("a1", at(0), 5, true, true)));
-        assertThat(result.changes().getFirst().reasons()).containsExactly(
-                new RankEngine.Reason("SUBMIT", 5), new RankEngine.Reason("LATE", -20), new RankEngine.Reason("RUSHED", -10));
-        assertThat(result.changes().getFirst().delta()).isEqualTo(-25);
-        Result low = RankEngine.run(new State("bac", 2, 50, 3, 0, 0), List.of(Event.submit("a1", at(0), 1, false, false)));
-        assertThat(low.changes().getFirst().reasons()).containsExactly(new RankEngine.Reason("LOW_SCORE", -11));
-        Result rushedButGood = RankEngine.run(new State("bac", 2, 50, 3, 0, 0), List.of(Event.submit("a1", at(0), 8, false, true)));
-        assertThat(rushedButGood.changes().getFirst().delta()).isEqualTo(17);
-    }
-
-    @Test
-    void promotionKeepsTheRestAndKcOneGoesToCtWithItsLp() {
-        State up = RankEngine.run(new State("bac", 2, 90, 3, 0, 0), List.of(submit("a1", 0, 10))).state();
-        assertThat(up).extracting(State::tier, State::division, State::lp).containsExactly("bac", 1, 15);
-        Result toCt = RankEngine.run(new State("kc", 1, 90, 3, 0, 0), List.of(submit("a1", 0, 10)));
-        assertThat(toCt.state()).extracting(State::tier, State::division, State::lp).containsExactly("ct", null, 15);
-        assertThat(toCt.state().shield()).isEqualTo(RankEngine.SHIELD_GAMES);
-        assertThat(toCt.moves()).singleElement().satisfies(move -> assertThat(move.kind()).isEqualTo("PROMOTED"));
-        State ct = RankEngine.run(new State("ct", null, 400, 3, 0, 0), List.of(submit("a1", 0, 10))).state();
-        assertThat(ct.lp()).isEqualTo(425); // no cap
-    }
-
-    @Test
-    void demotionGivesSeventyFiveLpAndGoFourIsTheFloor() {
-        assertThat(RankEngine.run(new State("bac", 2, 10, 3, 0, 0), List.of(Event.missed("a1", at(0)))).state())
-                .extracting(State::tier, State::division, State::lp).containsExactly("bac", 3, 75);
-        assertThat(RankEngine.run(new State("bac", 4, 10, 3, 0, 0), List.of(Event.missed("a1", at(0)))).state())
-                .extracting(State::tier, State::division, State::lp).containsExactly("dong", 1, 75);
-        assertThat(RankEngine.run(new State("ct", null, 10, 3, 0, 0), List.of(Event.missed("a1", at(0)))).state())
-                .extracting(State::tier, State::division, State::lp).containsExactly("kc", 1, 75);
-        assertThat(RankEngine.run(new State("go", 4, 10, 3, 0, 0), List.of(Event.missed("a1", at(0)))).state())
-                .extracting(State::tier, State::division, State::lp).containsExactly("go", 4, 0);
-    }
-
-    @Test
-    void theShieldHoldsTheNewTierForThreeGames() {
-        State promoted = RankEngine.run(new State("bac", 1, 95, 3, 0, 0), List.of(submit("a0", 0, 10))).state();
-        assertThat(promoted).extracting(State::tier, State::division, State::shield).containsExactly("vang", 4, 3);
-        List<Event> misses = new ArrayList<>();
-        for (int i = 1; i <= 4; i++) misses.add(Event.missed("m" + i, at(i)));
-        Result result = RankEngine.run(promoted, misses);
-        // Three shielded games stay at vang 4 / 0 LP; the fourth drops to bac 1.
-        assertThat(result.changes()).extracting(RankEngine.Change::tier).containsExactly("vang", "vang", "vang", "bac");
-        assertThat(result.changes()).extracting(RankEngine.Change::lpAfter).containsExactly(0, 0, 0, 75);
-    }
-
-    @Test
     void seasonsFollowTheTermWindowAndResetSoftly() {
-        Season hk1 = Season.at(T0);
+        Season hk1 = Season.at(Instant.parse("2026-10-01T03:00:00Z"));
         assertThat(hk1.key()).isEqualTo("2026-2027-HK1");
         assertThat(hk1.label()).isEqualTo("Mùa HK1 2026–2027");
         assertThat(hk1.startsOn()).isEqualTo(LocalDate.of(2026, 9, 1));
@@ -139,18 +225,16 @@ class RankEngineTest {
         assertThat(hk2.endsOn()).isEqualTo(LocalDate.of(2027, 8, 31));
         assertThat(hk2.previous()).isEqualTo(hk1);
 
-        assertThat(RankEngine.seasonStart(new State("ct", null, 900, 3, 0, 0))).extracting(State::tier, State::division, State::lp)
-                .containsExactly("kc", 4, 0);
-        assertThat(RankEngine.seasonStart(new State("go", 1, 50, 3, 0, 0))).extracting(State::tier, State::division)
-                .containsExactly("go", 4);
-        assertThat(RankEngine.seasonStart(new State(null, null, 0, 2, 9, 0)).placing()).isTrue();
+        assertThat(RankEngine.seasonStart(State.of("ct", null, 900))).isEqualTo(State.of("kc", 4, 0));
+        assertThat(RankEngine.seasonStart(new State("bac", 1, 100, true, 1, 1, 0))).isEqualTo(State.of("dong", 4, 0));
+        assertThat(RankEngine.seasonStart(State.of("go", 1, 50))).isEqualTo(State.of("go", 4, 0));
     }
 
     @Test
     void reasonsRoundTripThroughTheirText() {
-        List<RankEngine.Reason> reasons = List.of(new RankEngine.Reason("SUBMIT", 5), new RankEngine.Reason("LATE", -20));
-        assertThat(RankEngine.reasonsText(reasons)).isEqualTo("SUBMIT:5,LATE:-20");
-        assertThat(RankEngine.parseReasons("SUBMIT:5,LATE:-20")).isEqualTo(reasons);
+        List<Reason> reasons = List.of(new Reason("ACCURACY", 25), new Reason("LATE", -20));
+        assertThat(RankEngine.reasonsText(reasons)).isEqualTo("ACCURACY:25,LATE:-20");
+        assertThat(RankEngine.parseReasons("ACCURACY:25,LATE:-20")).isEqualTo(reasons);
     }
 
     private static Event submit(String assignmentId, int hour, double score10) {

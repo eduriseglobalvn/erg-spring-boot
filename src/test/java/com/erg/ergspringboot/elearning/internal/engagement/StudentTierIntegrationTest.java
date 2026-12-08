@@ -18,6 +18,7 @@ import jakarta.persistence.EntityManager;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,8 +36,10 @@ class StudentTierIntegrationTest {
 
     private static final String TENANT = "tenant-tier";
     private static final String CLASS_ID = "class-tier";
-    private static final LocalDate WEEK = LocalDate.now(LeaderboardXp.ZONE).with(DayOfWeek.MONDAY);
-    private static final OffsetDateTime LAST_SUNDAY = WEEK.atStartOfDay(LeaderboardXp.ZONE).minusHours(2).toOffsetDateTime();
+    // Hand-ins a few minutes old and the job run for the coming Monday: they always fall after RankEngine.RANK_START (earlier
+    // hand-ins earn no XP) and inside the counted week, whatever today's date is.
+    private static final OffsetDateTime HANDED_IN = OffsetDateTime.now(LeaderboardXp.ZONE).minusMinutes(5);
+    private static final LocalDate WEEK = HANDED_IN.toLocalDate().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
 
     @Autowired
     private StudentTierService service;
@@ -77,14 +80,20 @@ class StudentTierIntegrationTest {
         student("s-binh", "Bình");
         student("s-cuong", "Cường");
         student("s-dung", "Dũng");
-        for (String a : List.of("a1", "a2", "a3")) attempt("s-an", a, 20);   // 3 x 50 XP
-        for (String a : List.of("a1", "a2", "a3")) attempt("s-binh", a, 4);  // 3 x 26 XP
-        for (String a : List.of("a1", "a2")) attempt("s-cuong", a, 20);      // only two hand-ins: not ranked
+        for (String a : List.of("a1", "a2", "a3")) attempt("s-an", a, 100);   // 3 x 60 XP (ACCURACY 50 + ON_TIME 10)
+        for (String a : List.of("a1", "a2", "a3")) attempt("s-binh", a, 40);  // 3 x 30 XP
+        for (String a : List.of("a1", "a2")) attempt("s-cuong", a, 100);      // only two hand-ins: not ranked
         entityManager.flush();
+    }
+
+    /** XP comes from the rank ledger, so the hand-ins must be recomputed into it first. */
+    private void recomputeRanks() {
+        for (String s : List.of("s-an", "s-binh", "s-cuong")) ranks.recompute(TENANT, s, java.time.Instant.now());
     }
 
     @Test
     void jobRanksOnlyThoseWithThreeHandInsAndIsIdempotent() {
+        recomputeRanks();
         Cohort cohort = new Cohort(TENANT, "school-tier", "10");
         service.refreshCohort(cohort, WEEK);
         service.refreshCohort(cohort, WEEK);
@@ -123,9 +132,9 @@ class StudentTierIntegrationTest {
 
     @Test
     void framesOpenWithTheTierAndCannotBeSelectedBeforeThat() {
-        // Frames and the board follow the LP rank: three 5/10 hand-ins place An in sat.
+        // Frames and the board follow the XP rank: three 10/10 hand-ins (180 XP from go 4) leave An in go 3 / 80.
         ranks.recompute(TENANT, "s-an", java.time.Instant.now());
-        String tier = "sat";
+        String tier = "go";
         MyFramesResponse frames = reader.myFrames(TENANT, "usr-s-an");
         assertThat(frames.selected()).isEqualTo(tier); // default: the frame of the current tier
         assertThat(frames.frames()).filteredOn(frame -> frame.unlocked()).extracting(frame -> frame.tierKey()).containsExactly(tier);
@@ -158,6 +167,7 @@ class StudentTierIntegrationTest {
 
     @Test
     void courseLeaderboardShowsMeAndSubmittedCounts() {
+        recomputeRanks();
         var board = leaderboard.forStudent(TENANT, "usr-s-binh", null, "COURSE", "GRADE");
         assertThat(board.period()).isEqualTo("COURSE");
         assertThat(board.me().rank()).isEqualTo(3); // Cuong (two hand-ins) outranks Binh on XP
@@ -202,7 +212,7 @@ class StudentTierIntegrationTest {
     private void assignment(String id) {
         Assignment assignment = new Assignment();
         assignment.setId(id); assignment.setTenantId(TENANT); assignment.setAcademicClassId(CLASS_ID); assignment.setQuizId("qz_math_g6_base");
-        assignment.setSubjectId("sub_math"); assignment.setDueAt(LAST_SUNDAY.plusDays(30)); assignment.setStatus("active");
+        assignment.setSubjectId("sub_math"); assignment.setDueAt(HANDED_IN.plusDays(30)); assignment.setStatus("active");
         assignment.setAssignedBy("usr-teacher"); assignment.setRecipientMode("CLASS");
         entityManager.persist(assignment);
     }
@@ -216,13 +226,13 @@ class StudentTierIntegrationTest {
         entityManager.persist(student);
     }
 
-    private void attempt(String studentId, String assignmentId, int questions) {
+    private void attempt(String studentId, String assignmentId, double percent) {
         Attempt attempt = new Attempt();
         attempt.setId("att-tier-" + (++attempts)); attempt.setTenantId(TENANT); attempt.setAssignmentId(assignmentId);
         attempt.setQuizId("qz_math_g6_base"); attempt.setStudentId(studentId); attempt.setStatus("submitted");
-        attempt.setTotalQuestions(questions); attempt.setSubmittedCount(questions); attempt.setLate(false); attempt.setPercent(50.0D); attempt.setScore(50.0D);
-        attempt.setMaxScore(100.0D); attempt.setPassed(true); attempt.setStartedAt(LAST_SUNDAY.minusHours(1));
-        attempt.setSubmittedAt(LAST_SUNDAY); attempt.setUpdatedAt(LAST_SUNDAY);
+        attempt.setTotalQuestions(20); attempt.setSubmittedCount(20); attempt.setLate(false); attempt.setPercent(percent); attempt.setScore(percent);
+        attempt.setMaxScore(100.0D); attempt.setPassed(true); attempt.setStartedAt(HANDED_IN.minusHours(1));
+        attempt.setSubmittedAt(HANDED_IN); attempt.setUpdatedAt(HANDED_IN);
         entityManager.persist(attempt);
     }
 }
