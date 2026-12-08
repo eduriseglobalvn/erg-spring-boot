@@ -31,7 +31,7 @@ class PetEngineTest {
     }
 
     private static State hatched(int growth, boolean sad, int fullness) {
-        return new State(30, T0, growth, 0, sad, fullness, 0, null);
+        return new State(PetEngine.HATCH, T0, growth, 0, sad, fullness, 0, null);
     }
 
     @Test
@@ -75,7 +75,7 @@ class PetEngineTest {
 
     @Test
     void theHatchingHandInHatchesThenHandInsGrowOneWithTheStageBonus() {
-        Result result = PetEngine.run(egg(29), List.of(
+        Result result = PetEngine.run(egg(PetEngine.HATCH - 1), List.of(
                 Event.submit("h", at(1), 10, false, false),
                 Event.submit("g", at(2), 10, false, true)), Set.of());
         assertThat(result.rows().get(0)).extracting(Row::warmthDelta, Row::growthDelta, Row::bonusPct).containsExactly(1, 0, 0);

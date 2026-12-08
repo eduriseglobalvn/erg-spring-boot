@@ -17,11 +17,13 @@ import java.util.Set;
  */
 final class PetEngine {
 
-    static final int HATCH = 30;
+    /** Owner 08/12/2026: 30 hatched too fast. */
+    static final int HATCH = 50;
     static final List<Integer> STAGE_FROM = List.of(0, 40, 140, 340, 640, 1040);
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
+    /** The 20 species of the "PET · trứng và 20 loài" board. */
     static final Set<String> SPECIES = Set.of("owl", "pig", "cat", "dog", "rabbit", "panda", "fox", "penguin", "hamster", "turtle",
-            "koala", "tiger");
+            "koala", "tiger", "elephant", "lion", "monkey", "bear", "deer", "frog", "duck", "dragon");
     static final Duration EARLY_WITHIN = Duration.ofHours(24);
     static final int FEED_FULLNESS = 25;
     static final int HUNGER_PER_DAY = 20;

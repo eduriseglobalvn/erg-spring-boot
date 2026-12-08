@@ -57,7 +57,7 @@ public class LcmsCommandUseCase implements LcmsCommandPort {
     @Override public SaveQuestionResponse createQuestion(String tenantId, String userId, SaveQuestionRequest request) { return questions.create(tenantId, userId, request); }
     @Override public SaveQuestionResponse updateQuestion(String tenantId, String questionId, SaveQuestionRequest request) { return questions.update(tenantId, questionId, request); }
     @Override public DeleteQuestionResponse archiveQuestion(String tenantId, String questionId) { return questions.archive(tenantId, questionId); }
-    @Override public CreateQuizResponse createQuiz(String tenantId, String userId, String idempotencyKey, CreateQuizRequest request) { CreateQuizResponse created = quizzes.create(tenantId, userId, idempotencyKey, request); ownership.claim(tenantId, created.quizId()); return created; }
+    @Override public CreateQuizResponse createQuiz(String tenantId, String userId, String idempotencyKey, CreateQuizRequest request) { CreateQuizResponse created = quizzes.create(tenantId, userId, idempotencyKey, request); ownership.claim(tenantId, created.quizId(), idempotencyKey); return created; }
     @Override public SaveDraftResponse saveDraft(String tenantId, String quizId, SaveDraftRequest request) { ownership.requireOwn(tenantId, quizId); return drafts.saveDraft(tenantId, quizId, request); }
     @Override public SaveDraftResponse upsertSlide(String tenantId, String quizId, SlideUpsertRequest request) { ownership.requireOwn(tenantId, quizId); return drafts.upsertSlide(tenantId, quizId, request); }
     @Override public SaveDraftResponse reorder(String tenantId, String quizId, ReorderRequest request) { ownership.requireOwn(tenantId, quizId); return drafts.reorder(tenantId, quizId, request); }

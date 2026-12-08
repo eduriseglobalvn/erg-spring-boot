@@ -14,7 +14,7 @@ public final class SchoolOperationsResponses {
 
     public record SchoolDirectoryItem(
             String id, String name, String slug, String schoolType, String status, String district,
-            String academicYear, long classCount, long studentCount, long version
+            String academicYear, long classCount, long scheduledClassCount, long studentCount, long version
     ) {}
 
     public record SchoolOperationsWorkspace(
