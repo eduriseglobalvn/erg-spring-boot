@@ -40,6 +40,10 @@ public class StudentRankReader {
 
     /** The ranked students of a school + grade in the season, competition-ranked by (tier, division, LP). Hidden ones keep their seat. */
     private static final String BOARD = board("c.school_id = :school and c.grade = :grade");
+    /** The viewer's class only (owner, 08/12/2026: "Rank lớp"). */
+    private static final String CLASS_BOARD = board("c.id = (select v.academic_class_id from lms_students v where v.tenant_id = :t and v.id = :s)");
+    /** The grade in every school of the tenant ("Xếp hạng hệ thống"); Thách đấu seats stay per school. */
+    private static final String SYSTEM_BOARD = board("c.grade = :grade");
     /** Cao thủ of a grade in every school of the tenant, ranked by XP (Cao thủ has no divisions). */
     private static final String MASTER_BOARD = board("c.grade = :grade and r.tier_key = '" + RankEngine.TOP + "'");
 
@@ -112,23 +116,28 @@ public class StudentRankReader {
                 recentChanges(key), pendingMove(key));
     }
 
-    /** Top {@code limit} of the viewer's school + grade, plus the viewer's own row; a hidden student only sees themself. */
+    /**
+     * Top {@code limit} of the viewer's board, plus the viewer's own row; a hidden student only sees themself.
+     * {@code scope}: CLASS = their class, SYSTEM = their grade in every school, anything else = their school + grade.
+     */
     @Transactional(readOnly = true)
-    public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit) {
+    public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit, String scope) {
         StudentIdentity student = requireStudent(tenantId, userId);
         StudentTierService.Cohort cohort = cohortOf(tenantId, student.studentId());
         if (cohort == null) return List.of();
+        String board = "CLASS".equals(scope) ? CLASS_BOARD : "SYSTEM".equals(scope) ? SYSTEM_BOARD : BOARD;
         int size = Math.max(1, Math.min(MAX_BOARD, limit == null ? 50 : limit));
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId())
                 .addValue("k", Season.at(Instant.now()).key()).addValue("school", cohort.schoolId()).addValue("grade", cohort.grade())
                 .addValue("limit", size);
-        List<RankBoardEntryResponse> entries = new ArrayList<>(jdbc.query(BOARD + """
+        // (rank, student id) is the seat order within one school, and a stable order across schools.
+        List<RankBoardEntryResponse> entries = new ArrayList<>(jdbc.query(board + """
                 select * from board
                 where student_id = :s or (not hidden and not exists (select 1 from board v where v.student_id = :s and v.hidden))
-                order by seat limit :limit
+                order by rank, student_id limit :limit
                 """, params, (rs, n) -> entry(rs, n, student.studentId())));
         if (entries.stream().noneMatch(RankBoardEntryResponse::isViewer)) {
-            entries.addAll(jdbc.query(BOARD + "select * from board where student_id = :s", params, (rs, n) -> entry(rs, n, student.studentId())));
+            entries.addAll(jdbc.query(board + "select * from board where student_id = :s", params, (rs, n) -> entry(rs, n, student.studentId())));
         }
         return entries;
     }
