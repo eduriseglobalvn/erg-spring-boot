@@ -197,7 +197,7 @@ public class StudentRankReader {
     }
 
     /**
-     * Rank of every member of a class this season (the caller checked the teacher's scope), with this week's XP, reason counts and
+     * Rank of every member of a class this season (the caller checked the teacher's scope), with the season's XP, reason counts and
      * latest move; grade rank on the board of the class's own school + grade.
      */
     @Transactional(readOnly = true)
@@ -205,7 +205,7 @@ public class StudentRankReader {
         if (namesById.isEmpty()) return List.of();
         Season season = Season.at(Instant.now());
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("k", season.key()).addValue("ids", namesById.keySet())
-                .addValue("since", LeaderboardXp.window(LeaderboardXp.Period.WEEK, java.time.ZonedDateTime.now(LeaderboardXp.ZONE)).start().toOffsetDateTime());
+                .addValue("since", season.start().toOffsetDateTime()); // owner, 08/12/2026: the stats count the whole season, not the week
         Map<String, State> states = new HashMap<>();
         jdbc.query("select student_id, tier_key, division, lp from student_rank where tenant_id = :t and season_key = :k and student_id in (:ids)",
                 params, rs -> { states.put(rs.getString(1), State.of(rs.getString(2), (Integer) rs.getObject(3), rs.getInt(4))); });
@@ -222,7 +222,7 @@ public class StudentRankReader {
         Map<String, Map<String, int[]>> reasons = new HashMap<>(); // reason -> count, delta
         jdbc.query("""
                 select student_id, delta, reasons from student_rank_lp_change
-                where tenant_id = :t and student_id in (:ids) and at >= :since and kind <> 'SEASON_RESET'
+                where tenant_id = :t and student_id in (:ids) and season_key = :k and at >= :since and kind <> 'SEASON_RESET'
                 """, params, rs -> {
             String id = rs.getString(1);
             weekXp.merge(id, rs.getInt(2), Integer::sum);
