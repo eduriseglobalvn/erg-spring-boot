@@ -241,5 +241,7 @@ KEEP=$(docker ps -a --format '{{.Image}}'; grep -hE '^ERG_(APP|ROLLBACK)_IMAGE='
   docker image prune -f
   docker builder prune -f --filter until=168h
 } >/dev/null 2>&1 || true
-log "deployed $SHA (previous image: ${PREVIOUS:-none}, backup: $DUMP)"
-notify "✅ Deploy ${SHA:0:7} xong sau $((SECONDS / 60)) phút, backend và nginx đã healthy. Bản trước: ${PREVIOUS:-không có} (quay lại bằng /rollback)."
+log "deployed $SHA (previous image: ${PREVIOUS:-none}, backup: $DUMP, rolled: $ROLL)"
+HOW="Không rớt request lúc đổi bản."
+[ "$ROLL" = 1 ] || HOW="Backend đã ngắt khoảng 1 phút lúc đổi bản."
+notify "✅ Deploy ${SHA:0:7} xong sau $((SECONDS / 60)) phút, backend và nginx đã healthy. $HOW Bản trước: ${PREVIOUS:-không có} (quay lại bằng /rollback)."
