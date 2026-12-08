@@ -657,6 +657,8 @@ type HomeworkAssignmentCard {
   submittedCount: Int!
   "training (redo freely, best counts) or testing (one attempt)"
   kind: String
+  "When students may start (ISO-8601); null = open from creation"
+  startAt: String
 }
 
 type ClassOption {
