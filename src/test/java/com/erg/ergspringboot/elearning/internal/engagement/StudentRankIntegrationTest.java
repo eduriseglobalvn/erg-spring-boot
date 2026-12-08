@@ -2,6 +2,7 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
@@ -196,7 +197,7 @@ class StudentRankIntegrationTest {
             jdbc.update("insert into student_rank (tenant_id, student_id, season_key, tier_key, lp) values (?, ?, ?, 'ct', 300)",
                     TENANT, "s-c" + i, season.key());
         }
-        List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-c0", null);
+        List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-c0", null, null);
         assertThat(board).hasSize(11).allMatch(entry -> entry.rank() == 1);
         assertThat(board).filteredOn(RankBoardEntryResponse::challenger).hasSize(10);
         assertThat(board.getLast().studentId()).isEqualTo("s-c9"); // ties broken by student id: "s-c10" sorts before "s-c2"
@@ -248,15 +249,15 @@ class StudentRankIntegrationTest {
         Season season = Season.at(Instant.now());
         job.replay(TENANT, season, Instant.now());
         // An go 3 / 75, Hạnh go 4 / 25 (40 x 3 -> go 3 / 20, MISSED -> go 4 / 75, MISSED -> 25), Bình go 4 / 0.
-        List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-a", null);
+        List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-a", null, null);
         assertThat(board).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
         assertThat(board).extracting(RankBoardEntryResponse::rank).containsExactly(1, 3);
         assertThat(board.getFirst().isViewer()).isTrue();
         assertThat(board.getFirst().frameKey()).isEqualTo("go");
-        assertThat(reader.gradeRankBoard(TENANT, "usr-s-h", 50)).singleElement()
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-h", 50, null)).singleElement()
                 .satisfies(entry -> assertThat(entry).extracting(RankBoardEntryResponse::studentId, RankBoardEntryResponse::rank,
                         RankBoardEntryResponse::tierKey, RankBoardEntryResponse::division).containsExactly("s-h", 2, "go", 4));
-        assertThat(reader.gradeRankBoard(TENANT, "usr-s-b", 1)).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-b", 1, null)).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
 
         StudentRankResponse an = reader.myRank(TENANT, "usr-s-a");
         assertThat(an.gradeRank()).isEqualTo(1);
@@ -265,9 +266,29 @@ class StudentRankIntegrationTest {
 
         jdbc.update("update student_rank set tier_key = 'ct', division = null, lp = 300 where tenant_id = ? and student_id = 's-b' and season_key = ?",
                 TENANT, season.key());
-        assertThat(reader.gradeRankBoard(TENANT, "usr-s-a", null).getFirst())
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-a", null, null).getFirst())
                 .extracting(RankBoardEntryResponse::studentId, RankBoardEntryResponse::challenger).containsExactly("s-b", true);
         assertThat(reader.myRank(TENANT, "usr-s-b").challenger()).isTrue();
+    }
+
+    @Test
+    void classAndSystemScopesNarrowOrWidenTheGradeBoard() {
+        job.replay(TENANT, Season.at(Instant.now()), Instant.now());
+        // Bình moves to the same grade in another school: gone from An's class and school boards, still on the system board.
+        EducationUnit other = new EducationUnit();
+        other.setId("school-other"); other.setTenantId(TENANT); other.setName("Other School"); other.setType("school");
+        entityManager.persist(other);
+        Classroom elsewhere = new Classroom();
+        elsewhere.setId("class-other"); elsewhere.setTenantId(TENANT); elsewhere.setSchoolId("school-other"); elsewhere.setName("11B");
+        elsewhere.setGrade("11"); elsewhere.setAcademicYear("2026"); elsewhere.setStatus("active"); elsewhere.setHomeroomTeacherId("usr-teacher-rank");
+        entityManager.persist(elsewhere);
+        entityManager.flush();
+        jdbc.update("update lms_students set academic_class_id = 'class-other', school_id = 'school-other' where tenant_id = ? and id = 's-b'", TENANT);
+
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-a", null, "CLASS")).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a");
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-a", null, "SCHOOL")).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a");
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-a", null, "SYSTEM")).extracting(RankBoardEntryResponse::studentId, RankBoardEntryResponse::schoolName)
+                .containsExactly(tuple("s-a", "Rank School"), tuple("s-b", "Other School"));
     }
 
     @Test
@@ -278,7 +299,7 @@ class StudentRankIntegrationTest {
         assertThat(fresh.gradeRank()).isNull();
         assertThat(fresh.recentChanges()).isEmpty();
         assertThatThrownBy(() -> reader.myRank(TENANT, "usr-teacher-rank")).hasMessageContaining("student");
-        assertThatThrownBy(() -> reader.gradeRankBoard("other-tenant", "usr-s-a", null)).hasMessageContaining("student");
+        assertThatThrownBy(() -> reader.gradeRankBoard("other-tenant", "usr-s-a", null, null)).hasMessageContaining("student");
     }
 
     private List<Map<String, Object>> ledger() {
