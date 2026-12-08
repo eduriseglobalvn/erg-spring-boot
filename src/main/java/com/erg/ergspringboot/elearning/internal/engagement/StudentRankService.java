@@ -76,6 +76,8 @@ public class StudentRankService {
                     where asg.tenant_id = :tenantId and asg.due_at is not null
                       and lower(asg.status) in ('assigned', 'active', 'published')
                       and asg.due_at >= cast(:from as timestamptz) - interval '15 minutes'
+                      -- RankEngine drops a MISSED before PENALTY_START; filtered here too so pending() does not list it every sweep
+                      and asg.due_at + interval '15 minutes' >= cast(:penaltyStart as timestamptz)
                       and asg.due_at < least(cast(:to as timestamptz), now()) - interval '15 minutes'
                 )
                 select d.tenant_id, d.id as assignment_id, d.due_at, d.missed_at, r.student_id, r.created_at as assigned_at
@@ -338,7 +340,8 @@ public class StudentRankService {
     static MapSqlParameterSource factParams(String tenantId, String studentId, OffsetDateTime from, OffsetDateTime to) {
         return new MapSqlParameterSource("tenantId", tenantId).addValue("studentId", studentId).addValue("from", from)
                 .addValue("to", to).addValue("states", LmsStatePolicy.completedAttemptStates())
-                .addValue("rankStart", OffsetDateTime.ofInstant(RankEngine.RANK_START, LeaderboardXp.ZONE));
+                .addValue("rankStart", OffsetDateTime.ofInstant(RankEngine.RANK_START, LeaderboardXp.ZONE))
+                .addValue("penaltyStart", OffsetDateTime.ofInstant(RankEngine.PENALTY_START, LeaderboardXp.ZONE));
     }
 
     /** A frame opens the first time its tier is reached (V140 student_frame, kept for good); {@code start} only for a new season row. */
