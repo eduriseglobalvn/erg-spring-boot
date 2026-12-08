@@ -4,8 +4,14 @@
 # (the script on the server is replaced by the commit's copy on every run)
 # autocrlf=false matters on Windows: otherwise the archive carries CRLF and the shell scripts break.
 # Steps: unpack source, build the JVM image, back up Postgres, rehearse the migrations and startup on a
-# restored copy (isolated network, workers off), then switch the backend and nginx and wait for health.
+# restored copy (isolated network, workers off), then switch the backend and wait for health.
 # Migrations are forward-only: a failed rehearsal stops before production is touched.
+# The switch drops no request: a second backend with the new image ($NEXT, workers off) joins nginx's
+# "backend" upstream, the main container is replaced behind it, then $NEXT is stopped. The old and the new
+# code share the database for about two minutes, so a commit whose new migrations drop, rename or tighten
+# something is switched the old way instead (stop, then start: about a minute without the backend).
+# shortcut: RealtimeHub subscribers live in one JVM, so while two backends run a /ws client may miss events
+# until it reconnects (it gets fresh state then); put Redis pub/sub behind RealtimeHub.publish to close that.
 set -Eeuo pipefail
 SHA=${1:?usage: deploy.sh <git-sha> (source tar on stdin)}
 # ERG_ENV=staging (set by ci-entry.sh for the *-stg targets) deploys the second stack on the same machine:
@@ -20,9 +26,10 @@ ENV_FILE=$DOCKER_DIR/$ENV_NAME
 export ERG_SPRING_ENV_FILE=$ENV_NAME # compose.native.yml's env_file for the backend
 IMAGE=erg-spring:$SHA-jvm
 C="docker compose -p $P --env-file $ENV_FILE -f $DOCKER_DIR/compose.yml -f $DOCKER_DIR/compose.native.yml"
-RECREATE=nginx
-if [ "$P" = erg ]; then C="$C -f $DOCKER_DIR/compose.monitor.yml"; RECREATE="nginx alertmanager prometheus grafana node-exporter"; fi
+RECREATE=
+if [ "$P" = erg ]; then C="$C -f $DOCKER_DIR/compose.monitor.yml"; RECREATE="alertmanager prometheus grafana node-exporter"; fi
 STEP=start SWITCHED=0
+NEXT=$P-backend-next
 log() { STEP=$*; echo "=== [$(date -u +%H:%M:%S)] $*"; }
 wait_healthy() {
   local s
@@ -60,6 +67,10 @@ on_error() {
       fi
     fi
   fi
+  # The second backend goes only when the main one serves; otherwise it may be the only one answering.
+  if [ "$(docker inspect -f '{{.State.Health.Status}}' $P-backend-1 2>/dev/null)" = healthy ]; then
+    docker rm -f $NEXT >/dev/null 2>&1 || true
+  fi
   notify "❌ Deploy ${SHA:0:7} lỗi ở bước \"$STEP\" (dòng $1) sau $((SECONDS / 60)) phút. $state"
 }
 trap 'on_error $LINENO' ERR
@@ -90,7 +101,7 @@ if ! check_secrets; then
   echo "Deploy stopped before touching anything." >&2; exit 1
 fi
 
-notify "🚀 Bắt đầu deploy ${SHA:0:7}. Backend sẽ ngắt khoảng 1 phút lúc đổi bản."
+notify "🚀 Bắt đầu deploy ${SHA:0:7}."
 
 log "unpack $SHA"
 rm -rf "$ROOT/src" && mkdir -p "$ROOT/src" && tar xf - -C "$ROOT/src"
@@ -164,21 +175,62 @@ cleanup; trap - EXIT
 
 log "switch $LABEL to $IMAGE"
 PREVIOUS=$(docker inspect -f '{{.Config.Image}}' $P-backend-1 2>/dev/null || true)
+# Roll (no dropped request) only when a healthy backend is serving and every migration this image adds
+# leaves the schema usable by the code that is still running.
+ROLL=1 WHY=
+M=/app/db/migration/postgres
+if [ "$(docker inspect -f '{{.State.Health.Status}}' $P-backend-1 2>/dev/null || true)" != healthy ]; then
+  ROLL=0
+else
+  for f in $(comm -13 <(docker exec $P-backend-1 ls $M | sort) <(docker run --rm --entrypoint ls "$IMAGE" $M | sort)); do
+    if grep -Eiq 'drop[[:space:]]+(table|column)|rename[[:space:]]|alter[[:space:]]+column[[:space:]].*[[:space:]]type[[:space:]]|set[[:space:]]+not[[:space:]]+null' \
+      "$ROOT/src/src/main/resources/db/migration/postgres/$f"; then
+      ROLL=0 WHY=$f
+    fi
+  done
+fi
+[ -z "$WHY" ] || notify "⚠️ Deploy ${SHA:0:7}: migration $WHY xoá/đổi tên/siết cột nên đổi bản kiểu cũ, backend sẽ ngắt khoảng 1 phút."
 SWITCHED=1 # from here the env file names the new image, even if the container is not replaced yet
 sed -i "s|^ERG_APP_IMAGE=.*|ERG_APP_IMAGE=$IMAGE|" "$ENV_FILE"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$IMAGE" ] && sed -i "s|^ERG_ROLLBACK_IMAGE=.*|ERG_ROLLBACK_IMAGE=$PREVIOUS|" "$ENV_FILE"
 $C config --quiet
 # The backend reaches mongo by name and creates its indexes at startup: start mongo first (no-op when running).
 $C up -d --no-recreate mongo
+docker rm -f $NEXT >/dev/null 2>&1 || true # left behind by a deploy that was killed
+if [ "$ROLL" = 1 ]; then
+  log "start $IMAGE beside the running backend"
+  # Same definition as the backend service, with its network alias, so nginx balances over both. Workers stay
+  # off here (the jobs take no cross-instance lock); they pause only while the main container restarts.
+  $C run -d --no-deps --use-aliases --name $NEXT -e ERG_SCHEDULING_ENABLED=false -e ERG_OUTBOX_WORKER_ENABLED=false \
+    -e NOTIFICATIONS__WORKER__ENABLED=false -e ERG_REPORTING_WORKER_ENABLED=false backend >/dev/null
+  wait_healthy $NEXT
+  sleep 15 # native.conf re-resolves "backend" every 10 s: let nginx learn the second address first
+  log "replace the main backend behind $NEXT"
+fi
 $C up -d --no-deps backend
 wait_healthy $P-backend-1
+if [ "$ROLL" = 1 ]; then
+  sleep 15 # nginx must know the main backend's new address before the second one goes
+  docker stop -t 30 $NEXT >/dev/null && docker rm $NEXT >/dev/null
+fi
 # Start whatever is not running yet (first install, a new service in this commit); never recreates a running one.
 $C up -d --no-recreate
-# Single-file bind mounts keep the old inode after the unpack, so these must be recreated to see new config.
-$C up -d --no-deps --force-recreate $RECREATE
+# Single-file bind mounts keep the old inode after the unpack, so a container sees new config only after a
+# recreate. The monitoring ones are always recreated; nginx, which holds every client connection, only when
+# its config text or its compose definition changed.
+[ -z "$RECREATE" ] || $C up -d --no-deps --force-recreate $RECREATE
+NGINX_ID=$(docker inspect -f '{{.Id}}' $P-nginx-1 2>/dev/null || true)
+FORCE=
+if [ "$(docker exec $P-nginx-1 cat /etc/nginx/nginx.conf /etc/nginx/conf.d/default.conf 2>/dev/null | sha256sum)" \
+  != "$(cat "$DOCKER_DIR/nginx/nginx.conf" "$DOCKER_DIR/nginx/native.conf" | sha256sum)" ]; then
+  FORCE=--force-recreate
+fi
+$C up -d --no-deps $FORCE nginx
 wait_healthy $P-nginx-1
-# The frontend's nginx resolved "nginx" once at start; the recreate above may have given it a new address.
-docker restart "$FE" >/dev/null 2>&1 || true
+if [ "$(docker inspect -f '{{.Id}}' $P-nginx-1)" != "$NGINX_ID" ]; then
+  # The frontend's nginx resolved "nginx" once at start; the recreate gave it a new address.
+  docker restart "$FE" >/dev/null 2>&1 || true
+fi
 docker logs $P-backend-1 2>&1 | grep -E 'Successfully applied|is up to date' | cut -c1-200
 # Housekeeping after every deploy of either stack, so the disk needs no cron job: drop backend images that no
 # container runs and no stack names as its current or rollback image, dangling layers, and build cache older

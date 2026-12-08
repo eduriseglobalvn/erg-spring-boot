@@ -59,7 +59,7 @@ Merge vào `main` -> workflow `erg-spring-ci` xanh -> `.github/workflows/deploy.
 3. chạy thử migration và khởi động trên bản restore cô lập (worker tắt);
 4. chuyển backend và Nginx sang image mới, chờ healthy; nếu lỗi thì tự quay lại image trước (migration chỉ đi tới, không rollback).
 
-Deploy chạy ngay sau khi CI xanh, giờ nào cũng được (lúc đổi container backend ngắt khoảng một phút); lịch 21:35 mỗi ngày bù commit bị bỏ qua vì đang có deploy khác. Chạy tay `workflow_dispatch` với một sha phải là commit của `main` đã có CI xanh.
+Deploy chạy ngay sau khi CI xanh, giờ nào cũng được. Lúc đổi bản không rớt request: một backend thứ hai (`erg-backend-next`, tắt worker) chạy image mới và cùng nhận request trong lúc `erg-backend-1` được thay, xong thì bị dừng. Hai bản dùng chung database khoảng hai phút, nên migration phải tương thích ngược (thêm trước, xoá/đổi tên ở lần release sau); commit có migration `DROP`/`RENAME`/`SET NOT NULL`/đổi kiểu cột tự chuyển về cách cũ (backend ngắt khoảng một phút, có báo Telegram). Trong hai phút đó client `/ws` có thể lỡ sự kiện cho tới khi tự nối lại. Nginx chỉ bị tạo lại khi config của nó đổi. Lịch 21:35 mỗi ngày bù commit bị bỏ qua vì đang có deploy khác. Chạy tay `workflow_dispatch` với một sha phải là commit của `main` đã có CI xanh.
 
 Trước khi chạm production, `deploy.sh` dừng nếu `POSTGRES_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `REDIS_STATE_PASSWORD`, `REDIS_CACHE_PASSWORD`, `GRAFANA_PASSWORD` hoặc `ERG_BOOTSTRAP_ADMIN_PASSWORD` trong `.env.production` trống hoặc còn giá trị mẫu cũ (`bash scripts/deploy-secret-check.test.sh` kiểm phần này). Tạo mỗi giá trị bằng `openssl rand -hex 32`. Xoay mật khẩu: `docs/runbooks/credential-rotation-p0-2.md`.
 
