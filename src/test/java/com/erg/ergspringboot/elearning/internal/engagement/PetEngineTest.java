@@ -126,7 +126,7 @@ class PetEngineTest {
                 new RankEngine.Reason("PET_BONUS", 6));
 
         reasons.clear();
-        RankEngine.apply(ranked, RankEngine.Event.submit("b", T0, 1, true, true).withBonus(10), new HashSet<>(), reasons);
+        RankEngine.apply(ranked, RankEngine.Event.submit("b", RankEngine.PENALTY_START, 1, true, true).withBonus(10), new HashSet<>(), reasons);
         assertThat(reasons).extracting(RankEngine.Reason::reason).doesNotContain("PET_BONUS");
 
         reasons.clear();
