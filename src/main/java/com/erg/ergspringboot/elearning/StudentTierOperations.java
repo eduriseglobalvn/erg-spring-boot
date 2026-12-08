@@ -60,8 +60,8 @@ public class StudentTierOperations {
         return ranks.myRank(tenantId, userId);
     }
 
-    public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit) {
-        return ranks.gradeRankBoard(tenantId, userId, limit);
+    public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit, String scope) {
+        return ranks.gradeRankBoard(tenantId, userId, limit, scope);
     }
 
     public List<RankBoardEntryResponse> masterRankBoard(String tenantId, String userId, Integer limit) {

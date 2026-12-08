@@ -280,9 +280,9 @@ public class StudentEngagementGraphQlController {
 
     @SchemaMapping(typeName = "ElearningQuery", field = "gradeRankBoard")
     @ElearningDashboardRead
-    public List<RankBoardEntryResponse> gradeRankBoard(@Argument Integer limit, @Argument String tenantId) {
+    public List<RankBoardEntryResponse> gradeRankBoard(@Argument Integer limit, @Argument String scope, @Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
-        return tiers.gradeRankBoard(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), limit);
+        return tiers.gradeRankBoard(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), limit, scope);
     }
 
     @SchemaMapping(typeName = "ElearningQuery", field = "masterRankBoard")

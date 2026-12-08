@@ -253,8 +253,8 @@ type ElearningQuery {
   myTier(tenantId: String): MyTier!
   "LP rank of the student in the current season (semester)"
   myRank(tenantId: String): StudentRank!
-  "Rank board of the student's school + grade; a hidden student only sees their own row"
-  gradeRankBoard(limit: Int = 50, tenantId: String): [RankBoardEntry!]!
+  "Rank board of the student's school + grade (scope SCHOOL), their class (CLASS) or their grade in every school (SYSTEM); a hidden student only sees their own row"
+  gradeRankBoard(limit: Int = 50, scope: String = "SCHOOL", tenantId: String): [RankBoardEntry!]!
   "Cao thủ of the viewer's grade in every school of the tenant, by XP; plus the viewer's own row when they are Cao thủ"
   masterRankBoard(limit: Int = 50, tenantId: String): [RankBoardEntry!]!
   "Most XP the student's first hand-in of the assignment can earn (rank rules); the quiz player shows it"
