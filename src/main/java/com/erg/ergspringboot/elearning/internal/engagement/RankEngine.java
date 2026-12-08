@@ -23,8 +23,13 @@ final class RankEngine {
     /** Low to high; ct has no divisions. */
     static final List<String> LADDER = List.of("go", "sat", "dong", "bac", "vang", "bk", "kc", "ct");
     static final String TOP = "ct";
-    /** Hand-ins and deadlines before this moment (00:00 07/12/2026, Vietnam time) do not count. */
-    static final Instant RANK_START = LocalDate.of(2026, 12, 7).atStartOfDay(LeaderboardXp.ZONE).toInstant();
+    /** Hand-ins before this moment (00:00 01/09/2026, start of HK1, Vietnam time) do not count (owner, 08/12/2026: bù XP cả học kỳ). */
+    static final Instant RANK_START = LocalDate.of(2026, 9, 1).atStartOfDay(LeaderboardXp.ZONE).toInstant();
+    /**
+     * The XP rules were announced on 07/12/2026: before then XP is only added (owner: "chỉ cộng"), so no MISSED deadline and no
+     * LATE or RUSHED penalty counts before 00:00 07/12/2026.
+     */
+    static final Instant PENALTY_START = LocalDate.of(2026, 12, 7).atStartOfDay(LeaderboardXp.ZONE).toInstant();
     /** XP one division takes (Rank v2): higher tiers take longer; ct has no divisions and keeps adding up. */
     static final Map<String, Integer> DIVISION_XP = Map.of("go", 100, "sat", 150, "dong", 200, "bac", 300, "vang", 400, "bk", 500, "kc", 600);
     static final int SHIELD_GAMES = 3;
@@ -181,11 +186,12 @@ final class RankEngine {
     }
 
     /**
-     * Folds new events (sorted here by time; those before {@link #RANK_START} are dropped) from {@code start};
-     * {@code missedBefore}: assignments already MISSED in the ledger.
+     * Folds new events (sorted here by time; those before {@link #RANK_START}, and MISSED before {@link #PENALTY_START}, are
+     * dropped) from {@code start}; {@code missedBefore}: assignments already MISSED in the ledger.
      */
     static Result run(State start, Set<String> missedBefore, List<Event> events) {
-        List<Event> ordered = new ArrayList<>(events.stream().filter(e -> !e.at().isBefore(RANK_START)).toList());
+        List<Event> ordered = new ArrayList<>(events.stream().filter(e -> !e.at().isBefore(RANK_START)
+                && !("MISSED".equals(e.kind()) && e.at().isBefore(PENALTY_START))).toList());
         ordered.sort((a, b) -> a.at().compareTo(b.at()) != 0 ? a.at().compareTo(b.at())
                 : a.assignmentId().compareTo(b.assignmentId()) != 0 ? a.assignmentId().compareTo(b.assignmentId())
                 : a.kind().compareTo(b.kind())); // MISSED before REDO before SUBMIT
@@ -226,8 +232,9 @@ final class RankEngine {
                 if (speed > 0) reasons.add(new Reason("SPEED", speed));
                 // After MISSED the assignment was already charged: no on-time bonus and no late or rushed penalty.
                 if (!event.late() && !wasMissed) reasons.add(new Reason("ON_TIME", ON_TIME));
-                if (!wasMissed && event.late()) reasons.add(new Reason("LATE", LATE));
-                if (!wasMissed && event.rushedTime() && event.score10() < 8) reasons.add(new Reason("RUSHED", RUSHED));
+                boolean penalties = !wasMissed && !event.at().isBefore(PENALTY_START);
+                if (penalties && event.late()) reasons.add(new Reason("LATE", LATE));
+                if (penalties && event.rushedTime() && event.score10() < 8) reasons.add(new Reason("RUSHED", RUSHED));
                 int gain = reasons.stream().mapToInt(Reason::delta).sum();
                 int bonus = (int) Math.round(gain * event.bonusPct() / 100.0);
                 if (gain > 0 && bonus > 0) reasons.add(new Reason("PET_BONUS", bonus));

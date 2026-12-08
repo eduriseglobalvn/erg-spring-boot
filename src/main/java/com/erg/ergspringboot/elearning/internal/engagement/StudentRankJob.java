@@ -27,8 +27,8 @@ import org.springframework.transaction.annotation.Propagation;
 public class StudentRankJob {
 
     static final String JOB_NAME = "student-rank-lp";
-    /** xp-v2: V218 emptied the ledger for the XP rules; the replay rebuilds it from RankEngine.RANK_START. */
-    static final String REPLAY = "xp-v2";
+    /** xp-v3: V221 emptied the ledger again to count the whole term (RankEngine.RANK_START 01/09); the replay rebuilds it. */
+    static final String REPLAY = "xp-v3";
     /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
     static final int SWEEP_DAYS = 7;
     private static final Logger log = LoggerFactory.getLogger(StudentRankJob.class);

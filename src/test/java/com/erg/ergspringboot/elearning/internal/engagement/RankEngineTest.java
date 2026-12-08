@@ -172,7 +172,8 @@ class RankEngineTest {
 
     @Test
     void nothingBeforeTheRankingStartCounts() {
-        assertThat(RankEngine.RANK_START).isEqualTo(Instant.parse("2026-12-06T17:00:00Z")); // 07/12/2026 00:00 Vietnam time
+        assertThat(RankEngine.RANK_START).isEqualTo(Instant.parse("2026-08-31T17:00:00Z")); // 01/09/2026 00:00 Vietnam time
+        assertThat(RankEngine.PENALTY_START).isEqualTo(Instant.parse("2026-12-06T17:00:00Z")); // 07/12/2026 00:00 Vietnam time
         Result result = RankEngine.run(RankEngine.fresh(), List.of(
                 Event.submit("old", RankEngine.RANK_START.minusSeconds(1), 10, false, false),
                 Event.missed("oldMissed", Instant.parse("2026-11-20T03:00:00Z")),
@@ -181,6 +182,20 @@ class RankEngineTest {
         assertThat(Season.at(T0).countedFrom().toInstant()).isEqualTo(RankEngine.RANK_START);
         Season hk2 = Season.at(Instant.parse("2027-03-01T00:00:00Z"));
         assertThat(hk2.countedFrom()).isEqualTo(hk2.start());
+    }
+
+    @Test
+    void beforeThePenaltyStartXpIsOnlyAdded() {
+        Instant before = RankEngine.PENALTY_START.minusSeconds(3600);
+        Result early = RankEngine.run(RankEngine.fresh(), List.of(
+                Event.submit("lateRushed", before, 4, true, true),
+                Event.missed("missed", before)));
+        assertThat(early.changes()).extracting(Change::assignmentId).containsExactly("lateRushed");
+        assertThat(early.changes().get(0).reasons()).extracting(Reason::reason).containsExactly("ACCURACY");
+        assertThat(early.state().lp()).isEqualTo(20);
+
+        Result after = RankEngine.run(RankEngine.fresh(), List.of(Event.submit("lateRushed", RankEngine.PENALTY_START, 4, true, true)));
+        assertThat(after.changes().get(0).reasons()).extracting(Reason::reason).containsExactly("ACCURACY", "LATE", "RUSHED");
     }
 
     @Test
