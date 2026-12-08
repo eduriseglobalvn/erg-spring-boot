@@ -30,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TeacherQuizOwnership {
     public static final String PORTAL_TEACHER = "teacher";
+    /** X-Idempotency-Key prefix of every create request from the teacher exercise bank ("Kho luyện tập"). */
+    public static final String TEACHER_BANK_KEY_PREFIX = "teacher-exercise-";
     static final String RETIRE_JOB_NAME = "teacher-quiz-retire";
     private static final List<String> QUIZ_CACHES = List.of("lcmsQuestionBankWorkspace", "lcmsQuizWorkspace");
     private final MethodAuthorizationEvaluator authorization;
@@ -59,16 +61,24 @@ public class TeacherQuizOwnership {
 
     /** True for a signed-in caller who may build quizzes but not publish system ones. */
     public boolean callerIsTeacher() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getPrincipal() instanceof ErgPrincipal
-                && !authorization.isAllowedAny(authentication, "lms.quiz.publish", "*");
+        return signedIn() && !authorization.isAllowedAny(SecurityContextHolder.getContext().getAuthentication(), "lms.quiz.publish", "*");
     }
 
-    /** Marks a quiz the calling teacher just created as theirs. */
+    private static boolean signedIn() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getPrincipal() instanceof ErgPrincipal;
+    }
+
+    /**
+     * Marks a quiz the caller just created as theirs: always when it was built in the teacher exercise bank, whatever the
+     * caller may publish (a training-office account that also teaches keeps its own exercises), and for any quiz a teacher
+     * creates. The bank names its create requests with {@link #TEACHER_BANK_KEY_PREFIX}; the system quiz editor does not.
+     */
     @CacheEvict(cacheNames = {"lcmsQuestionBankWorkspace", "lcmsQuizWorkspace"}, allEntries = true)
     @Transactional
-    public void claim(String tenantId, String quizId) {
-        if (!callerIsTeacher()) return;
+    public void claim(String tenantId, String quizId, String idempotencyKey) {
+        boolean fromTeacherBank = idempotencyKey != null && idempotencyKey.startsWith(TEACHER_BANK_KEY_PREFIX);
+        if (!signedIn() || !(fromTeacherBank || callerIsTeacher())) return;
         Quiz quiz = find(tenantId, quizId);
         if (callerId().equals(quiz.getOwnerUserId()) && !PORTAL_TEACHER.equals(quiz.getPortal())) {
             quiz.setPortal(PORTAL_TEACHER);

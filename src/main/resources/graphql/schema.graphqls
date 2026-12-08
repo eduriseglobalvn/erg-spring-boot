@@ -78,6 +78,7 @@ type SchoolDirectoryItem {
   district: String
   academicYear: String
   classCount: Int!
+  scheduledClassCount: Int!
   studentCount: Int!
   version: String!
 }

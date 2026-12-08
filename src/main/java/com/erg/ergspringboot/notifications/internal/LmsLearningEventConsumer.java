@@ -49,11 +49,14 @@ public class LmsLearningEventConsumer {
             // created_by references users(id): the student's login account, never the lms_students id.
             String studentUserId = student.userId();
             String studentName = student.fullName();
+            // The publisher sends an on-time hand-in only to a teacher who switched that on; a late one always.
             notifications.attemptSubmitted(event.eventId(), event.tenantId(), event.assignmentId(), audience.title(),
                     event.attemptId(), event.studentId(), studentUserId, studentName, teachers, event.late());
             // A needs_review score is provisional (manual answers count as 0), so it is not a low score yet.
             if (!event.passed() && !LmsStatePolicy.attemptNeedsReview(event.status())) {
-                notifications.supportNeededLowScore(event.eventId() + ":low-score", event.tenantId(),
+                // Keyed per student per assignment, not per attempt: a practice redone five times below the
+                // pass mark tells the teacher once (the command service drops a repeated key).
+                notifications.supportNeededLowScore("low-score:" + event.assignmentId() + ":" + event.studentId(), event.tenantId(),
                         event.assignmentId(), audience.title(), event.attemptId(), event.studentId(), studentUserId, studentName,
                         event.score(), event.maxScore(), teachers);
             }

@@ -194,7 +194,7 @@ public class SchoolOperationsReadService {
     private SchoolDirectoryItem directoryItem(SchoolDirectoryRowProjection row) {
         String academicYear = row.getAcademicYearStart() == null ? null : row.getAcademicYearStart() + "–" + row.getAcademicYearEnd();
         return new SchoolDirectoryItem(row.getId(), row.getName(), row.getSlug(), row.getSchoolType(), row.getStatus(),
-                row.getDistrict(), academicYear, value(row.getClassCount()), value(row.getStudentCount()), value(row.getVersion()));
+                row.getDistrict(), academicYear, value(row.getClassCount()), value(row.getScheduledClassCount()), value(row.getStudentCount()), value(row.getVersion()));
     }
 
     private AcademicYearResponse yearResponse(SchoolAcademicYear year) {

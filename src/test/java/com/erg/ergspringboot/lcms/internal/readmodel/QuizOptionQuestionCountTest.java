@@ -24,4 +24,16 @@ class QuizOptionQuestionCountTest {
 
         assertThat(LcmsWorkspaceResponseMapper.toQuizOption(option, null).questionCount()).isEqualTo(2);
     }
+
+    @Test
+    void aTeachersQuizIsLabelledForTheTeacherTabNotTheSystemBank() {
+        // The admin bank lists only quizzes not labelled «Giáo viên» under "Toàn ERG"; the teacher bank shows them as "Của tôi".
+        var teacher = new QuestionBankQuizOptionProjection("quiz-3", "Của GV", "published", "train", "s", "l", "c",
+                List.of(), "teacher-1", null, 0L, "teacher", "GV 1", null);
+        var system = new QuestionBankQuizOptionProjection("quiz-4", "Hệ thống", "published", "train", "s", "l", "c",
+                List.of(), "pdt-1", null, 0L, "lcms", "PĐT", null);
+
+        assertThat(LcmsWorkspaceResponseMapper.toQuizOption(teacher, null).scopeLabel()).isEqualTo("Giáo viên");
+        assertThat(LcmsWorkspaceResponseMapper.toQuizOption(system, null).scopeLabel()).isNotEqualTo("Giáo viên");
+    }
 }

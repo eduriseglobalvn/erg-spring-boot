@@ -236,6 +236,14 @@ public class LmsNotificationEventPublisher {
         if (teacherUserIds == null || teacherUserIds.isEmpty()) {
             return;
         }
+        if (!late) {
+            // One notification per on-time hand-in and per practice redo was spam, so it is off until the
+            // teacher switches it on in the notification settings (owner, 07/12/2026).
+            teacherUserIds = notificationCommandService.optedIn(tenantId, "lms", "ATTEMPT_SUBMITTED", teacherUserIds);
+            if (teacherUserIds.isEmpty()) {
+                return;
+            }
+        }
         String title = (late ? "Nộp bài trễ hạn: " : "Bài làm đã được nộp: ") + safeLabel(assignmentTitle);
         String bodyPreview = "Học sinh " + safeLabel(studentName)
                 + (late ? " đã nộp trễ hạn bài \"" : " đã nộp bài cho \"") + safeLabel(assignmentTitle) + "\".";

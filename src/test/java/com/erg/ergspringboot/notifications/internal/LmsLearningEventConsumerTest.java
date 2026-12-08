@@ -1,6 +1,5 @@
 package com.erg.ergspringboot.notifications.internal;
 
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,9 +57,11 @@ class LmsLearningEventConsumerTest {
 
         consumer.on(submitted("submitted", false));
 
+        // handed on as on time: the publisher sends it only to a teacher who switched that on
         verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
                 "user-9", "An", List.of("teacher-1"), false);
-        verify(publisher).supportNeededLowScore("attempt-submitted:att-1:low-score", "erg", "asg-1", "Bai 1",
+        // one key per student per assignment, so a redo below the pass mark is not announced again
+        verify(publisher).supportNeededLowScore("low-score:asg-1:stu-1", "erg", "asg-1", "Bai 1",
                 "att-1", "stu-1", "user-9", "An", 3.0, 10.0, List.of("teacher-1"));
     }
 
@@ -71,8 +72,6 @@ class LmsLearningEventConsumerTest {
 
         consumer.on(submitted("needs_review", false));
 
-        verify(publisher).attemptSubmitted(anyString(), anyString(), anyString(), anyString(), anyString(),
-                anyString(), anyString(), anyString(), any(), anyBoolean());
         verify(publisher, never()).supportNeededLowScore(anyString(), anyString(), anyString(), anyString(),
                 anyString(), anyString(), anyString(), anyString(), anyDouble(), anyDouble(), any());
     }
@@ -82,10 +81,11 @@ class LmsLearningEventConsumerTest {
         when(lms.assignmentSummary("erg", "asg-1")).thenReturn(Optional.of(summary));
         when(lms.submitter("erg", "stu-1")).thenReturn(Optional.of(new Submitter("An", null)));
 
-        consumer.on(submitted("submitted", true));
+        consumer.on(new LmsAttemptSubmitted("attempt-submitted:att-1", "erg", "att-1", "asg-1", "stu-1", "submitted",
+                9.0, 10.0, true, OffsetDateTime.now(), true));
 
         verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
-                null, "An", List.of("teacher-1"), false);
+                null, "An", List.of("teacher-1"), true);
     }
 
     @Test

@@ -94,7 +94,26 @@ class LmsNotificationEventPublisherTest {
     }
 
     @Test
+    void onTimeAttemptIsSilentUntilTheTeacherSwitchesItOn() {
+        publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
+                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1"), false);
+        verify(notificationCommandService, never()).enqueue(any());
+    }
+
+    @Test
     void attemptSubmitted_enqueuesCommandWithCorrectArgs() {
+        org.mockito.Mockito.when(notificationCommandService.optedIn(TENANT_ID, "lms", "ATTEMPT_SUBMITTED",
+                List.of("teacher-1", "teacher-2"))).thenReturn(List.of("teacher-1"));
+        publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
+                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1", "teacher-2"), false);
+        verify(notificationCommandService).enqueue(commandCaptor.capture());
+        assertThat(commandCaptor.getValue().userIds()).containsExactly("teacher-1");
+    }
+
+    @Test
+    void attemptSubmitted_commandFields() {
+        org.mockito.Mockito.when(notificationCommandService.optedIn(TENANT_ID, "lms", "ATTEMPT_SUBMITTED",
+                List.of("teacher-1"))).thenReturn(List.of("teacher-1"));
         publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
                 STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1"), false);
         verify(notificationCommandService).enqueue(commandCaptor.capture());
