@@ -227,7 +227,7 @@ class StudentRankIntegrationTest {
                 StudentPetResponse::fullness).containsExactly(1, true, 0, 12, 80);
         assertThat(pet.growth()).isBetween(5, 6);
 
-        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "dragon", null)).hasMessageContaining("species");
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "robot", null)).hasMessageContaining("species");
         assertThat(pets.choose(TENANT, "usr-s-a", "owl", "  Cú ").name()).isEqualTo("Cú");
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "cat", null)).hasMessageContaining("already");
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "cat", null)).hasMessageContaining("not hatched");
