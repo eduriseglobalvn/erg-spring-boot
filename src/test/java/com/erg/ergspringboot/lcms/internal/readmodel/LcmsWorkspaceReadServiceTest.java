@@ -224,7 +224,9 @@ class LcmsWorkspaceReadServiceTest {
                 "author-1",
                 null,
                 "author-1",
-                false
+                false,
+                false,
+                null
         ));
 
         verify(questionRepository).findQuestionBankQuestions("tenant-a", "algebra", "math", null, null, "active", pageRequest);
