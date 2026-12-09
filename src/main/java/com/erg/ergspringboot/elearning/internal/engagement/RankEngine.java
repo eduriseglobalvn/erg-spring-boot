@@ -233,7 +233,7 @@ final class RankEngine {
             case "PRACTICE" -> {
                 LocalDate day = event.at().atZone(LeaderboardXp.ZONE).toLocalDate();
                 int earned = practiced.getOrDefault(day, 0);
-                int xp = Math.min(event.correct() * practiceXpPerCorrect(state.tier()), Math.max(0, practiceDailyCap(state.tier()) - earned));
+                int xp = Math.min(event.correct() * practiceXpPerCorrect(state.tier()), Math.max(0, PRACTICE_DAILY_CAP - earned));
                 practiced.put(day, earned + xp);
                 reasons.add(new Reason("PRACTICE", xp));
             }
@@ -326,10 +326,8 @@ final class RankEngine {
         return (int) Math.round(practiceBase(tier) / 100.0);
     }
 
-    /** Self-practice XP a Vietnam day can give: half a division of the current tier (go 50 ... kc and ct 300). */
-    static int practiceDailyCap(String tier) {
-        return practiceBase(tier) / 2;
-    }
+    /** Self-practice XP a Vietnam day can give, the same for every tier (BUG-035; was half a division, 50 ... 300). */
+    static final int PRACTICE_DAILY_CAP = 1000;
 
     static String reasonsText(List<Reason> reasons) {
         return reasons.stream().map(r -> r.reason() + ":" + r.delta()).collect(Collectors.joining(","));

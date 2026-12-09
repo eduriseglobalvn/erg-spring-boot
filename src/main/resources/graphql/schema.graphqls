@@ -262,6 +262,8 @@ type ElearningQuery {
   "Most XP the student's first hand-in of the assignment can earn (rank rules); the quiz player shows it"
   assignmentXpPreview(assignmentId: String!, tenantId: String): AssignmentXpPreview!
   selfPracticeCatalog(tenantId: String): SelfPracticeCatalog!
+  "Runtime question ids of one Tự ôn part, in version order; empty when the quiz is not open for the student's self-practice"
+  selfPracticePartQuestionIds(quizId: String!, part: Int!, tenantId: String): [String!]!
   "The student's rank XP ledger rows of one assignment this season, newest first (result screen breakdown)"
   assignmentRankChanges(assignmentId: String!, tenantId: String): [RankLpChange!]!
   "The student's PET, brought up to date; an egg at 0 degrees before any hand-in"
@@ -296,7 +298,10 @@ type RankMove { id: ID!, kind: String!, fromKey: String, fromDivision: Int, toKe
 type RankBoardEntry { rank: Int!, studentId: String!, name: String!, tierKey: String!, division: Int, lp: Int!, challenger: Boolean!, isViewer: Boolean!, frameKey: String, schoolName: String, className: String, "Another student who hid their name: name is empty, studentId a board-only key, no frame, school or class" hidden: Boolean! }
 """counts: false once the assignment was handed in (a retake earns no XP). deadlineXp: ON_TIME, or LATE (negative) after dueAt. Speed: from speedMinAccuracyPct correct, within timeLimitMinutes, or secondsPerQuestion per question when null."""
 type SelfPracticeCatalog { xpPerCorrect: Int!, dailyCap: Int!, earnedToday: Int!, quizzes: [SelfPracticeQuiz!]! }
-type SelfPracticeQuiz { quizId: String!, title: String, subjectName: String, topicName: String, questionCount: Int! }
+"""levelName: the curriculum Module. parts: "Phần 1..n", at most 30 questions each, split evenly in version order (BUG-035)"""
+type SelfPracticeQuiz { quizId: String!, title: String, subjectName: String, levelName: String, topicName: String, questionCount: Int!, parts: [SelfPracticePart!]! }
+"""bestPercent: the student's best hand-in of this part, null before the first"""
+type SelfPracticePart { part: Int!, questionCount: Int!, bestPercent: Float }
 type AssignmentXpPreview { counts: Boolean!, accuracyXp: Int!, speedXp: Int!, speedMinAccuracyPct: Int!, timeLimitMinutes: Int, secondsPerQuestion: Int!, deadlineXp: Int!, dueAt: String, maxXp: Int! }
 type RankReasonCount { reason: String!, count: Int!, delta: Int! }
 """weekXp, weekReasons: rank ledger since Monday; weekMove: the latest tier or division change this week"""
