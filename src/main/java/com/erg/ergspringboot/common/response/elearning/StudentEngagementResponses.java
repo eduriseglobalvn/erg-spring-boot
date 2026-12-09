@@ -212,6 +212,13 @@ public final class StudentEngagementResponses {
                                               int secondsPerQuestion, int deadlineXp, String dueAt, int maxXp) {
     }
 
+    /** Self-practice: XP per correct answer at the learner's tier, the daily cap, XP earned from it today (Vietnam day) and the quizzes. */
+    public record SelfPracticeCatalogResponse(int xpPerCorrect, int dailyCap, int earnedToday, List<SelfPracticeQuizResponse> quizzes) {
+    }
+
+    public record SelfPracticeQuizResponse(String quizId, String title, String subjectName, String topicName, int questionCount) {
+    }
+
     public record RankReasonCountResponse(String reason, int count, int delta) {
     }
 

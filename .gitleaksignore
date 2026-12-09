@@ -4,3 +4,5 @@
 c5a036e7b6dca9291bfd109ef5bfbae1b513e1ed:src/test/java/com/erg/ergspringboot/lms/internal/core/AssignmentReassignNamingIntegrationTest.java:generic-api-key:28
 # False positive: trail's cache maps branch names to commit hashes; gitleaks reads the hashes as API keys.
 65f942e89dcec63197bbc1335e7ead768c6aac27:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+e77c661851ba1883dd0006b80b0408081a628ac4:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+4839a696b002b9b217ce271406501dac2eaf5ccb:.trail/cache/.cache/trail-branches.json:generic-api-key:1

@@ -8,10 +8,13 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankMoveResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankSeasonResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeCatalogResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeQuizResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.State;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
+import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import java.sql.ResultSet;
@@ -72,10 +75,12 @@ public class StudentRankReader {
 
     private final LmsStudentIdentityLookup identities;
     private final NamedParameterJdbcTemplate jdbc;
+    private final LmsAssignmentAccessPolicy assignments;
 
-    public StudentRankReader(LmsStudentIdentityLookup identities, JdbcTemplate jdbc) {
+    public StudentRankReader(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, LmsAssignmentAccessPolicy assignments) {
         this.identities = identities;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.assignments = assignments;
     }
 
     @Transactional(readOnly = true)
@@ -83,19 +88,7 @@ public class StudentRankReader {
         StudentIdentity student = requireStudent(tenantId, userId);
         Season season = Season.at(Instant.now());
         MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("k", season.key());
-        State state = jdbc.query("""
-                select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining from student_rank
-                where tenant_id = :t and student_id = :s and season_key = :k
-                """, key, rs -> rs.next() ? new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3),
-                rs.getBoolean(4), rs.getInt(5), rs.getInt(6), rs.getInt(7)) : null);
-        if (state == null) {
-            // Not written yet this season (the sweep adds roll-overs within 15 minutes): show what it will be.
-            State previous = jdbc.query("""
-                    select tier_key, division, lp from student_rank where tenant_id = :t and student_id = :s and season_key = :p
-                    """, new MapSqlParameterSource(key.getValues()).addValue("p", season.previous().key()),
-                    rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
-            state = RankEngine.seasonStart(previous);
-        }
+        State state = currentState(key, season);
         Integer gradeRank = null;
         Integer seat = null;
         int gradeSize = 0;
@@ -173,6 +166,51 @@ public class StudentRankReader {
                 where m.id = :id and m.tenant_id = r.tenant_id and m.student_id = r.student_id and m.season_key = r.season_key
                   and r.tenant_id = :t and r.student_id = :s
                 """, Map.of("id", moveId == null ? "" : moveId, "t", tenantId, "s", student.studentId())) > 0;
+    }
+
+    /**
+     * Quizzes the learner may redo on their own (any visible training assignment of theirs, never one a test uses), with the
+     * XP per correct answer of their tier, the daily cap and what they earned from self-practice today (Vietnam day).
+     */
+    @Transactional(readOnly = true)
+    public SelfPracticeCatalogResponse selfPracticeCatalog(String tenantId, String userId) {
+        StudentIdentity student = requireStudent(tenantId, userId);
+        Season season = Season.at(Instant.now());
+        MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("k", season.key());
+        State state = currentState(key, season);
+        Integer earned = jdbc.queryForObject("""
+                select coalesce(sum(delta), 0) from student_rank_lp_change
+                where tenant_id = :t and student_id = :s and season_key = :k and kind = 'PRACTICE'
+                  and cast(at at time zone 'Asia/Ho_Chi_Minh' as date) = cast(now() at time zone 'Asia/Ho_Chi_Minh' as date)
+                """, key, Integer.class);
+        List<String> ids = assignments.selfPracticeQuizIds(tenantId, student.toStudent(tenantId));
+        List<SelfPracticeQuizResponse> quizzes = ids.isEmpty() ? List.of() : jdbc.query("""
+                select q.id, q.title, s.name as subject_name, t.name as topic_name,
+                       case when jsonb_typeof(q.question_ids) = 'array' then jsonb_array_length(q.question_ids) else 0 end as questions
+                from lms_quizzes q
+                left join curriculum_subjects s on s.tenant_id = q.tenant_id and s.id = q.subject_id
+                left join curriculum_topics t on t.tenant_id = q.tenant_id and t.id = q.category_id
+                where q.tenant_id = :t and q.id in (:ids) and q.deleted_at is null and q.current_version_id is not null
+                order by s.name nulls last, q.title
+                """, new MapSqlParameterSource("t", tenantId).addValue("ids", ids), (rs, n) -> new SelfPracticeQuizResponse(rs.getString("id"),
+                rs.getString("title"), rs.getString("subject_name"), rs.getString("topic_name"), rs.getInt("questions")));
+        return new SelfPracticeCatalogResponse(RankEngine.practiceXpPerCorrect(state.tier()), RankEngine.practiceDailyCap(state.tier()),
+                earned == null ? 0 : earned, quizzes);
+    }
+
+    /** The stored rank of the season; before the sweep writes it, what the roll-over from last season will be. */
+    private State currentState(MapSqlParameterSource key, Season season) {
+        State state = jdbc.query("""
+                select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining from student_rank
+                where tenant_id = :t and student_id = :s and season_key = :k
+                """, key, rs -> rs.next() ? new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3),
+                rs.getBoolean(4), rs.getInt(5), rs.getInt(6), rs.getInt(7)) : null);
+        if (state != null) return state;
+        State previous = jdbc.query("""
+                select tier_key, division, lp from student_rank where tenant_id = :t and student_id = :s and season_key = :p
+                """, new MapSqlParameterSource(key.getValues()).addValue("p", season.previous().key()),
+                rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
+        return RankEngine.seasonStart(previous);
     }
 
     /** XP the first hand-in of the assignment can still earn, by RankEngine's rules (the player shows it before the hand-in). */

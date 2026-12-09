@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -71,13 +72,18 @@ final class RankEngine {
      * unknown, no speed bonus), whether it was late or rushed, and the PET's {@code bonusPct}.
      */
     record Event(String assignmentId, String kind, Instant at, double score10, double accuracy, Duration taken, Duration expected,
-                 boolean late, boolean rushedTime, int bonusPct) {
+                 boolean late, boolean rushedTime, int bonusPct, int correct) {
         static Event missed(String assignmentId, Instant at) {
-            return new Event(assignmentId, "MISSED", at, 0, 0, null, null, false, false, 0);
+            return new Event(assignmentId, "MISSED", at, 0, 0, null, null, false, false, 0, 0);
         }
 
         static Event redo(String assignmentId, Instant at) {
-            return new Event(assignmentId, "REDO", at, 10, 1, null, null, false, false, 0);
+            return new Event(assignmentId, "REDO", at, 10, 1, null, null, false, false, 0, 0);
+        }
+
+        /** A self-practice attempt (BUG-016): {@code id} is the attempt, {@code correct} its correct answers. */
+        static Event practice(String id, Instant at, int correct) {
+            return new Event(id, "PRACTICE", at, 0, 0, null, null, false, false, 0, Math.max(0, correct));
         }
 
         /** Accuracy from the score, no speed data. */
@@ -87,11 +93,11 @@ final class RankEngine {
 
         static Event submit(String assignmentId, Instant at, double score10, double accuracy, Duration taken, Duration expected,
                             boolean late, boolean rushedTime) {
-            return new Event(assignmentId, "SUBMIT", at, score10, accuracy, taken, expected, late, rushedTime, 0);
+            return new Event(assignmentId, "SUBMIT", at, score10, accuracy, taken, expected, late, rushedTime, 0, 0);
         }
 
         Event withBonus(int pct) {
-            return new Event(assignmentId, kind, at, score10, accuracy, taken, expected, late, rushedTime, pct);
+            return new Event(assignmentId, kind, at, score10, accuracy, taken, expected, late, rushedTime, pct, correct);
         }
     }
 
@@ -179,14 +185,19 @@ final class RankEngine {
     }
 
     static Result run(State start, List<Event> events) {
-        return run(start, Set.of(), events);
+        return run(start, Set.of(), Map.of(), events);
+    }
+
+    static Result run(State start, Set<String> missedBefore, List<Event> events) {
+        return run(start, missedBefore, Map.of(), events);
     }
 
     /**
      * Folds new events (sorted here by time; those before {@link #RANK_START}, and MISSED before {@link #PENALTY_START}, are
-     * dropped) from {@code start}; {@code missedBefore}: assignments already MISSED in the ledger.
+     * dropped) from {@code start}; {@code missedBefore}: assignments already MISSED in the ledger; {@code practicedBefore}: the
+     * self-practice XP already in the ledger per Vietnam day, for the daily cap.
      */
-    static Result run(State start, Set<String> missedBefore, List<Event> events) {
+    static Result run(State start, Set<String> missedBefore, Map<LocalDate, Integer> practicedBefore, List<Event> events) {
         List<Event> ordered = new ArrayList<>(events.stream().filter(e -> !e.at().isBefore(RANK_START)
                 && !("MISSED".equals(e.kind()) && e.at().isBefore(PENALTY_START))).toList());
         ordered.sort((a, b) -> a.at().compareTo(b.at()) != 0 ? a.at().compareTo(b.at())
@@ -198,10 +209,11 @@ final class RankEngine {
         Set<String> reached = new LinkedHashSet<>();
         reached.add(state.tier());
         Set<String> missed = new HashSet<>(missedBefore);
+        Map<LocalDate, Integer> practiced = new HashMap<>(practicedBefore);
         for (Event event : ordered) {
             State before = state;
             List<Reason> reasons = new ArrayList<>();
-            state = apply(state, event, missed, reasons);
+            state = apply(state, event, missed, practiced, reasons);
             int delta = reasons.stream().mapToInt(Reason::delta).sum();
             changes.add(new Change(event.assignmentId(), event.kind(), event.at(), delta, List.copyOf(reasons), state.lp(), state.tier(), state.division()));
             reached.add(state.tier());
@@ -215,9 +227,16 @@ final class RankEngine {
     }
 
     /** One event; appends its reasons (they sum to the XP delta). */
-    static State apply(State state, Event event, Set<String> missed, List<Reason> reasons) {
+    static State apply(State state, Event event, Set<String> missed, Map<LocalDate, Integer> practiced, List<Reason> reasons) {
         boolean wasMissed = missed.contains(event.assignmentId());
         switch (event.kind()) {
+            case "PRACTICE" -> {
+                LocalDate day = event.at().atZone(LeaderboardXp.ZONE).toLocalDate();
+                int earned = practiced.getOrDefault(day, 0);
+                int xp = Math.min(event.correct() * practiceXpPerCorrect(state.tier()), Math.max(0, practiceDailyCap(state.tier()) - earned));
+                practiced.put(day, earned + xp);
+                reasons.add(new Reason("PRACTICE", xp));
+            }
             case "MISSED" -> {
                 missed.add(event.assignmentId());
                 reasons.add(new Reason("MISSED", MISSED));
@@ -239,7 +258,7 @@ final class RankEngine {
         }
         int delta = reasons.stream().mapToInt(Reason::delta).sum();
         // A series game: a first hand-in or a missed deadline; a redo or a hand-in after its MISSED is not a new game.
-        boolean game = !"REDO".equals(event.kind()) && !wasMissed;
+        boolean game = !"REDO".equals(event.kind()) && !"PRACTICE".equals(event.kind()) && !wasMissed;
         boolean won = "SUBMIT".equals(event.kind()) && event.score10() >= SERIES_WIN_SCORE;
         return move(state, delta, game, won);
     }
@@ -295,6 +314,21 @@ final class RankEngine {
     /** XP one division of {@code tier} takes; a demotion lands at three quarters of it, a failed series at half. */
     static int divisionXp(String tier) {
         return DIVISION_XP.getOrDefault(tier, 100);
+    }
+
+    /** Self-practice base (owner, 09/12/2026): the division's XP; ct has no divisions and takes kc's. */
+    private static int practiceBase(String tier) {
+        return TOP.equals(tier) ? DIVISION_XP.get("kc") : divisionXp(tier);
+    }
+
+    /** XP per correct self-practice answer, rising with the rank: a hundredth of a division (go 1 ... kc and ct 6). */
+    static int practiceXpPerCorrect(String tier) {
+        return (int) Math.round(practiceBase(tier) / 100.0);
+    }
+
+    /** Self-practice XP a Vietnam day can give: half a division of the current tier (go 50 ... kc and ct 300). */
+    static int practiceDailyCap(String tier) {
+        return practiceBase(tier) / 2;
     }
 
     static String reasonsText(List<Reason> reasons) {
