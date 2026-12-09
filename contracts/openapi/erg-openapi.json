@@ -18416,7 +18416,6 @@
           }
         },
         "required": [
-          "assignmentId",
           "packageHash",
           "packageId",
           "quizId"

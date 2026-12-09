@@ -43,9 +43,9 @@ class ApiDtoContractTest {
 
     @Test
     void lmsStartAttemptRequestCarriesRequiredValidation() {
-        StartAttemptRequest request = new StartAttemptRequest("", "", "", "");
+        StartAttemptRequest request = new StartAttemptRequest("", "", "", ""); // assignmentId may be blank (self-practice)
 
-        assertThat(validator.validate(request)).hasSize(4);
+        assertThat(validator.validate(request)).hasSize(3);
     }
 
     @Test
