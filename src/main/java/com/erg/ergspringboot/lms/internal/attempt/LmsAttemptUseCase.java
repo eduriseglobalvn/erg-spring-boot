@@ -105,13 +105,27 @@ public class LmsAttemptUseCase {
     public AttemptResponse start(String studentId, StartAttemptRequest request, String idempotencyKey,
             UserAccessContext access) {
         String tenant = tenant(access.tenantId());
-        Assignment assignment = policy.assignment(tenant, request.assignmentId());
-        AssignedQuiz assignedQuiz = policy.assignedQuiz(assignment, request.quizId())
-                .orElseThrow(() -> new BadRequestException("assignment does not include quiz"));
+        if (blank(request.assignmentId()) == null) {
+            request = new StartAttemptRequest(null, request.quizId(), request.packageId(), request.packageHash());
+        }
         Student learner = policy.learner(tenant, studentId).orElse(null);
-        // Recipient membership (not the primary class of a multi-class assignment) authorizes a learner.
-        if (!policy.isRecipient(assignment, learner, studentId)) throw new BadRequestException("student is not assigned");
-        if (!LmsStatePolicy.assignmentIsVisible(assignment.getStatus())) throw new BadRequestException("assignment is not open");
+        Assignment assignment;
+        AssignedQuiz assignedQuiz;
+        if (request.assignmentId() == null) {
+            // Self-practice: no assignment, only a quiz the learner already has in a visible training assignment.
+            if (learner == null || !policy.selfPracticeQuizIds(tenant, learner).contains(request.quizId())) {
+                throw new BadRequestException("quiz is not open for self-practice");
+            }
+            assignment = practiceAssignment(tenant, request.quizId(), learner.getAcademicClassId());
+            assignedQuiz = new AssignedQuiz(request.quizId(), null);
+        } else {
+            assignment = policy.assignment(tenant, request.assignmentId());
+            assignedQuiz = policy.assignedQuiz(assignment, request.quizId())
+                    .orElseThrow(() -> new BadRequestException("assignment does not include quiz"));
+            // Recipient membership (not the primary class of a multi-class assignment) authorizes a learner.
+            if (!policy.isRecipient(assignment, learner, studentId)) throw new BadRequestException("student is not assigned");
+            if (!LmsStatePolicy.assignmentIsVisible(assignment.getStatus())) throw new BadRequestException("assignment is not open");
+        }
         String persistedStudent = learner == null ? studentId : learner.getId();
         OffsetDateTime now = now();
         String key = blank(idempotencyKey);
@@ -290,7 +304,7 @@ public class LmsAttemptUseCase {
         String tenant = tenant(access.tenantId());
         Attempt attempt = attempts.findByTenantIdAndId(tenant, attemptId)
                 .orElseThrow(() -> new ResourceNotFoundException("attempt not found"));
-        Assignment assignment = policy.assignment(tenant, attempt.getAssignmentId());
+        Assignment assignment = assignmentOf(tenant, attempt);
         if (!policy.isReviewer()) throw new ForbiddenException("Grading requires a teacher grading permission");
         policy.ensureReviewScope(assignment, attempt.getStudentId(), access);
         if (request == null || request.points() == null) throw new BadRequestException("points is required");
@@ -336,7 +350,7 @@ public class LmsAttemptUseCase {
     private Owned mutable(String id, UserAccessContext access, boolean withAssignment) {
         Attempt attempt = attempts.findByTenantIdAndId(tenant(access.tenantId()), id).orElseThrow(() -> new ResourceNotFoundException("attempt not found"));
         if (!withAssignment && policy.isOwner(attempt, access)) return new Owned(attempt, null);
-        Assignment assignment = policy.assignment(access.tenantId(), attempt.getAssignmentId());
+        Assignment assignment = assignmentOf(tenant(access.tenantId()), attempt);
         policy.ensureAttemptAccess(attempt, assignment, access);
         return new Owned(attempt, assignment);
     }
@@ -385,7 +399,7 @@ public class LmsAttemptUseCase {
         if (attempt == null || !LmsStatePolicy.initialAttemptState().equals(LmsStatePolicy.normalizeState(attempt.getStatus()))) {
             return false;
         }
-        Assignment assignment = policy.assignment(tenant, attempt.getAssignmentId());
+        Assignment assignment = assignmentOf(tenant, attempt);
         if (!deadlines.isExpired(attempt, assignment, now)) return false;
         autoClose(attempt, assignment, tenant, now);
         effects.evictReads(tenant, attempt, assignment);
@@ -403,7 +417,23 @@ public class LmsAttemptUseCase {
         return saved;
     }
 
-    private void ensureLimit(Assignment a, String tenant, String quiz, String student) { if (attempts.limitReached(tenant, a.getId(), quiz, student, a.effectiveAttemptLimit())) throw new ConflictException("attempt limit reached"); }
+    /** A self-practice attempt has no assignment row: it behaves like an open training assignment of the learner's class. */
+    private Assignment assignmentOf(String tenant, Attempt attempt) {
+        return attempt.getAssignmentId() == null ? practiceAssignment(tenant, attempt.getQuizId(), attempt.getClassId())
+                : policy.assignment(tenant, attempt.getAssignmentId());
+    }
+
+    private static Assignment practiceAssignment(String tenant, String quizId, String classId) {
+        Assignment practice = new Assignment();
+        practice.setTenantId(tenant);
+        practice.setQuizId(quizId);
+        practice.setKind(Assignment.KIND_TRAINING);
+        practice.setAcademicClassId(classId);
+        practice.setStatus("active");
+        return practice;
+    }
+
+    private void ensureLimit(Assignment a, String tenant, String quiz, String student) { if (a.getId() != null && attempts.limitReached(tenant, a.getId(), quiz, student, a.effectiveAttemptLimit())) throw new ConflictException("attempt limit reached"); }
     private void editable(Attempt a) { if (!LmsStatePolicy.attemptIsEditable(a.getStatus())) throw new BadRequestException("attempt already submitted"); }
     private Map<String,Object> raw(Map<String,AttemptAnswer> answers) { Map<String,Object> out = new LinkedHashMap<>(); answers.forEach((k,v) -> out.put(k, v == null ? null : v.getAnswer())); return out; }
     private AttemptAnswer answer(String id, Object value, Map<String,Object> client, OffsetDateTime at) { return new AttemptAnswer(id, value, client, at); }

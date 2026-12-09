@@ -38,6 +38,11 @@ public class LmsAssignmentService {
         return repository.existsVisibleQuizForLearner(tenantId, quizId, assignmentId, studentId, academicClassId, authUserId);
     }
 
+    /** Quizzes the learner may practise without an assignment (BUG-016). */
+    public List<String> findSelfPracticeQuizIds(String tenantId, String studentId, String academicClassId, String authUserId) {
+        return repository.findSelfPracticeQuizIds(tenantId, studentId, academicClassId, authUserId);
+    }
+
     public Page<Assignment> findStudentAssignments(
             String tenantId, String studentId, String academicClassId, Pageable pageable
     ) {

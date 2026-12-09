@@ -18399,7 +18399,6 @@
       "StartAttemptRequest": {
         "properties": {
           "assignmentId": {
-            "minLength": 1,
             "type": "string"
           },
           "packageHash": {
@@ -18416,7 +18415,6 @@
           }
         },
         "required": [
-          "assignmentId",
           "packageHash",
           "packageId",
           "quizId"

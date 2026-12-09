@@ -63,6 +63,12 @@ public class LmsReadCacheInvalidator {
      * longer empties every other teacher's and student's cache in the tenant. Unknown scopes fall back to tenant-wide.
      */
     public void evictAttemptAfterCommit(String tenantId, Attempt attempt, Assignment assignment, String studentUserId) {
+        if (attempt.getAssignmentId() == null) {
+            // Self-practice touches only the learner's own dashboard and rank, never assignment or class reads.
+            List<String> own = ids(studentUserId);
+            if (!own.isEmpty()) evictScopesAfterCommit(tenantId, Map.of("studentDashboard", own, "studentTier", own));
+            return;
+        }
         Map<String, List<String>> scopes = new LinkedHashMap<>();
         scopes.put("lmsHomeworkWorkspace", ids(assignment == null ? null : assignment.getAssignedBy()));
         scopes.put("lmsAssignmentProgress", ids(attempt.getAssignmentId()));

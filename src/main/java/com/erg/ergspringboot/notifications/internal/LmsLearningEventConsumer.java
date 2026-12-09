@@ -37,6 +37,7 @@ public class LmsLearningEventConsumer {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(LmsAttemptSubmitted event) {
+        if (event.assignmentId() == null) return; // self-practice: no teacher to tell
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(event.tenantId(), null, "system"))) {
             // Submit is the hot path: it must not load the whole recipient list just to find the teacher.
             AssignmentSummary audience = lms.assignmentSummary(event.tenantId(), event.assignmentId()).orElse(null);

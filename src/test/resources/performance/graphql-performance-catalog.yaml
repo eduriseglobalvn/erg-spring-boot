@@ -384,6 +384,22 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.selfPracticeCatalog
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.selfPracticeCatalog
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 5
+    row-budget: 500
+    payload-budget-bytes: 131072
+    selection-scenario: explicit-selection
+    latency-budget-ms: 300
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.assignmentRankChanges
     owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.assignmentRankChanges
     auth: tenant-and-permission

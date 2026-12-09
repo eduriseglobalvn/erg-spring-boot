@@ -121,16 +121,16 @@ class PetEngineTest {
     void theRankAddsThePetBonusOnlyToPositiveDeltas() {
         RankEngine.State ranked = RankEngine.State.of("bac", 3, 10);
         List<RankEngine.Reason> reasons = new ArrayList<>();
-        RankEngine.apply(ranked, RankEngine.Event.submit("a", T0, 10, false, false).withBonus(10), new HashSet<>(), reasons);
+        RankEngine.apply(ranked, RankEngine.Event.submit("a", T0, 10, false, false).withBonus(10), new HashSet<>(), new java.util.HashMap<>(), reasons);
         assertThat(reasons).containsExactly(new RankEngine.Reason("ACCURACY", 50), new RankEngine.Reason("ON_TIME", 10),
                 new RankEngine.Reason("PET_BONUS", 6));
 
         reasons.clear();
-        RankEngine.apply(ranked, RankEngine.Event.submit("b", RankEngine.PENALTY_START, 1, true, true).withBonus(10), new HashSet<>(), reasons);
+        RankEngine.apply(ranked, RankEngine.Event.submit("b", RankEngine.PENALTY_START, 1, true, true).withBonus(10), new HashSet<>(), new java.util.HashMap<>(), reasons);
         assertThat(reasons).extracting(RankEngine.Reason::reason).doesNotContain("PET_BONUS");
 
         reasons.clear();
-        RankEngine.apply(RankEngine.fresh(), RankEngine.Event.submit("c", T0, 10, false, false).withBonus(15), new HashSet<>(), reasons);
+        RankEngine.apply(RankEngine.fresh(), RankEngine.Event.submit("c", T0, 10, false, false).withBonus(15), new HashSet<>(), new java.util.HashMap<>(), reasons);
         assertThat(reasons).containsExactly(new RankEngine.Reason("ACCURACY", 50), new RankEngine.Reason("ON_TIME", 10),
                 new RankEngine.Reason("PET_BONUS", 9));
     }

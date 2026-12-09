@@ -63,7 +63,8 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
                 .filter(found -> policy.isOwner(found, access))
                 .orElseThrow(() -> new RealtimeRejection("NOT_FOUND", "Attempt not found"));
         if ("in_progress".equalsIgnoreCase(attempt.getStatus())) {
-            Assignment assignment = policy.assignment(tenantId, attempt.getAssignmentId());
+            // Self-practice has no assignment and so no deadline.
+            Assignment assignment = attempt.getAssignmentId() == null ? new Assignment() : policy.assignment(tenantId, attempt.getAssignmentId());
             Map<String, Object> frame = new HashMap<>();
             frame.put("topic", PREFIX + ":" + attemptId);
             frame.put("type", DEADLINE);

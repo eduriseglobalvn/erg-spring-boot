@@ -2,6 +2,7 @@ package com.erg.ergspringboot.controller.elearning.graphql;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AnnouncementReadResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AssignmentXpPreviewResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeCatalogResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassRankStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
@@ -297,6 +298,13 @@ public class StudentEngagementGraphQlController {
     public AssignmentXpPreviewResponse assignmentXpPreview(@Argument String assignmentId, @Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
         return tiers.assignmentXpPreview(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), assignmentId);
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "selfPracticeCatalog")
+    @ElearningDashboardRead
+    public SelfPracticeCatalogResponse selfPracticeCatalog(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.selfPracticeCatalog(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
     }
 
     @SchemaMapping(typeName = "ElearningQuery", field = "assignmentRankChanges")

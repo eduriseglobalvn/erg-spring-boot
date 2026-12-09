@@ -243,7 +243,7 @@ public final class LmsRuntimeDtos {
     }
 
     public record StartAttemptRequest(
-            @NotBlank String assignmentId,
+            String assignmentId, // blank: self-practice of a quiz from the learner's training assignments
             @NotBlank String quizId,
             @NotBlank String packageId,
             @NotBlank String packageHash
