@@ -93,6 +93,56 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
                 .isZero();
     }
 
+    @Autowired
+    private com.erg.ergspringboot.lms.persistence.ClassStudentScoreRepository scores;
+
+    @Test
+    void aGroupAssignmentScoreCountsForTheClassOfEachRecipient() {
+        String tenantId = "tenant-qc";
+        seedClassWorkspace(tenantId, "class-qa", 1, 0);
+        Classroom classB = new Classroom();
+        classB.setId("class-qb"); classB.setTenantId(tenantId); classB.setSchoolId("school-qc"); classB.setName("Query Count 10A2");
+        classB.setGrade("10"); classB.setAcademicYear("2026"); classB.setStatus("active");
+        entityManager.persist(classB);
+        Student studentB = new Student();
+        studentB.setId("student-qb-1"); studentB.setTenantId(tenantId); studentB.setSchoolId("school-qc");
+        studentB.setAcademicClassId("class-qb"); studentB.setStudentCode("SQB1"); studentB.setFullName("Student B1");
+        studentB.setUsername("studentqb1"); studentB.setEmail("studentqb1@example.test"); studentB.setStatus("active");
+        entityManager.persist(studentB);
+        Assignment group = new Assignment();
+        group.setId("assignment-group"); group.setTenantId(tenantId); group.setAcademicClassId("class-qa");
+        group.setQuizId("qz_math_g6_base"); group.setSubjectId("sub_math"); group.setStatus("active");
+        group.setAssignedBy("teacher-qc"); group.setRecipientMode("group");
+        entityManager.persist(group);
+        for (String[] row : new String[][] {{"student-qc-1", "class-qa"}, {"student-qb-1", "class-qb"}}) {
+            com.erg.ergspringboot.lms.persistence.AssignmentRecipient recipient = new com.erg.ergspringboot.lms.persistence.AssignmentRecipient();
+            recipient.setTenantId(tenantId); recipient.setAssignmentId("assignment-group"); recipient.setStudentId(row[0]);
+            recipient.setClassId(row[1]); recipient.setSourceMode("group");
+            entityManager.persist(recipient);
+            Attempt attempt = new Attempt();
+            attempt.setId("attempt-group-" + row[0]); attempt.setTenantId(tenantId); attempt.setAssignmentId("assignment-group");
+            attempt.setQuizId("qz_math_g6_base"); attempt.setStudentId(row[0]); attempt.setStatus("submitted");
+            attempt.setPercent(80.0D); attempt.setScore(8.0D); attempt.setMaxScore(10.0D); attempt.setPassed(true);
+            attempt.setStartedAt(OffsetDateTime.now().minusHours(1)); attempt.setSubmittedAt(OffsetDateTime.now());
+            attempt.setUpdatedAt(OffsetDateTime.now());
+            entityManager.persist(attempt);
+        }
+        entityManager.flush();
+        entityManager.clear();
+        installTenantGuc(tenantId);
+        java.util.List<String> completed = com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates();
+
+        assertThat(scores.findClassAttempts(tenantId, "class-qb", completed, org.springframework.data.domain.PageRequest.of(0, 50)))
+                .extracting(com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardAttemptProjection::studentId)
+                .containsExactly("student-qb-1");
+        assertThat(scores.findClassAttempts(tenantId, "class-qa", completed, org.springframework.data.domain.PageRequest.of(0, 50)))
+                .extracting(com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardAttemptProjection::studentId)
+                .containsExactly("student-qc-1");
+        assertThat(scores.summarizeClassStudentScores(tenantId, "class-qb", java.util.List.of("student-qb-1", "student-qc-1")))
+                .extracting(com.erg.ergspringboot.lms.persistence.projection.ClassStudentScoreProjection::studentId)
+                .containsExactly("student-qb-1");
+    }
+
     private void seedClassWorkspace(String tenantId, String classId, int studentCount, int assignmentCount) {
         OffsetDateTime now = OffsetDateTime.now();
         EducationUnit school = new EducationUnit();

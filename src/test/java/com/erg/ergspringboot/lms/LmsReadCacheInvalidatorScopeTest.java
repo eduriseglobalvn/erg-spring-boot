@@ -70,6 +70,17 @@ class LmsReadCacheInvalidatorScopeTest {
     }
 
     @Test
+    void aGroupAssignmentClearsTheScoreBoardOfEveryClassBecauseRecipientsSpanClasses() {
+        Assignment group = assignment();
+        group.setRecipientMode("group");
+
+        invalidator.evictAttemptAfterCommit("t1", attempt(), group, "user-s1");
+
+        verify(invalidations).clearTenantCache("t1", "lmsClassScoreBoard");
+        verify(invalidations).clearTenantCache("t1", "lmsClassWorkspace");
+    }
+
+    @Test
     void anUnknownScopeFallsBackToTheWholeTenant() {
         invalidator.evictAttemptAfterCommit("t1", attempt(), assignment(), null);
 

@@ -21,6 +21,11 @@ public interface AssignmentRecipientRepository extends JpaRepository<AssignmentR
 
     boolean existsByTenantIdAndAssignmentId(String tenantId, String assignmentId);
 
+    /** Classes the recipients received the assignment in (a group assignment can span several). */
+    @Query("select distinct r.classId from AssignmentRecipient r where r.tenantId = :tenantId and r.assignmentId = :assignmentId"
+            + " and r.classId is not null")
+    List<String> findRecipientClassIds(@Param("tenantId") String tenantId, @Param("assignmentId") String assignmentId);
+
     /** Gives a joining student the open class-mode assignments of the class; idempotent through uq_assignment_recipients_assignment_student. */
     @Modifying
     @Query(value = """
