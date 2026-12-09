@@ -68,7 +68,7 @@ final class AssignmentRecipientProgressSql {
                     and onTimeAttempt.submittedAt <= assignment.dueAt)
             """;
 
-    static final String ORDER = "order by student.fullName asc, student.studentCode asc";
+    static final String ORDER = "order by " + StudentRepository.GIVEN_NAME_ORDER + ", student.studentCode asc";
     static final String COUNT = "select count(student.id) ";
 
     private AssignmentRecipientProgressSql() {
