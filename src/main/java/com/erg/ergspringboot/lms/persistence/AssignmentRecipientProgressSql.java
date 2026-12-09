@@ -4,6 +4,7 @@ package com.erg.ergspringboot.lms.persistence;
  * JPQL of the assignment progress recipient lists. The student set is driven from the saved recipient rows, or, for an assignment
  * without rows (BUG-D-003), from the class roster of a class-mode assignment: never from every student of the tenant.
  */
+// BUG-012: attempts started before the learner was resolved carry the login id, so attempt matches accept both ids.
 final class AssignmentRecipientProgressSql {
     private static final String PROJECTION = "student.id, student.schoolId, student.academicClassId, student.studentCode, "
             + "student.fullName, student.username, student.authUserId, student.email, student.status, ";
@@ -18,14 +19,14 @@ final class AssignmentRecipientProgressSql {
                 select 1 from Attempt completedAttempt
                 where completedAttempt.tenantId = assignment.tenantId
                   and completedAttempt.assignmentId = assignment.id
-                  and completedAttempt.studentId = student.id
+                  and (completedAttempt.studentId = student.id or completedAttempt.studentId = student.authUserId)
                   and lower(completedAttempt.status) in :completedStates
             ) then true else false end,
             case when assignment.dueAt is not null and assignment.dueAt < CURRENT_TIMESTAMP and not exists (
                 select 1 from Attempt onTimeAttempt
                 where onTimeAttempt.tenantId = assignment.tenantId
                   and onTimeAttempt.assignmentId = assignment.id
-                  and onTimeAttempt.studentId = student.id
+                  and (onTimeAttempt.studentId = student.id or onTimeAttempt.studentId = student.authUserId)
                   and lower(onTimeAttempt.status) in :completedStates
                   and onTimeAttempt.submittedAt is not null
                   and onTimeAttempt.submittedAt <= assignment.dueAt
@@ -61,7 +62,7 @@ final class AssignmentRecipientProgressSql {
                   select 1 from Attempt onTimeAttempt
                   where onTimeAttempt.tenantId = assignment.tenantId
                     and onTimeAttempt.assignmentId = assignment.id
-                    and onTimeAttempt.studentId = student.id
+                    and (onTimeAttempt.studentId = student.id or onTimeAttempt.studentId = student.authUserId)
                     and lower(onTimeAttempt.status) in :completedStates
                     and onTimeAttempt.submittedAt is not null
                     and onTimeAttempt.submittedAt <= assignment.dueAt)

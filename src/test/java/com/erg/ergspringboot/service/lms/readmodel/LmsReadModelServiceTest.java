@@ -252,7 +252,7 @@ class LmsReadModelServiceTest {
                 "attempt-latest",
                 "assignment-1",
                 "quiz-1",
-                "student-1",
+                "auth-1", // BUG-012: attempt stored under the login id must still land on student-1
                 "in_progress",
                 7.5D,
                 10.0D,
@@ -305,12 +305,12 @@ class LmsReadModelServiceTest {
         when(attemptRepository.findLatestAttemptScoresForRecipients(
                 "erg",
                 "assignment-1",
-                List.of("student-1", "student-2")
+                List.of("student-1", "student-2", "auth-1", "auth-2")
         )).thenReturn(List.of(latestAttempt));
         when(attemptRepository.findBestAttemptScoresForRecipients(
                 "erg",
                 "assignment-1",
-                List.of("student-1", "student-2")
+                List.of("student-1", "student-2", "auth-1", "auth-2")
         )).thenReturn(List.of(bestAttempt));
         when(recipientProgress.missingLateOf("erg", "assignment-1", List.of("student-1", "student-2"), LmsStatePolicy.completedAttemptStates()))
                 .thenReturn(List.of(missingLateStudent));
@@ -364,12 +364,12 @@ class LmsReadModelServiceTest {
         verify(attemptRepository).findLatestAttemptScoresForRecipients(
                 "erg",
                 "assignment-1",
-                List.of("student-1", "student-2")
+                List.of("student-1", "student-2", "auth-1", "auth-2")
         );
         verify(attemptRepository).findBestAttemptScoresForRecipients(
                 "erg",
                 "assignment-1",
-                List.of("student-1", "student-2")
+                List.of("student-1", "student-2", "auth-1", "auth-2")
         );
         verifyNoMoreInteractions(classroomRepository, studentRepository, assignmentRepository, progressCounts, assignmentResourceRepository, attemptRepository);
     }

@@ -51,9 +51,14 @@ public class LmsAssignmentProgressQueryUseCase {
         Page<RecipientProgressProjection> recipients = assignments.findAssignmentRecipients(tenant, id, recipientPage);
         Page<MissingLateStudentProjection> missing = assignments.findAssignmentMissingLateStudents(tenant, id, recipientPage);
         List<String> recipientIds = recipients.getContent().stream().map(RecipientProgressProjection::studentId).toList();
+        // BUG-012: an attempt may be stored under the student's login id (learner not resolved at start); match both ids.
+        Map<String, String> owner = new LinkedHashMap<>();
+        recipientIds.forEach(sid -> owner.put(sid, sid));
+        recipients.getContent().forEach(r -> { if (r.authUserId() != null) owner.putIfAbsent(r.authUserId(), r.studentId()); });
+        List<String> attemptKeys = List.copyOf(owner.keySet());
         return new AssignmentProgressWorkspaceResponse(tenant, detail(assignment, assignmentResources), summary(summary),
-                attemptPage(attemptItems), recipientPage(recipients, latest(tenant, id, recipientIds),
-                        best(tenant, id, recipientIds), missingMap(assignments.findMissingLateOf(tenant, id, recipientIds))), missingPage(missing));
+                attemptPage(attemptItems), recipientPage(recipients, latest(tenant, id, attemptKeys, owner),
+                        best(tenant, id, attemptKeys, owner), missingMap(assignments.findMissingLateOf(tenant, id, recipientIds))), missingPage(missing));
     }
 
     private AssignmentDetailResponse detail(AssignmentDetailProjection p, List<AssignmentResourceProjection> source) { return new AssignmentDetailResponse(p.id(), p.academicClassId(), p.quizId(), p.subjectId(), p.dueAt(), p.status(), p.assignedBy(), p.recipientMode(), source.stream().sorted(Comparator.comparingInt(r -> r.orderIndex() == null ? 0 : r.orderIndex())).map(r -> new AssignmentResourceResponse(r.quizId(), r.quizVersionId(), r.quizVersionLabel(), r.orderIndex() == null ? 0 : r.orderIndex())).toList(), p.createdAt(), p.updatedAt()); }
@@ -62,8 +67,8 @@ public class LmsAssignmentProgressQueryUseCase {
     private PageResponse<RecipientProgressResponse> recipientPage(Page<RecipientProgressProjection> p, Map<String,AttemptScoreProjection> latest, Map<String,AttemptScoreProjection> best, Map<String,MissingLateStudentProjection> missing) { List<RecipientProgressResponse> items = p.getContent().stream().map(x -> { MissingLateStudentProjection m=missing.get(x.studentId()); return new RecipientProgressResponse(x.studentId(), x.schoolId(), x.academicClassId(), x.studentCode(), x.fullName(), x.username(), x.authUserId(), x.email(), x.status(), m!=null&&Boolean.TRUE.equals(m.missing()), m!=null&&Boolean.TRUE.equals(m.late()), score(latest.get(x.studentId())), score(best.get(x.studentId())), x.updatedAt()); }).toList(); return page(items,p); }
     private PageResponse<MissingLateStudentResponse> missingPage(Page<MissingLateStudentProjection> p) { List<MissingLateStudentResponse> items=p.getContent().stream().map(x -> new MissingLateStudentResponse(x.studentId(),x.schoolId(),x.academicClassId(),x.studentCode(),x.fullName(),x.username(),x.authUserId(),x.email(),x.status(),x.dueAt(),Boolean.TRUE.equals(x.missing()),Boolean.TRUE.equals(x.late()),x.updatedAt())).toList(); return page(items,p); }
     private AssignmentAttemptScoreResponse score(AttemptScoreProjection x) { return x==null?null:new AssignmentAttemptScoreResponse(x.id(),x.assignmentId(),x.quizId(),x.studentId(),x.status(),x.score(),x.maxScore(),percent(x.percent()),x.passed(),x.startedAt(),x.submittedAt(),x.updatedAt()); }
-    private Map<String,AttemptScoreProjection> latest(String t,String a,List<String> ids){if(ids.isEmpty())return Map.of();return attempts.findLatestAttemptScoresForRecipients(t,a,ids).stream().collect(Collectors.toMap(AttemptScoreProjection::studentId,Function.identity(),this::latest));}
-    private Map<String,AttemptScoreProjection> best(String t,String a,List<String> ids){if(ids.isEmpty())return Map.of();return attempts.findBestAttemptScoresForRecipients(t,a,ids).stream().collect(Collectors.toMap(AttemptScoreProjection::studentId,Function.identity(),this::best));}
+    private Map<String,AttemptScoreProjection> latest(String t,String a,List<String> ids,Map<String,String> owner){if(ids.isEmpty())return Map.of();return attempts.findLatestAttemptScoresForRecipients(t,a,ids).stream().collect(Collectors.toMap(x->owner.getOrDefault(x.studentId(),x.studentId()),Function.identity(),this::latest));}
+    private Map<String,AttemptScoreProjection> best(String t,String a,List<String> ids,Map<String,String> owner){if(ids.isEmpty())return Map.of();return attempts.findBestAttemptScoresForRecipients(t,a,ids).stream().collect(Collectors.toMap(x->owner.getOrDefault(x.studentId(),x.studentId()),Function.identity(),this::best));}
     // Flags come from the students of the recipients page itself (R4), not from the same page index of the missing/late list.
     private Map<String,MissingLateStudentProjection> missingMap(List<MissingLateStudentProjection> rows){return rows.stream().collect(Collectors.toMap(MissingLateStudentProjection::studentId,Function.identity(),(a,b)->a));}
     private AttemptScoreProjection latest(AttemptScoreProjection a,AttemptScoreProjection b){if(a.updatedAt()==null)return b;if(b.updatedAt()==null)return a;int c=a.updatedAt().compareTo(b.updatedAt());return c==0?(a.id().compareTo(b.id())>=0?a:b):(c>0?a:b);}

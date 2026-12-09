@@ -18,6 +18,7 @@ import com.erg.ergspringboot.lms.persistence.AssignmentRecipient;
 import com.erg.ergspringboot.lms.persistence.AssignmentResource;
 import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.lcms.persistence.quiz.version.QuizVersion;
+import com.erg.ergspringboot.platform.realtime.RealtimeHub;
 import com.erg.ergspringboot.platform.security.AuthenticatedTenant;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.platform.sync.LmsSyncOperationService;
@@ -74,6 +75,7 @@ public class LmsAssignmentCommandService {
     private AttemptRepository attemptRepository;
     private AttemptRealtimeChannel attemptDeadlines;
     private AssignmentReassignNaming naming;
+    private RealtimeHub realtime;
 
     @Autowired
     public LmsAssignmentCommandService(
@@ -138,6 +140,12 @@ public class LmsAssignmentCommandService {
     @Autowired(required = false)
     public void setRecipientLogins(AssignmentRecipientLogins recipientLogins) {
         this.recipientLogins = recipientLogins;
+    }
+
+    /** Optional: nudges each recipient's open tabs to refetch (BUG-015); absent in slim test contexts. */
+    @Autowired(required = false)
+    public void setRealtime(RealtimeHub realtime) {
+        this.realtime = realtime;
     }
 
     /** Read-only: how a create of {@code quizId} for {@code classId} would be numbered now (re-assign notice). */
@@ -308,6 +316,10 @@ public class LmsAssignmentCommandService {
                 : LmsReadCacheInvalidator.ASSIGNMENT_READ_CACHES);
         if (scoped && !studentLogins.isEmpty()) {
             caches.evictScopesAfterCommit(tenantId, Map.of(STUDENT_DASHBOARD, studentLogins.stream().distinct().toList()));
+        }
+        if (realtime != null && studentLogins != null) {
+            studentLogins.stream().distinct().forEach(login ->
+                    realtime.publishAfterCommit(StudentRealtimeChannel.PREFIX + ":" + login, "assignments", Map.of()));
         }
     }
 
