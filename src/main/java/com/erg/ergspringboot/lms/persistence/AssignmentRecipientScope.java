@@ -59,20 +59,9 @@ final class AssignmentRecipientScope {
                               where r.tenant_id = assignment.tenant_id and r.assignment_id = assignment.id)
             """;
 
-    /**
-     * One exists for "a visible assignment distributes this quiz to this learner": the same recipient rule as
-     * {@link #STUDENT_ASSIGNMENTS_SQL} and {@code LmsAssignmentAccessPolicy.isRecipient} (recipient rows win; without rows the
-     * class or the legacy student_ids snapshot), the same visibility as {@code LmsStatePolicy.assignmentIsVisible}.
-     * Params tenantId, quizId, assignmentId (null = any assignment), studentId, academicClassId, authUserId (null when unlinked).
-     */
-    static final String VISIBLE_ASSIGNMENT_PREDICATE = """
-            where assignment.tenant_id = :tenantId
+    /** Visibility + recipient half of {@link #VISIBLE_ASSIGNMENT_PREDICATE} (alias assignment; params studentId, academicClassId, authUserId). */
+    private static final String VISIBLE_TO_LEARNER = """
                   and lower(assignment.status) in ('assigned', 'active', 'published')
-                  and (cast(:assignmentId as varchar) is null or assignment.id = cast(:assignmentId as varchar))
-                  and (assignment.quiz_id = :quizId
-                       or exists (select 1 from assignment_resources resource
-                                  where resource.tenant_id = assignment.tenant_id
-                                    and resource.assignment_id = assignment.id and resource.quiz_id = :quizId))
                   and (exists (select 1 from assignment_recipients recipient
                                where recipient.tenant_id = assignment.tenant_id
                                  and recipient.assignment_id = assignment.id
@@ -85,6 +74,45 @@ final class AssignmentRecipientScope {
                                 or (cast(:authUserId as text) is not null
                                     and assignment.student_ids @> jsonb_build_array(cast(:authUserId as text))))))
             """;
+
+    /**
+     * Quizzes a learner may practise on their own (BUG-016 "Tự ôn"): every quiz of a visible training assignment that reaches them,
+     * minus any quiz a testing assignment of the tenant uses (a test never becomes open practice). Params tenantId, studentId,
+     * academicClassId, authUserId.
+     */
+    static final String SELF_PRACTICE_QUIZ_IDS_SQL = """
+            select practice.quiz_id from (
+                select assignment.quiz_id from lms_assignments assignment
+                where assignment.tenant_id = :tenantId and assignment.kind = 'training' and assignment.quiz_id is not null
+            """ + VISIBLE_TO_LEARNER + """
+                union
+                select resource.quiz_id from lms_assignments assignment
+                join assignment_resources resource on resource.tenant_id = assignment.tenant_id and resource.assignment_id = assignment.id
+                where assignment.tenant_id = :tenantId and assignment.kind = 'training' and resource.quiz_id is not null
+            """ + VISIBLE_TO_LEARNER + """
+            ) practice
+            where not exists (
+                select 1 from lms_assignments test
+                where test.tenant_id = :tenantId and test.kind = 'testing'
+                  and (test.quiz_id = practice.quiz_id
+                       or exists (select 1 from assignment_resources r
+                                  where r.tenant_id = test.tenant_id and r.assignment_id = test.id and r.quiz_id = practice.quiz_id)))
+            """;
+
+    /**
+     * One exists for "a visible assignment distributes this quiz to this learner": the same recipient rule as
+     * {@link #STUDENT_ASSIGNMENTS_SQL} and {@code LmsAssignmentAccessPolicy.isRecipient} (recipient rows win; without rows the
+     * class or the legacy student_ids snapshot), the same visibility as {@code LmsStatePolicy.assignmentIsVisible}.
+     * Params tenantId, quizId, assignmentId (null = any assignment), studentId, academicClassId, authUserId (null when unlinked).
+     */
+    static final String VISIBLE_ASSIGNMENT_PREDICATE = """
+            where assignment.tenant_id = :tenantId
+                  and (cast(:assignmentId as varchar) is null or assignment.id = cast(:assignmentId as varchar))
+                  and (assignment.quiz_id = :quizId
+                       or exists (select 1 from assignment_resources resource
+                                  where resource.tenant_id = assignment.tenant_id
+                                    and resource.assignment_id = assignment.id and resource.quiz_id = :quizId))
+            """ + VISIBLE_TO_LEARNER;
 
     static final String VISIBLE_QUIZ_FOR_LEARNER_SQL = "select exists (select 1 from lms_assignments assignment " + VISIBLE_ASSIGNMENT_PREDICATE + ")";
 

@@ -134,6 +134,23 @@ public class StudentRankService {
             where r.redo_n = 1 and r.at >= cast(:from as timestamptz)
             """;
 
+    /**
+     * Same params as {@link #FACTS}. Kind PRACTICE (BUG-016): each graded self-practice hand-in (an attempt without assignment)
+     * from rankStart on, with its correct answers; the ledger keeps the attempt id in assignment_id.
+     */
+    static final String PRACTICES = """
+            select a.tenant_id, a.student_id, a.id as assignment_id, a.submitted_at as at,
+                   (select count(*) filter (where ans.correct) from attempt_answers ans
+                    where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as correct_count
+            from lms_attempts a
+            where a.tenant_id = :tenantId and a.assignment_id is null
+              and (cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))
+              and a.submitted_at >= greatest(cast(:from as timestamptz), cast(:rankStart as timestamptz))
+              and a.submitted_at < cast(:to as timestamptz)
+              and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0
+              and lower(a.status) not in ('needs_review', 'review_required')
+            """;
+
     private static final String ROW ="from student_rank where tenant_id = :t and student_id = :s and season_key = :k";
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -181,7 +198,14 @@ public class StudentRankService {
         List<Event> events = events(tenantId, studentId, season).stream().filter(e -> !written.contains(e.assignmentId() + "|" + e.kind())
                 && ("REDO".equals(e.kind()) || !written.contains(e.assignmentId() + "|SUBMIT"))).toList();
         if (!created && events.isEmpty()) return;
-        Result result = RankEngine.run(start, missed, events);
+        Map<LocalDate, Integer> practiced = new java.util.HashMap<>();
+        jdbc.query("""
+                select cast(at at time zone 'Asia/Ho_Chi_Minh' as date), sum(delta) from student_rank_lp_change
+                where tenant_id = :t and student_id = :s and season_key = :k and kind = 'PRACTICE' group by 1
+                """, key, rs -> {
+            practiced.put(rs.getObject(1, LocalDate.class), rs.getInt(2));
+        });
+        Result result = RankEngine.run(start, missed, practiced, events);
 
         List<SqlParameterSource> changeRows = new ArrayList<>();
         List<SqlParameterSource> moveRows = new ArrayList<>();
@@ -249,6 +273,12 @@ public class StudentRankService {
                                   where c.tenant_id = r.tenant_id and c.student_id = r.student_id and c.season_key = :k
                                     and c.assignment_id = r.assignment_id and c.kind = 'REDO')
                 union
+                select x.student_id from (""" + PRACTICES + """
+                ) x
+                where not exists (select 1 from student_rank_lp_change c
+                                  where c.tenant_id = x.tenant_id and c.student_id = x.student_id and c.season_key = :k
+                                    and c.assignment_id = x.assignment_id and c.kind = 'PRACTICE')
+                union
                 select p.student_id from student_rank p
                 where p.tenant_id = :tenantId and p.season_key = :prev and p.tier_key is not null
                   and not exists (select 1 from student_rank c where c.tenant_id = p.tenant_id and c.student_id = p.student_id and c.season_key = :k)
@@ -261,6 +291,9 @@ public class StudentRankService {
         return jdbc.queryForList("""
                 select distinct f.student_id from (""" + FACTS + """
                 ) f
+                union
+                select x.student_id from (""" + PRACTICES + """
+                ) x
                 union
                 select student_id from student_rank where tenant_id = :tenantId and season_key = :prev and tier_key is not null
                 """, factParams(tenantId, null, season.countedFrom().toOffsetDateTime(), season.end().toOffsetDateTime())
@@ -301,6 +334,8 @@ public class StudentRankService {
                 (rs, n) -> event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0))));
         events.addAll(jdbc.query(REDOS, params,
                 (rs, n) -> Event.redo(rs.getString("assignment_id"), rs.getObject("at", OffsetDateTime.class).toInstant())));
+        events.addAll(jdbc.query(PRACTICES, params, (rs, n) -> Event.practice(rs.getString("assignment_id"),
+                rs.getObject("at", OffsetDateTime.class).toInstant(), rs.getInt("correct_count"))));
         return events;
     }
 

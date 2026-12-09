@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.elearning;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AssignmentXpPreviewResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeCatalogResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyFramesResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
@@ -70,6 +71,10 @@ public class StudentTierOperations {
 
     public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
         return ranks.assignmentXpPreview(tenantId, userId, assignmentId);
+    }
+
+    public SelfPracticeCatalogResponse selfPracticeCatalog(String tenantId, String userId) {
+        return ranks.selfPracticeCatalog(tenantId, userId);
     }
 
     public List<RankLpChangeResponse> assignmentRankChanges(String tenantId, String userId, String assignmentId) {

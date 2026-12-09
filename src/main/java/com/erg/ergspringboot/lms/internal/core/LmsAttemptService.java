@@ -29,6 +29,7 @@ public class LmsAttemptService {
     }
 
     public Optional<Attempt> findInProgress(String tenantId, String assignmentId, String quizId, String studentId) {
+        if (assignmentId == null) return repository.findPracticeInProgress(tenantId, quizId, studentId);
         return repository.findInProgress(tenantId, assignmentId, quizId, studentId);
     }
 

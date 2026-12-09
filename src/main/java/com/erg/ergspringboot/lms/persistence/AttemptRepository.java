@@ -25,6 +25,11 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
             + "and a.studentId = :studentId and lower(a.status) = 'in_progress'")
     Optional<Attempt> findInProgress(String tenantId, String assignmentId, String quizId, String studentId);
 
+    /** Self-practice attempt (no assignment); lockStart serializes its starts. */
+    @Query("select a from Attempt a where a.tenantId = :tenantId and a.assignmentId is null and a.quizId = :quizId "
+            + "and a.studentId = :studentId and lower(a.status) = 'in_progress'")
+    Optional<Attempt> findPracticeInProgress(String tenantId, String quizId, String studentId);
+
     @Query("select a from Attempt a where a.tenantId = :tenantId and a.assignmentId = :assignmentId "
             + "and lower(a.status) = 'in_progress'")
     List<Attempt> findInProgressByAssignment(String tenantId, String assignmentId);

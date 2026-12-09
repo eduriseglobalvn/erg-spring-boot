@@ -252,6 +252,29 @@ class RankEngineTest {
         assertThat(RankEngine.parseReasons("ACCURACY:25,LATE:-20")).isEqualTo(reasons);
     }
 
+    @Test
+    void selfPracticeGivesRankScaledXpPerCorrectAnswerUpToHalfADivisionADay() {
+        assertThat(List.of("go", "sat", "dong", "bac", "vang", "bk", "kc", "ct").stream().map(RankEngine::practiceXpPerCorrect))
+                .containsExactly(1, 2, 2, 3, 4, 5, 6, 6);
+        assertThat(List.of("go", "sat", "bac", "kc", "ct").stream().map(RankEngine::practiceDailyCap)).containsExactly(50, 75, 150, 300, 300);
+
+        // Bạc: 3 XP a correct answer, 150 a day. 08/12 10:00, 11:00, 12:00, then 09/12 00:00 (Vietnam time).
+        Result result = RankEngine.run(State.of("bac", 3, 0), List.of(Event.practice("p1", at(0), 20), Event.practice("p2", at(1), 40),
+                Event.practice("p3", at(2), 5), Event.practice("p4", at(14), 5)));
+        assertThat(result.changes().stream().map(Change::delta)).containsExactly(60, 90, 0, 15);
+        assertThat(result.changes().getFirst().reasons()).containsExactly(new Reason("PRACTICE", 60));
+        assertThat(result.state().lp()).isEqualTo(165);
+
+        // XP already in the ledger that day counts against the cap.
+        LocalDate day = at(0).atZone(LeaderboardXp.ZONE).toLocalDate();
+        assertThat(RankEngine.run(State.of("bac", 3, 0), Set.of(), java.util.Map.of(day, 140), List.of(Event.practice("p1", at(0), 10)))
+                .changes().getFirst().delta()).isEqualTo(10);
+
+        // Not a series game: wins and losses stay, XP stays capped at the division.
+        State inSeries = new State("bac", 1, 300, true, 1, 0, 0);
+        assertThat(RankEngine.run(inSeries, List.of(Event.practice("p1", at(0), 10))).state()).isEqualTo(inSeries);
+    }
+
     private static Event submit(String assignmentId, int hour, double score10) {
         return Event.submit(assignmentId, at(hour), score10, false, false);
     }

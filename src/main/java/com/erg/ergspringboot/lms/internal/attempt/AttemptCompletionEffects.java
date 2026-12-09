@@ -36,7 +36,9 @@ final class AttemptCompletionEffects {
         events.record(null, saved.getTenantId(), saved.getId(), saved.getQuizId(), saved.getPackageId(), "attempt_submitted",
                 null, null, Map.of("score", score.score(), "percent", score.percent(), "passed", score.passed(), "late", late),
                 submitted);
-        evictReads(tenant, saved, assignment, progress.project(saved, assignment, tenant, callerUserId));
+        // Self-practice stays out of student_progress: reports and homework progress are about assigned work.
+        evictReads(tenant, saved, assignment, saved.getAssignmentId() == null ? progress.studentUserId(saved, tenant)
+                : progress.project(saved, assignment, tenant, callerUserId));
         publisher.publishEvent(new LmsAttemptSubmitted("attempt-submitted:" + saved.getId(), tenant, saved.getId(),
                 saved.getAssignmentId(), saved.getStudentId(), saved.getStatus(), score.score(), score.max(), score.passed(),
                 submitted, late));
