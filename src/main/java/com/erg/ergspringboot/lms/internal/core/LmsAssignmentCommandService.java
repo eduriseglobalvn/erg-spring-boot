@@ -291,12 +291,18 @@ public class LmsAssignmentCommandService {
     }
 
     public void delete(UserAccessContext access, String assignmentId) {
+        delete(access, assignmentId, false);
+    }
+
+    /** purgeResults: the teacher takes the assignment back from everyone and drops the results handed in so far. */
+    public void delete(UserAccessContext access, String assignmentId, boolean purgeResults) {
         String tenantId = AuthenticatedTenant.require(access.tenantId());
         Assignment assignment = requireAssignment(tenantId, assignmentId);
         policy.ensureManagedScope(assignment, access);
         // lms_attempts references the assignment: answer 409 up front instead of a late integrity error.
         if (attemptRepository != null && attemptRepository.existsByTenantIdAndAssignmentId(tenantId, assignmentId)) {
-            throw new AssignmentHasAttemptsException();
+            if (!purgeResults) throw new AssignmentHasAttemptsException();
+            attemptRepository.deleteAllOfAssignment(tenantId, assignmentId);
         }
         List<String> logins = recipientLogins(tenantId, assignmentId);
         recipientRepository.deleteByAssignmentId(assignmentId);
