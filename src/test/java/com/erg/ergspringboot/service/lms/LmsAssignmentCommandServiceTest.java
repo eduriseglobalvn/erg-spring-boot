@@ -171,6 +171,24 @@ class LmsAssignmentCommandServiceTest {
     }
 
     @Test
+    void createNudgesEachRecipientsOpenTabs() {
+        com.erg.ergspringboot.platform.realtime.RealtimeHub hub = org.mockito.Mockito.mock(com.erg.ergspringboot.platform.realtime.RealtimeHub.class);
+        service.setRealtime(hub);
+        when(studentRepository.findByTenantIdAndAcademicClassIdOrderByFullNameAsc("tenant-a", "class-1"))
+                .thenReturn(List.of(student("s1", "class-1"), student("s2", "class-1")));
+        when(quizVersionRepository.findByQuizIdInAndTenantIdAndIsActiveTrue(eq(List.of("quiz-1")), eq("tenant-a")))
+                .thenReturn(List.of(activeVersion("quiz-1")));
+        when(quizVersionRepository.findByQuizIdAndTenantIdAndIsActiveTrue("quiz-1", "tenant-a"))
+                .thenReturn(Optional.of(activeVersion("quiz-1")));
+
+        service.create(admin, "idem-push", new CreateAssignmentRequest(
+                "Homework 1", List.of("quiz-1"), "class", "class-1", null, null, null, null, null, null, null));
+
+        verify(hub).publishAfterCommit("student:user-s1", "assignments", java.util.Map.of());
+        verify(hub).publishAfterCommit("student:user-s2", "assignments", java.util.Map.of());
+    }
+
+    @Test
     void createPersistsExplicitOfflineOptIn() {
         when(studentRepository.findByTenantIdAndAcademicClassIdOrderByFullNameAsc("tenant-a", "class-1"))
                 .thenReturn(List.of(student("s1", "class-1")));
