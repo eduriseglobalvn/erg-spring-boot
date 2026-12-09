@@ -154,6 +154,22 @@ class GradingEngineTest {
     }
 
     @Test
+    void hotspotWithSeveralAreasNeedsOnePointInEachAndNoStrayPoint() {
+        Map<String, Object> key = Map.of("regions", List.of(
+                Map.of("x", 0.1, "y", 0.1, "width", 0.2, "height", 0.2),
+                Map.of("x", 0.6, "y", 0.6, "width", 0.2, "height", 0.2)
+        ));
+        Map<String, Object> first = Map.of("x", 0.15, "y", 0.15);
+        Map<String, Object> second = Map.of("x", 0.7, "y", 0.7);
+        Map<String, Object> stray = Map.of("x", 0.45, "y", 0.45);
+        assertThat(engine.grade("hotspot", Map.of("hotspotPoints", List.of(first, second)), key, TEN).correct()).isTrue();
+        assertThat(engine.grade("hotspot", Map.of("answer", Map.of("hotspotPoints", List.of(second, first))), key, TEN).correct()).isTrue();
+        assertThat(engine.grade("hotspot", Map.of("hotspotPoints", List.of(first, second, stray)), key, TEN).correct()).isFalse();
+        assertThat(engine.grade("hotspot", Map.of("hotspotPoints", List.of(first, first)), key, TEN).correct()).isFalse();
+        assertThat(engine.grade("hotspot", Map.of("hotspotPoint", first), key, TEN).correct()).isFalse();
+    }
+
+    @Test
     void acceptsFrontendAnswerPayloadAliases() {
         assertThat(engine.grade("numeric", Map.of("numericValue", "3.15"),
                 Map.of("value", 3.14, "tolerance", 0.01), TEN).correct()).isTrue();
