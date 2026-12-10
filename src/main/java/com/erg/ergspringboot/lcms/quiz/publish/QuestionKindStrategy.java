@@ -286,21 +286,7 @@ public enum QuestionKindStrategy {
         @Override
         GradeResult gradeAnswer(Object rawAnswer, Map<String, Object> key, BigDecimal max) {
             List<Map<String, Object>> regions = mapList(key.get("regions"));
-            List<double[]> points = new java.util.ArrayList<>();
-            for (Map<String, Object> point : mapList(answerValue(rawAnswer, "hotspotPoints"))) {
-                Double px = doubleValue(point.get("x"));
-                Double py = doubleValue(point.get("y"));
-                if (px != null && py != null) {
-                    points.add(new double[] {px, py});
-                }
-            }
-            if (points.isEmpty()) {
-                Double x = doubleValue(answerValue(rawAnswer, "x"));
-                Double y = doubleValue(answerValue(rawAnswer, "y"));
-                if (x != null && y != null) {
-                    points.add(new double[] {x, y});
-                }
-            }
+            List<double[]> points = hotspotPoints(rawAnswer);
             if (regions.isEmpty() || points.isEmpty()) {
                 return zero();
             }
@@ -310,7 +296,7 @@ public enum QuestionKindStrategy {
                     .allMatch(p -> regions.stream().anyMatch(region -> pointInRegion(region, p[0], p[1])));
             boolean everyAreaHit = regions.stream()
                     .allMatch(region -> points.stream().anyMatch(p -> pointInRegion(region, p[0], p[1])));
-            return new GradeResult(everyPointInside && everyAreaHit, false, everyPointInside && everyAreaHit ? max : BigDecimal.ZERO, false);
+            return allOrNothing(everyPointInside && everyAreaHit, max);
         }
     },
 

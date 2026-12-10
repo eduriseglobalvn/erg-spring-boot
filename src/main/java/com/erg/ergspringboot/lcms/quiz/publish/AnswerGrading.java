@@ -89,6 +89,26 @@ final class AnswerGrading {
         return assignments;
     }
 
+    /** The learner's hotspot pins: {@code hotspotPoints}, or the older single {@code x}/{@code y} answer. */
+    static List<double[]> hotspotPoints(Object rawAnswer) {
+        List<double[]> points = new ArrayList<>();
+        for (Map<String, Object> point : mapList(answerValue(rawAnswer, "hotspotPoints"))) {
+            Double px = doubleValue(point.get("x"));
+            Double py = doubleValue(point.get("y"));
+            if (px != null && py != null) {
+                points.add(new double[] {px, py});
+            }
+        }
+        if (points.isEmpty()) {
+            Double x = doubleValue(answerValue(rawAnswer, "x"));
+            Double y = doubleValue(answerValue(rawAnswer, "y"));
+            if (x != null && y != null) {
+                points.add(new double[] {x, y});
+            }
+        }
+        return points;
+    }
+
     static boolean pointInRegion(Map<String, Object> region, double x, double y) {
         Double rx = doubleValue(region.get("x"));
         Double ry = doubleValue(region.get("y"));
