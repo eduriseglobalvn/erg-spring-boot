@@ -20,6 +20,12 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
 
     boolean existsByTenantIdAndAssignmentId(String tenantId, String assignmentId);
 
+    /** Removes every attempt of one assignment with its live activity; answers cascade through their foreign key. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "with gone as (delete from lms_attempts where tenant_id = :tenantId and assignment_id = :assignmentId returning id) "
+            + "delete from lms_attempt_activity where attempt_id in (select id from gone)", nativeQuery = true)
+    void deleteAllOfAssignment(@Param("tenantId") String tenantId, @Param("assignmentId") String assignmentId);
+
     /** Literal predicate so the planner can use the partial unique index uq_lms_attempts_single_in_progress (lower(status)). */
     @Query("select a from Attempt a where a.tenantId = :tenantId and a.assignmentId = :assignmentId and a.quizId = :quizId "
             + "and a.studentId = :studentId and lower(a.status) = 'in_progress'")
