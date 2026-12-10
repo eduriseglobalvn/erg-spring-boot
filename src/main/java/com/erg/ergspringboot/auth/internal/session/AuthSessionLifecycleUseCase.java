@@ -44,6 +44,17 @@ public class AuthSessionLifecycleUseCase {
         return activeSessions.size();
     }
 
+    /** "Đăng xuất tất cả thiết bị khác": every live session of the account except the caller's own. */
+    @Transactional
+    public int logoutOthers(String userId, String tenantId, String currentSessionId) {
+        List<AuthSession> others = activeAccountSessions(userId, firstNonBlank(tenantId, DEFAULT_TENANT)).stream()
+                .filter(session -> !session.getSessionId().equals(currentSessionId))
+                .toList();
+        revokeSessions(others, now(), "logout_others");
+        realtime.closeSessionsAfterCommit(others.stream().map(AuthSession::getSessionId).toList());
+        return others.size();
+    }
+
     private List<AuthSession> activeAccountSessions(String userId, String tenantId) {
         List<AuthSession> activeSessions = sessions.findByUserIdAndTenantIdAndRevokedAtIsNull(userId, tenantId);
         if (activeSessions == null || activeSessions.isEmpty()) {

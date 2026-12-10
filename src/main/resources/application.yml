@@ -341,14 +341,16 @@ erg:
     block-duration: ${AUTH__BLOCK_DURATION:15m}
     # Argon2 hashes running at once (~16 MB each). Extra logins wait up to 2s, then get 429.
     password-hash-concurrency: ${ERG_AUTH_PASSWORD_HASH_CONCURRENCY:3}
+    # Signed-in devices per account (BUG-056/057): a student needs the class teacher for one more, staff
+    # sign out their least recently used device. A device with no refresh for device-idle-timeout frees its slot.
+    student-device-limit: ${ERG_AUTH_STUDENT_DEVICE_LIMIT:4}
+    staff-device-limit: ${ERG_AUTH_STAFF_DEVICE_LIMIT:5}
+    device-idle-timeout: ${ERG_AUTH_DEVICE_IDLE_TIMEOUT:2h}
     login-rate-limit:
       enabled: ${ERG_AUTH_LOGIN_RATE_LIMIT_ENABLED:true}
       source-per-minute: ${ERG_AUTH_LOGIN_RATE_LIMIT_SOURCE_PER_MINUTE:30}
       account-per-minute: ${ERG_AUTH_LOGIN_RATE_LIMIT_ACCOUNT_PER_MINUTE:10}
       device-per-minute: ${ERG_AUTH_LOGIN_RATE_LIMIT_DEVICE_PER_MINUTE:20}
-    rapid-session-replacement:
-      threshold: ${ERG_AUTH_RAPID_SESSION_REPLACEMENT_THRESHOLD:5}
-      window-minutes: ${ERG_AUTH_RAPID_SESSION_REPLACEMENT_WINDOW_MINUTES:10}
     refresh-token-history:
       retention-cron: ${ERG_AUTH_REFRESH_TOKEN_HISTORY_RETENTION_CRON:0 20 3 * * *}
   http:

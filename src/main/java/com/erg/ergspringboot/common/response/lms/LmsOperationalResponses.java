@@ -30,6 +30,11 @@ public final class LmsOperationalResponses {
     /** Temporary login lockout after repeated wrong passwords; lockedUntil is null when not locked. */
     public record StudentLoginLockResponse(String studentId, boolean locked, OffsetDateTime lockedUntil) {}
 
+    /** A student's device: ACTIVE holds a slot, IDLE gives it up on the next new login, PENDING/APPROVED wait for one. */
+    public record StudentDeviceResponse(String deviceId, String deviceName, String status, OffsetDateTime lastActiveAt) {}
+
+    public record StudentDevicesResponse(String studentId, int limit, List<StudentDeviceResponse> devices) {}
+
     public record StudentResponse(String id, String tenantId, String schoolId, String academicClassId,
                                    String studentCode, String fullName, String username, String authUserId,
                                    String email, String gender, OffsetDateTime birthday, String phone,
