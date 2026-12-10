@@ -113,6 +113,7 @@ public class LmsAssignmentAccessPolicy {
         if (recipients.existsByTenantIdAndAssignmentId(tenantId, assignment.getId())) return false;
         String classId = blank(assignment.getAcademicClassId());
         if (learner != null && classId != null && classId.equals(learner.getAcademicClassId())) return true;
+        if (learner != null && classId != null && recipients.enrolledInClass(tenantId, learner.getId(), classId)) return true;
         // Legacy snapshot, asked in SQL: the jsonb attribute is lazy and the assignment may be detached here.
         return recipients.legacySnapshotNames(assignment.getId(), learner == null ? null : learner.getId(), authUserId);
     }

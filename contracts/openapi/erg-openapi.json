@@ -10265,6 +10265,10 @@
           "classId": {
             "type": "string"
           },
+          "copies": {
+            "format": "int32",
+            "type": "integer"
+          },
           "dueAt": {
             "format": "date-time",
             "type": "string"
