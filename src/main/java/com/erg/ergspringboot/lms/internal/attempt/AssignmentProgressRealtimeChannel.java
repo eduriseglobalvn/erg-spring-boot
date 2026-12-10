@@ -179,6 +179,37 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
         return RealtimeSubscription.NONE;
     }
 
+    private static final List<String> INTEGRITY_KEYS = List.of(
+            "focusLostCount", "pasteBlockedCount", "untrustedClickCount", "fastAnswerCount", "uniformClickCount");
+    private static final int MAX_INTEGRITY_COUNT = 10_000;
+
+    /**
+     * Keeps the hand-in's anti-cheat counters (the player's {@code integrity_summary} client event) on the attempt's
+     * activity, so the teacher's progress view can flag them. Call before {@link #attemptChanged}. Never throws.
+     */
+    public void integrityReported(Attempt attempt, List<Map<String, Object>> clientEvents) {
+        Map<String, Integer> counters = integritySummary(clientEvents);
+        if (counters != null && activity != null) activity.record(attempt, a -> a.integrity = counters);
+    }
+
+    /** The last {@code integrity_summary} event's known counters, clamped to 0..10000; null when there is none. */
+    static Map<String, Integer> integritySummary(List<Map<String, Object>> events) {
+        if (events == null) return null;
+        for (int i = events.size() - 1; i >= 0; i--) {
+            Map<String, Object> event = events.get(i);
+            if (event == null || !"integrity_summary".equals(event.get("type"))
+                    || !(event.get("result") instanceof Map<?, ?> result)) continue;
+            Map<String, Integer> counters = new LinkedHashMap<>();
+            for (String key : INTEGRITY_KEYS) {
+                if (result.get(key) instanceof Number n) {
+                    counters.put(key, (int) Math.max(0, Math.min(MAX_INTEGRITY_COUNT, n.longValue())));
+                }
+            }
+            return counters.isEmpty() ? null : counters;
+        }
+        return null;
+    }
+
     /**
      * After an attempt write (start, draft, submit, auto-close): once the transaction commits, logs the questions
      * whose mark changed (and the hand-in) to the attempt's activity, then pushes that student's row if a teacher
@@ -372,6 +403,7 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
         row.put("opens", saved.opens);
         row.put("tabLeaves", saved.tabLeaves);
         row.put("leftAt", saved.hiddenSince == null ? null : saved.hiddenSince.toString());
+        row.put("integrity", saved.integrity);
         return row;
     }
 
