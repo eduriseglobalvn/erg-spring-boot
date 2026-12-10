@@ -270,6 +270,8 @@ type ElearningQuery {
   assignmentRankChanges(assignmentId: String!, tenantId: String): [RankLpChange!]!
   "The student's PET, brought up to date; an egg at 0 degrees before any hand-in"
   myPet(tenantId: String): StudentPet!
+  "The student's colour scheme (light, sepia, mint, dim, warm, night, forest, plum or system); light when never picked"
+  myTheme(tenantId: String): String!
   "Cutoffs of the student's own grade for weekStart (default: the latest update)"
   tierTable(weekStart: String, tenantId: String): [TierTableRow!]!
   myFrames(tenantId: String): MyFrames!
@@ -1222,6 +1224,8 @@ type Mutation {
   choosePet(species: String!, name: String, tenantId: String): StudentPet!
   "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
   feedPet(tenantId: String): StudentPet!
+  "Saves the student's colour scheme on the account (one of ElearningQuery.myTheme's values); returns it"
+  setMyTheme(theme: String!, tenantId: String): String!
   "Admin: runs the weekly tier update now for the caller's tenant; returns the number of students tiered. Safe to repeat."
   runStudentTierUpdate(tenantId: String): Int!
   "Admin (curriculum.manage, BUG-050): shows or hides the topics in students' Tự ôn (a subject or Module switch sends all its topics, at most 5000); returns how many changed"

@@ -36,6 +36,8 @@ type Mutation {
   choosePet(species: String!, name: String, tenantId: String): StudentPet!
   "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
   feedPet(tenantId: String): StudentPet!
+  "Saves the student's colour scheme on the account (one of ElearningQuery.myTheme's values); returns it"
+  setMyTheme(theme: String!, tenantId: String): String!
   "Admin: runs the weekly tier update now for the caller's tenant; returns the number of students tiered. Safe to repeat."
   runStudentTierUpdate(tenantId: String): Int!
   "Admin (curriculum.manage, BUG-050): shows or hides the topics in students' Tự ôn (a subject or Module switch sends all its topics, at most 5000); returns how many changed"

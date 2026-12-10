@@ -33,6 +33,8 @@ type ElearningQuery {
   assignmentRankChanges(assignmentId: String!, tenantId: String): [RankLpChange!]!
   "The student's PET, brought up to date; an egg at 0 degrees before any hand-in"
   myPet(tenantId: String): StudentPet!
+  "The student's colour scheme (light, sepia, mint, dim, warm, night, forest, plum or system); light when never picked"
+  myTheme(tenantId: String): String!
   "Cutoffs of the student's own grade for weekStart (default: the latest update)"
   tierTable(weekStart: String, tenantId: String): [TierTableRow!]!
   myFrames(tenantId: String): MyFrames!

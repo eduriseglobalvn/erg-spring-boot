@@ -399,6 +399,20 @@ public class StudentEngagementGraphQlController {
         return tiers.choosePet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), species, name);
     }
 
+    @SchemaMapping(typeName = "ElearningQuery", field = "myTheme")
+    @ElearningDashboardRead
+    public String myTheme(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.myTheme(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public String setMyTheme(@Argument String theme, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.setMyTheme(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), theme);
+    }
+
     @MutationMapping
     @ElearningDashboardRead
     public StudentPetResponse feedPet(@Argument String tenantId) {
