@@ -84,6 +84,19 @@ class AssignmentProgressRealtimeChannelTest {
     }
 
     @Test
+    void integritySummaryKeepsTheLastReportsKnownCountersClamped() {
+        Map<String, Object> old = Map.of("type", "integrity_summary", "result", Map.of("focusLostCount", 9));
+        Map<String, Object> last = Map.of("type", "integrity_summary", "result",
+                Map.of("focusLostCount", 2, "pasteBlockedCount", -4, "fastAnswerCount", 99_999, "bogus", 7));
+
+        assertThat(AssignmentProgressRealtimeChannel.integritySummary(List.of(old, Map.of("type", "answer"), last)))
+                .containsExactly(Map.entry("focusLostCount", 2), Map.entry("pasteBlockedCount", 0),
+                        Map.entry("fastAnswerCount", 10_000));
+        assertThat(AssignmentProgressRealtimeChannel.integritySummary(List.of(Map.of("type", "answer")))).isNull();
+        assertThat(AssignmentProgressRealtimeChannel.integritySummary(null)).isNull();
+    }
+
+    @Test
     void callerWithoutTheProgressPermissionIsRefusedBeforeAnyRead() {
         when(permissions.isAllowedAny(any(), any(String[].class))).thenReturn(false);
 
