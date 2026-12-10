@@ -55,6 +55,9 @@ class SelfPracticeCatalogSqlIntegrationTest {
         quiz("qz_sp_unpublished", subject, level, "top_sp_a", null, false);
         quiz("qz_sp_no_topic", subject, level, null, null, true);
         quiz("qz_sp_in_test", subject, level, "top_sp_a", null, true);
+        // BUG-034: a "Bài tập ngoài KCT" package is never self-practice, also in the fallback (both tests assert it is absent).
+        quiz("qz_sp_off_kct", subject, level, "top_sp_a", null, true);
+        j.update("update lms_quizzes set off_curriculum = true where id = 'qz_sp_off_kct'");
         j.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, quiz_id, kind)"
                 + " values ('asg_sp_test', now(), now(), ?, ?, 'qz_sp_in_test', 'testing')", tenant, otherClass);
     }

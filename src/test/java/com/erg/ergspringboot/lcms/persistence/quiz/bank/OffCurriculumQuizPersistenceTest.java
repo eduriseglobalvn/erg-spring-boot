@@ -4,14 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.erg.ergspringboot.config.PostgreSqlTestDatabase;
 import com.erg.ergspringboot.lcms.persistence.quiz.bank.projection.QuestionBankQuizOptionProjection;
-import com.erg.ergspringboot.lms.persistence.Assignment;
-import com.erg.ergspringboot.lms.persistence.AssignmentRepository;
-import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.platform.security.TenantContext;
 import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import jakarta.persistence.EntityManager;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -29,8 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.DockerClientFactory;
 
 /**
- * BUG-034 "Bài tập ngoài KCT": the training office's package is listed for every teacher with its marker, and once assigned as
- * training it still never becomes student self-practice. Both reads are SQL, so they are proven against Postgres.
+ * BUG-034 "Bài tập ngoài KCT": the training office's package is listed for every teacher with its marker. The read is SQL, so it
+ * is proven against Postgres; its exclusion from self-practice is in SelfPracticeCatalogSqlIntegrationTest.
  */
 @ActiveProfiles("test")
 @SpringBootTest
@@ -45,7 +40,6 @@ class OffCurriculumQuizPersistenceTest {
 
     @Autowired private EntityManager entityManager;
     @Autowired private QuizRepository quizzes;
-    @Autowired private AssignmentRepository assignments;
     private TransactionTemplate tx;
 
     @Autowired
@@ -68,21 +62,6 @@ class OffCurriculumQuizPersistenceTest {
         assertThat(row.subjectId()).isNull();
     }
 
-    @Test
-    void anAssignedOffCurriculumPackageIsNotSelfPractice() {
-        String suffix = suffix();
-        String admin = seedUser("pdt-" + suffix);
-        String classId = seedClass(suffix);
-        String offKct = seedQuiz("ic3-" + suffix, admin, true);
-        String kct = seedQuiz("kct-" + suffix, admin, false);
-        assign(classId, offKct);
-        assign(classId, kct);
-
-        List<String> practice = inTenant(() -> assignments.findSelfPracticeQuizIds(TENANT, null, classId, null));
-
-        assertThat(practice).contains(kct).doesNotContain(offKct);
-    }
-
     private String seedQuiz(String id, String owner, boolean offCurriculum) {
         inTenant(() -> tx.execute(s -> {
             Quiz quiz = new Quiz();
@@ -95,18 +74,6 @@ class OffCurriculumQuizPersistenceTest {
         return id;
     }
 
-    private void assign(String classId, String quizId) {
-        inTenant(() -> tx.execute(s -> {
-            Assignment assignment = new Assignment();
-            assignment.setId("asg-" + quizId); assignment.setTenantId(TENANT); assignment.setAcademicClassId(classId);
-            assignment.setQuizId(quizId); assignment.setStatus("active"); assignment.setKind(Assignment.KIND_TRAINING);
-            assignment.setRecipientMode("class"); assignment.setTitle("Bài " + quizId);
-            assignment.setDueAt(OffsetDateTime.now().plusDays(1));
-            entityManager.persist(assignment);
-            return quizId;
-        }));
-    }
-
     private String seedUser(String id) {
         inTenant(() -> tx.execute(s -> {
             User user = new User();
@@ -117,20 +84,6 @@ class OffCurriculumQuizPersistenceTest {
             return id;
         }));
         return id;
-    }
-
-    private String seedClass(String suffix) {
-        inTenant(() -> tx.execute(s -> {
-            EducationUnit school = new EducationUnit();
-            school.setId("school-" + suffix); school.setTenantId(TENANT); school.setName("Off KCT " + suffix); school.setType("school");
-            entityManager.persist(school);
-            Classroom classroom = new Classroom();
-            classroom.setId("class-" + suffix); classroom.setTenantId(TENANT); classroom.setSchoolId("school-" + suffix);
-            classroom.setName("6A " + suffix); classroom.setGrade("6"); classroom.setAcademicYear("2026"); classroom.setStatus("active");
-            entityManager.persist(classroom);
-            return suffix;
-        }));
-        return "class-" + suffix;
     }
 
     private static String suffix() {
