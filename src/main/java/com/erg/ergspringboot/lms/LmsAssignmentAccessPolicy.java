@@ -76,7 +76,14 @@ public class LmsAssignmentAccessPolicy {
     /** Loads an assignment and verifies class + education-unit scope before any read model is queried. */
     public Assignment readableAssignment(String tenantId, String assignmentId, UserAccessContext access) {
         Assignment assignment = assignment(tenantId, assignmentId);
-        ensureManagedScope(assignment, access);
+        try {
+            ensureManagedScope(assignment, access);
+        } catch (ForbiddenException denied) {
+            // Group homework spans classes (BUG-033): the teacher of any recipient's class may read it.
+            boolean recipientClass = recipients.findRecipientClassIds(tenant(tenantId), assignment.getId()).stream()
+                    .anyMatch(classId -> managesClass(tenantId, classId, access));
+            if (!recipientClass) throw denied;
+        }
         return assignment;
     }
 
@@ -174,11 +181,10 @@ public class LmsAssignmentAccessPolicy {
                 blank(authUserId));
     }
 
-    /** Quizzes the learner may practise on their own ("Tự ôn", BUG-016): training quizzes that reached them, never a test's quiz. */
+    /** Quizzes the learner may practise on their own ("Tự ôn", BUG-035): the system bank of their class curriculum, never a test's quiz. */
     public List<String> selfPracticeQuizIds(String tenantId, Student learner) {
         if (learner == null) return List.of();
-        return assignments.findSelfPracticeQuizIds(tenant(tenantId), learner.getId(), blank(learner.getAcademicClassId()),
-                blank(learner.getAuthUserId()));
+        return assignments.findSelfPracticeQuizIds(tenant(tenantId), blank(learner.getAcademicClassId()));
     }
 
     public boolean isReviewer() {
@@ -202,8 +208,23 @@ public class LmsAssignmentAccessPolicy {
         return learner(access.tenantId(), access.userId()).map(Student::getId).filter(owner::equals).isPresent();
     }
 
-    /** Review scope: the assignment class, or the learner's own class for class-less assignments. */
+    /**
+     * Review scope: the assignment's author, the assignment class, or the learner's own class for class-less assignments;
+     * otherwise the class the learner received it in, so a cross-class group's other teachers review only their own students.
+     */
     public void ensureReviewScope(Assignment assignment, String studentId, UserAccessContext access) {
+        if (isAuthor(assignment, access)) return;
+        try {
+            ensurePrimaryReviewScope(assignment, studentId, access);
+        } catch (ForbiddenException denied) {
+            String recipientClass = studentId == null ? null : recipients
+                    .findFirstByTenantIdAndAssignmentIdAndStudentId(tenant(access.tenantId()), assignment.getId(), studentId)
+                    .map(row -> blank(row.getClassId())).orElse(null);
+            if (recipientClass == null || !managesClass(access.tenantId(), recipientClass, access)) throw denied;
+        }
+    }
+
+    private void ensurePrimaryReviewScope(Assignment assignment, String studentId, UserAccessContext access) {
         String classId = blank(assignment.getAcademicClassId());
         if (classId == null && studentId != null) {
             classId = students.findByTenantIdAndId(tenant(access.tenantId()), studentId)
@@ -218,6 +239,8 @@ public class LmsAssignmentAccessPolicy {
 
     /** Manage scope for assignment writes/reads: class + education unit; class-less rows need wildcard scope or authorship. */
     public void ensureManagedScope(Assignment assignment, UserAccessContext access) {
+        // A group may hold students only of classes the author does not teach (BUG-033): the author keeps their assignment.
+        if (isAuthor(assignment, access)) return;
         String classId = blank(assignment.getAcademicClassId());
         if (classId == null) {
             if (access.managedClassIds().contains("*") || Objects.equals(assignment.getAssignedBy(), access.userId())) return;
@@ -236,6 +259,20 @@ public class LmsAssignmentAccessPolicy {
         if (!access.canAccessClass(classId) || !access.canAccessEducationUnit(classroom.getSchoolId())) {
             throw new ForbiddenException(SCOPE_DENIED);
         }
+    }
+
+    /** {@link #ensureClassScope} as a yes/no; a missing class is not managed. */
+    public boolean managesClass(String tenantId, String classId, UserAccessContext access) {
+        try {
+            ensureClassScope(tenantId, classId, access);
+            return true;
+        } catch (ForbiddenException | ResourceNotFoundException notManaged) {
+            return false;
+        }
+    }
+
+    private boolean isAuthor(Assignment assignment, UserAccessContext access) {
+        return access.userId() != null && access.userId().equals(assignment.getAssignedBy());
     }
 
     private String tenant(String value) { return AuthenticatedTenant.require(value); }

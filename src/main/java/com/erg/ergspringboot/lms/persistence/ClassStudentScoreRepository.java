@@ -17,6 +17,21 @@ import org.springframework.data.repository.Repository;
  */
 public interface ClassStudentScoreRepository extends Repository<Attempt, String> {
 
+    /**
+     * An attempt counts for the class its student received the assignment in (a group assignment spans classes, BUG-033);
+     * a student without a recipient row (legacy class assignment) counts for the assignment's class.
+     */
+    String IN_RECIPIENT_CLASS = """
+              and (assignment.academicClassId = :academicClassId or assignment.id in (
+                  select scoped.assignmentId from AssignmentRecipient scoped
+                  where scoped.tenantId = :tenantId and scoped.classId = :academicClassId))
+              and (exists (select 1 from AssignmentRecipient own
+                      where own.assignmentId = assignment.id and own.studentId = attempt.studentId
+                        and own.classId = :academicClassId)
+                   or (assignment.academicClassId = :academicClassId and not exists (select 1 from AssignmentRecipient anyRow
+                      where anyRow.assignmentId = assignment.id and anyRow.studentId = attempt.studentId)))
+            """;
+
     @Query("""
             select new com.erg.ergspringboot.lms.persistence.projection.ClassStudentScoreProjection(
                 attempt.studentId,
@@ -28,10 +43,9 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
                 on assignment.tenantId = attempt.tenantId
                 and assignment.id = attempt.assignmentId
             where attempt.tenantId = :tenantId
-              and assignment.academicClassId = :academicClassId
               and attempt.studentId in :studentIds
               and lower(attempt.status) in :completedStates
-            """ + BestHandedInAttempt.OF_ATTEMPT + """
+            """ + IN_RECIPIENT_CLASS + BestHandedInAttempt.OF_ATTEMPT + """
             group by attempt.studentId
             """)
     List<ClassStudentScoreProjection> summarizeClassStudentScores(String tenantId, String academicClassId,
@@ -62,8 +76,8 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
                 on topic.tenantId = attempt.tenantId
                 and topic.id = quiz.categoryId
             where attempt.tenantId = :tenantId
-              and assignment.academicClassId = :academicClassId
               and lower(attempt.status) in :completedStates
+            """ + IN_RECIPIENT_CLASS + """
             order by attempt.submittedAt desc, attempt.id
             """)
     List<ClassScoreBoardAttemptProjection> findClassAttempts(String tenantId, String academicClassId,
@@ -85,7 +99,9 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
                    or topic.levelId in (
                       select quiz.levelId from Assignment assignment
                       join Quiz quiz on quiz.tenantId = assignment.tenantId and quiz.id = assignment.quizId
-                      where assignment.tenantId = :tenantId and assignment.academicClassId = :academicClassId))
+                      where assignment.tenantId = :tenantId and (assignment.academicClassId = :academicClassId
+                          or assignment.id in (select recipient.assignmentId from AssignmentRecipient recipient
+                              where recipient.tenantId = :tenantId and recipient.classId = :academicClassId))))
             order by topicLevel.sortOrder, topicLevel.id, topic.sortOrder, topic.code
             """)
     List<ClassScoreBoardTopicProjection> findClassTopics(String tenantId, String academicClassId, Pageable pageable);

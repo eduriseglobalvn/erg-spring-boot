@@ -48,9 +48,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
     @Query(value = AssignmentRecipientScope.SELF_PRACTICE_QUIZ_IDS_SQL, nativeQuery = true)
     List<String> findSelfPracticeQuizIds(
             @Param("tenantId") String tenantId,
-            @Param("studentId") String studentId,
-            @Param("academicClassId") String academicClassId,
-            @Param("authUserId") String authUserId
+            @Param("academicClassId") String academicClassId
     );
 
     List<Assignment> findByTenantIdAndIdIn(String tenantId, Collection<String> ids);
@@ -139,7 +137,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                     )
                     from Assignment assignment
                     where assignment.tenantId = :tenantId
-                      and assignment.academicClassId = :academicClassId
+                      and (assignment.academicClassId = :academicClassId or assignment.id in (
+                          select recipient.assignmentId from AssignmentRecipient recipient
+                          where recipient.tenantId = :tenantId and recipient.classId = :academicClassId))
                       and (:status is null or lower(assignment.status) = :status)
                     order by assignment.dueAt asc nulls last, assignment.createdAt desc
                     """,
@@ -147,7 +147,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                     select count(assignment.id)
                     from Assignment assignment
                     where assignment.tenantId = :tenantId
-                      and assignment.academicClassId = :academicClassId
+                      and (assignment.academicClassId = :academicClassId or assignment.id in (
+                          select recipient.assignmentId from AssignmentRecipient recipient
+                          where recipient.tenantId = :tenantId and recipient.classId = :academicClassId))
                       and (:status is null or lower(assignment.status) = :status)
                     """
     )

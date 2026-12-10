@@ -29,7 +29,7 @@ class StudentRepositoryReadModelContractTest {
                 .contains("student.tenantId = :tenantId")
                 .contains("student.academicClassId = :academicClassId")
                 .contains("lower(student.status) = :status")
-                .contains("order by student.fullName asc, student.studentCode asc")
+                .contains("order by " + StudentRepository.GIVEN_NAME_ORDER + ", student.studentCode asc")
                 .doesNotContain("select student")
                 .doesNotContain("join fetch")
                 .doesNotContain("student.attempts")

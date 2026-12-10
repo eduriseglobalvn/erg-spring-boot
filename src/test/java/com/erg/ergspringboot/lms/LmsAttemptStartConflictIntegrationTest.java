@@ -150,7 +150,9 @@ class LmsAttemptStartConflictIntegrationTest {
                 .isInstanceOf(ConflictException.class).hasMessageContaining("in progress");
         handIn(learner, first.id(), 90d);
 
-        UserAccessContext stranger = teacher(learner, "class-elsewhere");
+        // Not the author: the author keeps their assignment outside class scope (BUG-033).
+        UserAccessContext stranger = new UserAccessContext("usr-stranger-" + suffix(learner), TENANT, List.of(),
+                List.of("class-elsewhere"), null, null);
         assertThatThrownBy(() -> asTeacher(stranger, () -> actions.grantRetake(learner.assignmentId(), studentId, stranger)))
                 .isInstanceOf(ApiException.class);
         var grant = asTeacher(teacher, () -> actions.grantRetake(learner.assignmentId(), studentId, teacher));

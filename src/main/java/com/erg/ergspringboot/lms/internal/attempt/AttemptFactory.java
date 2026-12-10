@@ -107,6 +107,7 @@ final class AttemptFactory {
         snapshot.put("submitGraceSeconds", Math.toIntExact(deadlines.submitGrace().toSeconds()));
         snapshot.put("attemptLimit", assignment.effectiveAttemptLimit());
         snapshot.put("kind", assignment.getKind());
+        if (request.assignmentId() == null) snapshot.put("part", request.part() == null ? 1 : request.part()); // self-practice "Phần"
         snapshot.put("gradingMode", gradingMode);
         snapshot.put("offlineAllowed", assignment.isOfflineAllowed()
                 && "server-authoritative".equalsIgnoreCase(gradingMode));

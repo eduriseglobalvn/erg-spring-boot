@@ -10899,11 +10899,17 @@
           "categoryId": {
             "type": "string"
           },
+          "collectionLabel": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
           "levelId": {
             "type": "string"
+          },
+          "offCurriculum": {
+            "type": "boolean"
           },
           "questionIds": {
             "items": {
@@ -18408,6 +18414,10 @@
           "packageId": {
             "minLength": 1,
             "type": "string"
+          },
+          "part": {
+            "format": "int32",
+            "type": "integer"
           },
           "quizId": {
             "minLength": 1,

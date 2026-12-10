@@ -164,6 +164,8 @@ type QuizSummary {
   currentVersionLabel: String
   questionCount: Int!
   updatedAt: String
+  "True for a \"Bài tập ngoài KCT\" package (no curriculum placement)."
+  offCurriculum: Boolean!
 }
 
 type QuizDraftDocument {

@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class QuizAuthoringService {
 
     private static final String PORTAL_LCMS = "lcms";
+    private static final int MAX_COLLECTION_LABEL_LENGTH = 120;
     private static final String STATUS_DRAFT = "draft";
     private static final int SCHEMA_VERSION = 1;
     private static final int MAX_TITLE_LENGTH = 255; // lms_quizzes.title varchar(255)
@@ -74,6 +75,15 @@ public class QuizAuthoringService {
                 return new CreateQuizResponse(quiz.getId(), quiz.getLatestDraftId(), currentDocVersion(quiz, tenantId));
             }
         }
+        boolean offCurriculum = Boolean.TRUE.equals(request.offCurriculum());
+        if (offCurriculum && (blankToNull(request.subjectId()) != null || blankToNull(request.levelId()) != null
+                || blankToNull(request.categoryId()) != null)) {
+            throw new BadRequestException("Bài tập ngoài KCT không gắn môn, cấp độ hay chủ đề.");
+        }
+        String collectionLabel = offCurriculum ? blankToNull(request.collectionLabel()) : null;
+        if (collectionLabel != null && collectionLabel.length() > MAX_COLLECTION_LABEL_LENGTH) {
+            throw new BadRequestException("collectionLabel must be at most " + MAX_COLLECTION_LABEL_LENGTH + " characters");
+        }
         assessmentCurriculumBridge.validateQuizPlacement(
                 tenantId,
                 request.subjectId(),
@@ -90,6 +100,8 @@ public class QuizAuthoringService {
         quiz.setSubjectId(blankToNull(request.subjectId()));
         quiz.setLevelId(blankToNull(request.levelId()));
         quiz.setCategoryId(blankToNull(request.categoryId()));
+        quiz.setOffCurriculum(offCurriculum);
+        quiz.setCollectionLabel(collectionLabel);
         quiz.setQuestionIds(cleanQuestionIds(request.questionIds()));
         quiz.setStatus(STATUS_DRAFT);
         quiz.setVersion(0);

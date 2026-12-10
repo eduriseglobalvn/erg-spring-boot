@@ -44,7 +44,9 @@ public final class QuizWorkspaceResponses {
             String categoryId,
             String currentVersionLabel,
             int questionCount,
-            String updatedAt
+            String updatedAt,
+            /** "Bài tập ngoài KCT" (BUG-034). */
+            boolean offCurriculum
     ) {
     }
 

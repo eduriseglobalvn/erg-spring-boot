@@ -39,8 +39,8 @@ public class LmsAssignmentService {
     }
 
     /** Quizzes the learner may practise without an assignment (BUG-016). */
-    public List<String> findSelfPracticeQuizIds(String tenantId, String studentId, String academicClassId, String authUserId) {
-        return repository.findSelfPracticeQuizIds(tenantId, studentId, academicClassId, authUserId);
+    public List<String> findSelfPracticeQuizIds(String tenantId, String academicClassId) {
+        return repository.findSelfPracticeQuizIds(tenantId, academicClassId);
     }
 
     public Page<Assignment> findStudentAssignments(

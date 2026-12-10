@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.lcms;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -111,5 +112,21 @@ class LcmsOperationsTest {
         assertThat(operations.commitMedia("tenant-1", commitRequest)).isSameAs(committed);
         verify(media).presign("tenant-1", "user-1", presignRequest);
         verify(media).commit("tenant-1", commitRequest);
+    }
+
+    @Test
+    void aTeacherCannotCreateAnOffCurriculumPackage() {
+        QuizAuthoringService authoring = mock(QuizAuthoringService.class);
+        com.erg.ergspringboot.lcms.quiz.authoring.TeacherQuizOwnership ownership =
+                mock(com.erg.ergspringboot.lcms.quiz.authoring.TeacherQuizOwnership.class);
+        when(ownership.callerIsTeacher()).thenReturn(true);
+        LcmsCommandUseCase commands = new LcmsCommandUseCase(mock(QuestionBankAuthoringService.class), authoring,
+                mock(QuizDraftService.class), mock(QuizPublishService.class), mock(MediaService.class),
+                mock(PortableQuizBundleService.class), ownership);
+
+        assertThatThrownBy(() -> commands.createQuiz("tenant-1", "teacher-1", null, new CreateQuizRequest(
+                "IC3", null, "train", null, null, null, java.util.List.of(), null, true, "IC3")))
+                .isInstanceOf(com.erg.ergspringboot.exception.ForbiddenException.class);
+        org.mockito.Mockito.verifyNoInteractions(authoring);
     }
 }

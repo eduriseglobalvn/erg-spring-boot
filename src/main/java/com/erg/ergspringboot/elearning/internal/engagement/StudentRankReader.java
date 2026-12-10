@@ -9,6 +9,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankMoveResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankSeasonResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeCatalogResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticePartResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeQuizResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
@@ -16,12 +17,14 @@ import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.State;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
+import com.erg.ergspringboot.lms.SelfPracticeParts;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -169,8 +172,9 @@ public class StudentRankReader {
     }
 
     /**
-     * Quizzes the learner may redo on their own (any visible training assignment of theirs, never one a test uses), with the
-     * XP per correct answer of their tier, the daily cap and what they earned from self-practice today (Vietnam day).
+     * "Tự ôn" (BUG-035): the system-bank quizzes of the learner's class curriculum, each cut into parts of at most 30 questions
+     * with the learner's best percent per part, plus the XP per correct answer of their tier, the 1000 XP daily cap and what
+     * they earned from self-practice today (Vietnam day).
      */
     @Transactional(readOnly = true)
     public SelfPracticeCatalogResponse selfPracticeCatalog(String tenantId, String userId) {
@@ -184,18 +188,59 @@ public class StudentRankReader {
                   and cast(at at time zone 'Asia/Ho_Chi_Minh' as date) = cast(now() at time zone 'Asia/Ho_Chi_Minh' as date)
                 """, key, Integer.class);
         List<String> ids = assignments.selfPracticeQuizIds(tenantId, student.toStudent(tenantId));
-        List<SelfPracticeQuizResponse> quizzes = ids.isEmpty() ? List.of() : jdbc.query("""
-                select q.id, q.title, s.name as subject_name, t.name as topic_name,
-                       case when jsonb_typeof(q.question_ids) = 'array' then jsonb_array_length(q.question_ids) else 0 end as questions
+        if (ids.isEmpty()) {
+            return new SelfPracticeCatalogResponse(RankEngine.practiceXpPerCorrect(state.tier()), RankEngine.PRACTICE_DAILY_CAP,
+                    earned == null ? 0 : earned, List.of());
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("ids", ids);
+        // quizId -> part -> best percent; a pre-BUG-035 attempt (no part) was the whole quiz: key 0.
+        Map<String, Map<Integer, Double>> best = new HashMap<>();
+        jdbc.query("""
+                select quiz_id, coalesce(cast(policy_snapshot ->> 'part' as integer), 0) as part, max(percent) as best
+                from lms_attempts
+                where tenant_id = :t and student_id = :s and assignment_id is null and quiz_id in (:ids) and submitted_at is not null
+                group by 1, 2
+                """, params, (ResultSet rs) -> {
+            best.computeIfAbsent(rs.getString("quiz_id"), k -> new HashMap<>()).put(rs.getInt("part"), rs.getDouble("best"));
+        });
+        List<SelfPracticeQuizResponse> quizzes = jdbc.query("""
+                select q.id, q.title, s.name as subject_name, l.name as level_name, t.name as topic_name,
+                       (select count(*) from quiz_version_questions vq where vq.quiz_version_id = v.id) as questions
                 from lms_quizzes q
+                join quiz_versions v on v.tenant_id = q.tenant_id and v.quiz_id = q.id and v.is_active
                 left join curriculum_subjects s on s.tenant_id = q.tenant_id and s.id = q.subject_id
+                left join curriculum_levels l on l.tenant_id = q.tenant_id and l.id = q.level_id
                 left join curriculum_topics t on t.tenant_id = q.tenant_id and t.id = q.category_id
-                where q.tenant_id = :t and q.id in (:ids) and q.deleted_at is null and q.current_version_id is not null
-                order by s.name nulls last, q.title
-                """, new MapSqlParameterSource("t", tenantId).addValue("ids", ids), (rs, n) -> new SelfPracticeQuizResponse(rs.getString("id"),
-                rs.getString("title"), rs.getString("subject_name"), rs.getString("topic_name"), rs.getInt("questions")));
-        return new SelfPracticeCatalogResponse(RankEngine.practiceXpPerCorrect(state.tier()), RankEngine.practiceDailyCap(state.tier()),
+                where q.tenant_id = :t and q.id in (:ids)
+                order by s.name nulls last, l.sort_order, l.name, t.sort_order, t.name, q.title
+                """, params, (rs, n) -> {
+            int questions = rs.getInt("questions");
+            Map<Integer, Double> scores = best.getOrDefault(rs.getString("id"), Map.of());
+            int count = SelfPracticeParts.count(questions);
+            List<SelfPracticePartResponse> parts = new ArrayList<>(count);
+            for (int part = 1; part <= count; part++) {
+                Double score = scores.get(part);
+                if (count == 1 && scores.containsKey(0)) score = Math.max(score == null ? 0 : score, scores.get(0));
+                parts.add(new SelfPracticePartResponse(part, SelfPracticeParts.slice(Collections.nCopies(questions, 0), part).size(), score));
+            }
+            return new SelfPracticeQuizResponse(rs.getString("id"), rs.getString("title"), rs.getString("subject_name"),
+                    rs.getString("level_name"), rs.getString("topic_name"), questions, parts);
+        });
+        return new SelfPracticeCatalogResponse(RankEngine.practiceXpPerCorrect(state.tier()), RankEngine.PRACTICE_DAILY_CAP,
                 earned == null ? 0 : earned, quizzes);
+    }
+
+    /** Runtime question ids of one self-practice part, in version order (the player plays only these); empty when not open. */
+    @Transactional(readOnly = true)
+    public List<String> selfPracticePartQuestionIds(String tenantId, String userId, String quizId, int part) {
+        StudentIdentity student = requireStudent(tenantId, userId);
+        if (!assignments.selfPracticeQuizIds(tenantId, student.toStudent(tenantId)).contains(quizId)) return List.of();
+        List<String> all = jdbc.queryForList("""
+                select vq.runtime_question_id from quiz_version_questions vq
+                join quiz_versions v on v.id = vq.quiz_version_id and v.tenant_id = :t and v.quiz_id = :q and v.is_active
+                order by vq.order_index
+                """, new MapSqlParameterSource("t", tenantId).addValue("q", quizId), String.class);
+        return SelfPracticeParts.slice(all, part);
     }
 
     /** The stored rank of the season; before the sweep writes it, what the roll-over from last season will be. */

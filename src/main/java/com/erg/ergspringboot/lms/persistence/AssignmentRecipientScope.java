@@ -76,27 +76,31 @@ final class AssignmentRecipientScope {
             """;
 
     /**
-     * Quizzes a learner may practise on their own (BUG-016 "Tự ôn"): every quiz of a visible training assignment that reaches them,
-     * minus any quiz a testing assignment of the tenant uses (a test never becomes open practice). Params tenantId, studentId,
-     * academicClassId, authUserId.
+     * "Tự ôn" from the system bank (BUG-035): published, non-test quizzes placed in the curriculum (subject + Module + topic),
+     * not a teacher's own quiz, for a (subject, Module) the learner's class studies. A class with no allocation falls back
+     * to every placed quiz of the tenant. A quiz any test assignment uses, or a "Bài tập ngoài KCT" package (BUG-034), is
+     * never open for practice.
+     * Params tenantId, academicClassId (null = no class: the fallback).
      */
     static final String SELF_PRACTICE_QUIZ_IDS_SQL = """
-            select practice.quiz_id from (
-                select assignment.quiz_id from lms_assignments assignment
-                where assignment.tenant_id = :tenantId and assignment.kind = 'training' and assignment.quiz_id is not null
-            """ + VISIBLE_TO_LEARNER + """
-                union
-                select resource.quiz_id from lms_assignments assignment
-                join assignment_resources resource on resource.tenant_id = assignment.tenant_id and resource.assignment_id = assignment.id
-                where assignment.tenant_id = :tenantId and assignment.kind = 'training' and resource.quiz_id is not null
-            """ + VISIBLE_TO_LEARNER + """
-            ) practice
-            where not exists (
+            select q.id from lms_quizzes q
+            where q.tenant_id = :tenantId and q.deleted_at is null and coalesce(q.kind, 'train') <> 'test'
+              and (q.portal is null or q.portal <> 'teacher')
+              and not q.off_curriculum
+              and q.subject_id is not null and q.level_id is not null and q.category_id is not null
+              and exists (select 1 from curriculum_topics t where t.tenant_id = q.tenant_id and t.id = q.category_id)
+              and exists (select 1 from quiz_versions v where v.tenant_id = q.tenant_id and v.quiz_id = q.id and v.is_active)
+              and (exists (select 1 from curriculum_class_subject_allocations a
+                           where a.tenant_id = q.tenant_id and a.academic_class_id = :academicClassId
+                             and a.subject_id = q.subject_id and a.level_id = q.level_id)
+                   or not exists (select 1 from curriculum_class_subject_allocations a
+                                  where a.tenant_id = q.tenant_id and a.academic_class_id = :academicClassId and a.level_id is not null))
+              and not exists (
                 select 1 from lms_assignments test
                 where test.tenant_id = :tenantId and test.kind = 'testing'
-                  and (test.quiz_id = practice.quiz_id
+                  and (test.quiz_id = q.id
                        or exists (select 1 from assignment_resources r
-                                  where r.tenant_id = test.tenant_id and r.assignment_id = test.id and r.quiz_id = practice.quiz_id)))
+                                  where r.tenant_id = test.tenant_id and r.assignment_id = test.id and r.quiz_id = q.id)))
             """;
 
     /**
