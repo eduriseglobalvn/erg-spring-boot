@@ -221,7 +221,8 @@ public class LcmsQuizWorkspaceReadService {
                 projection.categoryId(),
                 null,
                 cleanStrings(projection.questionIds()).size(),
-                projection.updatedAt() == null ? null : projection.updatedAt().toString()
+                projection.updatedAt() == null ? null : projection.updatedAt().toString(),
+                Boolean.TRUE.equals(projection.offCurriculum())
         );
     }
 

@@ -181,11 +181,10 @@ public class LmsAssignmentAccessPolicy {
                 blank(authUserId));
     }
 
-    /** Quizzes the learner may practise on their own ("Tự ôn", BUG-016): training quizzes that reached them, never a test's quiz. */
+    /** Quizzes the learner may practise on their own ("Tự ôn", BUG-035): the system bank of their class curriculum, never a test's quiz. */
     public List<String> selfPracticeQuizIds(String tenantId, Student learner) {
         if (learner == null) return List.of();
-        return assignments.findSelfPracticeQuizIds(tenant(tenantId), learner.getId(), blank(learner.getAcademicClassId()),
-                blank(learner.getAuthUserId()));
+        return assignments.findSelfPracticeQuizIds(tenant(tenantId), blank(learner.getAcademicClassId()));
     }
 
     public boolean isReviewer() {
