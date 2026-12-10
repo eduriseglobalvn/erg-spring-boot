@@ -79,6 +79,12 @@ public class StudentDiscussionModerationService {
                 Math.max(1, Math.min(50, size)), true);
     }
 
+    /** The class of a post the moderator may moderate (a teacher reply goes there); outside the scope it is forbidden. */
+    @Transactional(readOnly = true)
+    public String requirePostClass(Moderator moderator, String postId) {
+        return requireTarget(moderator, "POST", postId).classId();
+    }
+
     /** The teacher pins a thread to the top of the class list; unpinning clears it. */
     @Transactional
     public StudentDiscussionPostResponse setPinned(Moderator moderator, String postId, boolean pinned) {
@@ -100,6 +106,7 @@ public class StudentDiscussionModerationService {
                     select count(*) from student_discussion_comments c
                     left join student_discussion_comments parent on parent.id = c.parent_id and parent.tenant_id = c.tenant_id
                     where c.tenant_id = ? and c.id = ? and c.post_id = ? and c.hidden_at is null and parent.hidden_at is null
+                      and c.deleted_at is null
                     """, Integer.class, moderator.tenantId(), accepted, target.id());
             if (count == null || count == 0) throw new ResourceNotFoundException("Reply was not found in the discussion thread.");
         }
@@ -120,9 +127,28 @@ public class StudentDiscussionModerationService {
         return new StudentDiscussionModerationResponse(target.type(), target.id(), hidden, false);
     }
 
+    /**
+     * A post, and the moderator's own comment, are removed with everything under them. Someone else's comment is soft deleted:
+     * the row and its replies stay, and everyone sees "Giáo viên đã xoá bình luận do vi phạm" in its place.
+     */
     @Transactional
     public StudentDiscussionModerationResponse delete(Moderator moderator, String targetType, String targetId) {
         Target target = requireTarget(moderator, targetType, targetId);
+        if ("COMMENT".equals(target.type()) && !moderator.userId().equals(jdbc.queryForObject(
+                "select author_id from student_discussion_comments where tenant_id = ? and id = ?",
+                String.class, moderator.tenantId(), target.id()))) {
+            OffsetDateTime now = OffsetDateTime.now();
+            jdbc.update("delete from student_discussion_reactions where tenant_id = ? and target_type = 'COMMENT' and target_id = ?",
+                    moderator.tenantId(), target.id());
+            jdbc.update("update student_discussion_threads set accepted_comment_id = null where tenant_id = ? and accepted_comment_id = ?",
+                    moderator.tenantId(), target.id());
+            jdbc.update("""
+                    update student_discussion_comments set deleted_at = coalesce(deleted_at, ?), deleted_by = coalesce(deleted_by, ?),
+                      updated_at = ? where tenant_id = ? and id = ?
+                    """, now, moderator.userId(), now, moderator.tenantId(), target.id());
+            feeds.evictClass(moderator.tenantId(), target.classId());
+            return new StudentDiscussionModerationResponse(target.type(), target.id(), false, true);
+        }
         // Reactions have no foreign key: drop those of the target and of every comment the cascade removes.
         if ("POST".equals(target.type())) {
             jdbc.update("""

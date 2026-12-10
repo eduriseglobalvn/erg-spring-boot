@@ -218,8 +218,47 @@ class StudentDiscussionModerationIntegrationTest {
                 .thenReturn(List.of(new ClassOptionProjection(classId, null, "Lớp", null, null, "ACTIVE")));
         assertThat(moderation.classes(teacher)).extracting(StudentDiscussionModerationClassResponse::id).containsExactly(classId);
         moderation.delete(teacher, "COMMENT", "s-root");
-        assertThat(jdbc.queryForObject(
-                "select count(*) from student_discussion_comments where post_id = 'post-scope'", Integer.class)).isZero();
+
+        // A student's comment is soft deleted: the row and its reply stay, everyone sees the placeholder instead of the text.
+        assertThat(jdbc.queryForObject("select deleted_by from student_discussion_comments where id = 's-root'", String.class))
+                .isEqualTo(TEACHER_USER);
+        StudentDiscussionCommentResponse forStudent = post(studentFeed(), "post-scope").comments().getFirst();
+        assertThat(forStudent.deleted()).isTrue();
+        assertThat(forStudent.content()).isNull();
+        assertThat(forStudent.replies()).extracting(StudentDiscussionCommentResponse::id).containsExactly("s-child");
+        assertThat(moderation.feed(teacher, classId, 0, 50).items().stream()
+                .filter(p -> p.id().equals("post-scope")).findFirst().orElseThrow().comments().getFirst().deleted()).isTrue();
+        assertThatThrownBy(() -> studentService().reply(new ReplyCommand(
+                tenantId, STUDENT_USER, "reply-deleted", "post-scope", "s-root", "x", List.of())))
+                .hasMessageContaining("Parent comment was not found");
+    }
+
+    @Test
+    void teacherRepliesInClassesTheyTeachAndDeletesTheirOwnReplyOutright() {
+        insertPost("post-teacher");
+        insertComment("t-root", "post-teacher", null);
+        insertComment("t-child", "post-teacher", "t-root");
+        Moderator teacher = new Moderator(tenantId, TEACHER_USER, false);
+        StudentDiscussionModerationService moderation = moderationService();
+
+        when(classrooms.findTeacherClassOptions(tenantId, TEACHER_USER)).thenReturn(List.of());
+        assertThatThrownBy(() -> moderation.requirePostClass(teacher, "post-teacher")).isInstanceOf(ForbiddenException.class);
+
+        when(classrooms.findTeacherClassOptions(tenantId, TEACHER_USER))
+                .thenReturn(List.of(new ClassOptionProjection(classId, null, "Lớp", null, null, "ACTIVE")));
+        String postClass = moderation.requirePostClass(teacher, "post-teacher");
+        ReplyCommand command = new ReplyCommand(tenantId, TEACHER_USER, "teacher-reply", "post-teacher", "t-child", "Cô trả lời", List.of());
+        StudentDiscussionCommentResponse reply = studentService().replyInClass(command, postClass);
+
+        assertThat(postClass).isEqualTo(classId);
+        assertThat(reply.parentId()).isEqualTo("t-root");
+        assertThat(reply.authorId()).isEqualTo(TEACHER_USER);
+        assertThat(studentService().replyInClass(command, postClass).id()).isEqualTo(reply.id());
+        assertThat(post(studentFeed(), "post-teacher").comments().getFirst().replies())
+                .extracting(StudentDiscussionCommentResponse::id).contains(reply.id());
+
+        moderation.delete(teacher, "COMMENT", reply.id());
+        assertThat(jdbc.queryForObject("select count(*) from student_discussion_comments where id = ?", Integer.class, reply.id())).isZero();
     }
 
     @Test

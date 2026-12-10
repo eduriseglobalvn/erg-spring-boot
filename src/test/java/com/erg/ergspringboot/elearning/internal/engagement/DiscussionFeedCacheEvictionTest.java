@@ -135,7 +135,7 @@ class DiscussionFeedCacheEvictionTest {
         var snapshotValue = new DiscussionFeedSnapshot(
                 List.of(new DiscussionFeedSnapshot.Post("p1", "u1", "An", "class-1", "6A1", "Tiêu đề", "Nội dung", OffsetDateTime.parse("2026-01-02T03:04:05Z"),
                         "[]", null, false, null, true, null)),
-                List.of(new DiscussionFeedSnapshot.Comment("c1", "p1", null, "u2", "Bình", "Ok", OffsetDateTime.parse("2026-01-02T03:04:05Z"), "[]", false)),
+                List.of(new DiscussionFeedSnapshot.Comment("c1", "p1", null, "u2", "Bình", "Ok", OffsetDateTime.parse("2026-01-02T03:04:05Z"), "[]", false, false)),
                 List.of(new DiscussionFeedSnapshot.ReactionCount("POST", "p1", "like", 3)),
                 Map.of("p1", 5), Map.of("p1", 2), Map.of("c1", 3), 7);
         assertThat(codec.decode(descriptor, codec.encode(descriptor, snapshotValue).bytes())).isEqualTo(snapshotValue);
