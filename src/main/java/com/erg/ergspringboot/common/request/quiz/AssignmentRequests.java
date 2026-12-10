@@ -27,8 +27,29 @@ public final class AssignmentRequests {
             String teacherNote,
             Boolean offlineAllowed,
             /** "training" or "testing"; absent means the kind of the (first) quiz. */
-            String kind
+            String kind,
+            /** How many separate assignments to create ("Số lần giao", 1..20); absent means 1. Named "(1)".."(n)" when > 1. */
+            Integer copies
     ) {
+        public CreateAssignmentRequest(
+                String title,
+                List<String> quizIds,
+                String recipientMode,
+                String classId,
+                String groupId,
+                List<String> studentIds,
+                OffsetDateTime startAt,
+                OffsetDateTime dueAt,
+                Integer attemptLimit,
+                Integer maxDurationMinutes,
+                String teacherNote,
+                Boolean offlineAllowed,
+                String kind
+        ) {
+            this(title, quizIds, recipientMode, classId, groupId, studentIds, startAt, dueAt,
+                    attemptLimit, maxDurationMinutes, teacherNote, offlineAllowed, kind, null);
+        }
+
         public CreateAssignmentRequest(
                 String title,
                 List<String> quizIds,
