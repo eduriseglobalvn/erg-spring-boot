@@ -10317,6 +10317,10 @@
           "classId": {
             "type": "string"
           },
+          "copies": {
+            "format": "int32",
+            "type": "integer"
+          },
           "dueAt": {
             "format": "date-time",
             "type": "string"
@@ -29632,6 +29636,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "purgeResults",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
             }
           }
         ],

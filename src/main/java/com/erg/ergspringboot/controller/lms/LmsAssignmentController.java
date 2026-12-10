@@ -94,9 +94,10 @@ public class LmsAssignmentController {
 
     @DeleteMapping("/api/v1/lms/assignments/{assignmentId}")
     @LmsAssignmentDelete
-    public ApiResponse<Void> delete(@PathVariable String assignmentId, HttpServletRequest request) {
+    public ApiResponse<Void> delete(@PathVariable String assignmentId,
+            @RequestParam(defaultValue = "false") boolean purgeResults, HttpServletRequest request) {
         UserAccessContext access = UserAccessContext.from(request);
-        operations.deleteAssignment(access, assignmentId);
+        operations.deleteAssignment(access, assignmentId, purgeResults);
         return ok("Assignment deleted", null, request);
     }
 

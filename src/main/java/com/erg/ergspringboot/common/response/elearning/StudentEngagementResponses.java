@@ -62,7 +62,9 @@ public final class StudentEngagementResponses {
             List<StudentDiscussionCommentResponse> replies,
             boolean hidden,
             int replyCount,
-            boolean hasMoreReplies
+            boolean hasMoreReplies,
+            /** A teacher deleted it: content is null and clients show the placeholder line. */
+            boolean deleted
     ) {
     }
 
@@ -223,6 +225,11 @@ public final class StudentEngagementResponses {
 
     /** bestPercent: the learner's best submitted percent on this part, null before the first hand-in. */
     public record SelfPracticePartResponse(int part, int questionCount, Double bestPercent) {
+    }
+
+    /** BUG-050 admin row: a curriculum topic, its Tự ôn bank questions and parts, and whether students see it in Tự ôn. */
+    public record SelfPracticeTopicResponse(String subjectId, String subjectName, String levelId, String levelName, String topicId,
+                                            String topicName, int questionCount, int partCount, boolean visible) {
     }
 
     public record RankReasonCountResponse(String reason, int count, int delta) {

@@ -459,6 +459,24 @@ class LmsAssignmentCommandServiceTest {
     }
 
     @Test
+    void deleteWithPurgeDropsTheAttemptsThenTheAssignment() {
+        Assignment assignment = new Assignment();
+        assignment.setId("assignment-9");
+        assignment.setTenantId("tenant-a");
+        assignment.setAcademicClassId("class-1");
+        when(assignmentRepository.findById("assignment-9")).thenReturn(Optional.of(assignment));
+        var attempts = org.mockito.Mockito.mock(com.erg.ergspringboot.lms.persistence.AttemptRepository.class);
+        when(attempts.existsByTenantIdAndAssignmentId("tenant-a", "assignment-9")).thenReturn(true);
+        service.setAttemptRepository(attempts);
+
+        service.delete(admin, "assignment-9", true);
+
+        var order = org.mockito.Mockito.inOrder(attempts, assignmentRepository);
+        order.verify(attempts).deleteAllOfAssignment("tenant-a", "assignment-9");
+        order.verify(assignmentRepository).delete(assignment);
+    }
+
+    @Test
     void createRejectsRecipientsOutsideTheCallerScope() {
         when(studentRepository.findByTenantIdAndAcademicClassIdOrderByFullNameAsc("tenant-a", "class-9a2"))
                 .thenReturn(List.of(student("s1", "class-9a2")));

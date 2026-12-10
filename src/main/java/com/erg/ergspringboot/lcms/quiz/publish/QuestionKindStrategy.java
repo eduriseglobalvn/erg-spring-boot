@@ -286,17 +286,17 @@ public enum QuestionKindStrategy {
         @Override
         GradeResult gradeAnswer(Object rawAnswer, Map<String, Object> key, BigDecimal max) {
             List<Map<String, Object>> regions = mapList(key.get("regions"));
-            Double x = doubleValue(answerValue(rawAnswer, "x"));
-            Double y = doubleValue(answerValue(rawAnswer, "y"));
-            if (regions.isEmpty() || x == null || y == null) {
+            List<double[]> points = hotspotPoints(rawAnswer);
+            if (regions.isEmpty() || points.isEmpty()) {
                 return zero();
             }
-            for (Map<String, Object> region : regions) {
-                if (pointInRegion(region, x, y)) {
-                    return new GradeResult(true, false, max, false);
-                }
-            }
-            return zero();
+            // BUG-022: every drawn area is a correct one, so the learner marks each of them (one point per area)
+            // and no point may land outside all areas. A one-area question grades exactly as before.
+            boolean everyPointInside = points.stream()
+                    .allMatch(p -> regions.stream().anyMatch(region -> pointInRegion(region, p[0], p[1])));
+            boolean everyAreaHit = regions.stream()
+                    .allMatch(region -> points.stream().anyMatch(p -> pointInRegion(region, p[0], p[1])));
+            return allOrNothing(everyPointInside && everyAreaHit, max);
         }
     },
 

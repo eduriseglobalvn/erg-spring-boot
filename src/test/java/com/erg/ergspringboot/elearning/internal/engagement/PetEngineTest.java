@@ -63,14 +63,22 @@ class PetEngineTest {
 
     @Test
     void aDayWithOpenWorkAndNoHandInBreaksTheStreakButADayWithoutWorkDoesNot() {
-        State onStreak = new State(10, null, 0, 0, false, 100, 4, D0);
+        State onStreak = new State(5, null, 0, 0, false, 100, 4, D0);
         Result kept = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false)), Set.of());
         assertThat(kept.state().streak()).isEqualTo(5);
-        assertThat(kept.state().warmth()).isEqualTo(12);
+        assertThat(kept.state().warmth()).isEqualTo(7);
 
         Result broken = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false)), Set.of(D0.plusDays(1)));
         assertThat(broken.rows()).hasSize(1);
-        assertThat(broken.state()).extracting(State::warmth, State::streak).containsExactly(11, 1);
+        assertThat(broken.state()).extracting(State::warmth, State::streak).containsExactly(6, 1);
+    }
+
+    @Test
+    void anEggAlreadyPastALoweredHatchHatchesOnTheNextHandInWithoutLosingWarmth() {
+        Result result = PetEngine.run(egg(PetEngine.HATCH + 15), List.of(Event.submit("h", at(1), 9, false, false)), Set.of());
+        assertThat(result.rows().get(0).warmthDelta()).isZero();
+        assertThat(result.state().hatchedAt()).isEqualTo(at(1));
+        assertThat(result.state().warmth()).isEqualTo(PetEngine.HATCH + 15);
     }
 
     @Test

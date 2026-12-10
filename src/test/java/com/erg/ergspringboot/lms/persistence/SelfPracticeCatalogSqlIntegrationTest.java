@@ -43,6 +43,8 @@ class SelfPracticeCatalogSqlIntegrationTest {
                 + " values ('lvl_sp_other', ?, ?, 'SP-OTHER', 'Module khác', 'active', 99, now(), now())", tenant, subject);
         topic("top_sp_a", level);
         topic("top_sp_b", "lvl_sp_other");
+        topic("top_sp_hidden", level);
+        j.update("update curriculum_topics set self_practice_hidden = true where id = 'top_sp_hidden'");
         studiedClass = j.queryForObject("select id from academic_classes order by id limit 1", String.class);
         otherClass = j.queryForObject("select id from academic_classes order by id offset 1 limit 1", String.class);
         j.update("insert into curriculum_class_subject_allocations (id, tenant_id, school_id, academic_year, academic_class_id, subject_id, level_id)"
@@ -54,6 +56,8 @@ class SelfPracticeCatalogSqlIntegrationTest {
         quiz("qz_sp_teacher", subject, level, "top_sp_a", "teacher", true);
         quiz("qz_sp_unpublished", subject, level, "top_sp_a", null, false);
         quiz("qz_sp_no_topic", subject, level, null, null, true);
+        // BUG-050: the admin turned this topic off in "Tự ôn".
+        quiz("qz_sp_hidden", subject, level, "top_sp_hidden", null, true);
         quiz("qz_sp_in_test", subject, level, "top_sp_a", null, true);
         // BUG-034: a "Bài tập ngoài KCT" package is never self-practice, also in the fallback (both tests assert it is absent).
         quiz("qz_sp_off_kct", subject, level, "top_sp_a", null, true);
@@ -70,6 +74,13 @@ class SelfPracticeCatalogSqlIntegrationTest {
     @Test
     void aClassWithoutAllocationsFallsBackToEveryModule() {
         assertThat(catalog(otherClass)).containsExactlyInAnyOrder("qz_sp_studied", "qz_sp_other_module");
+    }
+
+    @Test
+    void aHiddenTopicLeavesTheCatalogButStaysInTheAdminBank() {
+        assertThat(catalog(otherClass)).doesNotContain("qz_sp_hidden");
+        assertThat(jdbc.queryForList(AssignmentRecipientScope.SELF_PRACTICE_BANK_SQL + " and q.id like 'qz_sp_%'",
+                Map.of("tenantId", tenant), String.class)).contains("qz_sp_hidden", "qz_sp_studied", "qz_sp_other_module");
     }
 
     private static java.util.List<String> catalog(String academicClassId) {

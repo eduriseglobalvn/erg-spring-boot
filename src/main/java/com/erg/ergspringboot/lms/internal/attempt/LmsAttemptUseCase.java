@@ -181,8 +181,7 @@ public class LmsAttemptUseCase {
             if (partSize == 0) throw new BadRequestException("self-practice part does not exist");
             attempt.setTotalQuestions(partSize);
         }
-        attempt.setClassId(blank(assignment.getAcademicClassId()) == null && learner != null
-                ? learner.getAcademicClassId() : assignment.getAcademicClassId());
+        attempt.setClassId(attemptClass(assignment, learner == null ? null : learner.getAcademicClassId()));
         attempt.setLastActiveAt(now);
         Attempt saved;
         try {
@@ -299,7 +298,7 @@ public class LmsAttemptUseCase {
         Attempt attempt = factory.newAttempt(tenant, student.getId(), new StartAttemptRequest(assignment.getId(), pkg.getQuizId(),
                 pkg.getId(), pkg.getContentHash()), assignment,
                 QuizStartInfo.of(quizzes.findByTenantIdAndId(tenant, pkg.getQuizId()).orElse(null), pkg), now, key);
-        attempt.setClassId(blank(assignment.getAcademicClassId()) == null ? student.getAcademicClassId() : assignment.getAcademicClassId());
+        attempt.setClassId(attemptClass(assignment, student.getAcademicClassId()));
         attempt.setSubmitIdempotencyKey(key); attempt.setClient(clientMeta);
         Map<String, AttemptAnswer> stored = new LinkedHashMap<>(); answers.forEach((qid, value) -> stored.put(qid, answer(qid, value, Map.of(), now)));
         boolean late = deadlines.effectiveDeadline(attempt, assignment) instanceof OffsetDateTime deadline && now.isAfter(deadline);
@@ -476,6 +475,16 @@ public class LmsAttemptUseCase {
     private String tenant(String value) { return AuthenticatedTenant.require(value); }
     private OffsetDateTime now() { return OffsetDateTime.now(clock); }
     private String blank(String value) { return value == null || value.isBlank() ? null : value.trim(); }
+    /**
+     * The class an attempt counts for: the assignment's class for class homework; the learner's own class for class-less,
+     * group and students homework, whose recipients can sit in other classes than the first one (BUG-033).
+     */
+    static String attemptClass(Assignment assignment, String learnerClassId) {
+        String assignmentClass = assignment.getAcademicClassId() == null || assignment.getAcademicClassId().isBlank() ? null : assignment.getAcademicClassId();
+        String mode = assignment.getRecipientMode() == null ? "class" : assignment.getRecipientMode().trim();
+        boolean ownClass = assignmentClass == null || (!"class".equalsIgnoreCase(mode) && learnerClassId != null && !learnerClassId.isBlank());
+        return ownClass ? learnerClassId : assignmentClass;
+    }
     private <T> List<T> list(List<T> value) { return value == null ? List.of() : value; }
     private static <K,V> Map<K,V> map(Map<K,V> value) { return value == null ? Map.of() : value; }
 }
