@@ -141,7 +141,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                           select recipient.assignmentId from AssignmentRecipient recipient
                           where recipient.tenantId = :tenantId and recipient.classId = :academicClassId))
                       and (:status is null or lower(assignment.status) = :status)
-                    order by assignment.dueAt asc nulls last, assignment.createdAt desc
+                    order by assignment.createdAt desc, assignment.id desc
                     """,
             countQuery = """
                     select count(assignment.id)
@@ -181,7 +181,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                     where assignment.tenantId = :tenantId
                       and assignment.assignedBy = :assignedBy
                       and (:status is null or lower(assignment.status) = :status)
-                    order by assignment.createdAt desc
+                    order by assignment.createdAt desc, assignment.id desc
                     """,
             countQuery = """
                     select count(assignment.id)
