@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Propagation;
 public class StudentRankJob {
 
     static final String JOB_NAME = "student-rank-lp";
-    /** xp-v5: V226 emptied the ledger for the 10/12/2026 rules (retry XP, self-study XP, no series below bk); the replay rebuilds it. */
+    /** xp-v5: V227 emptied the ledger for the 10/12/2026 rules (retry XP, self-study XP, no series below bk); the replay rebuilds it. */
     static final String REPLAY = "xp-v5";
     /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
     static final int SWEEP_DAYS = 7;

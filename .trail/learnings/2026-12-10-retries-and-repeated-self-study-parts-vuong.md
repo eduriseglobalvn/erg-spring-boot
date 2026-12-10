@@ -29,4 +29,4 @@ touches:
 - Step-farming is bounded, not zero: scoring 1/10, 2/10, ... 10/10 earns a retry each time. Tighten to "improvement only" if the owner asks.
 - A replay re-creates promotion moves; append() only drops the manual frame choice when a promotion unlocked a frame never reached before, otherwise every rebuild would reset frame choices.
 
-In the code: RankEngine.retryXp/practiceXp/move (SERIES_FROM), StudentRankService.REDOS/PRACTICES/factKey, V226__student_rank_xp_retry_rules.sql (attempt_id + unique index), StudentRankJob.REPLAY = "xp-v5".
+In the code: RankEngine.retryXp/practiceXp/move (SERIES_FROM), StudentRankService.REDOS/PRACTICES/factKey, V227__student_rank_xp_retry_rules.sql (attempt_id + unique index), StudentRankJob.REPLAY = "xp-v5".
