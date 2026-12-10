@@ -62,7 +62,9 @@ public final class StudentEngagementResponses {
             List<StudentDiscussionCommentResponse> replies,
             boolean hidden,
             int replyCount,
-            boolean hasMoreReplies
+            boolean hasMoreReplies,
+            /** A teacher deleted it: content is null and clients show the placeholder line. */
+            boolean deleted
     ) {
     }
 

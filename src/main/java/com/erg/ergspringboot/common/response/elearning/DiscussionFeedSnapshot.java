@@ -17,7 +17,7 @@ public record DiscussionFeedSnapshot(List<Post> posts, List<Comment> comments, L
                        String subject, boolean pinned, String acceptedCommentId) { }
 
     public record Comment(String id, String postId, String parentId, String authorId, String authorName, String content,
-                          OffsetDateTime createdAt, String attachmentIdsJson, boolean hidden) { }
+                          OffsetDateTime createdAt, String attachmentIdsJson, boolean hidden, boolean deleted) { }
 
     /** {@code targetType} is POST or COMMENT. */
     public record ReactionCount(String targetType, String targetId, String reaction, int count) { }
