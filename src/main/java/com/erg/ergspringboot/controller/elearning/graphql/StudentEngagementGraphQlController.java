@@ -3,6 +3,8 @@ package com.erg.ergspringboot.controller.elearning.graphql;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AnnouncementReadResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AssignmentXpPreviewResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeCatalogResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeTopicResponse;
+import com.erg.ergspringboot.curriculum.authorization.CurriculumManage;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassRankStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
@@ -37,6 +39,7 @@ import com.erg.ergspringboot.elearning.authorization.ElearningDashboardRead;
 import com.erg.ergspringboot.elearning.authorization.ElearningDiscussionModerate;
 import com.erg.ergspringboot.elearning.authorization.ElearningDiscussionWriteSelf;
 import com.erg.ergspringboot.elearning.authorization.ElearningLeaderboardManage;
+import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
@@ -48,6 +51,8 @@ import org.springframework.stereotype.Controller;
 
 @Controller
 public class StudentEngagementGraphQlController {
+
+    private static final int MAX_TOPICS_PER_TOGGLE = 5_000;
 
     private final ElearningOperations service;
     private final StudentTierOperations tiers;
@@ -312,6 +317,22 @@ public class StudentEngagementGraphQlController {
     public List<String> selfPracticePartQuestionIds(@Argument String quizId, @Argument int part, @Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
         return tiers.selfPracticePartQuestionIds(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), quizId, part);
+    }
+
+    /** BUG-050: curriculum managers switch topics on or off in the students' Tự ôn for the whole tenant. */
+    @SchemaMapping(typeName = "ElearningQuery", field = "selfPracticeTopics")
+    @CurriculumManage
+    public List<SelfPracticeTopicResponse> selfPracticeTopics(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("curriculum.manage");
+        return tiers.selfPracticeTopics(accessSupport.verifiedTenantId(principal, tenantId));
+    }
+
+    @MutationMapping
+    @CurriculumManage
+    public int setSelfPracticeTopicsVisible(@Argument List<String> topicIds, @Argument boolean visible, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("curriculum.manage");
+        if (topicIds.size() > MAX_TOPICS_PER_TOGGLE) throw new BadRequestException("At most " + MAX_TOPICS_PER_TOGGLE + " topics at once.");
+        return tiers.setSelfPracticeTopicsVisible(accessSupport.verifiedTenantId(principal, tenantId), topicIds, visible);
     }
 
     @SchemaMapping(typeName = "ElearningQuery", field = "assignmentRankChanges")

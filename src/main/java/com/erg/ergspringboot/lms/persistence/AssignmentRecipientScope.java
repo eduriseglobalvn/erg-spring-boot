@@ -76,13 +76,11 @@ final class AssignmentRecipientScope {
             """;
 
     /**
-     * "Tự ôn" from the system bank (BUG-035): published, non-test quizzes placed in the curriculum (subject + Module + topic),
-     * not a teacher's own quiz, for a (subject, Module) the learner's class studies. A class with no allocation falls back
-     * to every placed quiz of the tenant. A quiz any test assignment uses, or a "Bài tập ngoài KCT" package (BUG-034), is
-     * never open for practice.
-     * Params tenantId, academicClassId (null = no class: the fallback).
+     * The system bank "Tự ôn" draws on (BUG-035): published, non-test quizzes placed in the curriculum (subject + Module + topic),
+     * not a teacher's own quiz. A quiz any test assignment uses, or a "Bài tập ngoài KCT" package (BUG-034), is never open for
+     * practice. Ignores the class and the topic switch, so the admin topic screen counts it too (BUG-050). Param tenantId.
      */
-    static final String SELF_PRACTICE_QUIZ_IDS_SQL = """
+    static final String SELF_PRACTICE_BANK_SQL = """
             select q.id from lms_quizzes q
             where q.tenant_id = :tenantId and q.deleted_at is null and coalesce(q.kind, 'train') <> 'test'
               and (q.portal is null or q.portal <> 'teacher')
@@ -90,17 +88,27 @@ final class AssignmentRecipientScope {
               and q.subject_id is not null and q.level_id is not null and q.category_id is not null
               and exists (select 1 from curriculum_topics t where t.tenant_id = q.tenant_id and t.id = q.category_id)
               and exists (select 1 from quiz_versions v where v.tenant_id = q.tenant_id and v.quiz_id = q.id and v.is_active)
-              and (exists (select 1 from curriculum_class_subject_allocations a
-                           where a.tenant_id = q.tenant_id and a.academic_class_id = :academicClassId
-                             and a.subject_id = q.subject_id and a.level_id = q.level_id)
-                   or not exists (select 1 from curriculum_class_subject_allocations a
-                                  where a.tenant_id = q.tenant_id and a.academic_class_id = :academicClassId and a.level_id is not null))
               and not exists (
                 select 1 from lms_assignments test
                 where test.tenant_id = :tenantId and test.kind = 'testing'
                   and (test.quiz_id = q.id
                        or exists (select 1 from assignment_resources r
                                   where r.tenant_id = test.tenant_id and r.assignment_id = test.id and r.quiz_id = q.id)))
+            """;
+
+    /**
+     * "Tự ôn" of one learner: the bank quizzes of a topic the admin left on (BUG-050), for a (subject, Module) the learner's
+     * class studies. A class with no allocation falls back to every bank quiz of the tenant.
+     * Params tenantId, academicClassId (null = no class: the fallback).
+     */
+    static final String SELF_PRACTICE_QUIZ_IDS_SQL = SELF_PRACTICE_BANK_SQL + """
+              and not exists (select 1 from curriculum_topics h
+                              where h.tenant_id = q.tenant_id and h.id = q.category_id and h.self_practice_hidden)
+              and (exists (select 1 from curriculum_class_subject_allocations a
+                           where a.tenant_id = q.tenant_id and a.academic_class_id = :academicClassId
+                             and a.subject_id = q.subject_id and a.level_id = q.level_id)
+                   or not exists (select 1 from curriculum_class_subject_allocations a
+                                  where a.tenant_id = q.tenant_id and a.academic_class_id = :academicClassId and a.level_id is not null))
             """;
 
     /**
