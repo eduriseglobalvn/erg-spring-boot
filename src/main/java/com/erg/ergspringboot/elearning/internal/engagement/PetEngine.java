@@ -8,22 +8,24 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The student PET (PET v2 boards 08/12/2026), pure. Each graded hand-in warms the egg +1 degree (an assignment counts once) and
- * each day that keeps the hand-in streak +1 more; a MISSED cools it -1. At {@link #HATCH} it hatches; then the same hand-ins and
- * streak days each grow the PET +1 through six stages, each with an LP bonus on positive SUBMIT deltas. A MISSED makes the hatched
+ * The student PET, pure (owner's rules 11/12/2026). A graded hand-in scoring above {@link #GOOD_ABOVE} fills one step of the egg's
+ * bar (an assignment counts once, its first hand-in); a MISSED or a streak day changes nothing on the egg. At {@link #HATCH} steps
+ * it hatches; then each hand-in grows the PET by its score x 2 EXP through six stages, each with an LP bonus on positive SUBMIT
+ * deltas. Streak days are still counted (STREAK rows) but give nothing. A MISSED makes the hatched
  * PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops that much at the end of
  * each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after {@link #LEAVE_AFTER_DAYS}
  * such days at 0 the PET leaves (StudentPetService). Seeds come from on-time hand-ins and feed the PET, without growth.
  */
 final class PetEngine {
 
-    /** Owner 09/12/2026: 50 was too slow (about 25 days of daily hand-ins), hatch five times faster. */
+    /** Steps of a common egg's bar; rarer eggs get longer bars once the egg shop exists. */
     static final int HATCH = 10;
-    static final List<Integer> STAGE_FROM = List.of(0, 40, 140, 340, 640, 1040);
+    /** A hand-in fills a step only above this score out of 10 ("trên 80%"). */
+    static final double GOOD_ABOVE = 8;
+    static final List<Integer> STAGE_FROM = List.of(0, 200, 600, 1400, 2800, 5000);
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
-    /** The 20 species of the "PET · trứng và 20 loài" board. */
-    static final Set<String> SPECIES = Set.of("owl", "pig", "cat", "dog", "rabbit", "panda", "fox", "penguin", "hamster", "turtle",
-            "koala", "tiger", "elephant", "lion", "monkey", "bear", "deer", "frog", "duck", "dragon");
+    /** The four common species of the 3D set (V229 maps the old 20); the rarer 14 come from eggs once the shop exists. */
+    static final Set<String> STARTER = Set.of("cu", "meo", "tho", "shiba");
     static final Duration EARLY_WITHIN = Duration.ofHours(24);
     static final int FEED_FULLNESS = 25;
     static final int HUNGER_PER_DAY = 20;
@@ -116,8 +118,7 @@ final class PetEngine {
                     kept ? state.streak() + 1 : 1, day);
             if (!kept) continue;
             Event streak = new Event(null, "STREAK", event.at(), 0, false, false);
-            Row streakRow = state.hatched() ? new Row(streak, 0, 1, 0, 0, state.streak())
-                    : new Row(streak, warmUp(state), 0, 0, 0, state.streak());
+            Row streakRow = new Row(streak, 0, 0, 0, 0, state.streak());
             rows.add(streakRow);
             state = next(state, streakRow);
         }
@@ -135,9 +136,9 @@ final class PetEngine {
                 state.streak(), state.streakDay());
     }
 
-    /** +1 up to HATCH; never negative, so an egg already past a lowered HATCH just hatches at its current warmth. */
-    private static int warmUp(State state) {
-        return Math.max(0, Math.min(1, HATCH - state.warmth()));
+    /** A hand-in's EXP: its score out of 10, times 2 (0 to 20). */
+    static int exp(double score10) {
+        return (int) Math.round(Math.max(0, Math.min(10, score10)) * 2);
     }
 
     /** One event's deltas; the bonus is the PET's before the event, so the hand-in that clears sadness gets none. */
@@ -145,11 +146,9 @@ final class PetEngine {
         boolean submit = "SUBMIT".equals(event.kind());
         boolean good = submit && event.score10() >= 8;
         int seeds = submit && !event.late() ? 1 + (good ? 1 : 0) + (event.early() ? 1 : 0) : 0;
-        if (!state.hatched()) {
-            if (!submit) return new Row(event, -Math.min(1, state.warmth()), 0, seeds, 0, 0);
-            return new Row(event, warmUp(state), 0, seeds, 0, 0);
-        }
         if (!submit) return new Row(event, 0, 0, 0, 0, 0);
-        return new Row(event, 0, 1, seeds, bonusPct(state), 0);
+        // An egg already at or past HATCH (older rules) hatches on any hand-in without gaining a step.
+        if (!state.hatched()) return new Row(event, event.score10() > GOOD_ABOVE && state.warmth() < HATCH ? 1 : 0, 0, seeds, 0, 0);
+        return new Row(event, 0, exp(event.score10()), seeds, bonusPct(state), 0);
     }
 }

@@ -165,15 +165,15 @@ public class StudentPetService {
         return read(tenantId, studentId);
     }
 
-    /** Once, after the hatch. */
+    /** Once after the hatch, or again after V229 cleared a species without a 3D counterpart (the name then stays unless a new one comes). */
     @Transactional
     public StudentPetResponse choose(String tenantId, String userId, String species, String name) {
         String studentId = requireStudent(tenantId, userId);
-        if (species == null || !PetEngine.SPECIES.contains(species)) throw new BadRequestException("Unknown PET species.");
+        if (species == null || !PetEngine.STARTER.contains(species)) throw new BadRequestException("Unknown PET species.");
         String trimmed = name == null || name.isBlank() ? null : name.strip();
         if (trimmed != null && trimmed.length() > NAME_MAX) throw new BadRequestException("The PET name is too long.");
         int updated = jdbc.update("""
-                update student_pet set species = :species, name = :name, updated_at = now()
+                update student_pet set species = :species, name = coalesce(cast(:name as varchar), name), updated_at = now()
                 where tenant_id = :t and student_id = :s and hatched_at is not null and species is null
                 """,
                 new MapSqlParameterSource(key(tenantId, studentId).getValues()).addValue("species", species).addValue("name", trimmed));
