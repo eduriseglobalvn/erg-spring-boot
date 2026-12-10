@@ -18,9 +18,6 @@ public class ErgAuthProperties {
     private String bffTenantId = "erg";
 
     @Valid
-    private final RapidSessionReplacement rapidSessionReplacement = new RapidSessionReplacement();
-
-    @Valid
     private final LoginRateLimit loginRateLimit = new LoginRateLimit();
 
     /** Wrong passwords per account inside {@link #failedLoginWindow} before the account is locked. */
@@ -38,6 +35,26 @@ public class ErgAuthProperties {
     /** Password of a new student account, and what a teacher's reset returns it to (owner rule 21/11/2026). */
     @jakarta.validation.constraints.Size(min = 6, max = 128)
     private String studentDefaultPassword = "erg2026";
+
+    /** Devices a student may have signed in at once; one more needs the class teacher (BUG-056). */
+    @Min(1)
+    @Max(50)
+    private int studentDeviceLimit = 4;
+
+    /** Devices a staff account keeps signed in; one more signs out the least recently used (BUG-057). */
+    @Min(1)
+    @Max(50)
+    private int staffDeviceLimit = 5;
+
+    /** A student device that has not refreshed its session for this long no longer holds a slot. */
+    private java.time.Duration deviceIdleTimeout = java.time.Duration.ofHours(2);
+
+    public int getStudentDeviceLimit() { return studentDeviceLimit; }
+    public void setStudentDeviceLimit(int studentDeviceLimit) { this.studentDeviceLimit = studentDeviceLimit; }
+    public int getStaffDeviceLimit() { return staffDeviceLimit; }
+    public void setStaffDeviceLimit(int staffDeviceLimit) { this.staffDeviceLimit = staffDeviceLimit; }
+    public java.time.Duration getDeviceIdleTimeout() { return deviceIdleTimeout; }
+    public void setDeviceIdleTimeout(java.time.Duration deviceIdleTimeout) { this.deviceIdleTimeout = deviceIdleTimeout; }
 
     public String getStudentDefaultPassword() { return studentDefaultPassword; }
     public void setStudentDefaultPassword(String studentDefaultPassword) { this.studentDefaultPassword = studentDefaultPassword; }
@@ -74,10 +91,6 @@ public class ErgAuthProperties {
         this.bffTenantId = bffTenantId == null ? "" : bffTenantId.trim();
     }
 
-    public RapidSessionReplacement getRapidSessionReplacement() {
-        return rapidSessionReplacement;
-    }
-
     public LoginRateLimit getLoginRateLimit() {
         return loginRateLimit;
     }
@@ -85,20 +98,6 @@ public class ErgAuthProperties {
     @AssertTrue(message = "erg.auth.bff-tenant-id must not be blank")
     public boolean isBffTenantIdValid() {
         return bffTenantId != null && !bffTenantId.isBlank();
-    }
-
-    public static final class RapidSessionReplacement {
-        @Min(1)
-        @Max(100)
-        private int threshold = 5;
-        @Min(1)
-        @Max(1440)
-        private long windowMinutes = 10;
-
-        public int getThreshold() { return threshold; }
-        public void setThreshold(int threshold) { this.threshold = threshold; }
-        public long getWindowMinutes() { return windowMinutes; }
-        public void setWindowMinutes(long windowMinutes) { this.windowMinutes = windowMinutes; }
     }
 
     public static final class LoginRateLimit {

@@ -97,6 +97,21 @@ class AssignmentProgressRealtimeChannelTest {
     }
 
     @Test
+    void secondDeviceFlagSurvivesTheHandInCounters() {
+        Attempt attempt = new Attempt();
+        attempt.setId("att-dup");
+        attempt.setAssignmentId("asg-1");
+        attempt.setStudentId("stu-1");
+
+        channel.otherDeviceOpened(attempt);
+        channel.integrityReported(attempt, List.of(Map.of("type", "integrity_summary", "result", Map.of("focusLostCount", 3))));
+        channel.otherDeviceOpened(attempt);
+
+        assertThat(activity.rows.get("att-dup").integrity())
+                .containsEntry("otherDeviceCount", 2).containsEntry("focusLostCount", 3);
+    }
+
+    @Test
     void callerWithoutTheProgressPermissionIsRefusedBeforeAnyRead() {
         when(permissions.isAllowedAny(any(), any(String[].class))).thenReturn(false);
 

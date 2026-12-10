@@ -80,6 +80,10 @@ public class AuthOperations {
         return sessionLifecycle.logoutAll(userId, tenantId);
     }
 
+    public int logoutOthers(String userId, String tenantId, String sessionId) {
+        return sessionLifecycle.logoutOthers(userId, tenantId, sessionId);
+    }
+
     public List<LoginAttemptResponse> loginAttempts(String userId, String email) {
         return securityQueries.loginAttempts(userId, email);
     }

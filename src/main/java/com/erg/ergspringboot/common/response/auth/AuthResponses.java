@@ -99,6 +99,9 @@ public final class AuthResponses {
     ) {
     }
 
+    public record LogoutOthersResponse(int revokedSessions) {
+    }
+
     public record AuthErrorResponse(String code, String message) {
     }
 

@@ -86,7 +86,7 @@ final class StudentDiscussionReader {
             if (kind.equals("MINE")) sql += " and p.author_id = ? ";
             if (kind.equals("UNANSWERED")) {
                 sql += " and not exists (select 1 from student_discussion_comments r where r.tenant_id = p.tenant_id and r.post_id = p.id"
-                        + (includeHidden ? "" : " and r.hidden_at is null") + ") ";
+                        + " and r.deleted_at is null" + (includeHidden ? "" : " and r.hidden_at is null") + ") ";
             }
             return sql;
         }
@@ -113,7 +113,9 @@ final class StudentDiscussionReader {
 
     private static final String COMMENT_SELECT = """
             select c.id, c.post_id, c.parent_id, c.author_id, coalesce(u.full_name, 'Học viên') author_name,
-                   c.content, c.created_at, c.attachment_ids::text, c.hidden_at is not null hidden
+                   case when c.deleted_at is null then c.content end content, c.created_at,
+                   case when c.deleted_at is null then c.attachment_ids::text else '[]' end attachment_ids,
+                   c.hidden_at is not null hidden, c.deleted_at is not null deleted
             from student_discussion_comments c
             left join users u on u.id = c.author_id and u.tenant_id = c.tenant_id
             """;
@@ -237,7 +239,7 @@ final class StudentDiscussionReader {
                 row.id(), row.parentId(), row.authorId(), row.authorName(), initials(row.authorName()), row.content(),
                 row.createdAt(), parseJsonList(row.attachmentIdsJson()), counts.getOrDefault(key, List.of()), viewer.get(key),
                 replies.stream().map(child -> toComment(child, List.of(), 0, counts, viewer)).toList(),
-                row.hidden(), replyTotal, replyTotal > replies.size()
+                row.hidden(), replyTotal, replyTotal > replies.size(), row.deleted()
         );
     }
 
@@ -360,7 +362,8 @@ final class StudentDiscussionReader {
     private Comment mapComment(ResultSet rs, int row) throws SQLException {
         return new Comment(rs.getString("id"), rs.getString("post_id"), rs.getString("parent_id"),
                 rs.getString("author_id"), rs.getString("author_name"), rs.getString("content"),
-                rs.getObject("created_at", OffsetDateTime.class), rs.getString("attachment_ids"), rs.getBoolean("hidden"));
+                rs.getObject("created_at", OffsetDateTime.class), rs.getString("attachment_ids"), rs.getBoolean("hidden"),
+                rs.getBoolean("deleted"));
     }
 
     private List<String> parseJsonList(String value) {

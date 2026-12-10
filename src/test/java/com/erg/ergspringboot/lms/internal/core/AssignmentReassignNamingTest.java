@@ -6,73 +6,70 @@ import com.erg.ergspringboot.lms.persistence.Assignment;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Re-assigning a package to the same class makes a separate, numbered assignment (owner rule 02/12/2026). */
+/** Assignments are named after the topic, numbered "(n)" per target (owner rule 10/12/2026). */
 class AssignmentReassignNamingTest {
+    private static final String TOPIC = "Chủ đề 9: GS6 LV3 - Part 1 (EN)";
 
     @Test
-    void secondAssignRenamesTheFirstToOneAndNamesItselfTwo() {
-        Assignment first = titled("Bài tập 9A9");
-        Assignment next = titled("Bài tập 9A9");
+    void firstEverAssignIsThePlainTopicName() {
+        Assignment next = titled(null);
 
-        AssignmentReassignNaming.applyNumbers(next, List.of(first), next.getTitle());
+        AssignmentReassignNaming.applyNumbers(List.of(next), List.of(), TOPIC);
 
-        assertThat(first.getTitle()).isEqualTo("Bài tập 9A9 1");
-        assertThat(next.getTitle()).isEqualTo("Bài tập 9A9 2");
+        assertThat(next.getTitle()).isEqualTo(TOPIC);
     }
 
     @Test
-    void thirdAssignLeavesEarlierTitlesAndTakesThree() {
-        Assignment first = titled("Bài tập 9A9 1");
-        Assignment second = titled("Bài tập 9A9 2");
-        Assignment next = titled("Bài tập 9A9");
+    void severalCopiesAtOnceAreNumberedFromOne() {
+        Assignment a = titled(null);
+        Assignment b = titled(null);
+        Assignment c = titled(null);
 
-        AssignmentReassignNaming.applyNumbers(next, List.of(first, second), next.getTitle());
+        AssignmentReassignNaming.applyNumbers(List.of(a, b, c), List.of(), TOPIC);
 
-        assertThat(first.getTitle()).isEqualTo("Bài tập 9A9 1");
-        assertThat(second.getTitle()).isEqualTo("Bài tập 9A9 2");
-        assertThat(next.getTitle()).isEqualTo("Bài tập 9A9 3");
+        assertThat(List.of(a.getTitle(), b.getTitle(), c.getTitle()))
+                .containsExactly(TOPIC + " (1)", TOPIC + " (2)", TOPIC + " (3)");
     }
 
     @Test
-    void titleThatEndsInOneIsStillNumbered() {
-        Assignment first = titled("Unit 1");
-        Assignment next = titled("Unit 1");
+    void reassignContinuesAfterThePlainOneAndLeavesItAlone() {
+        Assignment first = titled(TOPIC);
+        Assignment next = titled(null);
 
-        AssignmentReassignNaming.applyNumbers(next, List.of(first), next.getTitle());
+        AssignmentReassignNaming.applyNumbers(List.of(next), List.of(first), TOPIC);
 
-        assertThat(first.getTitle()).isEqualTo("Unit 1 1");
-        assertThat(next.getTitle()).isEqualTo("Unit 1 2");
+        assertThat(first.getTitle()).isEqualTo(TOPIC);
+        assertThat(next.getTitle()).isEqualTo(TOPIC + " (2)");
     }
 
     @Test
-    void aFirstAssignmentTheTeacherRenamedKeepsItsName() {
-        Assignment first = titled("Ôn tập giữa kỳ");
-        Assignment next = titled("Bài tập 9A9");
+    void reassignContinuesAfterTheHighestNumberEvenWithGaps() {
+        Assignment second = titled(TOPIC + " (2)");
+        Assignment fifth = titled(TOPIC + " (5)");
+        Assignment a = titled(null);
+        Assignment b = titled(null);
 
-        AssignmentReassignNaming.applyNumbers(next, List.of(first), next.getTitle());
+        AssignmentReassignNaming.applyNumbers(List.of(a, b), List.of(second, fifth), TOPIC);
 
-        assertThat(first.getTitle()).isEqualTo("Ôn tập giữa kỳ");
-        assertThat(next.getTitle()).isEqualTo("Bài tập 9A9 2");
+        assertThat(a.getTitle()).isEqualTo(TOPIC + " (6)");
+        assertThat(b.getTitle()).isEqualTo(TOPIC + " (7)");
     }
 
     @Test
-    void aNumberLeftByAnArchivedAssignmentIsNotReused() {
-        Assignment second = titled("Bài tập 9A9 2");
-        Assignment next = titled("Bài tập 9A9");
-
-        AssignmentReassignNaming.applyNumbers(next, List.of(second), next.getTitle());
-
-        assertThat(second.getTitle()).isEqualTo("Bài tập 9A9 2");
-        assertThat(next.getTitle()).isEqualTo("Bài tập 9A9 3");
+    void otherNamesDoNotCount() {
+        assertThat(AssignmentReassignNaming.numberOf("Ôn tập giữa kỳ", TOPIC)).isZero();
+        assertThat(AssignmentReassignNaming.numberOf(TOPIC + " 2", TOPIC)).isZero();
+        assertThat(AssignmentReassignNaming.numberOf(TOPIC + " (x)", TOPIC)).isZero();
+        assertThat(AssignmentReassignNaming.numberOf(TOPIC, TOPIC)).isEqualTo(1);
+        assertThat(AssignmentReassignNaming.numberOf(" " + TOPIC + " (12) ", TOPIC)).isEqualTo(12);
     }
 
     @Test
-    void firstEverAssignKeepsItsTitle() {
-        Assignment next = titled("Bài tập 9A9");
-
-        AssignmentReassignNaming.applyNumbers(next, List.of(), next.getTitle());
-
-        assertThat(next.getTitle()).isEqualTo("Bài tập 9A9");
+    void sameTargetIsTheWholeClassOrTheSameStudents() {
+        assertThat(AssignmentReassignNaming.sameTarget(target("class", null), target(null, List.of("s1")))).isTrue();
+        assertThat(AssignmentReassignNaming.sameTarget(target("group", List.of("s1", "s2")), target("group", List.of("s2", "s1")))).isTrue();
+        assertThat(AssignmentReassignNaming.sameTarget(target("group", List.of("s1")), target("group", List.of("s2")))).isFalse();
+        assertThat(AssignmentReassignNaming.sameTarget(target("class", null), target("students", List.of("s1")))).isFalse();
     }
 
     @Test
@@ -93,6 +90,13 @@ class AssignmentReassignNamingTest {
     private static Assignment titled(String title) {
         Assignment assignment = new Assignment();
         assignment.setTitle(title);
+        return assignment;
+    }
+
+    private static Assignment target(String mode, List<String> studentIds) {
+        Assignment assignment = new Assignment();
+        assignment.setRecipientMode(mode);
+        assignment.setStudentIds(studentIds);
         return assignment;
     }
 }

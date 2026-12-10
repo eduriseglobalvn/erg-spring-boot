@@ -113,6 +113,7 @@ public class LmsAssignmentAccessPolicy {
         if (recipients.existsByTenantIdAndAssignmentId(tenantId, assignment.getId())) return false;
         String classId = blank(assignment.getAcademicClassId());
         if (learner != null && classId != null && classId.equals(learner.getAcademicClassId())) return true;
+        if (learner != null && classId != null && recipients.enrolledInClass(tenantId, learner.getId(), classId)) return true;
         // Legacy snapshot, asked in SQL: the jsonb attribute is lazy and the assignment may be detached here.
         return recipients.legacySnapshotNames(assignment.getId(), learner == null ? null : learner.getId(), authUserId);
     }
@@ -185,6 +186,11 @@ public class LmsAssignmentAccessPolicy {
     public List<String> selfPracticeQuizIds(String tenantId, Student learner) {
         if (learner == null) return List.of();
         return assignments.findSelfPracticeQuizIds(tenant(tenantId), blank(learner.getAcademicClassId()));
+    }
+
+    /** Every quiz of the tenant's Tự ôn bank, whatever the class or the topic switch (the admin topic screen, BUG-050). */
+    public List<String> selfPracticeBankQuizIds(String tenantId) {
+        return assignments.findSelfPracticeBankQuizIds(tenant(tenantId));
     }
 
     public boolean isReviewer() {

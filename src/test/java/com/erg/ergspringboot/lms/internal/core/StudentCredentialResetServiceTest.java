@@ -109,6 +109,48 @@ class StudentCredentialResetServiceTest {
         org.junit.jupiter.api.Assertions.assertNotNull(service.reset(schoolStaff, "c1", "stu-1", null, null, null));
     }
 
+    @Test
+    void teacherListsApprovesAndRemovesTheStudentsDevices() {
+        givenStudentInClass("student.workspace.access");
+        com.erg.ergspringboot.users.persistence.auth.AuthDeviceApprovalRepository approvals =
+                mock(com.erg.ergspringboot.users.persistence.auth.AuthDeviceApprovalRepository.class);
+        service.setDeviceApprovalRepository(approvals);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        AuthSession phone = new AuthSession();
+        phone.setDeviceId("phone");
+        phone.setDeviceName("Safari on iPhone");
+        phone.setLastActiveAt(now.minusMinutes(5));
+        phone.setExpiresAt(now.plusHours(8));
+        AuthSession laptop = new AuthSession();
+        laptop.setDeviceId("laptop");
+        laptop.setLastActiveAt(now.minusHours(3));
+        laptop.setExpiresAt(now.plusHours(8));
+        when(sessions.findByUserIdAndTenantIdAndRevokedAtIsNull("u1", "t1")).thenReturn(List.of(phone, laptop));
+        com.erg.ergspringboot.users.persistence.auth.AuthDeviceApproval pending =
+                new com.erg.ergspringboot.users.persistence.auth.AuthDeviceApproval();
+        pending.setDeviceId("tablet");
+        pending.setStatus("PENDING");
+        when(approvals.findByTenantIdAndUserIdOrderByCreatedAtDesc("t1", "u1")).thenReturn(List.of(pending));
+        when(approvals.findByTenantIdAndUserIdAndDeviceId("t1", "u1", "tablet")).thenReturn(Optional.of(pending));
+
+        var listed = service.devices(teacherOf("c1"), "c1", "stu-1");
+        assertEquals(4, listed.limit());
+        assertEquals(List.of("phone:ACTIVE", "laptop:IDLE", "tablet:PENDING"),
+                listed.devices().stream().map(d -> d.deviceId() + ":" + d.status()).toList());
+
+        service.approveDevice(teacherOf("c1"), "c1", "stu-1", "tablet", "req", "1.1.1.1", "ua");
+        assertEquals("APPROVED", pending.getStatus());
+        assertEquals("teacher-1", pending.getDecidedBy());
+        verify(approvals).save(pending);
+
+        service.removeDevice(teacherOf("c1"), "c1", "stu-1", "laptop", "req", "1.1.1.1", "ua");
+        assertEquals("teacher_removed", laptop.getRevokedReason());
+        assertEquals(null, phone.getRevokedAt());
+        verify(sessions).saveAll(List.of(laptop));
+
+        assertThrows(ForbiddenException.class, () -> service.removeDevice(teacherOf("c2"), "c1", "stu-1", "phone", null, null, null));
+    }
+
     private UserAccessContext teacherOf(String classId) {
         return new UserAccessContext("teacher-1", "t1", List.of(), List.of(classId), null, null);
     }

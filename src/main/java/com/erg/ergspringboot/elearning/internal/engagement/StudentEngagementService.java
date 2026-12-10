@@ -112,6 +112,21 @@ public class StudentEngagementService {
         requireText(command.postId(), "postId", 36);
         requireText(command.content(), "content", 4000);
         requirePostInClass(command.tenantId(), command.postId(), student.academicClassId());
+        return insertReply(command, student.academicClassId());
+    }
+
+    /**
+     * A teacher or admin answers in a student thread; the caller has checked that the post belongs to {@code classId}, a class
+     * the moderator may moderate. Same two-level rule, idempotency and follower notice as a student's reply.
+     */
+    @Transactional
+    public StudentDiscussionCommentResponse replyInClass(ReplyCommand command, String classId) {
+        requireText(command.idempotencyKey(), "idempotencyKey", 192);
+        requireText(command.content(), "content", 4000);
+        return insertReply(command, classId);
+    }
+
+    private StudentDiscussionCommentResponse insertReply(ReplyCommand command, String classId) {
         String existing = existingId("student_discussion_comments", command.tenantId(), command.actorUserId(), command.idempotencyKey());
         if (existing != null) return reader.commentById(command.tenantId(), command.actorUserId(), existing);
         String parentId = blank(command.parentCommentId());
@@ -133,7 +148,7 @@ public class StudentEngagementService {
         }
         jdbc.update("update student_discussion_threads set latest_activity_at = ?, updated_at = ? where tenant_id = ? and id = ?",
                 now, now, command.tenantId(), command.postId());
-        feeds.evictClass(command.tenantId(), student.academicClassId());
+        feeds.evictClass(command.tenantId(), classId);
         notifyFollowers(command, id);
         return reader.commentById(command.tenantId(), command.actorUserId(), id);
     }
@@ -254,6 +269,7 @@ public class StudentEngagementService {
                 select coalesce(c.parent_id, c.id) from student_discussion_comments c
                 left join student_discussion_comments parent on parent.id = c.parent_id and parent.tenant_id = c.tenant_id
                 where c.tenant_id = ? and c.id = ? and c.post_id = ? and c.hidden_at is null and parent.hidden_at is null
+                  and c.deleted_at is null
                 """, rs -> rs.next() ? rs.getString(1) : null, tenantId, commentId, postId);
         if (root == null) throw new ResourceNotFoundException("Parent comment was not found in the discussion post.");
         return root;
@@ -269,7 +285,7 @@ public class StudentEngagementService {
                 join student_discussion_threads p on p.id = c.post_id and p.tenant_id = c.tenant_id
                 left join student_discussion_comments parent on parent.id = c.parent_id and parent.tenant_id = c.tenant_id
                 where c.tenant_id = ? and c.id = ? and p.academic_class_id = ?
-                  and c.hidden_at is null and parent.hidden_at is null and p.hidden_at is null
+                  and c.hidden_at is null and parent.hidden_at is null and p.hidden_at is null and c.deleted_at is null
                 """, Integer.class, tenantId, targetId, classId);
         if (count == null || count == 0) throw new ResourceNotFoundException("Discussion comment was not found in the student class.");
     }

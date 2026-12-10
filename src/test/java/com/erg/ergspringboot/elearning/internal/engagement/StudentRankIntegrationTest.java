@@ -88,7 +88,7 @@ class StudentRankIntegrationTest {
         attempt("s-a", "p2", 10, NOW.minusHours(9));
         attempt("s-a", "p3", 9, NOW.minusHours(8));
         attempt("s-a", "x4", 8, NOW.minusMinutes(295)); // late, but inside the 15 minutes before MISSED
-        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a 100% retry: one REDO
+        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a better retry: one REDO (90% of a new, late hand-in)
         for (String a : List.of("p1", "p2", "p3")) attempt("s-b", a, 4, NOW.minusHours(7));
         for (String a : List.of("p1", "p2", "p3")) attempt("s-h", a, 6, NOW.minusHours(7));
         entityManager.flush();
@@ -103,7 +103,8 @@ class StudentRankIntegrationTest {
         StudentRankResponse rank = reader.myRank(TENANT, "usr-s-a");
 
         // From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 +60, p2 +60 -> go 3 / 20, p3 +55 -> 75;
-        // x4 ACCURACY 40 LATE -20 -> 95; the x4 retry at 10/10 is a REDO +10 -> go 2 / 5; m5 MISSED -50 -> go 3 / 75.
+        // x4 ACCURACY 40 LATE -20 -> 95; the x4 retry at 10/10 (also late) is a REDO round((50 - 20) x 0.9) = +27 -> go 2 / 22;
+        // m5 MISSED -50 -> go 3 / 75.
         assertThat(rank.tierKey()).isEqualTo("go");
         assertThat(rank.division()).isEqualTo(3);
         assertThat(rank.lp()).isEqualTo(75);
@@ -113,7 +114,9 @@ class StudentRankIntegrationTest {
         assertThat(rank.recentChanges()).hasSize(6);
         assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -50));
         assertThat(rank.recentChanges().get(0).assignmentTitle()).isEqualTo("Bài m5");
-        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("REDO", 10));
+        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 50),
+                new RankLpReasonResponse("LATE", -20), new RankLpReasonResponse("REDO", -3));
+        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(27);
         assertThat(rank.recentChanges().get(2).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 40), new RankLpReasonResponse("LATE", -20));
         assertThat(rank.recentChanges().get(2).delta()).isEqualTo(20);
         assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 50), new RankLpReasonResponse("ON_TIME", 10));
@@ -204,12 +207,12 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void theEggWarmsFromHandInsAndAHatchedPetAddsItsBonusToTheRank() {
-        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (+1 degree and 2 seeds each, one streak day),
-        // then x4 and m5 MISSED (-1 each).
+    void theEggOnlyFillsFromGoodHandInsAndAHatchedPetAddsItsBonusToTheRank() {
+        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (no step at 4/10, 2 seeds each, one streak day),
+        // then x4 and m5 MISSED (nothing on an egg).
         StudentPetResponse egg = pets.myPet(TENANT, "usr-s-b");
         assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds, StudentPetResponse::streak)
-                .containsExactly(1, false, 6, 1);
+                .containsExactly(0, false, 6, 1);
         assertThat(egg.recent()).hasSize(5);
         assertThat(egg.streakDays()).hasSize(1);
 
@@ -222,16 +225,22 @@ class StudentRankIntegrationTest {
         ranks.recompute(TENANT, "s-a", Instant.now());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
                 String.class, TENANT)).isEqualTo("ACCURACY:50,ON_TIME:10,PET_BONUS:2");
-        // p1-p3, b8 and x4: +1 each (+1 more if the hand-ins span two local days); then m5 MISSED makes it sad and -20% full.
+        // EXP is the first hand-in's score x 2: p1 20, p2 20, p3 18, b8 20 and x4 16; then m5 MISSED makes it sad and -20% full.
         StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
         assertThat(pet).extracting(StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct, StudentPetResponse::seeds,
                 StudentPetResponse::fullness).containsExactly(1, true, 0, 12, 80);
-        assertThat(pet.growth()).isBetween(5, 6);
+        assertThat(pet.growth()).isEqualTo(94);
 
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "robot", null)).hasMessageContaining("species");
-        assertThat(pets.choose(TENANT, "usr-s-a", "owl", "  Cú ").name()).isEqualTo("Cú");
-        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "cat", null)).hasMessageContaining("already");
-        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "cat", null)).hasMessageContaining("not hatched");
+        assertThat(pets.choose(TENANT, "usr-s-a", "cu", "  Cú ").name()).isEqualTo("Cú");
+        // A rarer species cannot be chosen until eggs carry a rarity.
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "ronglua", null)).hasMessageContaining("species");
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "meo", null)).hasMessageContaining("already");
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "meo", null)).hasMessageContaining("not hatched");
+        // A species cleared by V232: choosing again keeps the name.
+        jdbc.update("update student_pet set species = null where tenant_id = ? and student_id = 's-a'", TENANT);
+        assertThat(pets.choose(TENANT, "usr-s-a", "tho", null)).extracting(StudentPetResponse::species, StudentPetResponse::name)
+                .containsExactly("tho", "Cú");
         // A seed: +25% up to 100, no growth.
         StudentPetResponse fed = pets.feed(TENANT, "usr-s-a");
         assertThat(fed).extracting(StudentPetResponse::fullness, StudentPetResponse::seeds, StudentPetResponse::growth)

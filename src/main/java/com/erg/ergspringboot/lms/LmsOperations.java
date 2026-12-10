@@ -88,8 +88,8 @@ public class LmsOperations {
         return assignments.updateRecipients(access, assignmentId, request);
     }
 
-    public void deleteAssignment(UserAccessContext access, String assignmentId) {
-        assignments.delete(access, assignmentId);
+    public void deleteAssignment(UserAccessContext access, String assignmentId, boolean purgeResults) {
+        assignments.delete(access, assignmentId, purgeResults);
     }
 
     public StudentGroupResponse createStudentGroup(String tenantId, String userId, StudentGroupRequest request) {
