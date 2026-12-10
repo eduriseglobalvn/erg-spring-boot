@@ -187,9 +187,10 @@ public class StudentRankReader {
                 where tenant_id = :t and student_id = :s and season_key = :k and kind = 'PRACTICE'
                   and cast(at at time zone 'Asia/Ho_Chi_Minh' as date) = cast(now() at time zone 'Asia/Ho_Chi_Minh' as date)
                 """, key, Integer.class);
+        // shortcut: xpPerCorrect stays 0 (kept for the GraphQL contract): practice XP now scales by correct/total of a part, drop the field with a schema change.
         List<String> ids = assignments.selfPracticeQuizIds(tenantId, student.toStudent(tenantId));
         if (ids.isEmpty()) {
-            return new SelfPracticeCatalogResponse(RankEngine.practiceXpPerCorrect(state.tier()), RankEngine.PRACTICE_DAILY_CAP,
+            return new SelfPracticeCatalogResponse(0, RankEngine.PRACTICE_DAILY_CAP,
                     earned == null ? 0 : earned, List.of());
         }
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("ids", ids);
@@ -226,7 +227,7 @@ public class StudentRankReader {
             return new SelfPracticeQuizResponse(rs.getString("id"), rs.getString("title"), rs.getString("subject_name"),
                     rs.getString("level_name"), rs.getString("topic_name"), questions, parts);
         });
-        return new SelfPracticeCatalogResponse(RankEngine.practiceXpPerCorrect(state.tier()), RankEngine.PRACTICE_DAILY_CAP,
+        return new SelfPracticeCatalogResponse(0, RankEngine.PRACTICE_DAILY_CAP,
                 earned == null ? 0 : earned, quizzes);
     }
 
@@ -258,7 +259,10 @@ public class StudentRankReader {
         return RankEngine.seasonStart(previous);
     }
 
-    /** XP the first hand-in of the assignment can still earn, by RankEngine's rules (the player shows it before the hand-in). */
+    /**
+     * XP the next hand-in of the assignment can still earn, by RankEngine's rules (the player shows it before the hand-in):
+     * a first hand-in in full, a retry 90% of it and only when it beats the best score ({@code counts} = first hand-in).
+     */
     @Transactional(readOnly = true)
     public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
@@ -277,7 +281,8 @@ public class StudentRankReader {
         return new AssignmentXpPreviewResponse(!facts.handedIn(), RankEngine.ACCURACY_XP, RankEngine.SPEED_XP,
                 (int) Math.round(RankEngine.SPEED_MIN_ACCURACY * 100), facts.limit(), (int) RankEngine.EXPECTED_PER_QUESTION.toSeconds(),
                 deadlineXp, facts.dueAt() == null ? null : facts.dueAt().atZoneSameInstant(LeaderboardXp.ZONE).toOffsetDateTime().toString(),
-                facts.handedIn() ? 0 : RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + deadlineXp);
+                facts.handedIn() ? RankEngine.retryXp(RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + deadlineXp)
+                        : RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + deadlineXp);
     }
 
     /** The viewer's ledger rows of one assignment this season (SUBMIT, MISSED, REDO), newest first: the result screen's XP breakdown. */
