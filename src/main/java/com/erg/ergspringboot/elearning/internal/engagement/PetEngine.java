@@ -24,7 +24,7 @@ final class PetEngine {
     static final double GOOD_ABOVE = 8;
     static final List<Integer> STAGE_FROM = List.of(0, 200, 600, 1400, 2800, 5000);
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
-    /** The four common species of the 3D set (V229 maps the old 20); the rarer 14 come from eggs once the shop exists. */
+    /** The four common species of the 3D set (V232 maps the old 20); the rarer 14 come from eggs once the shop exists. */
     static final Set<String> STARTER = Set.of("cu", "meo", "tho", "shiba");
     static final Duration EARLY_WITHIN = Duration.ofHours(24);
     static final int FEED_FULLNESS = 25;

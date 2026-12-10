@@ -165,7 +165,7 @@ public class StudentPetService {
         return read(tenantId, studentId);
     }
 
-    /** Once after the hatch, or again after V229 cleared a species without a 3D counterpart (the name then stays unless a new one comes). */
+    /** Once after the hatch, or again after V232 cleared a species without a 3D counterpart (the name then stays unless a new one comes). */
     @Transactional
     public StudentPetResponse choose(String tenantId, String userId, String species, String name) {
         String studentId = requireStudent(tenantId, userId);

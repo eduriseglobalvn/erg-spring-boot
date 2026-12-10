@@ -237,7 +237,7 @@ class StudentRankIntegrationTest {
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "ronglua", null)).hasMessageContaining("species");
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "meo", null)).hasMessageContaining("already");
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "meo", null)).hasMessageContaining("not hatched");
-        // A species cleared by V229: choosing again keeps the name.
+        // A species cleared by V232: choosing again keeps the name.
         jdbc.update("update student_pet set species = null where tenant_id = ? and student_id = 's-a'", TENANT);
         assertThat(pets.choose(TENANT, "usr-s-a", "tho", null)).extracting(StudentPetResponse::species, StudentPetResponse::name)
                 .containsExactly("tho", "Cú");

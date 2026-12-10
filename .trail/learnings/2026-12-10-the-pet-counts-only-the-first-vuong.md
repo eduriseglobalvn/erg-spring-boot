@@ -25,4 +25,4 @@ touches:
 - The migration cannot be reversed: 10 old species have no 3D counterpart and are cleared so the student picks again; choosing then keeps the old name.
 - The GraphQL description of the species field still lists the old keys; changing it moves the schema checksum and the frontend contract.
 
-In the code: PetEngine (HATCH, GOOD_ABOVE, exp, STARTER), StudentPetService.choose, V229__pet_3d_species_and_exp.sql, StudentRankService.FACTS.
+In the code: PetEngine (HATCH, GOOD_ABOVE, exp, STARTER), StudentPetService.choose, V232__pet_3d_species_and_exp.sql, StudentRankService.FACTS.
