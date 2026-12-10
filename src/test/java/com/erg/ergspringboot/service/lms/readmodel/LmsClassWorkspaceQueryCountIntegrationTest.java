@@ -112,7 +112,7 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
         Assignment group = new Assignment();
         group.setId("assignment-group"); group.setTenantId(tenantId); group.setAcademicClassId("class-qa");
         group.setQuizId("qz_math_g6_base"); group.setSubjectId("sub_math"); group.setStatus("active");
-        group.setAssignedBy("teacher-qc"); group.setRecipientMode("group");
+        group.setAssignedBy("teacher-qc"); group.setRecipientMode("group"); group.setTitle("Nhóm HSG");
         entityManager.persist(group);
         for (String[] row : new String[][] {{"student-qc-1", "class-qa"}, {"student-qb-1", "class-qb"}}) {
             com.erg.ergspringboot.lms.persistence.AssignmentRecipient recipient = new com.erg.ergspringboot.lms.persistence.AssignmentRecipient();
@@ -122,6 +122,7 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
             Attempt attempt = new Attempt();
             attempt.setId("attempt-group-" + row[0]); attempt.setTenantId(tenantId); attempt.setAssignmentId("assignment-group");
             attempt.setQuizId("qz_math_g6_base"); attempt.setStudentId(row[0]); attempt.setStatus("submitted");
+            attempt.setClassId(row[1]); // what LmsAttemptUseCase.attemptClass stamps for group homework
             attempt.setPercent(80.0D); attempt.setScore(8.0D); attempt.setMaxScore(10.0D); attempt.setPassed(true);
             attempt.setStartedAt(OffsetDateTime.now().minusHours(1)); attempt.setSubmittedAt(OffsetDateTime.now());
             attempt.setUpdatedAt(OffsetDateTime.now());
@@ -141,7 +142,17 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
         assertThat(scores.summarizeClassStudentScores(tenantId, "class-qb", java.util.List.of("student-qb-1", "student-qc-1")))
                 .extracting(com.erg.ergspringboot.lms.persistence.projection.ClassStudentScoreProjection::studentId)
                 .containsExactly("student-qb-1");
+        assertThat(attempts.summarizeClassWorkspaceScores(tenantId, "class-qb").attemptedStudentCount()).isEqualTo(1L);
+        assertThat(students.findClassRoster(tenantId, "class-qb", null, org.springframework.data.domain.PageRequest.of(0, 50)).getContent())
+                .extracting(com.erg.ergspringboot.lms.persistence.projection.StudentRosterProjection::currentAssignmentTitle)
+                .containsExactly("Nhóm HSG");
     }
+
+    @Autowired
+    private com.erg.ergspringboot.lms.persistence.AttemptRepository attempts;
+
+    @Autowired
+    private com.erg.ergspringboot.lms.persistence.StudentRepository students;
 
     private void seedClassWorkspace(String tenantId, String classId, int studentCount, int assignmentCount) {
         OffsetDateTime now = OffsetDateTime.now();

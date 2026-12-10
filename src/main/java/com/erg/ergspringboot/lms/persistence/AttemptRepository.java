@@ -415,9 +415,8 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
                 on assignment.tenantId = attempt.tenantId
                 and assignment.id = attempt.assignmentId
             where attempt.tenantId = :tenantId
-              and assignment.academicClassId = :academicClassId
               and lower(attempt.status) in :completedStates
-            """ + BestHandedInAttempt.OF_ATTEMPT)
+            """ + ClassStudentScoreRepository.IN_RECIPIENT_CLASS + BestHandedInAttempt.OF_ATTEMPT)
     ClassScoreSummaryProjection summarizeClassWorkspaceScores(String tenantId, String academicClassId, java.util.Collection<String> completedStates);
 
     /** Uses the attempt state vocabulary owned by {@code LmsStatePolicy}. */
