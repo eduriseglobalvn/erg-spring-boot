@@ -61,6 +61,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LmsAssignmentCommandService {
 
     private static final String STATUS_ACTIVE = "active";
+    private static final int MAX_COPIES = 20;
     private static final String STUDENT_DASHBOARD = "studentDashboard";
     // each scope is one shared-generation bump: past this a tenant-wide drop of the 30 s dashboard cache is cheaper
     private static final int MAX_SCOPED_DASHBOARD_EVICTIONS = 200;
@@ -193,37 +194,51 @@ public class LmsAssignmentCommandService {
         }
         ensureRecipientScope(tenantId, mode, request.groupId(), recipients, access);
         String primaryClassId = this.recipients.primaryClassId(mode, request.classId(), recipients);
+        int copies = request.copies() == null ? 1 : request.copies();
+        if (copies < 1 || copies > MAX_COPIES) throw new BadRequestException("copies must be between 1 and " + MAX_COPIES);
+        String kind = blankToNull(request.kind()) != null ? Assignment.kindOf(request.kind())
+                : naming != null ? naming.quizKind(tenantId, request.quizIds().getFirst()) : Assignment.KIND_TRAINING;
 
-        Assignment assignment = new Assignment();
-        assignment.setTenantId(tenantId);
-        assignment.setTitle(blankToNull(request.title()));
-        assignment.setAcademicClassId(primaryClassId);
-        assignment.setQuizId(request.quizIds().getFirst());
-        assignment.setStudentIds(recipients.stream().map(Student::getId).toList());
-        assignment.setRecipientMode(mode);
-        assignment.setStartAt(request.startAt());
-        assignment.setDueAt(request.dueAt());
-        assignment.setAttemptLimit(request.attemptLimit());
-        assignment.setKind(blankToNull(request.kind()) != null ? Assignment.kindOf(request.kind())
-                : naming != null ? naming.quizKind(tenantId, assignment.getQuizId()) : Assignment.KIND_TRAINING);
-        assignment.setMaxDurationMinutes(request.maxDurationMinutes());
-        assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
-        assignment.setTeacherNote(blankToNull(request.teacherNote()));
-        assignment.setStatus(STATUS_ACTIVE);
-        assignment.setAssignedBy(userId);
-        assignment.setIdempotencyKey(key);
-        assignment.setRecipientCount(recipients.size());
-        if (naming != null) naming.number(assignment);
-        Assignment saved = assignmentRepository.save(assignment);
+        List<Assignment> batch = new ArrayList<>();
+        for (int copy = 1; copy <= copies; copy++) {
+            Assignment assignment = new Assignment();
+            assignment.setTenantId(tenantId);
+            assignment.setTitle(blankToNull(request.title()));
+            assignment.setAcademicClassId(primaryClassId);
+            assignment.setQuizId(request.quizIds().getFirst());
+            assignment.setStudentIds(recipients.stream().map(Student::getId).toList());
+            assignment.setRecipientMode(mode);
+            assignment.setStartAt(request.startAt());
+            assignment.setDueAt(request.dueAt());
+            assignment.setAttemptLimit(request.attemptLimit());
+            assignment.setKind(kind);
+            assignment.setMaxDurationMinutes(request.maxDurationMinutes());
+            assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
+            assignment.setTeacherNote(blankToNull(request.teacherNote()));
+            assignment.setStatus(STATUS_ACTIVE);
+            assignment.setAssignedBy(userId);
+            // The key is unique per tenant: the first copy carries it (a replay finds that one), the others derive from it.
+            assignment.setIdempotencyKey(key == null || copy == 1 ? key : key + "#" + copy);
+            assignment.setRecipientCount(recipients.size());
+            batch.add(assignment);
+        }
+        if (naming != null) naming.number(batch);
 
-        List<AssignmentResource> resources = persistResources(tenantId, saved.getId(), request.quizIds(), userId);
-        persistRecipients(tenantId, saved.getId(), primaryClassId, mode, recipients);
+        CreateAssignmentResponse result = null;
+        Assignment first = null;
+        for (Assignment assignment : batch) {
+            Assignment saved = assignmentRepository.save(assignment);
+            List<AssignmentResource> resources = persistResources(tenantId, saved.getId(), request.quizIds(), userId);
+            persistRecipients(tenantId, saved.getId(), primaryClassId, mode, recipients);
+            events.publishEvent(new LmsAssignmentCreated("assignment-created:" + saved.getId(), tenantId, saved.getId(),
+                    userId, OffsetDateTime.now(ZoneOffset.UTC)));
+            if (result == null) {
+                first = saved;
+                result = new CreateAssignmentResponse(saved.getId(), recipients.size(), toResourceResponses(resources));
+            }
+        }
         evictAssignmentReads(tenantId, loginsOf(recipients));
-        events.publishEvent(new LmsAssignmentCreated("assignment-created:" + saved.getId(), tenantId, saved.getId(),
-                userId, OffsetDateTime.now(ZoneOffset.UTC)));
-
-        CreateAssignmentResponse result = new CreateAssignmentResponse(saved.getId(), recipients.size(), toResourceResponses(resources));
-        if (receipt != null) sync.complete(receipt, result, saved.getRecordVersion() == null ? 0L : saved.getRecordVersion());
+        if (receipt != null) sync.complete(receipt, result, first.getRecordVersion() == null ? 0L : first.getRecordVersion());
         return result;
     }
 
