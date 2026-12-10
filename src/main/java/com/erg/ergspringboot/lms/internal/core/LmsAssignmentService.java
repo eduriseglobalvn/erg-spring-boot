@@ -43,6 +43,10 @@ public class LmsAssignmentService {
         return repository.findSelfPracticeQuizIds(tenantId, academicClassId);
     }
 
+    public List<String> findSelfPracticeBankQuizIds(String tenantId) {
+        return repository.findSelfPracticeBankQuizIds(tenantId);
+    }
+
     public Page<Assignment> findStudentAssignments(
             String tenantId, String studentId, String academicClassId, Pageable pageable
     ) {

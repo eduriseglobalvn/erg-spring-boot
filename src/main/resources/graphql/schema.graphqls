@@ -264,6 +264,8 @@ type ElearningQuery {
   selfPracticeCatalog(tenantId: String): SelfPracticeCatalog!
   "Runtime question ids of one Tự ôn part, in version order; empty when the quiz is not open for the student's self-practice"
   selfPracticePartQuestionIds(quizId: String!, part: Int!, tenantId: String): [String!]!
+  "Admin (curriculum.manage, BUG-050): every non-archived curriculum topic with its Tự ôn bank questions and parts, and whether students see it in Tự ôn"
+  selfPracticeTopics(tenantId: String): [SelfPracticeTopic!]!
   "The student's rank XP ledger rows of one assignment this season, newest first (result screen breakdown)"
   assignmentRankChanges(assignmentId: String!, tenantId: String): [RankLpChange!]!
   "The student's PET, brought up to date; an egg at 0 degrees before any hand-in"
@@ -302,6 +304,8 @@ type SelfPracticeCatalog { xpPerCorrect: Int!, dailyCap: Int!, earnedToday: Int!
 type SelfPracticeQuiz { quizId: String!, title: String, subjectName: String, levelName: String, topicName: String, questionCount: Int!, parts: [SelfPracticePart!]! }
 """bestPercent: the student's best hand-in of this part, null before the first"""
 type SelfPracticePart { part: Int!, questionCount: Int!, bestPercent: Float }
+"""levelName: the curriculum Module. questionCount, partCount: the topic's system-bank quizzes in Tự ôn (parts are cut per quiz). visible false: hidden from students' Tự ôn and cannot be started"""
+type SelfPracticeTopic { subjectId: String!, subjectName: String, levelId: String!, levelName: String, topicId: String!, topicName: String, questionCount: Int!, partCount: Int!, visible: Boolean! }
 type AssignmentXpPreview { counts: Boolean!, accuracyXp: Int!, speedXp: Int!, speedMinAccuracyPct: Int!, timeLimitMinutes: Int, secondsPerQuestion: Int!, deadlineXp: Int!, dueAt: String, maxXp: Int! }
 type RankReasonCount { reason: String!, count: Int!, delta: Int! }
 """weekXp, weekReasons: rank ledger since Monday; weekMove: the latest tier or division change this week"""
@@ -1220,6 +1224,8 @@ type Mutation {
   feedPet(tenantId: String): StudentPet!
   "Admin: runs the weekly tier update now for the caller's tenant; returns the number of students tiered. Safe to repeat."
   runStudentTierUpdate(tenantId: String): Int!
+  "Admin (curriculum.manage, BUG-050): shows or hides the topics in students' Tự ôn (a subject or Module switch sends all its topics, at most 5000); returns how many changed"
+  setSelfPracticeTopicsVisible(topicIds: [String!]!, visible: Boolean!, tenantId: String): Int!
   previewTeachingSchedule(input: TeachingScheduleBulkInput!): TeachingSchedulePreviewPayload!
   createTeachingSchedule(input: TeachingScheduleBulkInput!): TeachingScheduleBulkPayload!
   updateTeachingScheduleEvent(input: TeachingScheduleEventUpdateInput!): TeachingScheduleEventPayload!

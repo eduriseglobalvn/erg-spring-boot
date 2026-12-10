@@ -227,6 +227,11 @@ public final class StudentEngagementResponses {
     public record SelfPracticePartResponse(int part, int questionCount, Double bestPercent) {
     }
 
+    /** BUG-050 admin row: a curriculum topic, its Tự ôn bank questions and parts, and whether students see it in Tự ôn. */
+    public record SelfPracticeTopicResponse(String subjectId, String subjectName, String levelId, String levelName, String topicId,
+                                            String topicName, int questionCount, int partCount, boolean visible) {
+    }
+
     public record RankReasonCountResponse(String reason, int count, int delta) {
     }
 

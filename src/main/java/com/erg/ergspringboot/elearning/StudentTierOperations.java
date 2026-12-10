@@ -2,6 +2,7 @@ package com.erg.ergspringboot.elearning;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AssignmentXpPreviewResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeCatalogResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeTopicResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyFramesResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
@@ -9,6 +10,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
+import com.erg.ergspringboot.elearning.internal.engagement.SelfPracticeTopicSettings;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentPetService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentRankReader;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierJob;
@@ -24,8 +26,11 @@ public class StudentTierOperations {
     private final StudentTierJob job;
     private final StudentRankReader ranks;
     private final StudentPetService pets;
+    private final SelfPracticeTopicSettings practiceTopics;
 
-    public StudentTierOperations(StudentTierReader tiers, StudentTierJob job, StudentRankReader ranks, StudentPetService pets) {
+    public StudentTierOperations(StudentTierReader tiers, StudentTierJob job, StudentRankReader ranks, StudentPetService pets,
+                                 SelfPracticeTopicSettings practiceTopics) {
+        this.practiceTopics = practiceTopics;
         this.ranks = ranks;
         this.pets = pets;
         this.tiers = tiers;
@@ -79,6 +84,15 @@ public class StudentTierOperations {
 
     public List<String> selfPracticePartQuestionIds(String tenantId, String userId, String quizId, int part) {
         return ranks.selfPracticePartQuestionIds(tenantId, userId, quizId, part);
+    }
+
+    /** Admin (BUG-050): every curriculum topic with its Tự ôn questions, parts and switch. */
+    public List<SelfPracticeTopicResponse> selfPracticeTopics(String tenantId) {
+        return practiceTopics.topics(tenantId);
+    }
+
+    public int setSelfPracticeTopicsVisible(String tenantId, List<String> topicIds, boolean visible) {
+        return practiceTopics.setVisible(tenantId, topicIds, visible);
     }
 
     public List<RankLpChangeResponse> assignmentRankChanges(String tenantId, String userId, String assignmentId) {

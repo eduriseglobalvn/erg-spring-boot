@@ -45,6 +45,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
             @Param("authUserId") String authUserId
     );
 
+    @Query(value = AssignmentRecipientScope.SELF_PRACTICE_BANK_SQL, nativeQuery = true)
+    List<String> findSelfPracticeBankQuizIds(@Param("tenantId") String tenantId);
+
     @Query(value = AssignmentRecipientScope.SELF_PRACTICE_QUIZ_IDS_SQL, nativeQuery = true)
     List<String> findSelfPracticeQuizIds(
             @Param("tenantId") String tenantId,

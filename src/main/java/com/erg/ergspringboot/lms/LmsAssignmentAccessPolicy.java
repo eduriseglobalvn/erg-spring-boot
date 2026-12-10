@@ -188,6 +188,11 @@ public class LmsAssignmentAccessPolicy {
         return assignments.findSelfPracticeQuizIds(tenant(tenantId), blank(learner.getAcademicClassId()));
     }
 
+    /** Every quiz of the tenant's Tự ôn bank, whatever the class or the topic switch (the admin topic screen, BUG-050). */
+    public List<String> selfPracticeBankQuizIds(String tenantId) {
+        return assignments.findSelfPracticeBankQuizIds(tenant(tenantId));
+    }
+
     public boolean isReviewer() {
         return permissions.hasAny(REVIEW_PERMISSIONS);
     }
