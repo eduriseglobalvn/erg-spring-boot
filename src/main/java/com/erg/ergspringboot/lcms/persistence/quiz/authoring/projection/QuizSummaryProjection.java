@@ -17,6 +17,8 @@ public record QuizSummaryProjection(
         String levelId,
         String categoryId,
         List<String> questionIds,
-        OffsetDateTime updatedAt
+        OffsetDateTime updatedAt,
+        /** "Bài tập ngoài KCT" (BUG-034). */
+        Boolean offCurriculum
 ) {
 }

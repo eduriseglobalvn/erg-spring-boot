@@ -220,6 +220,8 @@ type QuizSummary {
   currentVersionLabel: String
   questionCount: Int!
   updatedAt: String
+  "True for a \"Bài tập ngoài KCT\" package (no curriculum placement)."
+  offCurriculum: Boolean!
 }
 
 type QuizDraftDocument {
@@ -963,6 +965,10 @@ type QuestionBankQuizOption {
   ownerUserId: String
   "True while the owning teacher shares this quiz with the tenant's other teachers."
   shared: Boolean!
+  "True for a \"Bài tập ngoài KCT\" package: built outside the curriculum, never in KCT views or self-practice."
+  offCurriculum: Boolean!
+  "Optional group of an off-curriculum quiz in the assign picker, e.g. IC3."
+  collectionLabel: String
 }
 
 type AccessManagementWorkspace {

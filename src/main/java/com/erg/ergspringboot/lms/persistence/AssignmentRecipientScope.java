@@ -77,7 +77,8 @@ final class AssignmentRecipientScope {
 
     /**
      * Quizzes a learner may practise on their own (BUG-016 "Tự ôn"): every quiz of a visible training assignment that reaches them,
-     * minus any quiz a testing assignment of the tenant uses (a test never becomes open practice). Params tenantId, studentId,
+     * minus any quiz a testing assignment of the tenant uses (a test never becomes open practice) and any "Bài tập ngoài KCT"
+     * package (BUG-034: assigned only, never self-practice). Params tenantId, studentId,
      * academicClassId, authUserId.
      */
     static final String SELF_PRACTICE_QUIZ_IDS_SQL = """
@@ -97,6 +98,9 @@ final class AssignmentRecipientScope {
                   and (test.quiz_id = practice.quiz_id
                        or exists (select 1 from assignment_resources r
                                   where r.tenant_id = test.tenant_id and r.assignment_id = test.id and r.quiz_id = practice.quiz_id)))
+            and not exists (
+                select 1 from lms_quizzes off_kct
+                where off_kct.tenant_id = :tenantId and off_kct.id = practice.quiz_id and off_kct.off_curriculum)
             """;
 
     /**

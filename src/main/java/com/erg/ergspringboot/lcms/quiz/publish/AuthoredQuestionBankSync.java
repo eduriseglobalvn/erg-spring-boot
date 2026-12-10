@@ -33,7 +33,7 @@ final class AuthoredQuestionBankSync {
 
     /** The bank question this compiled question maps to, or {@code null} when it is not mirrored. */
     String upsert(String tenantId, String userId, Quiz quiz, CompiledQuestion compiled, String previousBankQuestionId) {
-        if (blank(quiz.getSubjectId()) || blank(quiz.getLevelId()) || blank(quiz.getCategoryId())) return null;
+        if (quiz.isOffCurriculum() || blank(quiz.getSubjectId()) || blank(quiz.getLevelId()) || blank(quiz.getCategoryId())) return null;
         String stem = text(compiled.body() == null ? null : compiled.body().get("title"));
         if (stem == null && compiled.authoredQuestion() != null) stem = text(compiled.authoredQuestion().get("title"));
         if (stem == null) return null;

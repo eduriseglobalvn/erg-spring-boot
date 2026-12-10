@@ -66,7 +66,8 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                         q.levelId,
                         q.categoryId,
                         q.questionIds,
-                        q.updatedAt
+                        q.updatedAt,
+                        q.offCurriculum
                     )
                     from Quiz q
                     where q.tenantId = :tenantId
@@ -118,7 +119,8 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                         q.levelId,
                         q.categoryId,
                         q.questionIds,
-                        q.updatedAt
+                        q.updatedAt,
+                        q.offCurriculum
                     )
                     from Quiz q
                     where q.tenantId = :tenantId
@@ -171,7 +173,9 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                     where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
                 q.portal,
                 (select u.fullName from User u where u.id = q.ownerUserId),
-                q.sharedAt
+                q.sharedAt,
+                q.offCurriculum,
+                q.collectionLabel
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -213,7 +217,9 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                     where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
                 q.portal,
                 (select u.fullName from User u where u.id = q.ownerUserId),
-                q.sharedAt
+                q.sharedAt,
+                q.offCurriculum,
+                q.collectionLabel
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -253,7 +259,9 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                     where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
                 q.portal,
                 (select u.fullName from User u where u.id = q.ownerUserId),
-                q.sharedAt
+                q.sharedAt,
+                q.offCurriculum,
+                q.collectionLabel
             )
             from Quiz q
             where q.tenantId = :tenantId
@@ -293,7 +301,9 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
                     where qv.id = v.quizVersionId and qv.quizId = q.id and qv.tenantId = q.tenantId and qv.isActive = true),
                 q.portal,
                 (select u.fullName from User u where u.id = q.ownerUserId),
-                q.sharedAt
+                q.sharedAt,
+                q.offCurriculum,
+                q.collectionLabel
             )
             from Quiz q
             where q.tenantId = :tenantId

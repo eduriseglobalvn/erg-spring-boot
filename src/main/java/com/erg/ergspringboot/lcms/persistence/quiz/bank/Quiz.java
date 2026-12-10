@@ -151,6 +151,14 @@ public class Quiz extends BaseEntity {
     @Column(name = "shared_at")
     private OffsetDateTime sharedAt;
 
+    /** "Bài tập ngoài KCT": built by the training office outside the curriculum, so it has no subject/level/topic placement. */
+    @Column(name = "off_curriculum", nullable = false)
+    private boolean offCurriculum;
+
+    /** Optional group of an off-curriculum quiz in the assign picker, e.g. "IC3". */
+    @Column(name = "collection_label", length = 120)
+    private String collectionLabel;
+
     @jakarta.persistence.Version
     @Column(name = "record_version", nullable = false)
     private Long recordVersion = 0L;

@@ -174,6 +174,73 @@ class QuizAuthoringServiceTest {
         verify(quizRepository, never()).saveAndFlush(any(Quiz.class));
     }
 
+    @Test
+    void createsAnOffCurriculumPackageWithoutPlacementAndKeepsItsGroupLabel() {
+        User admin = new User();
+        admin.setId("pdt-1");
+        admin.setTenantId("tenant-a");
+        when(userRepository.findByIdAndTenantId("pdt-1", "tenant-a")).thenReturn(Optional.of(admin));
+        when(quizRepository.save(any(Quiz.class))).thenAnswer(invocation -> {
+            Quiz quiz = invocation.getArgument(0);
+            if (quiz.getId() == null) quiz.setId("quiz-ic3");
+            return quiz;
+        });
+        when(quizDraftRepository.save(any(QuizDraft.class))).thenAnswer(invocation -> {
+            QuizDraft draft = invocation.getArgument(0);
+            draft.setId("draft-ic3");
+            return draft;
+        });
+        when(quizQuestionLinkService.syncManualQuestionIds("tenant-a", "quiz-ic3", List.of())).thenReturn(List.of());
+
+        service.create("tenant-a", "pdt-1", null, new CreateQuizRequest(
+                "IC3 GS6 Level 1 - Đề 1", null, "test", null, null, null, List.of(), null, true, "  IC3  "));
+
+        ArgumentCaptor<Quiz> quizCaptor = ArgumentCaptor.forClass(Quiz.class);
+        verify(quizRepository, times(2)).save(quizCaptor.capture());
+        Quiz saved = quizCaptor.getAllValues().getFirst();
+        assertThat(saved.isOffCurriculum()).isTrue();
+        assertThat(saved.getCollectionLabel()).isEqualTo("IC3");
+        assertThat(saved.getSubjectId()).isNull();
+        assertThat(saved.getLevelId()).isNull();
+        assertThat(saved.getCategoryId()).isNull();
+    }
+
+    @Test
+    void anOffCurriculumPackageCannotBePlacedInTheCurriculum() {
+        User admin = new User();
+        admin.setId("pdt-1");
+        admin.setTenantId("tenant-a");
+        when(userRepository.findByIdAndTenantId("pdt-1", "tenant-a")).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> service.create("tenant-a", "pdt-1", null, new CreateQuizRequest(
+                "IC3", null, "train", "subject-1", "level-1", null, List.of(), null, true, "IC3")))
+                .isInstanceOf(BadRequestException.class);
+        verify(quizRepository, never()).save(any(Quiz.class));
+    }
+
+    @Test
+    void aCurriculumQuizIgnoresAGroupLabel() {
+        User admin = new User();
+        admin.setId("pdt-1");
+        admin.setTenantId("tenant-a");
+        when(userRepository.findByIdAndTenantId("pdt-1", "tenant-a")).thenReturn(Optional.of(admin));
+        when(quizRepository.save(any(Quiz.class))).thenAnswer(invocation -> {
+            Quiz quiz = invocation.getArgument(0);
+            if (quiz.getId() == null) quiz.setId("quiz-kct");
+            return quiz;
+        });
+        when(quizDraftRepository.save(any(QuizDraft.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(quizQuestionLinkService.syncManualQuestionIds("tenant-a", "quiz-kct", List.of())).thenReturn(List.of());
+
+        service.create("tenant-a", "pdt-1", null, new CreateQuizRequest(
+                "KCT", null, "train", "subject-1", "level-1", "topic-1", List.of(), null, null, "IC3"));
+
+        ArgumentCaptor<Quiz> quizCaptor = ArgumentCaptor.forClass(Quiz.class);
+        verify(quizRepository, times(2)).save(quizCaptor.capture());
+        assertThat(quizCaptor.getAllValues().getFirst().isOffCurriculum()).isFalse();
+        assertThat(quizCaptor.getAllValues().getFirst().getCollectionLabel()).isNull();
+    }
+
     private Quiz existingQuiz() {
         Quiz quiz = new Quiz();
         quiz.setId("quiz-1");

@@ -10899,11 +10899,17 @@
           "categoryId": {
             "type": "string"
           },
+          "collectionLabel": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
           "levelId": {
             "type": "string"
+          },
+          "offCurriculum": {
+            "type": "boolean"
           },
           "questionIds": {
             "items": {
