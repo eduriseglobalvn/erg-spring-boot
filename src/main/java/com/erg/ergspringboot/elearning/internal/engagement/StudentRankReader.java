@@ -187,7 +187,8 @@ public class StudentRankReader {
                 where tenant_id = :t and student_id = :s and season_key = :k and kind = 'PRACTICE'
                   and cast(at at time zone 'Asia/Ho_Chi_Minh' as date) = cast(now() at time zone 'Asia/Ho_Chi_Minh' as date)
                 """, key, Integer.class);
-        // shortcut: xpPerCorrect stays 0 (kept for the GraphQL contract): practice XP now scales by correct/total of a part, drop the field with a schema change.
+        // shortcut: xpPerCorrect stays 0 (kept for the GraphQL contract): practice XP now scales by correct/total of a part,
+        // drop the field with a schema change.
         List<String> ids = assignments.selfPracticeQuizIds(tenantId, student.toStudent(tenantId));
         if (ids.isEmpty()) {
             return new SelfPracticeCatalogResponse(0, RankEngine.PRACTICE_DAILY_CAP,
