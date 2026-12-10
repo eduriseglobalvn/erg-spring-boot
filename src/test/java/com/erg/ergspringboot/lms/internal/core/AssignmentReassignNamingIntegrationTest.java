@@ -11,6 +11,8 @@ import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -24,7 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.DockerClientFactory;
 
-/** {@link AssignmentReassignNaming#number} against the real database, one committed create per call (owner rule 02/12/2026). */
+/** {@link AssignmentReassignNaming#number} against the real database, one committed create per call (owner rule 10/12/2026). */
 @ActiveProfiles("test")
 // The media signing key comes from the test profile (application.yml), not a literal here.
 @SpringBootTest
@@ -57,23 +59,38 @@ class AssignmentReassignNamingIntegrationTest {
     }
 
     @Test
-    void reassignsAreNumberedAndTheUntouchedFirstBecomesOne() {
+    void reassignsContinueNumberingAndTheFirstKeepsThePlainName() {
         String classId = seedClass();
         String first = create(classId, 1);
         assertThat(title(first)).isEqualTo(BASE);
 
         String second = create(classId, 2);
-        assertThat(title(second)).isEqualTo(BASE + " 2");
-        assertThat(title(first)).isEqualTo(BASE + " 1");
+        assertThat(title(second)).isEqualTo(BASE + " (2)");
+        assertThat(title(first)).isEqualTo(BASE);
 
         String third = create(classId, 3);
-        assertThat(title(third)).isEqualTo(BASE + " 3");
-        assertThat(title(first)).isEqualTo(BASE + " 1");
-        assertThat(title(second)).isEqualTo(BASE + " 2");
+        assertThat(title(third)).isEqualTo(BASE + " (3)");
+        assertThat(title(second)).isEqualTo(BASE + " (2)");
     }
 
     @Test
-    void aFirstAssignmentTheTeacherRenamedIsLeftAlone() {
+    void severalCopiesInOneCreateAreNumberedFromOne() {
+        String classId = seedClass();
+        List<String> ids = createCopies(classId, 1, 3);
+
+        assertThat(ids.stream().map(this::title).toList()).containsExactly(BASE + " (1)", BASE + " (2)", BASE + " (3)");
+        assertThat(title(create(classId, 2))).isEqualTo(BASE + " (4)");
+    }
+
+    @Test
+    void theTopicLookupRunsAndAnUnknownQuizResolvesNoName() {
+        String[] out = {"unset"};
+        inTenant(() -> tx.executeWithoutResult(s -> out[0] = naming.base(TENANT, "quiz-missing", null)));
+        assertThat(out[0]).isNull();
+    }
+
+    @Test
+    void anAssignmentTheTeacherRenamedTakesNoNumber() {
         String classId = seedClass();
         String first = create(classId, 1);
         update(first, "Ôn tập chương 1", null);
@@ -81,7 +98,7 @@ class AssignmentReassignNamingIntegrationTest {
         String second = create(classId, 2);
 
         assertThat(title(first)).isEqualTo("Ôn tập chương 1");
-        assertThat(title(second)).isEqualTo(BASE + " 2");
+        assertThat(title(second)).isEqualTo(BASE);
     }
 
     @Test
@@ -105,15 +122,15 @@ class AssignmentReassignNamingIntegrationTest {
         assertThat(preview(classId)).isEqualTo(new ReassignPreview(0, null, null));
         String first = create(classId, 1);
 
-        assertThat(preview(classId)).isEqualTo(new ReassignPreview(1, BASE + " 2", BASE + " 1"));
+        assertThat(preview(classId)).isEqualTo(new ReassignPreview(1, BASE + " (2)", null));
         assertThat(title(first)).isEqualTo(BASE);
 
         create(classId, 2);
         String third = create(classId, 3);
         update(third, null, "archived");
-        // Two visible ("1", "2"), an archived "3" no longer counts: the next is 3, nothing is renamed.
-        assertThat(preview(classId)).isEqualTo(new ReassignPreview(2, BASE + " 3", null));
-        assertThat(title(create(classId, 4))).isEqualTo(BASE + " 3");
+        // Two visible (plain, "(2)"), an archived "(3)" no longer counts: the next is (3).
+        assertThat(preview(classId)).isEqualTo(new ReassignPreview(2, BASE + " (3)", null));
+        assertThat(title(create(classId, 4))).isEqualTo(BASE + " (3)");
     }
 
     private ReassignPreview preview(String classId) {
@@ -122,20 +139,30 @@ class AssignmentReassignNamingIntegrationTest {
         return out[0];
     }
 
-    /** The create path: number the unsaved assignment, then persist it, in one transaction. */
     private String create(String classId, int order) {
-        String id = classId.replace("class-", "asg-") + "-" + order;
+        return createCopies(classId, order, 1).getFirst();
+    }
+
+    /** The create path: number the unsaved batch (titled BASE, as a caller that sends a title), then persist it, in one transaction. */
+    private List<String> createCopies(String classId, int order, int copies) {
+        List<String> ids = new ArrayList<>();
         inTenant(() -> tx.executeWithoutResult(status -> {
-            Assignment assignment = new Assignment();
-            assignment.setId(id); assignment.setTenantId(TENANT); assignment.setAcademicClassId(classId);
-            assignment.setQuizId(QUIZ); assignment.setStatus("active"); assignment.setAssignedBy(classId.replace("class-", "usr-"));
-            assignment.setRecipientMode("class"); assignment.setTitle(BASE);
-            assignment.setDueAt(OffsetDateTime.now().plusDays(1));
-            assignment.setCreatedAt(OffsetDateTime.now().plusSeconds(order));
-            naming.number(assignment);
-            entityManager.persist(assignment);
+            List<Assignment> batch = new ArrayList<>();
+            for (int copy = 1; copy <= copies; copy++) {
+                Assignment assignment = new Assignment();
+                assignment.setId(classId.replace("class-", "asg-") + "-" + order + "-" + copy);
+                assignment.setTenantId(TENANT); assignment.setAcademicClassId(classId);
+                assignment.setQuizId(QUIZ); assignment.setStatus("active"); assignment.setAssignedBy(classId.replace("class-", "usr-"));
+                assignment.setRecipientMode("class"); assignment.setTitle(BASE);
+                assignment.setDueAt(OffsetDateTime.now().plusDays(1));
+                assignment.setCreatedAt(OffsetDateTime.now().plusSeconds(order).plusNanos(copy * 1000L));
+                batch.add(assignment);
+                ids.add(assignment.getId());
+            }
+            naming.number(batch);
+            batch.forEach(entityManager::persist);
         }));
-        return id;
+        return ids;
     }
 
     private void update(String id, String title, String status) {
