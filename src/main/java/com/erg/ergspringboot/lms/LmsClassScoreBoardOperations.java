@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,7 +44,7 @@ public class LmsClassScoreBoardOperations {
         ClassWorkspaceProjection info = classrooms.findClassWorkspace(tenantId, classId, null)
                 .orElseThrow(() -> new NoSuchElementException("Class not found."));
         var rosterPage = students.findClassRoster(tenantId, classId, null,
-                        PageRequest.of(0, MAX_STUDENTS, Sort.by("fullName").ascending().and(Sort.by("studentCode").ascending())));
+                        PageRequest.of(0, MAX_STUDENTS)); // findClassRoster orders by given name first
         List<ScoreBoardStudent> roster = rosterPage.getContent().stream()
                 .map(s -> new ScoreBoardStudent(s.id(), s.studentCode(), s.fullName())).toList();
         List<ClassScoreBoardAttemptProjection> rows = attempts.findClassAttempts(tenantId, classId,
