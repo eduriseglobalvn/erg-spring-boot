@@ -59,7 +59,11 @@ final class AssignmentRecipientScope {
                               where r.tenant_id = assignment.tenant_id and r.assignment_id = assignment.id)
             """;
 
-    /** Visibility + recipient half of {@link #VISIBLE_ASSIGNMENT_PREDICATE} (alias assignment; params studentId, academicClassId, authUserId). */
+    /**
+     * Visibility + recipient half of {@link #VISIBLE_ASSIGNMENT_PREDICATE} (alias assignment; params studentId, academicClassId, authUserId).
+     * The class branch accepts the primary class or any class with an ENROLLED lms_student_enrollments row, because the
+     * student dashboard lists the assignments of every enrolled class.
+     */
     private static final String VISIBLE_TO_LEARNER = """
                   and lower(assignment.status) in ('assigned', 'active', 'published')
                   and (exists (select 1 from assignment_recipients recipient
@@ -69,6 +73,11 @@ final class AssignmentRecipientScope {
                        or (not exists (select 1 from assignment_recipients r
                                        where r.tenant_id = assignment.tenant_id and r.assignment_id = assignment.id)
                            and (assignment.academic_class_id = cast(:academicClassId as varchar)
+                                or exists (select 1 from lms_student_enrollments enrollment
+                                           where enrollment.tenant_id = assignment.tenant_id
+                                             and enrollment.student_id = cast(:studentId as varchar)
+                                             and enrollment.class_id = assignment.academic_class_id
+                                             and upper(enrollment.status) = 'ENROLLED')
                                 or (cast(:studentId as text) is not null
                                     and assignment.student_ids @> jsonb_build_array(cast(:studentId as text)))
                                 or (cast(:authUserId as text) is not null

@@ -64,5 +64,11 @@ public interface AssignmentRecipientRepository extends JpaRepository<AssignmentR
     boolean legacySnapshotNames(@Param("id") String id, @Param("studentId") String studentId,
             @Param("authUserId") String authUserId);
 
+    /** True when the student has an ENROLLED row for the class (a secondary class, besides the primary one on the student). */
+    @Query(value = "select exists (select 1 from lms_student_enrollments where tenant_id = :tenantId"
+            + " and student_id = :studentId and class_id = :classId and upper(status) = 'ENROLLED')", nativeQuery = true)
+    boolean enrolledInClass(@Param("tenantId") String tenantId, @Param("studentId") String studentId,
+            @Param("classId") String classId);
+
     void deleteByAssignmentIdAndStudentId(String assignmentId, String studentId);
 }
