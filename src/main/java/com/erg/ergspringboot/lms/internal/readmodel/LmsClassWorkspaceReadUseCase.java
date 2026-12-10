@@ -36,7 +36,7 @@ public class LmsClassWorkspaceReadUseCase {
     public ClassWorkspaceResponse query(String tenantId,String classId,String schoolId,String studentStatus,Integer page,Integer size,String assignmentStatus,Integer assignmentPage,Integer assignmentSize,boolean includeScore,boolean includeRisk){
         String tenant=require(tenantId,"tenantId"), id=require(classId,"classId"), school=blank(schoolId);
         ClassWorkspaceProjection info=classrooms.findClassWorkspace(tenant,id,school).orElseThrow(()->new NoSuchElementException("Class workspace not found."));
-        Pageable studentPage=PageRequest.of(safe(page,20),limit(size,50),Sort.by("fullName").ascending().and(Sort.by("studentCode").ascending()));
+        Pageable studentPage=PageRequest.of(safe(page,20),limit(size,50)); // order lives in findClassRoster (given name first)
         Pageable assignmentPageable=PageRequest.of(safe(assignmentPage,20),limit(assignmentSize,50));
         Page<StudentRosterProjection> roster=students.findClassRoster(tenant,id,normalize(studentStatus),studentPage);
         Page<AssignmentCardProjection> cards=assignments.findClassAssignmentCards(tenant,id,LmsStatePolicy.assignmentFilter(assignmentStatus),assignmentPageable);
