@@ -77,6 +77,10 @@ public class StudentTierOperations {
         return ranks.selfPracticeCatalog(tenantId, userId);
     }
 
+    public List<String> selfPracticePartQuestionIds(String tenantId, String userId, String quizId, int part) {
+        return ranks.selfPracticePartQuestionIds(tenantId, userId, quizId, part);
+    }
+
     public List<RankLpChangeResponse> assignmentRankChanges(String tenantId, String userId, String assignmentId) {
         return ranks.assignmentRankChanges(tenantId, userId, assignmentId);
     }

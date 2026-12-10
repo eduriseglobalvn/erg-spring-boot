@@ -18415,6 +18415,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "part": {
+            "format": "int32",
+            "type": "integer"
+          },
           "quizId": {
             "minLength": 1,
             "type": "string"

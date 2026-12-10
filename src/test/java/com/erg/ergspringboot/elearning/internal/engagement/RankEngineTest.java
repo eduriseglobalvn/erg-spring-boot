@@ -253,21 +253,21 @@ class RankEngineTest {
     }
 
     @Test
-    void selfPracticeGivesRankScaledXpPerCorrectAnswerUpToHalfADivisionADay() {
+    void selfPracticeGivesRankScaledXpPerCorrectAnswerUpTo1000ADay() {
         assertThat(List.of("go", "sat", "dong", "bac", "vang", "bk", "kc", "ct").stream().map(RankEngine::practiceXpPerCorrect))
                 .containsExactly(1, 2, 2, 3, 4, 5, 6, 6);
-        assertThat(List.of("go", "sat", "bac", "kc", "ct").stream().map(RankEngine::practiceDailyCap)).containsExactly(50, 75, 150, 300, 300);
+        assertThat(RankEngine.PRACTICE_DAILY_CAP).isEqualTo(1000); // every tier (BUG-035)
 
-        // Bạc: 3 XP a correct answer, 150 a day. 08/12 10:00, 11:00, 12:00, then 09/12 00:00 (Vietnam time).
-        Result result = RankEngine.run(State.of("bac", 3, 0), List.of(Event.practice("p1", at(0), 20), Event.practice("p2", at(1), 40),
+        // Bạc: 3 XP a correct answer, 1000 a day. 08/12 10:00, 11:00, 12:00, then 09/12 00:00 (Vietnam time).
+        // The second attempt crosses the cap: it earns only the 100 left, the third nothing, the next day starts over.
+        Result result = RankEngine.run(State.of("bac", 3, 0), List.of(Event.practice("p1", at(0), 300), Event.practice("p2", at(1), 40),
                 Event.practice("p3", at(2), 5), Event.practice("p4", at(14), 5)));
-        assertThat(result.changes().stream().map(Change::delta)).containsExactly(60, 90, 0, 15);
-        assertThat(result.changes().getFirst().reasons()).containsExactly(new Reason("PRACTICE", 60));
-        assertThat(result.state().lp()).isEqualTo(165);
+        assertThat(result.changes().stream().map(Change::delta)).containsExactly(900, 100, 0, 15);
+        assertThat(result.changes().getFirst().reasons()).containsExactly(new Reason("PRACTICE", 900));
 
         // XP already in the ledger that day counts against the cap.
         LocalDate day = at(0).atZone(LeaderboardXp.ZONE).toLocalDate();
-        assertThat(RankEngine.run(State.of("bac", 3, 0), Set.of(), java.util.Map.of(day, 140), List.of(Event.practice("p1", at(0), 10)))
+        assertThat(RankEngine.run(State.of("bac", 3, 0), Set.of(), java.util.Map.of(day, 990), List.of(Event.practice("p1", at(0), 10)))
                 .changes().getFirst().delta()).isEqualTo(10);
 
         // Not a series game: wins and losses stay, XP stays capped at the division.

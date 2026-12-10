@@ -10,6 +10,7 @@ import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy.AssignedQuiz;
 import com.erg.ergspringboot.lms.LmsReadCacheInvalidator;
 import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.lms.QuizStartInfo;
+import com.erg.ergspringboot.lms.SelfPracticeParts;
 import com.erg.ergspringboot.lms.persistence.*;
 import com.erg.ergspringboot.lcms.persistence.quiz.bank.*;
 import com.erg.ergspringboot.lms.persistence.AttemptAnswer;
@@ -106,13 +107,15 @@ public class LmsAttemptUseCase {
             UserAccessContext access) {
         String tenant = tenant(access.tenantId());
         if (blank(request.assignmentId()) == null) {
-            request = new StartAttemptRequest(null, request.quizId(), request.packageId(), request.packageHash());
+            if (request.part() != null && request.part() < 1) throw new BadRequestException("self-practice part does not exist");
+            request = new StartAttemptRequest(null, request.quizId(), request.packageId(), request.packageHash(),
+                    request.part() == null ? 1 : request.part());
         }
         Student learner = policy.learner(tenant, studentId).orElse(null);
         Assignment assignment;
         AssignedQuiz assignedQuiz;
         if (request.assignmentId() == null) {
-            // Self-practice: no assignment, only a quiz the learner already has in a visible training assignment.
+            // Self-practice: no assignment, only a system-bank quiz of the learner's class curriculum (BUG-035).
             if (learner == null || !policy.selfPracticeQuizIds(tenant, learner).contains(request.quizId())) {
                 throw new BadRequestException("quiz is not open for self-practice");
             }
@@ -138,6 +141,11 @@ public class LmsAttemptUseCase {
         LmsSyncOperationService.Receipt receipt = reserve(tenant, persistedStudent, key, "quiz.attempt.start",
                 request.assignmentId() + ":" + request.quizId() + ":" + persistedStudent, request, null);
         if (receipt != null && receipt.replayed()) return sync.result(receipt, AttemptResponse.class);
+        if (inProgress.isPresent() && request.assignmentId() == null && practicePart(inProgress.get()) != request.part().intValue()) {
+            // One open self-practice attempt per quiz: starting another part hands in the one left open.
+            autoClose(inProgress.get(), assignment, tenant, now);
+            inProgress = Optional.empty();
+        }
         if (inProgress.isPresent() && deadlines.isExpired(inProgress.get(), assignment, now)) {
             Attempt closed = autoClose(inProgress.get(), assignment, tenant, now);
             if (deadlines.isPastDue(assignment, now)) {
@@ -168,6 +176,11 @@ public class LmsAttemptUseCase {
         factory.validatePackageContract(request, info);
         ensureLimit(assignment, tenant, request.quizId(), persistedStudent);
         Attempt attempt = factory.newAttempt(tenant, persistedStudent, request, assignment, info, now, key);
+        if (request.assignmentId() == null) {
+            int partSize = practiceQuestionIds(attempt).size();
+            if (partSize == 0) throw new BadRequestException("self-practice part does not exist");
+            attempt.setTotalQuestions(partSize);
+        }
         attempt.setClassId(blank(assignment.getAcademicClassId()) == null && learner != null
                 ? learner.getAcademicClassId() : assignment.getAcademicClassId());
         attempt.setLastActiveAt(now);
@@ -361,7 +374,8 @@ public class LmsAttemptUseCase {
      */
     private Score finish(Attempt attempt, Map<String, AttemptAnswer> submittedAnswers, String tenant,
             OffsetDateTime submitted, boolean late) {
-        Set<String> questionIds = grading.runtimeQuestionIds(attempt.getQuizVersionId());
+        Set<String> questionIds = attempt.getAssignmentId() == null ? practiceQuestionIds(attempt)
+                : grading.runtimeQuestionIds(attempt.getQuizVersionId());
         boolean versioned = !questionIds.isEmpty();
         if (!versioned) {
             questionIds = new LinkedHashSet<>(quizzes.findByTenantIdAndId(tenant, attempt.getQuizId())
@@ -373,7 +387,7 @@ public class LmsAttemptUseCase {
         attempt.setAnswers(answers); attempt.setSubmittedAt(submitted); attempt.setUpdatedAt(now());
         attempt.setLastActiveAt(attempt.getUpdatedAt()); attempt.setLate(late);
         Optional<QuizAttemptGradingService.GradedAttempt> graded = versioned
-                ? grading.gradeSubmission(tenant, attempt.getId(), attempt.getQuizVersionId(), raw(answers))
+                ? grading.gradeSubmission(tenant, attempt.getId(), attempt.getQuizVersionId(), raw(answers), questionIds)
                 : Optional.empty();
         Score score;
         if (graded.isPresent()) {
@@ -423,6 +437,18 @@ public class LmsAttemptUseCase {
                 : policy.assignment(tenant, attempt.getAssignmentId());
     }
 
+    /** The questions of the attempt's self-practice part, in version order; a pre-BUG-035 attempt (no part) has all of them. */
+    private Set<String> practiceQuestionIds(Attempt attempt) {
+        Set<String> all = grading.runtimeQuestionIds(attempt.getQuizVersionId());
+        int part = practicePart(attempt);
+        return part == 0 ? all : new LinkedHashSet<>(SelfPracticeParts.slice(List.copyOf(all), part));
+    }
+
+    private static int practicePart(Attempt attempt) {
+        Object part = map(attempt.getPolicySnapshot()).get("part");
+        return part instanceof Number number ? number.intValue() : 0;
+    }
+
     private static Assignment practiceAssignment(String tenant, String quizId, String classId) {
         Assignment practice = new Assignment();
         practice.setTenantId(tenant);
@@ -450,5 +476,5 @@ public class LmsAttemptUseCase {
     private OffsetDateTime now() { return OffsetDateTime.now(clock); }
     private String blank(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     private <T> List<T> list(List<T> value) { return value == null ? List.of() : value; }
-    private <K,V> Map<K,V> map(Map<K,V> value) { return value == null ? Map.of() : value; }
+    private static <K,V> Map<K,V> map(Map<K,V> value) { return value == null ? Map.of() : value; }
 }
