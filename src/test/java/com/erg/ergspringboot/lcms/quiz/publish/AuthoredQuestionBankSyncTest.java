@@ -109,6 +109,15 @@ class AuthoredQuestionBankSyncTest {
         verify(repository, never()).save(any());
     }
 
+    @Test
+    void anOffCurriculumPackageKeepsItsQuestionsOutOfTheCurriculumBank() {
+        // BUG-034: "Bài tập ngoài KCT" questions live only in the published version, never under a KCT topic.
+        Quiz offKct = quiz();
+        offKct.setOffCurriculum(true);
+        assertThat(sync.upsert("erg", "usr-1", offKct, single(), null)).isNull();
+        verify(repository, never()).save(any());
+    }
+
     private Quiz quiz() {
         Quiz quiz = new Quiz();
         quiz.setId("quiz-1");

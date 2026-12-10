@@ -174,7 +174,7 @@ class LmsAttemptPolicyContractTest {
         assertThat(result.maxScore()).isEqualTo(10d);
         assertThat(result.percent()).isEqualTo(80d);
         assertThat(result.passed()).isTrue();
-        verify(grading, never()).gradeSubmission(any(), any(), any(), any());
+        verify(grading, never()).gradeSubmission(any(), any(), any(), any(), any());
         verify(attempts, never()).save(any());
     }
 

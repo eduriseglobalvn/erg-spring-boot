@@ -37,7 +37,8 @@ public final class LmsLiveProgressResponses {
                                   String submittedAt, int opens, int tabLeaves, long awayMs, String lastOpenedAt,
                                   String lastClosedAt, String leftAt, List<AttemptActivityEntry> log,
                                   String quizVersionId, Map<String, Object> answers, List<QuestionDigest> questions,
-                                  Map<String, Long> questionMs, String device, boolean canGrantRetake) {
+                                  Map<String, Long> questionMs, String device, boolean canGrantRetake,
+                                  Map<String, Integer> integrity) {
     }
 
     /**

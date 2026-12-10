@@ -189,7 +189,9 @@ final class LcmsWorkspaceResponseMapper {
                 blankToDefault(option.ownerName(), blankToDefault(option.ownerUserId(), "Academic team")),
                 option.updatedAt() == null ? null : option.updatedAt().toString(),
                 option.ownerUserId(),
-                option.sharedAt() != null
+                option.sharedAt() != null,
+                Boolean.TRUE.equals(option.offCurriculum()),
+                option.collectionLabel()
         );
     }
 

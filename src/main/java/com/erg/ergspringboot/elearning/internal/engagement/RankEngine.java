@@ -16,8 +16,9 @@ import java.util.stream.Collectors;
 /**
  * XP of the student rank (owner's spec 07/12/2026), pure: the state is a fold of the counted assignments, each new batch in
  * time order. Each assignment counts once, on the first graded hand-in; a deadline without a hand-in by {@link #MISSED_AFTER}
- * is MISSED; a later 100% hand-in of a training assignment is one REDO. The same ledger feeds the class/grade board. The
- * stored column and API field are still named {@code lp}; they hold XP.
+ * is MISSED; a later hand-in of a training assignment that beats the best score so far is a REDO (owner, 10/12/2026: XP of a new
+ * hand-in x 0.9). The same ledger feeds the class/grade board. The stored column and API field are still named {@code lp}; they
+ * hold XP.
  */
 final class RankEngine {
 
@@ -45,12 +46,15 @@ final class RankEngine {
     /** Without a time limit, a question is expected to take one minute. */
     static final Duration EXPECTED_PER_QUESTION = Duration.ofSeconds(60);
     static final int ON_TIME = 10;
-    static final int REDO = 10;
+    /** A retry ("làm lại") earns this share of what the same hand-in would earn as the first one (owner, 10/12/2026). */
+    static final double RETRY_RATE = 0.9;
 
     static final int LATE = -20;
     static final int RUSHED = -10;
     static final int MISSED = -50;
 
+    /** The first tier whose division I ends in a promotion series; below it a full division I promotes at once (owner, 10/12/2026). */
+    static final String SERIES_FROM = "bk";
     static final int SERIES_GAMES = 3;
     static final int SERIES_WINS = 2;
     /** A series game is won with a score of at least this (out of 10). */
@@ -68,22 +72,23 @@ final class RankEngine {
     }
 
     /**
-     * kind SUBMIT, MISSED or REDO. A SUBMIT carries its score (out of 10), accuracy (0-1), the time taken and expected (null:
-     * unknown, no speed bonus), whether it was late or rushed, and the PET's {@code bonusPct}.
+     * kind SUBMIT, MISSED, REDO or PRACTICE. A SUBMIT or REDO carries its score (out of 10), accuracy (0-1), the time taken and
+     * expected (null: unknown, no speed bonus), whether it was late or rushed, and the PET's {@code bonusPct}. {@code attemptId}:
+     * the retry attempt of a REDO (an assignment can have several). {@code retry}: a PRACTICE of a part done before.
      */
     record Event(String assignmentId, String kind, Instant at, double score10, double accuracy, Duration taken, Duration expected,
-                 boolean late, boolean rushedTime, int bonusPct, int correct) {
+                 boolean late, boolean rushedTime, int bonusPct, String attemptId, boolean retry) {
         static Event missed(String assignmentId, Instant at) {
-            return new Event(assignmentId, "MISSED", at, 0, 0, null, null, false, false, 0, 0);
+            return new Event(assignmentId, "MISSED", at, 0, 0, null, null, false, false, 0, null, false);
         }
 
-        static Event redo(String assignmentId, Instant at) {
-            return new Event(assignmentId, "REDO", at, 10, 1, null, null, false, false, 0, 0);
-        }
-
-        /** A self-practice attempt (BUG-016): {@code id} is the attempt, {@code correct} its correct answers. */
-        static Event practice(String id, Instant at, int correct) {
-            return new Event(id, "PRACTICE", at, 0, 0, null, null, false, false, 0, Math.max(0, correct));
+        /**
+         * A self-practice attempt (BUG-016): {@code id} is the attempt; {@code correct} of {@code total} questions right;
+         * {@code retry}: the part was done before.
+         */
+        static Event practice(String id, Instant at, int correct, int total, Duration taken, boolean retry) {
+            double accuracy = total > 0 ? Math.min(1, Math.max(0, correct) / (double) total) : 0;
+            return new Event(id, "PRACTICE", at, accuracy * 10, accuracy, taken, expectedTime(null, total), false, false, 0, null, retry);
         }
 
         /** Accuracy from the score, no speed data. */
@@ -93,17 +98,23 @@ final class RankEngine {
 
         static Event submit(String assignmentId, Instant at, double score10, double accuracy, Duration taken, Duration expected,
                             boolean late, boolean rushedTime) {
-            return new Event(assignmentId, "SUBMIT", at, score10, accuracy, taken, expected, late, rushedTime, 0, 0);
+            return new Event(assignmentId, "SUBMIT", at, score10, accuracy, taken, expected, late, rushedTime, 0, null, false);
         }
 
         Event withBonus(int pct) {
-            return new Event(assignmentId, kind, at, score10, accuracy, taken, expected, late, rushedTime, pct, correct);
+            return new Event(assignmentId, kind, at, score10, accuracy, taken, expected, late, rushedTime, pct, attemptId, retry);
+        }
+
+        /** This hand-in as retry {@code attemptId} of its assignment (no PET bonus). */
+        Event asRetry(String attemptId) {
+            return new Event(assignmentId, "REDO", at, score10, accuracy, taken, expected, late, rushedTime, 0, attemptId, true);
         }
     }
 
     record Reason(String reason, int delta) { }
 
-    record Change(String assignmentId, String kind, Instant at, int delta, List<Reason> reasons, int lpAfter, String tier, Integer division) { }
+    record Change(String assignmentId, String kind, Instant at, int delta, List<Reason> reasons, int lpAfter, String tier, Integer division,
+                  String attemptId) { }
 
     /** kind PROMOTED or DEMOTED; {@code changeIndex}: the change that caused it (-1: the season reset). */
     record Move(String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, Instant at, int changeIndex) { }
@@ -215,7 +226,8 @@ final class RankEngine {
             List<Reason> reasons = new ArrayList<>();
             state = apply(state, event, missed, practiced, reasons);
             int delta = reasons.stream().mapToInt(Reason::delta).sum();
-            changes.add(new Change(event.assignmentId(), event.kind(), event.at(), delta, List.copyOf(reasons), state.lp(), state.tier(), state.division()));
+            changes.add(new Change(event.assignmentId(), event.kind(), event.at(), delta, List.copyOf(reasons), state.lp(), state.tier(),
+                    state.division(), event.attemptId()));
             reached.add(state.tier());
             if (position(before.tier(), before.division()) != position(state.tier(), state.division())) {
                 boolean up = position(state.tier(), state.division()) > position(before.tier(), before.division());
@@ -233,7 +245,7 @@ final class RankEngine {
             case "PRACTICE" -> {
                 LocalDate day = event.at().atZone(LeaderboardXp.ZONE).toLocalDate();
                 int earned = practiced.getOrDefault(day, 0);
-                int xp = Math.min(event.correct() * practiceXpPerCorrect(state.tier()), Math.max(0, practiceDailyCap(state.tier()) - earned));
+                int xp = Math.min(practiceXp(event), Math.max(0, PRACTICE_DAILY_CAP - earned));
                 practiced.put(day, earned + xp);
                 reasons.add(new Reason("PRACTICE", xp));
             }
@@ -241,16 +253,14 @@ final class RankEngine {
                 missed.add(event.assignmentId());
                 reasons.add(new Reason("MISSED", MISSED));
             }
-            case "REDO" -> reasons.add(new Reason("REDO", REDO));
+            case "REDO" -> {
+                handInReasons(event, wasMissed, reasons);
+                int gain = reasons.stream().mapToInt(Reason::delta).sum();
+                // The 10% cut (and a retry never takes XP away): the reasons still sum to the delta.
+                reasons.add(new Reason("REDO", retryXp(gain) - gain));
+            }
             default -> {
-                reasons.add(new Reason("ACCURACY", accuracyXp(event.accuracy())));
-                int speed = speedXp(event.accuracy(), event.taken(), event.expected());
-                if (speed > 0) reasons.add(new Reason("SPEED", speed));
-                // After MISSED the assignment was already charged: no on-time bonus and no late or rushed penalty.
-                if (!event.late() && !wasMissed) reasons.add(new Reason("ON_TIME", ON_TIME));
-                boolean penalties = !wasMissed && !event.at().isBefore(PENALTY_START);
-                if (penalties && event.late()) reasons.add(new Reason("LATE", LATE));
-                if (penalties && event.rushedTime() && event.score10() < 8) reasons.add(new Reason("RUSHED", RUSHED));
+                handInReasons(event, wasMissed, reasons);
                 int gain = reasons.stream().mapToInt(Reason::delta).sum();
                 int bonus = (int) Math.round(gain * event.bonusPct() / 100.0);
                 if (gain > 0 && bonus > 0) reasons.add(new Reason("PET_BONUS", bonus));
@@ -261,6 +271,33 @@ final class RankEngine {
         boolean game = !"REDO".equals(event.kind()) && !"PRACTICE".equals(event.kind()) && !wasMissed;
         boolean won = "SUBMIT".equals(event.kind()) && event.score10() >= SERIES_WIN_SCORE;
         return move(state, delta, game, won);
+    }
+
+    /** The XP of a hand-in: accuracy, speed, on time, and the late and rushed penalties. */
+    private static void handInReasons(Event event, boolean wasMissed, List<Reason> reasons) {
+        reasons.add(new Reason("ACCURACY", accuracyXp(event.accuracy())));
+        int speed = speedXp(event.accuracy(), event.taken(), event.expected());
+        if (speed > 0) reasons.add(new Reason("SPEED", speed));
+        // After MISSED the assignment was already charged: no on-time bonus and no late or rushed penalty.
+        if (!event.late() && !wasMissed) reasons.add(new Reason("ON_TIME", ON_TIME));
+        boolean penalties = !wasMissed && !event.at().isBefore(PENALTY_START);
+        if (penalties && event.late()) reasons.add(new Reason("LATE", LATE));
+        if (penalties && event.rushedTime() && event.score10() < 8) reasons.add(new Reason("RUSHED", RUSHED));
+    }
+
+    /** 90% of what the retry would earn as a first hand-in, never below 0. */
+    static int retryXp(int handInXp) {
+        return (int) Math.round(Math.max(0, handInXp) * RETRY_RATE);
+    }
+
+    /**
+     * Self-practice (owner, 10/12/2026): a part earns what an assignment handed in on time would (accuracy 50 + on time 10 + speed
+     * up to 15), times the share of correct answers; a part done before earns the retry rate of that. The daily cap applies after.
+     */
+    static int practiceXp(Event event) {
+        int full = ACCURACY_XP + ON_TIME + speedXp(event.accuracy(), event.taken(), event.expected());
+        int xp = (int) Math.round(full * event.accuracy());
+        return event.retry() ? retryXp(xp) : xp;
     }
 
     private static State move(State state, int delta, boolean game, boolean won) {
@@ -286,6 +323,12 @@ final class RankEngine {
             if (division > 1) {
                 lp -= divisionXp(tier);
                 division--;
+            } else if (LADDER.indexOf(tier) < LADDER.indexOf(SERIES_FROM)) {
+                // Below Bạch kim there is no series: the next tier at once, keeping the XP left over, with the new-tier shield.
+                lp -= divisionXp(tier);
+                tier = LADDER.get(LADDER.indexOf(tier) + 1);
+                division = 4;
+                shield = SHIELD_GAMES;
             } else {
                 // Division I full: the next tier needs a promotion series.
                 return new State(tier, division, divisionXp(tier), true, 0, 0, shield);
@@ -316,20 +359,8 @@ final class RankEngine {
         return DIVISION_XP.getOrDefault(tier, 100);
     }
 
-    /** Self-practice base (owner, 09/12/2026): the division's XP; ct has no divisions and takes kc's. */
-    private static int practiceBase(String tier) {
-        return TOP.equals(tier) ? DIVISION_XP.get("kc") : divisionXp(tier);
-    }
-
-    /** XP per correct self-practice answer, rising with the rank: a hundredth of a division (go 1 ... kc and ct 6). */
-    static int practiceXpPerCorrect(String tier) {
-        return (int) Math.round(practiceBase(tier) / 100.0);
-    }
-
-    /** Self-practice XP a Vietnam day can give: half a division of the current tier (go 50 ... kc and ct 300). */
-    static int practiceDailyCap(String tier) {
-        return practiceBase(tier) / 2;
-    }
+    /** Self-practice XP a Vietnam day can give, the same for every tier (BUG-035; was half a division, 50 ... 300). */
+    static final int PRACTICE_DAILY_CAP = 1000;
 
     static String reasonsText(List<Reason> reasons) {
         return reasons.stream().map(r -> r.reason() + ":" + r.delta()).collect(Collectors.joining(","));

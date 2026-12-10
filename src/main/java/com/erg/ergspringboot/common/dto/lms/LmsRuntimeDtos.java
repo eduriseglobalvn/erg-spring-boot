@@ -243,11 +243,15 @@ public final class LmsRuntimeDtos {
     }
 
     public record StartAttemptRequest(
-            String assignmentId, // blank: self-practice of a quiz from the learner's training assignments
+            String assignmentId, // blank: self-practice of a system-bank quiz of the learner's class curriculum (BUG-035)
             @NotBlank String quizId,
             @NotBlank String packageId,
-            @NotBlank String packageHash
+            @NotBlank String packageHash,
+            Integer part // self-practice only: which "Phần" of the quiz (1-based, SelfPracticeParts); null = part 1
     ) {
+        public StartAttemptRequest(String assignmentId, String quizId, String packageId, String packageHash) {
+            this(assignmentId, quizId, packageId, packageHash, null);
+        }
     }
 
     public record SaveAnswerRequest(

@@ -10265,6 +10265,10 @@
           "classId": {
             "type": "string"
           },
+          "copies": {
+            "format": "int32",
+            "type": "integer"
+          },
           "dueAt": {
             "format": "date-time",
             "type": "string"
@@ -10899,11 +10903,17 @@
           "categoryId": {
             "type": "string"
           },
+          "collectionLabel": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
           "levelId": {
             "type": "string"
+          },
+          "offCurriculum": {
+            "type": "boolean"
           },
           "questionIds": {
             "items": {
@@ -18409,6 +18419,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "part": {
+            "format": "int32",
+            "type": "integer"
+          },
           "quizId": {
             "minLength": 1,
             "type": "string"
@@ -18439,6 +18453,13 @@
           },
           "device": {
             "type": "string"
+          },
+          "integrity": {
+            "additionalProperties": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "object"
           },
           "lastClosedAt": {
             "type": "string"

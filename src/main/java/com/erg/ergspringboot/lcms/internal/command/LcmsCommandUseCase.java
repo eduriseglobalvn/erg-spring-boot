@@ -13,6 +13,7 @@ import com.erg.ergspringboot.lcms.LcmsCommandPort;
 import com.erg.ergspringboot.lcms.LcmsQuizBundleResponse;
 import com.erg.ergspringboot.lcms.LcmsQuizPackageManifest;
 import com.erg.ergspringboot.lcms.LcmsQuizPackageUpdateFeedResponse;
+import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.lcms.quiz.authoring.QuestionBankAuthoringService;
 import com.erg.ergspringboot.lcms.quiz.authoring.QuizAuthoringService;
 import com.erg.ergspringboot.lcms.quiz.authoring.QuizDraftService;
@@ -57,7 +58,12 @@ public class LcmsCommandUseCase implements LcmsCommandPort {
     @Override public SaveQuestionResponse createQuestion(String tenantId, String userId, SaveQuestionRequest request) { return questions.create(tenantId, userId, request); }
     @Override public SaveQuestionResponse updateQuestion(String tenantId, String questionId, SaveQuestionRequest request) { return questions.update(tenantId, questionId, request); }
     @Override public DeleteQuestionResponse archiveQuestion(String tenantId, String questionId) { return questions.archive(tenantId, questionId); }
-    @Override public CreateQuizResponse createQuiz(String tenantId, String userId, String idempotencyKey, CreateQuizRequest request) { CreateQuizResponse created = quizzes.create(tenantId, userId, idempotencyKey, request); ownership.claim(tenantId, created.quizId(), idempotencyKey); return created; }
+    @Override public CreateQuizResponse createQuiz(String tenantId, String userId, String idempotencyKey, CreateQuizRequest request) {
+        // BUG-034: only the training office (may publish system quizzes) builds "Bài tập ngoài KCT".
+        if (request != null && Boolean.TRUE.equals(request.offCurriculum()) && ownership.callerIsTeacher()) {
+            throw new ForbiddenException("Chỉ phòng đào tạo tạo được bài tập ngoài KCT.");
+        }
+        CreateQuizResponse created = quizzes.create(tenantId, userId, idempotencyKey, request); ownership.claim(tenantId, created.quizId(), idempotencyKey); return created; }
     @Override public SaveDraftResponse saveDraft(String tenantId, String quizId, SaveDraftRequest request) { ownership.requireOwn(tenantId, quizId); return drafts.saveDraft(tenantId, quizId, request); }
     @Override public SaveDraftResponse upsertSlide(String tenantId, String quizId, SlideUpsertRequest request) { ownership.requireOwn(tenantId, quizId); return drafts.upsertSlide(tenantId, quizId, request); }
     @Override public SaveDraftResponse reorder(String tenantId, String quizId, ReorderRequest request) { ownership.requireOwn(tenantId, quizId); return drafts.reorder(tenantId, quizId, request); }

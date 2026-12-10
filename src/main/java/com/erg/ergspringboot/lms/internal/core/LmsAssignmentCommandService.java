@@ -27,7 +27,9 @@ import com.erg.ergspringboot.lms.persistence.AssignmentRepository;
 import com.erg.ergspringboot.lms.internal.attempt.AttemptRealtimeChannel;
 import com.erg.ergspringboot.lms.persistence.AttemptRepository;
 import com.erg.ergspringboot.lms.persistence.AssignmentResourceRepository;
+import com.erg.ergspringboot.lms.persistence.StudentGroup;
 import com.erg.ergspringboot.lms.persistence.StudentGroupMemberRepository;
+import com.erg.ergspringboot.lms.persistence.StudentGroupRepository;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
 import com.erg.ergspringboot.lcms.persistence.quiz.version.QuizVersionRepository;
 import java.time.OffsetDateTime;
@@ -59,6 +61,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LmsAssignmentCommandService {
 
     private static final String STATUS_ACTIVE = "active";
+    private static final int MAX_COPIES = 20;
     private static final String STUDENT_DASHBOARD = "studentDashboard";
     // each scope is one shared-generation bump: past this a tenant-wide drop of the 30 s dashboard cache is cheaper
     private static final int MAX_SCOPED_DASHBOARD_EVICTIONS = 200;
@@ -73,6 +76,7 @@ public class LmsAssignmentCommandService {
     private final ApplicationEventPublisher events;
     private AssignmentRecipientLogins recipientLogins;
     private AttemptRepository attemptRepository;
+    private StudentGroupRepository studentGroupRepository;
     private AttemptRealtimeChannel attemptDeadlines;
     private AssignmentReassignNaming naming;
     private RealtimeHub realtime;
@@ -122,6 +126,11 @@ public class LmsAssignmentCommandService {
     @Autowired(required = false)
     public void setAttemptRepository(AttemptRepository attemptRepository) {
         this.attemptRepository = attemptRepository;
+    }
+
+    @Autowired(required = false)
+    public void setStudentGroupRepository(StudentGroupRepository studentGroupRepository) {
+        this.studentGroupRepository = studentGroupRepository;
     }
 
     /** Optional: without it every assignment write drops the tenant's student dashboards, as before. */
@@ -183,39 +192,53 @@ public class LmsAssignmentCommandService {
         if (recipients.isEmpty()) {
             throw new BadRequestException("assignment resolved to zero recipients");
         }
-        ensureRecipientScope(tenantId, recipients, access);
+        ensureRecipientScope(tenantId, mode, request.groupId(), recipients, access);
         String primaryClassId = this.recipients.primaryClassId(mode, request.classId(), recipients);
+        int copies = request.copies() == null ? 1 : request.copies();
+        if (copies < 1 || copies > MAX_COPIES) throw new BadRequestException("copies must be between 1 and " + MAX_COPIES);
+        String kind = blankToNull(request.kind()) != null ? Assignment.kindOf(request.kind())
+                : naming != null ? naming.quizKind(tenantId, request.quizIds().getFirst()) : Assignment.KIND_TRAINING;
 
-        Assignment assignment = new Assignment();
-        assignment.setTenantId(tenantId);
-        assignment.setTitle(blankToNull(request.title()));
-        assignment.setAcademicClassId(primaryClassId);
-        assignment.setQuizId(request.quizIds().getFirst());
-        assignment.setStudentIds(recipients.stream().map(Student::getId).toList());
-        assignment.setRecipientMode(mode);
-        assignment.setStartAt(request.startAt());
-        assignment.setDueAt(request.dueAt());
-        assignment.setAttemptLimit(request.attemptLimit());
-        assignment.setKind(blankToNull(request.kind()) != null ? Assignment.kindOf(request.kind())
-                : naming != null ? naming.quizKind(tenantId, assignment.getQuizId()) : Assignment.KIND_TRAINING);
-        assignment.setMaxDurationMinutes(request.maxDurationMinutes());
-        assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
-        assignment.setTeacherNote(blankToNull(request.teacherNote()));
-        assignment.setStatus(STATUS_ACTIVE);
-        assignment.setAssignedBy(userId);
-        assignment.setIdempotencyKey(key);
-        assignment.setRecipientCount(recipients.size());
-        if (naming != null) naming.number(assignment);
-        Assignment saved = assignmentRepository.save(assignment);
+        List<Assignment> batch = new ArrayList<>();
+        for (int copy = 1; copy <= copies; copy++) {
+            Assignment assignment = new Assignment();
+            assignment.setTenantId(tenantId);
+            assignment.setTitle(blankToNull(request.title()));
+            assignment.setAcademicClassId(primaryClassId);
+            assignment.setQuizId(request.quizIds().getFirst());
+            assignment.setStudentIds(recipients.stream().map(Student::getId).toList());
+            assignment.setRecipientMode(mode);
+            assignment.setStartAt(request.startAt());
+            assignment.setDueAt(request.dueAt());
+            assignment.setAttemptLimit(request.attemptLimit());
+            assignment.setKind(kind);
+            assignment.setMaxDurationMinutes(request.maxDurationMinutes());
+            assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
+            assignment.setTeacherNote(blankToNull(request.teacherNote()));
+            assignment.setStatus(STATUS_ACTIVE);
+            assignment.setAssignedBy(userId);
+            // The key is unique per tenant: the first copy carries it (a replay finds that one), the others derive from it.
+            assignment.setIdempotencyKey(key == null || copy == 1 ? key : key + "#" + copy);
+            assignment.setRecipientCount(recipients.size());
+            batch.add(assignment);
+        }
+        if (naming != null) naming.number(batch);
 
-        List<AssignmentResource> resources = persistResources(tenantId, saved.getId(), request.quizIds(), userId);
-        persistRecipients(tenantId, saved.getId(), primaryClassId, mode, recipients);
+        CreateAssignmentResponse result = null;
+        Assignment first = null;
+        for (Assignment assignment : batch) {
+            Assignment saved = assignmentRepository.save(assignment);
+            List<AssignmentResource> resources = persistResources(tenantId, saved.getId(), request.quizIds(), userId);
+            persistRecipients(tenantId, saved.getId(), primaryClassId, mode, recipients);
+            events.publishEvent(new LmsAssignmentCreated("assignment-created:" + saved.getId(), tenantId, saved.getId(),
+                    userId, OffsetDateTime.now(ZoneOffset.UTC)));
+            if (result == null) {
+                first = saved;
+                result = new CreateAssignmentResponse(saved.getId(), recipients.size(), toResourceResponses(resources));
+            }
+        }
         evictAssignmentReads(tenantId, loginsOf(recipients));
-        events.publishEvent(new LmsAssignmentCreated("assignment-created:" + saved.getId(), tenantId, saved.getId(),
-                userId, OffsetDateTime.now(ZoneOffset.UTC)));
-
-        CreateAssignmentResponse result = new CreateAssignmentResponse(saved.getId(), recipients.size(), toResourceResponses(resources));
-        if (receipt != null) sync.complete(receipt, result, saved.getRecordVersion() == null ? 0L : saved.getRecordVersion());
+        if (receipt != null) sync.complete(receipt, result, first.getRecordVersion() == null ? 0L : first.getRecordVersion());
         return result;
     }
 
@@ -233,7 +256,7 @@ public class LmsAssignmentCommandService {
         if (recipients.isEmpty()) {
             throw new BadRequestException("assignment resolved to zero recipients");
         }
-        ensureRecipientScope(tenantId, recipients, access);
+        ensureRecipientScope(tenantId, mode, request == null ? null : request.groupId(), recipients, access);
         List<String> before = recipientLogins(tenantId, assignmentId);
         recipientRepository.deleteByAssignmentId(assignmentId);
         String primaryClassId = this.recipients.primaryClassId(mode, request == null ? null : request.classId(), recipients);
@@ -336,18 +359,31 @@ public class LmsAssignmentCommandService {
         return logins.isEmpty() && !recipientRepository.existsByTenantIdAndAssignmentId(tenantId, assignmentId) ? null : logins;
     }
 
-    /** Every recipient must sit in a class the caller manages: an assignment always belongs to a class. */
-    private void ensureRecipientScope(String tenantId, List<Student> recipients, UserAccessContext access) {
+    /**
+     * Every recipient must sit in a class: an assignment always belongs to a class. The caller must manage each of those
+     * classes, except for a whole group the caller owns or whose class the caller manages (BUG-033: a cross-class group).
+     */
+    private void ensureRecipientScope(String tenantId, String mode, String groupId, List<Student> recipients, UserAccessContext access) {
+        boolean groupScope = "group".equals(mode) && managesGroup(tenantId, groupId, access);
         Set<String> checked = new LinkedHashSet<>();
         for (Student student : recipients) {
             String classId = blankToNull(student.getAcademicClassId());
             if (classId == null) {
                 throw new BadRequestException("Học sinh chưa được xếp lớp nên chưa thể nhận bài tập");
             }
-            if (checked.add(classId)) {
+            if (!groupScope && checked.add(classId)) {
                 policy.ensureClassScope(tenantId, classId, access);
             }
         }
+    }
+
+    /** Same visibility rule as the group list (LmsStudentGroupReadUseCase): owner, or scope over the group's class. */
+    private boolean managesGroup(String tenantId, String groupId, UserAccessContext access) {
+        if (studentGroupRepository == null || blankToNull(groupId) == null) return false;
+        StudentGroup group = studentGroupRepository.findByIdAndTenantId(groupId.trim(), tenantId).orElse(null);
+        if (group == null) return false;
+        if (access.userId() != null && access.userId().equals(group.getOwnerUserId())) return true;
+        return blankToNull(group.getClassId()) != null && policy.managesClass(tenantId, group.getClassId().trim(), access);
     }
 
     private List<AssignmentResource> persistResources(String tenantId, String assignmentId, List<String> quizIds, String userId) {

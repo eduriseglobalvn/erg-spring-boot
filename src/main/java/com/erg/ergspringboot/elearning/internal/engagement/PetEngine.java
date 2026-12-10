@@ -17,8 +17,8 @@ import java.util.Set;
  */
 final class PetEngine {
 
-    /** Owner 08/12/2026: 30 hatched too fast. */
-    static final int HATCH = 50;
+    /** Owner 09/12/2026: 50 was too slow (about 25 days of daily hand-ins), hatch five times faster. */
+    static final int HATCH = 10;
     static final List<Integer> STAGE_FROM = List.of(0, 40, 140, 340, 640, 1040);
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
     /** The 20 species of the "PET · trứng và 20 loài" board. */
@@ -117,7 +117,7 @@ final class PetEngine {
             if (!kept) continue;
             Event streak = new Event(null, "STREAK", event.at(), 0, false, false);
             Row streakRow = state.hatched() ? new Row(streak, 0, 1, 0, 0, state.streak())
-                    : new Row(streak, Math.min(1, HATCH - state.warmth()), 0, 0, 0, state.streak());
+                    : new Row(streak, warmUp(state), 0, 0, 0, state.streak());
             rows.add(streakRow);
             state = next(state, streakRow);
         }
@@ -135,6 +135,11 @@ final class PetEngine {
                 state.streak(), state.streakDay());
     }
 
+    /** +1 up to HATCH; never negative, so an egg already past a lowered HATCH just hatches at its current warmth. */
+    private static int warmUp(State state) {
+        return Math.max(0, Math.min(1, HATCH - state.warmth()));
+    }
+
     /** One event's deltas; the bonus is the PET's before the event, so the hand-in that clears sadness gets none. */
     static Row apply(State state, Event event) {
         boolean submit = "SUBMIT".equals(event.kind());
@@ -142,7 +147,7 @@ final class PetEngine {
         int seeds = submit && !event.late() ? 1 + (good ? 1 : 0) + (event.early() ? 1 : 0) : 0;
         if (!state.hatched()) {
             if (!submit) return new Row(event, -Math.min(1, state.warmth()), 0, seeds, 0, 0);
-            return new Row(event, Math.min(1, HATCH - state.warmth()), 0, seeds, 0, 0);
+            return new Row(event, warmUp(state), 0, seeds, 0, 0);
         }
         if (!submit) return new Row(event, 0, 0, 0, 0, 0);
         return new Row(event, 0, 1, seeds, bonusPct(state), 0);

@@ -104,51 +104,68 @@ public class StudentRankService {
             """;
 
     /**
-     * Same params as {@link #FACTS} plus rankStart. Kind REDO: per student and training assignment first handed in from rankStart
-     * on, the first later graded hand-in with full marks; one per assignment ever, the earlier hand-ins rank it.
+     * Same params as {@link #FACTS} plus rankStart, with FACTS' SUBMIT columns plus attempt_id. Kind REDO (owner, 10/12/2026):
+     * per student and training assignment first handed in from rankStart on, every later graded hand-in that beats the best score
+     * of the hand-ins before it; a retry that does not improve earns nothing, so a mastered assignment cannot be farmed.
      */
     static final String REDOS = """
-            select r.tenant_id, r.student_id, r.assignment_id, r.at
+            select h.tenant_id, h.student_id, h.assignment_id, h.id as attempt_id, 'REDO' as kind, h.at, h.started_at, h.score,
+                   h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at) as late, h.max_duration_minutes,
+                   (select count(*) filter (where ans.correct) from attempt_answers ans
+                    where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as correct_count,
+                   (select count(*) from attempt_answers ans where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as answer_count
             from (
-                select h.*, row_number() over (partition by h.student_id, h.assignment_id order by h.at, h.id) as redo_n
-                from (
-                    select a.tenant_id, a.student_id, a.assignment_id, a.id, a.submitted_at as at, lower(a.status) as status,
-                           row_number() over (partition by a.student_id, a.assignment_id order by a.submitted_at, a.id) as n,
-                           first_value(lower(a.status)) over (partition by a.student_id, a.assignment_id order by a.submitted_at, a.id) as first_status,
-                           ((a.max_score > 0 and a.score >= a.max_score) or (coalesce(a.max_score, 0) <= 0 and a.percent >= 100)) as full_marks
-                    from lms_attempts a
-                    join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
-                    where a.tenant_id = :tenantId and lower(coalesce(asg.kind, 'training')) <> 'testing'
-                      and (cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))
-                      and a.submitted_at >= cast(:rankStart as timestamptz) and a.submitted_at < cast(:to as timestamptz)
-                      and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0
-                      and not exists (select 1 from lms_attempts e
-                                      where e.tenant_id = a.tenant_id and e.assignment_id = a.assignment_id and e.student_id = a.student_id
-                                        and e.submitted_at < cast(:rankStart as timestamptz)
-                                        and lower(e.status) in (:states) and coalesce(e.submitted_count, 0) > 0)
-                ) h
-                -- the redo waits for the first hand-in's grade: its SUBMIT must be in the ledger first, or the +10 lands out of order
-                where h.n > 1 and h.full_marks and h.status not in ('needs_review', 'review_required')
-                  and h.first_status not in ('needs_review', 'review_required')
-            ) r
-            where r.redo_n = 1 and r.at >= cast(:from as timestamptz)
+                select a.tenant_id, a.student_id, a.assignment_id, a.id, a.submitted_at as at, a.started_at, a.score, a.max_score,
+                       a.percent, a.total_questions, asg.due_at, asg.max_duration_minutes, lower(a.status) as status,
+                       row_number() over w as n,
+                       first_value(lower(a.status)) over w as first_status,
+                       case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end as ratio,
+                       max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
+                           over (w rows between unbounded preceding and 1 preceding) as best_before
+                from lms_attempts a
+                join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
+                where a.tenant_id = :tenantId and lower(coalesce(asg.kind, 'training')) <> 'testing'
+                  and (cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))
+                  and a.submitted_at >= cast(:rankStart as timestamptz) and a.submitted_at < cast(:to as timestamptz)
+                  and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0
+                  and not exists (select 1 from lms_attempts e
+                                  where e.tenant_id = a.tenant_id and e.assignment_id = a.assignment_id and e.student_id = a.student_id
+                                    and e.submitted_at < cast(:rankStart as timestamptz)
+                                    and lower(e.status) in (:states) and coalesce(e.submitted_count, 0) > 0)
+                window w as (partition by a.student_id, a.assignment_id order by a.submitted_at, a.id)
+            ) h
+            -- the redo waits for the first hand-in's grade: its SUBMIT must be in the ledger first, or the retry lands out of order
+            where h.n > 1 and h.ratio > h.best_before and h.status not in ('needs_review', 'review_required')
+              and h.first_status not in ('needs_review', 'review_required')
+              and h.at >= cast(:from as timestamptz)
             """;
 
     /**
      * Same params as {@link #FACTS}. Kind PRACTICE (BUG-016): each graded self-practice hand-in (an attempt without assignment)
-     * from rankStart on, with its correct answers; the ledger keeps the attempt id in assignment_id.
+     * from rankStart on, with its correct answers and question count; the ledger keeps the attempt id in assignment_id. A part done
+     * before (same quiz and part) counts only when its percent beats the best before it, as a retry (owner, 10/12/2026).
      */
     static final String PRACTICES = """
-            select a.tenant_id, a.student_id, a.id as assignment_id, a.submitted_at as at,
+            select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
-                    where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as correct_count
-            from lms_attempts a
-            where a.tenant_id = :tenantId and a.assignment_id is null
-              and (cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))
-              and a.submitted_at >= greatest(cast(:from as timestamptz), cast(:rankStart as timestamptz))
-              and a.submitted_at < cast(:to as timestamptz)
-              and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0
-              and lower(a.status) not in ('needs_review', 'review_required')
+                    where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as correct_count,
+                   (select count(*) from attempt_answers ans where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as answer_count
+            from (
+                select a.tenant_id, a.student_id, a.id, a.submitted_at as at, a.started_at, a.total_questions, lower(a.status) as status,
+                       coalesce(a.percent, 0) as percent,
+                       row_number() over w as n,
+                       max(coalesce(a.percent, 0)) over (w rows between unbounded preceding and 1 preceding) as best_before
+                from lms_attempts a
+                where a.tenant_id = :tenantId and a.assignment_id is null
+                  and (cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))
+                  and a.submitted_at < cast(:to as timestamptz)
+                  and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0
+                window w as (partition by a.student_id, a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0)
+                             order by a.submitted_at, a.id)
+            ) p
+            where p.status not in ('needs_review', 'review_required')
+              and p.at >= greatest(cast(:from as timestamptz), cast(:rankStart as timestamptz))
+              and (p.n = 1 or p.percent > p.best_before)
             """;
 
     private static final String ROW ="from student_rank where tenant_id = :t and student_id = :s and season_key = :k";
@@ -191,11 +208,12 @@ public class StudentRankService {
                             rs.getInt(6), rs.getInt(7));
                 });
 
-        Set<String> written = new HashSet<>(jdbc.query("select assignment_id || '|' || kind from student_rank_lp_change "
-                + "where tenant_id = :t and student_id = :s and season_key = :k and assignment_id is not null", key, (rs, n) -> rs.getString(1)));
+        Set<String> written = new HashSet<>(jdbc.query("select assignment_id || '|' || kind || coalesce('|' || attempt_id, '') "
+                + "from student_rank_lp_change where tenant_id = :t and student_id = :s and season_key = :k and assignment_id is not null",
+                key, (rs, n) -> rs.getString(1)));
         Set<String> missed = written.stream().filter(w -> w.endsWith("|MISSED")).map(w -> w.substring(0, w.indexOf('|'))).collect(Collectors.toSet());
         // A MISSED after the SUBMIT was written is late news about a counted assignment: skip it (pending() does the same).
-        List<Event> events = events(tenantId, studentId, season).stream().filter(e -> !written.contains(e.assignmentId() + "|" + e.kind())
+        List<Event> events = events(tenantId, studentId, season).stream().filter(e -> !written.contains(factKey(e))
                 && ("REDO".equals(e.kind()) || !written.contains(e.assignmentId() + "|SUBMIT"))).toList();
         if (!created && events.isEmpty()) return;
         Map<LocalDate, Integer> practiced = new java.util.HashMap<>();
@@ -219,10 +237,11 @@ public class StudentRankService {
         }
         List<String> changeIds = new ArrayList<>();
         for (Change change : result.changes()) {
-            String id = id(tenantId, studentId, season.key(), change.assignmentId(), change.kind());
+            String id = change.attemptId() == null ? id(tenantId, studentId, season.key(), change.assignmentId(), change.kind())
+                    : id(tenantId, studentId, season.key(), change.assignmentId(), change.kind(), change.attemptId());
             changeIds.add(id);
             changeRows.add(changeRow(key, id, change.assignmentId(), change.kind(), change.delta(), RankEngine.reasonsText(change.reasons()),
-                    change.lpAfter(), change.tier(), change.division(), change.at()));
+                    change.lpAfter(), change.tier(), change.division(), change.at()).addValue("attempt", change.attemptId()));
         }
         for (Move move : result.moves()) {
             moveRows.add(moveRow(key, id(changeIds.get(move.changeIndex()), "move"), move.kind(), move.fromKey(), move.fromDivision(),
@@ -230,8 +249,9 @@ public class StudentRankService {
         }
         jdbc.batchUpdate("""
                 insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after,
-                    tier_key, division, at)
-                values (:id, :t, :s, :k, :assignment, :kind, :delta, :reasons, :lp, :tier, :division, cast(:at as timestamptz))
+                    tier_key, division, at, attempt_id)
+                values (:id, :t, :s, :k, :assignment, :kind, :delta, :reasons, :lp, :tier, :division, cast(:at as timestamptz),
+                    cast(:attempt as varchar))
                 """, changeRows.toArray(SqlParameterSource[]::new));
         jdbc.batchUpdate("""
                 insert into student_rank_move (id, tenant_id, student_id, season_key, kind, from_key, from_division, to_key, to_division, at)
@@ -246,9 +266,10 @@ public class StudentRankService {
                 """, new MapSqlParameterSource(key.getValues()).addValue("tier", state.tier()).addValue("division", state.division())
                 .addValue("lp", state.lp()).addValue("series", state.series()).addValue("wins", state.seriesWins())
                 .addValue("losses", state.seriesLosses()).addValue("shield", state.shield()));
-        unlockFrames(key, created ? start : null, result, seasonStart);
-        // The active frame follows the rank: a tier promotion drops the manual choice (the unlocked frames stay).
-        if (result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()))) {
+        boolean newFrame = unlockFrames(key, created ? start : null, result, seasonStart);
+        // The active frame follows the rank: a promotion to a tier never reached before drops the manual choice (the unlocked
+        // frames stay); a replay re-reaching known tiers keeps it.
+        if (newFrame && result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()))) {
             jdbc.update("delete from student_frame_choice where tenant_id = :t and student_id = :s", key);
         }
     }
@@ -271,7 +292,7 @@ public class StudentRankService {
                 ) r
                 where not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = r.tenant_id and c.student_id = r.student_id and c.season_key = :k
-                                    and c.assignment_id = r.assignment_id and c.kind = 'REDO')
+                                    and c.assignment_id = r.assignment_id and c.kind = 'REDO' and c.attempt_id = r.attempt_id)
                 union
                 select x.student_id from (""" + PRACTICES + """
                 ) x
@@ -332,11 +353,21 @@ public class StudentRankService {
         MapSqlParameterSource params = factParams(tenantId, studentId, season.countedFrom().toOffsetDateTime(), season.end().toOffsetDateTime());
         List<Event> events = new ArrayList<>(jdbc.query(FACTS, params,
                 (rs, n) -> event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0))));
-        events.addAll(jdbc.query(REDOS, params,
-                (rs, n) -> Event.redo(rs.getString("assignment_id"), rs.getObject("at", OffsetDateTime.class).toInstant())));
-        events.addAll(jdbc.query(PRACTICES, params, (rs, n) -> Event.practice(rs.getString("assignment_id"),
-                rs.getObject("at", OffsetDateTime.class).toInstant(), rs.getInt("correct_count"))));
+        events.addAll(jdbc.query(REDOS, params, (rs, n) -> event(rs).asRetry(rs.getString("attempt_id"))));
+        events.addAll(jdbc.query(PRACTICES, params, (rs, n) -> {
+            Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
+            OffsetDateTime started = rs.getObject("started_at", OffsetDateTime.class);
+            int questions = rs.getInt("total_questions");
+            int total = questions > 0 ? questions : rs.getInt("answer_count");
+            return Event.practice(rs.getString("assignment_id"), at, rs.getInt("correct_count"), total,
+                    started == null ? null : java.time.Duration.between(started.toInstant(), at), rs.getBoolean("retry"));
+        }));
         return events;
+    }
+
+    /** What identifies a fact in the ledger: assignment and kind, plus the attempt of a retry. */
+    static String factKey(Event event) {
+        return event.assignmentId() + "|" + event.kind() + (event.attemptId() == null ? "" : "|" + event.attemptId());
     }
 
     private static Event event(ResultSet rs) throws SQLException {
@@ -379,8 +410,11 @@ public class StudentRankService {
                 .addValue("penaltyStart", OffsetDateTime.ofInstant(RankEngine.PENALTY_START, LeaderboardXp.ZONE));
     }
 
-    /** A frame opens the first time its tier is reached (V140 student_frame, kept for good); {@code start} only for a new season row. */
-    private void unlockFrames(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
+    /**
+     * A frame opens the first time its tier is reached (V140 student_frame, kept for good); {@code start} only for a new season row.
+     * Returns whether a frame opened now.
+     */
+    private boolean unlockFrames(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
         Map<String, Instant> firstReached = new LinkedHashMap<>();
         if (start != null) firstReached.put(start.tier(), seasonStart);
         for (Change change : result.changes()) {
@@ -391,15 +425,17 @@ public class StudentRankService {
             return (SqlParameterSource) new MapSqlParameterSource(key.getValues()).addValue("tier", entry.getKey())
                     .addValue("day", day).addValue("year", StudentTierService.schoolYear(day));
         }).toList();
-        jdbc.batchUpdate("""
+        int[] added = jdbc.batchUpdate("""
                 insert into student_frame (tenant_id, student_id, tier_key, unlocked_at, school_year) values (:t, :s, :tier, :day, :year)
                 on conflict (tenant_id, student_id, tier_key) do nothing
                 """, rows.toArray(SqlParameterSource[]::new));
+        return java.util.Arrays.stream(added).anyMatch(n -> n > 0);
     }
 
-    private static SqlParameterSource changeRow(MapSqlParameterSource key, String id, String assignmentId, String kind, int delta,
+    private static MapSqlParameterSource changeRow(MapSqlParameterSource key, String id, String assignmentId, String kind, int delta,
             String reasons, int lpAfter, String tier, Integer division, Instant at) {
         return new MapSqlParameterSource(key.getValues()).addValue("id", id).addValue("assignment", assignmentId).addValue("kind", kind)
+                .addValue("attempt", null)
                 .addValue("delta", delta).addValue("reasons", reasons).addValue("lp", lpAfter).addValue("tier", tier)
                 .addValue("division", division).addValue("at", OffsetDateTime.ofInstant(at, LeaderboardXp.ZONE));
     }

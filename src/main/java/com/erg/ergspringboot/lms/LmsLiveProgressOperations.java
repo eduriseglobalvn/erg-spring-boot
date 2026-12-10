@@ -100,7 +100,7 @@ public class LmsLiveProgressOperations {
                 stored == null ? null : text(stored.lastClosedAt()), stored == null ? null : text(stored.hiddenSince()),
                 log, attempt.getQuizVersionId(), answersOf(attempt), digest(attempt.getQuizVersionId()),
                 stored == null ? Map.of() : stored.questionMs(Instant.now()), stored == null ? null : stored.device(),
-                canGrantRetake);
+                canGrantRetake, stored == null ? null : stored.integrity());
     }
 
     private List<QuestionDigest> digest(String versionId) {

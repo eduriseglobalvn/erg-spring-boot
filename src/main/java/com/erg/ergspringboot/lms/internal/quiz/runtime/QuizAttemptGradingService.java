@@ -118,10 +118,24 @@ public class QuizAttemptGradingService {
             String quizVersionId,
             Map<String, Object> answersByQuestionId
     ) {
+        return gradeSubmission(tenantId, attemptId, quizVersionId, answersByQuestionId, null);
+    }
+
+    /** As above, scoring only {@code onlyRuntimeIds} (a self-practice part); null grades the whole version. */
+    public Optional<GradedAttempt> gradeSubmission(
+            String tenantId,
+            String attemptId,
+            String quizVersionId,
+            Map<String, Object> answersByQuestionId,
+            java.util.Set<String> onlyRuntimeIds
+    ) {
         if (quizVersionId == null || quizVersionId.isBlank()) {
             return Optional.empty();
         }
         List<QuizVersionQuestion> questions = published(quizVersionId).questions();
+        if (onlyRuntimeIds != null) {
+            questions = questions.stream().filter(question -> onlyRuntimeIds.contains(question.getRuntimeQuestionId())).toList();
+        }
         if (questions.isEmpty()) {
             return Optional.empty();
         }

@@ -102,7 +102,10 @@ public final class LcmsWorkspaceResponses {
             String ownerLabel,
             String updatedAt,
             String ownerUserId,
-            boolean shared
+            boolean shared,
+            /** "Bài tập ngoài KCT" (BUG-034): a standalone package outside the curriculum. */
+            boolean offCurriculum,
+            String collectionLabel
     ) {
     }
 

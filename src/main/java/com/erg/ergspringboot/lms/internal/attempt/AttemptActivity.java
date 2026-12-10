@@ -31,6 +31,8 @@ public final class AttemptActivity {
         return out;
     }
     public String device() { return device; }
+    /** Anti-cheat counters from the hand-in, by name; null before the student submits (or from an old player). */
+    public Map<String, Integer> integrity() { return integrity; }
 
     final String attemptId;
     final String tenantId;
@@ -50,6 +52,7 @@ public final class AttemptActivity {
     Instant focusSince;
     Map<String, Long> questionMs = new LinkedHashMap<>();
     String device;
+    Map<String, Integer> integrity;
     /** Stored log, oldest first; only filled when the teacher reads one student's detail. */
     List<Map<String, Object>> log = List.of();
     final List<Map<String, Object>> added = new ArrayList<>();
