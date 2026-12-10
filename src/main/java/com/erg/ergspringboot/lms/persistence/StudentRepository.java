@@ -122,7 +122,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                                 and latestAssignment.id = latest.assignmentId
                             where latest.tenantId = student.tenantId
                               and latest.studentId = student.id
-                              and latestAssignment.academicClassId = :academicClassId
+                              and (latestAssignment.academicClassId = :academicClassId
+                                   or latest.classId = :academicClassId)
                             order by latest.startedAt desc nulls last, latest.id desc
                             limit 1),
                         (select latest.status from Attempt latest
@@ -131,7 +132,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                                 and latestAssignment.id = latest.assignmentId
                             where latest.tenantId = student.tenantId
                               and latest.studentId = student.id
-                              and latestAssignment.academicClassId = :academicClassId
+                              and (latestAssignment.academicClassId = :academicClassId
+                                   or latest.classId = :academicClassId)
                             order by latest.startedAt desc nulls last, latest.id desc
                             limit 1)
                     )
@@ -139,8 +141,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                     where student.tenantId = :tenantId
                       and student.academicClassId = :academicClassId
                       and (:status is null or lower(student.status) = :status)
-                    order by student.fullName asc, student.studentCode asc
-                    """,
+                    order by\s""" + GIVEN_NAME_ORDER + ", student.studentCode asc",
             countQuery = """
                     select count(student.id)
                     from Student student
@@ -257,6 +258,13 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             double lowScoreThreshold) {
         return summarizeClassWorkspaceRisks(tenantId, academicClassId, lowScoreThreshold, com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates());
     }
+    /**
+     * Vietnamese name order of paged student lists: given name (last word) then family + middle, accents and case
+     * ignored (collation vi_base, V223), the same as the web app's Intl.Collator("vi") so server pages cut where it sorts.
+     */
+    String GIVEN_NAME_ORDER = "collate(function('regexp_replace', trim(student.fullName), '^.*\\s', '') as vi_base) asc,"
+            + " collate(student.fullName as vi_base) asc";
+
     /** Shared filter of the school student list; status is the UI group: studying, at-risk or inactive. */
     String SCHOOL_STUDENT_FILTER = """
             from Student student
@@ -276,7 +284,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                         or upper(student.status) not in ('AT_RISK', 'ACTIVE', 'ENROLLED'))))
             """;
 
-    @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by student.fullName asc, student.id asc",
+    @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by " + GIVEN_NAME_ORDER + ", student.id asc",
             countQuery = "select count(student.id) " + SCHOOL_STUDENT_FILTER)
     Page<Student> findSchoolStudents(String tenantId, String schoolId, String search, String grade,
             String className, String status, Pageable pageable);

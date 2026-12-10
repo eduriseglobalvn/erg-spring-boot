@@ -21,10 +21,14 @@ public final class QuizAuthoringRequests {
             String categoryId,
             List<String> questionIds,
             /** Start the new quiz as a copy of this quiz's published version (a teacher's own copy of a system quiz). */
-            String sourceQuizId
+            String sourceQuizId,
+            /** True for "Bài tập ngoài KCT": a standalone package with no subject/level/topic placement. */
+            Boolean offCurriculum,
+            /** Optional group label of an off-curriculum quiz, e.g. "IC3". */
+            String collectionLabel
     ) {
         public CreateQuizRequest(String title, String subtitle, String kind, String subjectId, String levelId, String categoryId, List<String> questionIds) {
-            this(title, subtitle, kind, subjectId, levelId, categoryId, questionIds, null);
+            this(title, subtitle, kind, subjectId, levelId, categoryId, questionIds, null, null, null);
         }
     }
 

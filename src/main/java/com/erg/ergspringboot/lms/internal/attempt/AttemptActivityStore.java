@@ -37,7 +37,7 @@ public class AttemptActivityStore {
     private static final Logger log = LoggerFactory.getLogger(AttemptActivityStore.class);
     private static final String COLUMNS = "attempt_id, tenant_id, assignment_id, student_id, opens, tab_leaves, away_ms, "
             + "last_open_id, last_opened_at, last_closed_at, hidden_since, handed_in_at, last_marks, "
-            + "question_ms::text as question_ms_json, focus_question, focus_since, device";
+            + "question_ms::text as question_ms_json, focus_question, focus_since, device, integrity::text as integrity_json";
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -101,13 +101,14 @@ public class AttemptActivityStore {
         // Appends the new entries, then keeps the newest MAX_LOG by position.
         jdbc.update("update lms_attempt_activity set opens = ?, tab_leaves = ?, away_ms = ?, last_open_id = ?, "
                         + "last_opened_at = ?, last_closed_at = ?, hidden_since = ?, handed_in_at = ?, last_marks = ?, "
-                        + "question_ms = cast(? as jsonb), focus_question = ?, focus_since = ?, device = ?, "
+                        + "question_ms = cast(? as jsonb), focus_question = ?, focus_since = ?, device = ?, integrity = cast(? as jsonb), "
                         + "log = (select coalesce(jsonb_agg(e order by n), '[]'::jsonb) from ("
                         + "  select e, n from jsonb_array_elements(log || cast(? as jsonb)) with ordinality as x(e, n)"
                         + "  order by n desc limit " + MAX_LOG + ") kept), updated_at = now() where attempt_id = ?",
                 a.opens, a.tabLeaves, a.awayMs, a.lastOpenId, time(a.lastOpenedAt), time(a.lastClosedAt),
                 time(a.hiddenSince), time(a.handedInAt), a.lastMarks, mapper.writeValueAsString(a.questionMs),
-                a.focusQuestion, time(a.focusSince), a.device, added, a.attemptId);
+                a.focusQuestion, time(a.focusSince), a.device,
+                a.integrity == null ? null : mapper.writeValueAsString(a.integrity), added, a.attemptId);
         a.added.clear();
     }
 

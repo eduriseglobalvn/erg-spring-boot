@@ -389,6 +389,22 @@ fields:
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
+    statement-budget: 8
+    row-budget: 2000
+    payload-budget-bytes: 131072
+    selection-scenario: explicit-selection
+    latency-budget-ms: 300
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.selfPracticePartQuestionIds
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.selfPracticePartQuestionIds
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
     statement-budget: 5
     row-budget: 500
     payload-budget-bytes: 131072

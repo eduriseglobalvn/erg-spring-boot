@@ -440,8 +440,7 @@ class LmsReadModelServiceTest {
         );
         PageRequest clampedPage = PageRequest.of(
                 2,
-                50,
-                Sort.by("fullName").ascending().and(Sort.by("studentCode").ascending())
+                50
         );
         PageRequest clampedAssignmentPage = PageRequest.of(1, 50);
         when(classroomRepository.findClassWorkspace("erg", "class-1", "school-1"))
@@ -540,8 +539,7 @@ class LmsReadModelServiceTest {
         );
         PageRequest rosterPage = PageRequest.of(
                 0,
-                20,
-                Sort.by("fullName").ascending().and(Sort.by("studentCode").ascending())
+                20
         );
         when(classroomRepository.findClassWorkspace("erg", "class-1", null))
                 .thenReturn(Optional.of(classProjection));
@@ -629,8 +627,7 @@ class LmsReadModelServiceTest {
         );
         PageRequest rosterPage = PageRequest.of(
                 0,
-                20,
-                Sort.by("fullName").ascending().and(Sort.by("studentCode").ascending())
+                20
         );
         PageRequest assignmentPage = PageRequest.of(0, 20);
         when(classroomRepository.findClassWorkspace("erg", "class-1", null))
@@ -679,8 +676,7 @@ class LmsReadModelServiceTest {
         );
         PageRequest rosterPage = PageRequest.of(
                 0,
-                20,
-                Sort.by("fullName").ascending().and(Sort.by("studentCode").ascending())
+                20
         );
         PageRequest assignmentPage = PageRequest.of(0, 20);
         when(classroomRepository.findClassWorkspace("erg", "class-1", null))

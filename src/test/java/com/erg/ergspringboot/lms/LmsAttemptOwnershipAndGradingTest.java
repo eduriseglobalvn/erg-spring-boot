@@ -268,14 +268,14 @@ class LmsAttemptOwnershipAndGradingTest {
         when(fixture.attempts.findByTenantIdAndId("erg", "att-1")).thenReturn(Optional.of(attempt));
         when(fixture.assignments.findByTenantIdAndId("erg", "asg-1")).thenReturn(Optional.of(assignment()));
         when(fixture.grading.runtimeQuestionIds("ver-1")).thenReturn(Set.of("q1"));
-        when(fixture.grading.gradeSubmission(eq("erg"), eq("att-1"), eq("ver-1"), any()))
+        when(fixture.grading.gradeSubmission(eq("erg"), eq("att-1"), eq("ver-1"), any(), any()))
                 .thenReturn(Optional.of(new GradedAttempt(BigDecimal.ONE, BigDecimal.ONE, 100, true, false, 1, 1)));
 
         useCase.submit("att-1", submit(Map.of("q1", "A", "junk", "B")), learner("usr-1"));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> graded = ArgumentCaptor.forClass(Map.class);
-        verify(fixture.grading).gradeSubmission(eq("erg"), eq("att-1"), eq("ver-1"), graded.capture());
+        verify(fixture.grading).gradeSubmission(eq("erg"), eq("att-1"), eq("ver-1"), graded.capture(), any());
         assertThat(graded.getValue()).containsOnlyKeys("q1");
         assertThat(attempt.getStatus()).isEqualTo("submitted");
     }

@@ -21,6 +21,11 @@ public interface AssignmentRecipientRepository extends JpaRepository<AssignmentR
 
     boolean existsByTenantIdAndAssignmentId(String tenantId, String assignmentId);
 
+    /** Classes the recipients received the assignment in (a group assignment can span several). */
+    @Query("select distinct r.classId from AssignmentRecipient r where r.tenantId = :tenantId and r.assignmentId = :assignmentId"
+            + " and r.classId is not null")
+    List<String> findRecipientClassIds(@Param("tenantId") String tenantId, @Param("assignmentId") String assignmentId);
+
     /** Gives a joining student the open class-mode assignments of the class; idempotent through uq_assignment_recipients_assignment_student. */
     @Modifying
     @Query(value = """
@@ -58,6 +63,12 @@ public interface AssignmentRecipientRepository extends JpaRepository<AssignmentR
             + " or student_ids @> jsonb_build_array(cast(:authUserId as text))))", nativeQuery = true)
     boolean legacySnapshotNames(@Param("id") String id, @Param("studentId") String studentId,
             @Param("authUserId") String authUserId);
+
+    /** True when the student has an ENROLLED row for the class (a secondary class, besides the primary one on the student). */
+    @Query(value = "select exists (select 1 from lms_student_enrollments where tenant_id = :tenantId"
+            + " and student_id = :studentId and class_id = :classId and upper(status) = 'ENROLLED')", nativeQuery = true)
+    boolean enrolledInClass(@Param("tenantId") String tenantId, @Param("studentId") String studentId,
+            @Param("classId") String classId);
 
     void deleteByAssignmentIdAndStudentId(String assignmentId, String studentId);
 }

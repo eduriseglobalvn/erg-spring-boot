@@ -36,4 +36,17 @@ class QuizOptionQuestionCountTest {
         assertThat(LcmsWorkspaceResponseMapper.toQuizOption(teacher, null).scopeLabel()).isEqualTo("Giáo viên");
         assertThat(LcmsWorkspaceResponseMapper.toQuizOption(system, null).scopeLabel()).isNotEqualTo("Giáo viên");
     }
+
+    @Test
+    void anOffCurriculumPackageCarriesItsMarkerAndGroup() {
+        var offKct = new QuestionBankQuizOptionProjection("quiz-5", "IC3 Đề 1", "published", "test", null, null, null,
+                List.of(), "pdt-1", null, 30L, "lcms", "PĐT", null, true, "IC3");
+        var kct = new QuestionBankQuizOptionProjection("quiz-6", "KCT", "published", "train", "s", "l", "c",
+                List.of(), "pdt-1", null, 0L, "lcms", "PĐT", null);
+
+        var option = LcmsWorkspaceResponseMapper.toQuizOption(offKct, null);
+        assertThat(option.offCurriculum()).isTrue();
+        assertThat(option.collectionLabel()).isEqualTo("IC3");
+        assertThat(LcmsWorkspaceResponseMapper.toQuizOption(kct, null).offCurriculum()).isFalse();
+    }
 }

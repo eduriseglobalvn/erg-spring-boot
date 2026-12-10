@@ -64,6 +64,7 @@ class LmsAssignmentCommandServiceTest {
     @Mock private Cache quizQuestionAnalyticsCache;
 
     @Mock private LmsClassroomService classrooms;
+    @Mock private LmsAssignmentService assignmentService;
     private com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy policy;
     private LmsAssignmentCommandService service;
     private final com.erg.ergspringboot.platform.security.UserAccessContext admin =
@@ -71,7 +72,7 @@ class LmsAssignmentCommandServiceTest {
 
     @BeforeEach
     void setUp() {
-        policy = new com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy(org.mockito.Mockito.mock(LmsAssignmentService.class),
+        policy = new com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy(assignmentService,
                 classrooms, org.mockito.Mockito.mock(LmsStudentService.class), recipientRepository, resourceRepository,
                 org.mockito.Mockito.mock(com.erg.ergspringboot.lms.LmsCallerPermissions.class));
         service = new LmsAssignmentCommandService(
@@ -349,6 +350,112 @@ class LmsAssignmentCommandServiceTest {
                 .hasFieldOrPropertyWithValue("code", "ASSIGNMENT_HAS_ATTEMPTS");
         verify(recipientRepository, never()).deleteByAssignmentId(anyString());
         verify(assignmentRepository, never()).delete(any(Assignment.class));
+    }
+
+    private final com.erg.ergspringboot.platform.security.UserAccessContext teacherOfA =
+            new com.erg.ergspringboot.platform.security.UserAccessContext(
+                    "teacher-a", "tenant-a", List.of("school-1"), List.of("class-A"), null, null);
+    private final com.erg.ergspringboot.platform.security.UserAccessContext teacherOfB =
+            new com.erg.ergspringboot.platform.security.UserAccessContext(
+                    "teacher-b", "tenant-a", List.of("school-1"), List.of("class-B"), null, null);
+
+    /** A group "group-ab" holding s-a (class A) and s-b (class B), owned by the given user and tied to the given class. */
+    private void groupSpanningAAndB(String ownerUserId, String groupClassId) {
+        var groups = org.mockito.Mockito.mock(com.erg.ergspringboot.lms.persistence.StudentGroupRepository.class);
+        var group = new com.erg.ergspringboot.lms.persistence.StudentGroup();
+        group.setTenantId("tenant-a");
+        group.setOwnerUserId(ownerUserId);
+        group.setClassId(groupClassId);
+        when(groups.findByIdAndTenantId("group-ab", "tenant-a")).thenReturn(Optional.of(group));
+        service.setStudentGroupRepository(groups);
+        StudentGroupMember a = new StudentGroupMember();
+        a.setGroupId("group-ab");
+        a.setStudentId("s-a");
+        StudentGroupMember b = new StudentGroupMember();
+        b.setGroupId("group-ab");
+        b.setStudentId("s-b");
+        when(studentGroupMemberRepository.findByGroupIdAndTenantId("group-ab", "tenant-a")).thenReturn(List.of(a, b));
+        when(studentRepository.findByTenantIdAndIdIn(eq("tenant-a"), any()))
+                .thenReturn(List.of(student("s-a", "class-A"), student("s-b", "class-B")));
+        when(quizVersionRepository.findByQuizIdInAndTenantIdAndIsActiveTrue(eq(List.of("quiz-1")), eq("tenant-a")))
+                .thenReturn(List.of(activeVersion("quiz-1")));
+        when(quizVersionRepository.findByQuizIdAndTenantIdAndIsActiveTrue("quiz-1", "tenant-a"))
+                .thenReturn(Optional.of(activeVersion("quiz-1")));
+    }
+
+    private CreateAssignmentRequest groupRequest() {
+        return new CreateAssignmentRequest("Group HW", List.of("quiz-1"), "group", null, "group-ab",
+                null, null, null, null, null, null);
+    }
+
+    @Test
+    void aClassATeacherAssignsThroughTheirOwnGroupEvenWhenItHoldsAClassBStudent() {
+        groupSpanningAAndB("teacher-a", null);
+
+        CreateAssignmentResponse response = service.create(teacherOfA, null, groupRequest());
+
+        assertThat(response.recipientCount()).isEqualTo(2);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AssignmentRecipient>> rows = ArgumentCaptor.forClass(List.class);
+        verify(recipientRepository).saveAll(rows.capture());
+        assertThat(rows.getValue()).extracting(AssignmentRecipient::getClassId).containsExactly("class-A", "class-B");
+    }
+
+    @Test
+    void aClassATeacherAssignsThroughAGroupOfTheirClassOwnedBySomeoneElse() {
+        groupSpanningAAndB("teacher-other", "class-A");
+
+        assertThat(service.create(teacherOfA, null, groupRequest()).recipientCount()).isEqualTo(2);
+    }
+
+    @Test
+    void aClassATeacherCannotAssignThroughSomeoneElsesGroupWithAClassBStudent() {
+        groupSpanningAAndB("teacher-other", null);
+
+        assertThatThrownBy(() -> service.create(teacherOfA, null, groupRequest()))
+                .isInstanceOf(com.erg.ergspringboot.exception.ForbiddenException.class);
+        verify(assignmentRepository, never()).save(any(Assignment.class));
+    }
+
+    @Test
+    void studentsModeStillChecksEveryRecipientClass() {
+        groupSpanningAAndB("teacher-a", null);
+        CreateAssignmentRequest request = new CreateAssignmentRequest("HW", List.of("quiz-1"), "students", null, null,
+                List.of("s-a", "s-b"), null, null, null, null, null);
+
+        assertThatThrownBy(() -> service.create(teacherOfA, null, request))
+                .isInstanceOf(com.erg.ergspringboot.exception.ForbiddenException.class);
+    }
+
+    @Test
+    void aClassBTeacherReadsTheGroupAssignmentAndReviewsOnlyClassBStudents() {
+        Assignment assignment = new Assignment();
+        assignment.setId("assignment-ab");
+        assignment.setTenantId("tenant-a");
+        assignment.setAcademicClassId("class-A");
+        assignment.setAssignedBy("teacher-a");
+        assignment.setRecipientMode("group");
+        when(assignmentService.findByTenantIdAndId("tenant-a", "assignment-ab")).thenReturn(Optional.of(assignment));
+        when(recipientRepository.findRecipientClassIds("tenant-a", "assignment-ab")).thenReturn(List.of("class-A", "class-B"));
+        AssignmentRecipient rowA = new AssignmentRecipient();
+        rowA.setClassId("class-A");
+        AssignmentRecipient rowB = new AssignmentRecipient();
+        rowB.setClassId("class-B");
+        when(recipientRepository.findFirstByTenantIdAndAssignmentIdAndStudentId("tenant-a", "assignment-ab", "s-a"))
+                .thenReturn(Optional.of(rowA));
+        when(recipientRepository.findFirstByTenantIdAndAssignmentIdAndStudentId("tenant-a", "assignment-ab", "s-b"))
+                .thenReturn(Optional.of(rowB));
+        var teacherOfC = new com.erg.ergspringboot.platform.security.UserAccessContext(
+                "teacher-c", "tenant-a", List.of("school-1"), List.of("class-C"), null, null);
+
+        assertThat(policy.readableAssignment("tenant-a", "assignment-ab", teacherOfB)).isSameAs(assignment);
+        policy.ensureReviewScope(assignment, "s-b", teacherOfB);
+        assertThatThrownBy(() -> policy.ensureReviewScope(assignment, "s-a", teacherOfB))
+                .isInstanceOf(com.erg.ergspringboot.exception.ForbiddenException.class);
+        assertThatThrownBy(() -> policy.readableAssignment("tenant-a", "assignment-ab", teacherOfC))
+                .isInstanceOf(com.erg.ergspringboot.exception.ForbiddenException.class);
+        // The author keeps grading every member of their own group.
+        policy.ensureReviewScope(assignment, "s-b", teacherOfA);
     }
 
     @Test

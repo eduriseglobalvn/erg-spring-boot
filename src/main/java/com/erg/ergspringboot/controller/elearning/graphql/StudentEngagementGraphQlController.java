@@ -307,6 +307,13 @@ public class StudentEngagementGraphQlController {
         return tiers.selfPracticeCatalog(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
     }
 
+    @SchemaMapping(typeName = "ElearningQuery", field = "selfPracticePartQuestionIds")
+    @ElearningDashboardRead
+    public List<String> selfPracticePartQuestionIds(@Argument String quizId, @Argument int part, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.selfPracticePartQuestionIds(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), quizId, part);
+    }
+
     @SchemaMapping(typeName = "ElearningQuery", field = "assignmentRankChanges")
     @ElearningDashboardRead
     public List<RankLpChangeResponse> assignmentRankChanges(@Argument String assignmentId, @Argument String tenantId) {
