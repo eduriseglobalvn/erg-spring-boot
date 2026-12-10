@@ -214,8 +214,9 @@ public final class ErgTieredCache implements Cache {
         l1.invalidateAll();
     }
 
+    /** Drops this tenant's L1 entries and tenant-less ones (no tenant context cached them), like the scoped clear. */
     public void clearLocal(String tenantId) {
-        l1.asMap().keySet().removeIf(key -> Objects.equals(key.tenantId(), tenantId));
+        l1.asMap().keySet().removeIf(key -> key.tenantId() == null || Objects.equals(key.tenantId(), tenantId));
     }
 
     /**

@@ -76,9 +76,12 @@ public class LmsReadCacheInvalidator {
         scopes.put("quizQuestionAnalytics", ids(attempt.getQuizId(), attempt.getQuizVersionId()));
         scopes.put("studentDashboard", ids(studentUserId));
         scopes.put("studentTier", ids(studentUserId)); // XP/hand-in count must move right after a hand-in
-        // Class workspace scores/risks are keyed by the assignment's class; a class-less assignment falls back to tenant-wide.
-        scopes.put("lmsClassWorkspace", ids(assignment == null ? null : assignment.getAcademicClassId()));
-        scopes.put("lmsClassScoreBoard", ids(assignment == null ? null : assignment.getAcademicClassId()));
+        // Class workspace scores/risks are keyed by the class; a class-less assignment falls back to tenant-wide, and so does
+        // group/students homework, whose recipients may sit in other classes and score there (BUG-033).
+        String recipientMode = assignment == null || assignment.getRecipientMode() == null ? "class" : assignment.getRecipientMode().trim();
+        String classId = assignment == null || !"class".equalsIgnoreCase(recipientMode) ? null : assignment.getAcademicClassId();
+        scopes.put("lmsClassWorkspace", ids(classId));
+        scopes.put("lmsClassScoreBoard", ids(classId));
         List<String> tenantWide = ATTEMPT_READ_CACHES.stream().filter(name -> scopes.getOrDefault(name, List.of()).isEmpty()).toList();
         if (!tenantWide.isEmpty()) evictAfterCommit(tenantId, tenantWide);
         scopes.values().removeIf(List::isEmpty);
