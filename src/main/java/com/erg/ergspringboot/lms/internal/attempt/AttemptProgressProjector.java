@@ -40,7 +40,8 @@ final class AttemptProgressProjector {
 
     /** {@code callerUserId}: the caller's login, only used to hit the cached lookup when the attempt is the caller's own. */
     String project(Attempt a, Assignment assignment, String tenant, String callerUserId) {
-        String classId = assignment == null || blank(assignment.getAcademicClassId()) == null ? a.getClassId() : assignment.getAcademicClassId();
+        // The attempt carries the class it counts for (the learner's own for group homework, BUG-033).
+        String classId = blank(a.getClassId()) != null || assignment == null ? a.getClassId() : assignment.getAcademicClassId();
         Student student = student(a, tenant, callerUserId);
         String studentName = student == null ? null : student.getFullName();
         String progressId = userId(a, student);

@@ -88,7 +88,7 @@ class StudentRankIntegrationTest {
         attempt("s-a", "p2", 10, NOW.minusHours(9));
         attempt("s-a", "p3", 9, NOW.minusHours(8));
         attempt("s-a", "x4", 8, NOW.minusMinutes(295)); // late, but inside the 15 minutes before MISSED
-        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a 100% retry: one REDO
+        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a better retry: one REDO (90% of a new, late hand-in)
         for (String a : List.of("p1", "p2", "p3")) attempt("s-b", a, 4, NOW.minusHours(7));
         for (String a : List.of("p1", "p2", "p3")) attempt("s-h", a, 6, NOW.minusHours(7));
         entityManager.flush();
@@ -103,7 +103,8 @@ class StudentRankIntegrationTest {
         StudentRankResponse rank = reader.myRank(TENANT, "usr-s-a");
 
         // From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 +60, p2 +60 -> go 3 / 20, p3 +55 -> 75;
-        // x4 ACCURACY 40 LATE -20 -> 95; the x4 retry at 10/10 is a REDO +10 -> go 2 / 5; m5 MISSED -50 -> go 3 / 75.
+        // x4 ACCURACY 40 LATE -20 -> 95; the x4 retry at 10/10 (also late) is a REDO round((50 - 20) x 0.9) = +27 -> go 2 / 22;
+        // m5 MISSED -50 -> go 3 / 75.
         assertThat(rank.tierKey()).isEqualTo("go");
         assertThat(rank.division()).isEqualTo(3);
         assertThat(rank.lp()).isEqualTo(75);
@@ -113,7 +114,9 @@ class StudentRankIntegrationTest {
         assertThat(rank.recentChanges()).hasSize(6);
         assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -50));
         assertThat(rank.recentChanges().get(0).assignmentTitle()).isEqualTo("Bài m5");
-        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("REDO", 10));
+        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 50),
+                new RankLpReasonResponse("LATE", -20), new RankLpReasonResponse("REDO", -3));
+        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(27);
         assertThat(rank.recentChanges().get(2).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 40), new RankLpReasonResponse("LATE", -20));
         assertThat(rank.recentChanges().get(2).delta()).isEqualTo(20);
         assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 50), new RankLpReasonResponse("ON_TIME", 10));

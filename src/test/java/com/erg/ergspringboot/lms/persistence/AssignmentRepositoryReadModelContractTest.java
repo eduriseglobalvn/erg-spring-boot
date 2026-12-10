@@ -51,7 +51,9 @@ class AssignmentRepositoryReadModelContractTest {
                 .contains("(:status is null or lower(assignment.status) = :status)")
                 .doesNotContain("select assignment")
                 .doesNotContain("join fetch")
-                .doesNotContain("assignment.attempts");
+                .doesNotContain("assignment.attempts")
+                // BUG-054: newest homework first; id keeps paging stable.
+                .contains("order by assignment.createdAt desc, assignment.id desc");
         assertThat(query.countQuery())
                 .contains("count(assignment.id)")
                 .contains("assignment.tenantId = :tenantId")
@@ -83,7 +85,9 @@ class AssignmentRepositoryReadModelContractTest {
                 .contains("(:status is null or lower(assignment.status) = :status)")
                 .doesNotContain("select assignment")
                 .doesNotContain("join fetch")
-                .doesNotContain("assignment.attempts");
+                .doesNotContain("assignment.attempts")
+                // BUG-054: newest homework first; id keeps paging stable.
+                .contains("order by assignment.createdAt desc, assignment.id desc");
         assertThat(query.countQuery())
                 .contains("count(assignment.id)")
                 .contains("assignment.tenantId = :tenantId")

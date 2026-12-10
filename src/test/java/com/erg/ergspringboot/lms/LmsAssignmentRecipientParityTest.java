@@ -43,6 +43,15 @@ class LmsAssignmentRecipientParityTest {
     }
 
     @Test
+    void aClassAssignmentReachesAStudentEnrolledInThatClassBesidesThePrimaryOne() {
+        Assignment classWide = assignment(List.of());
+        when(fixture.recipients.legacySnapshotNames(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(false);
+        when(fixture.recipients.enrolledInClass("erg", "stu-2", "class-1")).thenReturn(true);
+        assertThat(fixture.policy.isRecipient(classWide, student("stu-2", "primary-class"), null)).isTrue();
+        assertThat(fixture.policy.isRecipient(classWide, student("stu-3", "primary-class"), null)).isFalse();
+    }
+
+    @Test
     void recipientRowsDecideAloneOnceTheAssignmentHasAny() {
         Assignment a = assignment(List.of("stu-1"));
         when(fixture.recipients.existsByTenantIdAndAssignmentId("erg", "asg-1")).thenReturn(true);
@@ -91,6 +100,9 @@ class LmsAssignmentRecipientParityTest {
         assertThat(exists).contains(noRows + " and (assignment.academic_class_id = ");
         assertThat(exists).contains("assignment.student_ids @> jsonb_build_array(cast(:studentId as text))");
         assertThat(exists).contains("assignment.student_ids @> jsonb_build_array(cast(:authUserId as text))");
+        // A secondary (enrolled) class counts like the primary one, as on the student dashboard.
+        assertThat(exists).contains("from lms_student_enrollments enrollment")
+                .contains("enrollment.class_id = assignment.academic_class_id and upper(enrollment.status) = 'ENROLLED'");
         assertThat(list).contains(noRows);
         assertThat(list).contains("assignment.academic_class_id = :academicClassId");
         assertThat(list).contains("assignment.student_ids @> jsonb_build_array(cast(:studentId as text))");
