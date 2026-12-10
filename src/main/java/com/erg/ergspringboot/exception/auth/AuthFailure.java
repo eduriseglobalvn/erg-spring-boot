@@ -71,9 +71,25 @@ public abstract class AuthFailure extends ApiException {
     }
 
     public static final class DeviceLimitExceeded extends AuthFailure {
-        public DeviceLimitExceeded() {
-            super(HttpStatus.CONFLICT, "DEVICE_LIMIT_EXCEEDED", "device limit exceeded; existing sessions were revoked");
+        private final String tenantId;
+        private final String userId;
+        private final String deviceId;
+        private final String deviceName;
+
+        /** Carries the refused device so the login can record it for the class teacher to approve. */
+        public DeviceLimitExceeded(int limit, String tenantId, String userId, String deviceId, String deviceName) {
+            super(HttpStatus.CONFLICT, "DEVICE_LIMIT_EXCEEDED", "Tài khoản đang đăng nhập trên " + limit
+                    + " thiết bị. Hãy đăng xuất ở một thiết bị cũ, hoặc nhờ giáo viên chủ nhiệm duyệt thiết bị này.");
+            this.tenantId = tenantId;
+            this.userId = userId;
+            this.deviceId = deviceId;
+            this.deviceName = deviceName;
         }
+
+        public String tenantId() { return tenantId; }
+        public String userId() { return userId; }
+        public String deviceId() { return deviceId; }
+        public String deviceName() { return deviceName; }
     }
 
     public static final class PortalForbidden extends AuthFailure {

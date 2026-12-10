@@ -6,6 +6,8 @@ import com.erg.ergspringboot.common.response.auth.AuthResponses.AuthResponse;
 import com.erg.ergspringboot.exception.auth.AuthFailure;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.platform.security.ErgAuthProperties;
+import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApproval;
+import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApprovalRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
 import com.erg.ergspringboot.users.persistence.auth.SecurityEventRepository;
@@ -18,6 +20,8 @@ import java.util.Locale;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
@@ -41,6 +45,7 @@ public class AuthLoginUseCase {
     private TransactionOperations transaction = TransactionOperations.withoutTransaction();
     private AuthLoginRateLimiter rateLimiter;
     private LoginPasswordCache passwordCache;
+    private AuthDeviceApprovalRepository deviceApprovals;
 
     /** Compatibility constructor retained for legacy tests and callers wiring without metrics. */
     public AuthLoginUseCase(
@@ -98,9 +103,19 @@ public class AuthLoginUseCase {
 
     @Autowired
     public void setAuthProperties(ErgAuthProperties properties) {
-        sessionIssuer.setRapidSessionReplacement(
-                properties.getRapidSessionReplacement().getThreshold(),
-                properties.getRapidSessionReplacement().getWindowMinutes());
+        sessionIssuer.setDeviceLimits(properties.getStudentDeviceLimit(), properties.getStaffDeviceLimit(),
+                properties.getDeviceIdleTimeout());
+    }
+
+    @Autowired(required = false)
+    public void setDeviceApprovalRepository(AuthDeviceApprovalRepository deviceApprovals) {
+        this.deviceApprovals = deviceApprovals;
+        sessionIssuer.setDeviceApprovalRepository(deviceApprovals);
+    }
+
+    @Autowired(required = false)
+    public void setEventPublisher(ApplicationEventPublisher events) {
+        sessionIssuer.setEventPublisher(events);
     }
 
     /** Test/compatibility seam; production receives the collaborator through the constructor. */
@@ -140,8 +155,35 @@ public class AuthLoginUseCase {
         // Argon2 runs before the transaction: a login may queue up to 10 s for a hash thread, and must not hold a
         // pooled connection meanwhile (a 2000-login burst parked up to 29 connections idle in transaction).
         CheckedPassword password = CheckedPassword.check(passwords, passwordCache, found, request.password());
-        return transaction.execute(status -> loginVerified(identifier, found, portal, password, context,
-                Boolean.TRUE.equals(request.rememberMe())));
+        try {
+            return transaction.execute(status -> loginVerified(identifier, found, portal, password, context,
+                    Boolean.TRUE.equals(request.rememberMe())));
+        } catch (AuthFailure.DeviceLimitExceeded refused) {
+            // The login rolled back; the request for the teacher to approve this device is written on its own.
+            try {
+                transaction.executeWithoutResult(status -> requestDeviceApproval(refused));
+            } catch (DataIntegrityViolationException concurrentRequest) {
+                // the same device asked twice at once; one pending row is enough
+            }
+            throw refused;
+        }
+    }
+
+    private void requestDeviceApproval(AuthFailure.DeviceLimitExceeded refused) {
+        if (deviceApprovals == null) {
+            return;
+        }
+        AuthDeviceApproval approval = deviceApprovals
+                .findByTenantIdAndUserIdAndDeviceId(refused.tenantId(), refused.userId(), refused.deviceId())
+                .orElseGet(AuthDeviceApproval::new);
+        if (approval.getStatus() == null) {
+            approval.setTenantId(refused.tenantId());
+            approval.setUserId(refused.userId());
+            approval.setDeviceId(refused.deviceId());
+            approval.setStatus(AuthDeviceApproval.PENDING);
+        }
+        approval.setDeviceName(refused.deviceName());
+        deviceApprovals.save(approval);
     }
 
     private AuthResponse loginVerified(

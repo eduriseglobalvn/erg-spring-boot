@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 339
+  route-count: 343
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -1604,6 +1604,14 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
+    - route: POST /api/v1/auth/logout-others => com.erg.ergspringboot.controller.auth.AuthController.logoutOthers
+      classification: persistent-write
+      statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
     - route: POST /api/v1/auth/refresh => com.erg.ergspringboot.controller.auth.AuthController.refresh
       classification: persistent-write
       statement-budget: 12
@@ -1898,6 +1906,30 @@ rest:
       row-budget: 200
       payload-budget-bytes: 1048576
       state-owner: postgresql
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: GET /api/v1/lms/classes/{classId}/students/{studentId}/devices => com.erg.ergspringboot.lms.internal.core.LmsStudentCredentialController.devices
+      classification: persistent-read
+      statement-budget: 8
+      row-budget: 200
+      payload-budget-bytes: 1048576
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: DELETE /api/v1/lms/classes/{classId}/students/{studentId}/devices/{deviceId} => com.erg.ergspringboot.lms.internal.core.LmsStudentCredentialController.removeDevice
+      classification: persistent-write
+      statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: POST /api/v1/lms/classes/{classId}/students/{studentId}/devices/{deviceId}/approve => com.erg.ergspringboot.lms.internal.core.LmsStudentCredentialController.approveDevice
+      classification: persistent-write
+      statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
     - route: POST /api/v1/lms/student-groups => com.erg.ergspringboot.controller.lms.LmsAssignmentController.createGroup
