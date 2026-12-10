@@ -1,6 +1,8 @@
 package com.erg.ergspringboot.lms.internal.core;
 
 import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentCredentialResetResponse;
+import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentDeviceResponse;
+import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentDevicesResponse;
 import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentLoginLockResponse;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
@@ -16,6 +18,8 @@ import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserActivity;
 import com.erg.ergspringboot.users.persistence.UserActivityRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
+import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApproval;
+import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApprovalRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
@@ -24,6 +28,9 @@ import com.erg.ergspringboot.utils.IdGenerator;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,6 +55,7 @@ public class StudentCredentialResetService {
     private final com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository loginAttempts;
     private final com.erg.ergspringboot.lms.LmsCallerPermissions permissions;
     private final ErgAuthProperties authProperties;
+    private AuthDeviceApprovalRepository deviceApprovals;
 
     public StudentCredentialResetService(ClassroomRepository classrooms, StudentRepository students, UserRepository users,
             UserRoleAssignmentRepository assignments, AuthSessionRepository sessions,
@@ -64,6 +72,11 @@ public class StudentCredentialResetService {
         this.sessions = sessions;
         this.activities = activities;
         this.passwords = passwords;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setDeviceApprovalRepository(AuthDeviceApprovalRepository deviceApprovals) {
+        this.deviceApprovals = deviceApprovals;
     }
 
     @Transactional
@@ -115,6 +128,83 @@ public class StudentCredentialResetService {
         audit(access, user, "STUDENT_LOGIN_UNLOCKED", "Student login lockout lifted", requestId, ipAddress, userAgent,
                 metadata, now);
         return new StudentLoginLockResponse(studentId, false, null);
+    }
+
+    /** The student's signed-in devices and the ones waiting for approval past the device limit (BUG-056). */
+    @Transactional(readOnly = true)
+    public StudentDevicesResponse devices(UserAccessContext access, String classId, String studentId) {
+        return devicesOf(access.tenantId(), studentId, studentLogin(access, classId, studentId).user());
+    }
+
+    /** Signs the device out and forgets any approval for it, which frees its slot at once. */
+    @Transactional
+    public StudentDevicesResponse removeDevice(UserAccessContext access, String classId, String studentId,
+            String deviceId, String requestId, String ipAddress, String userAgent) {
+        User user = studentLogin(access, classId, studentId).user();
+        String tenantId = access.tenantId();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        List<AuthSession> device = liveSessions(user, tenantId, now).stream()
+                .filter(session -> deviceId.equals(deviceOf(session))).toList();
+        device.forEach(session -> { session.setRevokedAt(now); session.setRevokedReason("teacher_removed"); });
+        if (!device.isEmpty()) sessions.saveAll(device);
+        deviceApprovals.findByTenantIdAndUserIdAndDeviceId(tenantId, user.getId(), deviceId).ifPresent(deviceApprovals::delete);
+        audit(access, user, "STUDENT_DEVICE_REMOVED", "Student device signed out", requestId, ipAddress, userAgent,
+                Map.of("classId", classId, "studentId", studentId, "deviceId", deviceId, "revokedSessions", device.size()), now);
+        return devicesOf(tenantId, studentId, user);
+    }
+
+    /** Lets one more device in past the limit; the approval is used up by that device's next login. */
+    @Transactional
+    public StudentDevicesResponse approveDevice(UserAccessContext access, String classId, String studentId,
+            String deviceId, String requestId, String ipAddress, String userAgent) {
+        User user = studentLogin(access, classId, studentId).user();
+        String tenantId = access.tenantId();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        AuthDeviceApproval approval = deviceApprovals.findByTenantIdAndUserIdAndDeviceId(tenantId, user.getId(), deviceId)
+                .orElseThrow(() -> new ResourceNotFoundException("No device is waiting for approval."));
+        approval.setStatus(AuthDeviceApproval.APPROVED);
+        approval.setDecidedBy(access.userId());
+        deviceApprovals.save(approval);
+        audit(access, user, "STUDENT_DEVICE_APPROVED", "Student device approved past the device limit", requestId,
+                ipAddress, userAgent, Map.of("classId", classId, "studentId", studentId, "deviceId", deviceId), now);
+        return devicesOf(tenantId, studentId, user);
+    }
+
+    private StudentDevicesResponse devicesOf(String tenantId, String studentId, User user) {
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime idleBefore = now.minus(authProperties.getDeviceIdleTimeout());
+        Map<String, StudentDeviceResponse> devices = new LinkedHashMap<>();
+        for (AuthSession session : liveSessions(user, tenantId, now)) {
+            OffsetDateTime seen = session.getLastActiveAt() != null ? session.getLastActiveAt() : session.getCreatedAt();
+            devices.merge(deviceOf(session), new StudentDeviceResponse(deviceOf(session), session.getDeviceName(),
+                    seen != null && seen.isBefore(idleBefore) ? "IDLE" : "ACTIVE", seen),
+                    (left, right) -> newer(left, right) == left ? left : right);
+        }
+        List<StudentDeviceResponse> list = new ArrayList<>(devices.values());
+        list.sort(Comparator.comparing(StudentDeviceResponse::lastActiveAt, Comparator.nullsLast(Comparator.reverseOrder())));
+        for (AuthDeviceApproval approval : deviceApprovals.findByTenantIdAndUserIdOrderByCreatedAtDesc(tenantId, user.getId())) {
+            if (!devices.containsKey(approval.getDeviceId())) {
+                list.add(new StudentDeviceResponse(approval.getDeviceId(), approval.getDeviceName(), approval.getStatus(),
+                        approval.getUpdatedAt()));
+            }
+        }
+        return new StudentDevicesResponse(studentId, authProperties.getStudentDeviceLimit(), list);
+    }
+
+    private static StudentDeviceResponse newer(StudentDeviceResponse left, StudentDeviceResponse right) {
+        if (left.lastActiveAt() == null) return right;
+        if (right.lastActiveAt() == null) return left;
+        return right.lastActiveAt().isAfter(left.lastActiveAt()) ? right : left;
+    }
+
+    private List<AuthSession> liveSessions(User user, String tenantId, OffsetDateTime now) {
+        return sessions.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), tenantId).stream()
+                .filter(session -> session.getExpiresAt() != null && session.getExpiresAt().isAfter(now))
+                .toList();
+    }
+
+    private static String deviceOf(AuthSession session) {
+        return session.getDeviceId() == null || session.getDeviceId().isBlank() ? "web" : session.getDeviceId().trim();
     }
 
     private Optional<OffsetDateTime> lockedUntil(User user, OffsetDateTime now) {

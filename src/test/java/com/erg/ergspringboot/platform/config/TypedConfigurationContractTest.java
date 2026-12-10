@@ -47,8 +47,9 @@ class TypedConfigurationContractTest {
             ErgAuthProperties auth = context.getBean(ErgAuthProperties.class);
             assertThat(auth.isBffEnabled()).isFalse();
             assertThat(auth.getBffTenantId()).isEqualTo("erg");
-            assertThat(auth.getRapidSessionReplacement().getThreshold()).isEqualTo(5);
-            assertThat(auth.getRapidSessionReplacement().getWindowMinutes()).isEqualTo(10);
+            assertThat(auth.getStudentDeviceLimit()).isEqualTo(4);
+            assertThat(auth.getStaffDeviceLimit()).isEqualTo(5);
+            assertThat(auth.getDeviceIdleTimeout()).isEqualTo(java.time.Duration.ofHours(2));
             assertThat(auth.getLoginRateLimit().getSourcePerMinute()).isEqualTo(30);
             assertThat(auth.getLoginRateLimit().getAccountPerMinute()).isEqualTo(10);
             assertThat(auth.getLoginRateLimit().getDevicePerMinute()).isEqualTo(20);

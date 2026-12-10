@@ -15,6 +15,8 @@ import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -32,6 +34,9 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
 
     static final String PREFIX = "attempt";
     static final String DEADLINE = "deadline";
+    static final String TAKEN_OVER = "taken_over";
+    static final String TAKEN_OVER_MESSAGE = "Bài này vừa được mở trên một thiết bị khác, nên đã đóng ở thiết bị này. "
+            + "Giáo viên sẽ thấy cảnh báo làm hộ.";
 
     private final AttemptRepository attempts;
     private final LmsAssignmentAccessPolicy policy;
@@ -39,6 +44,8 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
     private final ObjectMapper mapper;
     private final AssignmentProgressRealtimeChannel progress;
     private final AttemptDeadlinePolicy deadlines = new AttemptDeadlinePolicy(Duration.ZERO);
+    // shortcut: one server instance holds every socket; move to the hub's shared state if the API ever scales out.
+    private final Map<String, Holder> holders = new ConcurrentHashMap<>();
 
     // @Lazy: the hub collects every channel, this channel publishes through the hub.
     public AttemptRealtimeChannel(AttemptRepository attempts, LmsAssignmentAccessPolicy policy, @Lazy RealtimeHub hub,
@@ -71,7 +78,7 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
             frame.put("data", deadline(deadlines.effectiveDeadline(attempt, assignment)));
             sink.send(mapper.writeValueAsString(frame));
             // The open subscription is the student's presence on the exam; its messages and close feed the teacher.
-            return progress.studentJoined(attempt, data);
+            return hold(attempt, caller.principal().sessionId(), sink, progress.studentJoined(attempt, data));
         }
         return RealtimeSubscription.NONE;
     }
@@ -81,6 +88,43 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
         for (Attempt attempt : attempts.findInProgressByAssignment(tenantId, assignment.getId())) {
             hub.publishAfterCommit(PREFIX + ":" + attempt.getId(), DEADLINE,
                     deadline(deadlines.effectiveDeadline(attempt, assignment)));
+        }
+    }
+
+    /**
+     * One attempt open on two signed-in devices is someone else doing it (BUG-056): the newest open wins, the older one
+     * is told why and closed, and the teacher's progress view gets the flag. Tabs of one session are one device.
+     */
+    private RealtimeSubscription hold(Attempt attempt, String sessionId, RealtimeSink sink, RealtimeSubscription inner) {
+        Holder mine = new Holder(sessionId, sink, inner);
+        Holder before = holders.put(attempt.getId(), mine);
+        if (before != null && sessionId != null && before.sessionId() != null && !before.sessionId().equals(sessionId)) {
+            Map<String, Object> frame = new HashMap<>();
+            frame.put("topic", PREFIX + ":" + attempt.getId());
+            frame.put("type", TAKEN_OVER);
+            frame.put("data", Map.of("message", TAKEN_OVER_MESSAGE));
+            before.sink().send(mapper.writeValueAsString(frame));
+            before.sink().close();
+            before.inner().onClose(); // a server-side close skips onClose, and presence counts the socket
+            progress.otherDeviceOpened(attempt);
+        }
+        return new RealtimeSubscription() {
+            @Override
+            public void onMessage(String type, JsonNode message) {
+                inner.onMessage(type, message);
+            }
+
+            @Override
+            public void onClose() {
+                holders.remove(attempt.getId(), mine);
+                inner.onClose();
+            }
+        };
+    }
+
+    private record Holder(String sessionId, RealtimeSink sink, RealtimeSubscription inner) {
+        Holder {
+            Objects.requireNonNull(sink);
         }
     }
 

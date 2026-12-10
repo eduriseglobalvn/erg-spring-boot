@@ -6,6 +6,7 @@ import com.erg.ergspringboot.common.request.auth.AuthRequests.RefreshRequest;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.AuthResponse;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.IpSecurityStatusResponse;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.LoginAttemptResponse;
+import com.erg.ergspringboot.common.response.auth.AuthResponses.LogoutOthersResponse;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.TokenResponse;
 import com.erg.ergspringboot.common.response.ApiResponse;
 import com.erg.ergspringboot.platform.security.SecurityUtils;
@@ -77,6 +78,12 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> logoutAll(HttpServletRequest servletRequest) {
         int revokedSessions = auth.logoutAll(userId(servletRequest), tenantId(servletRequest));
         return ok(Map.of("message", "All sessions revoked", "revokedSessions", revokedSessions), servletRequest);
+    }
+
+    @PostMapping("/logout-others")
+    public ResponseEntity<ApiResponse<LogoutOthersResponse>> logoutOthers(HttpServletRequest servletRequest) {
+        int revokedSessions = auth.logoutOthers(userId(servletRequest), tenantId(servletRequest), sessionId(servletRequest));
+        return ok(new LogoutOthersResponse(revokedSessions), servletRequest);
     }
 
     @GetMapping("/login-attempts")

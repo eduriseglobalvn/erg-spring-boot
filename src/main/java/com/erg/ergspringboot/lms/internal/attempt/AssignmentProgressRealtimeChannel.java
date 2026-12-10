@@ -182,6 +182,7 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     private static final List<String> INTEGRITY_KEYS = List.of(
             "focusLostCount", "pasteBlockedCount", "untrustedClickCount", "fastAnswerCount", "uniformClickCount");
     private static final int MAX_INTEGRITY_COUNT = 10_000;
+    static final String OTHER_DEVICE_COUNT = "otherDeviceCount";
 
     /**
      * Keeps the hand-in's anti-cheat counters (the player's {@code integrity_summary} client event) on the attempt's
@@ -189,7 +190,24 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
      */
     public void integrityReported(Attempt attempt, List<Map<String, Object>> clientEvents) {
         Map<String, Integer> counters = integritySummary(clientEvents);
-        if (counters != null && activity != null) activity.record(attempt, a -> a.integrity = counters);
+        if (counters != null && activity != null) activity.record(attempt, a -> a.integrity = merged(a.integrity, counters));
+    }
+
+    /** The attempt was opened on a second signed-in device, which reads as someone doing it for the student. */
+    public void otherDeviceOpened(Attempt attempt) {
+        if (activity == null) return;
+        publishPresence(attempt.getId(), activity.record(attempt, a -> {
+            Map<String, Integer> counters = merged(a.integrity, Map.of());
+            counters.merge(OTHER_DEVICE_COUNT, 1, (left, right) -> Math.min(MAX_INTEGRITY_COUNT, left + right));
+            a.integrity = counters;
+        }).orElse(null));
+    }
+
+    // The player's counters replace their own keys; the server-kept otherDeviceCount stays.
+    private static Map<String, Integer> merged(Map<String, Integer> saved, Map<String, Integer> reported) {
+        Map<String, Integer> counters = saved == null ? new LinkedHashMap<>() : new LinkedHashMap<>(saved);
+        counters.putAll(reported);
+        return counters;
     }
 
     /** The last {@code integrity_summary} event's known counters, clamped to 0..10000; null when there is none. */

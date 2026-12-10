@@ -31,6 +31,10 @@ import com.erg.ergspringboot.common.response.auth.AuthResponses.IpSecurityStatus
 import com.erg.ergspringboot.common.response.auth.AuthResponses.LoginAttemptResponse;
 import com.erg.ergspringboot.exception.auth.AuthFailure;
 import com.erg.ergspringboot.platform.realtime.RealtimeHub;
+import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApproval;
+import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApprovalRepository;
+import com.erg.ergspringboot.auth.NewDeviceSignedIn;
+import org.springframework.context.ApplicationEventPublisher;
 import com.erg.ergspringboot.users.persistence.auth.AuthLoginAttempt;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.User;
@@ -653,63 +657,148 @@ class AuthOperationsFlowTest {
     }
 
     @Test
-    void newBrowserAndNewIpRevokesAllActiveAccountSessions() {
+    void loginOnANewDeviceKeepsTheSessionsOfTheOtherDevices() {
+        // BUG-057: a teacher signing in on the school PC must not sign out their phone.
         User user = activeUser("user-new-context", "new-context@example.com", "secret123");
-        AuthSession existingLms = session("session-lms", user.getId(), "erg");
-        existingLms.setDeviceId("browser-1");
-        existingLms.setDeviceFingerprint("fp-browser-1");
-        existingLms.setIpAddress("10.0.0.1");
-        AuthSession existingLcms = session("session-lcms", user.getId(), "erg");
-        existingLcms.setDeviceId("browser-1");
-        existingLcms.setDeviceFingerprint("fp-browser-1");
-        existingLcms.setIpAddress("10.0.0.1");
+        AuthSession phone = deviceSession("session-phone", user.getId(), "phone-1", OffsetDateTime.now(ZoneOffset.UTC));
         stubLogin("new-context@example.com").thenReturn(Optional.of(user));
-        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), "erg"))
-                .thenReturn(List.of(existingLms, existingLcms));
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), "erg")).thenReturn(List.of(phone));
+        ApplicationEventPublisher events = org.mockito.Mockito.mock(ApplicationEventPublisher.class);
+        loginFlow.setEventPublisher(events);
 
         AuthResponse response = assertDoesNotThrow(() -> authService.login(
-                new LoginRequest("new-context@example.com", "secret123", "browser-2", "Firefox on Linux", "fp-browser-2", "lms", false),
-                new AuthClientContext("10.0.0.2", "Mozilla Firefox", "browser-2", "Firefox on Linux", "fp-browser-2")
+                new LoginRequest("new-context@example.com", "secret123", "pc-1", "Chrome on Windows", "fp-pc", "lms", false),
+                new AuthClientContext("10.0.0.2", "Mozilla Chrome", "pc-1", "Chrome on Windows", "fp-pc")
         ));
 
         assertNotNull(response.accessToken());
-        assertEquals("session_replaced", existingLms.getRevokedReason());
-        assertEquals("session_replaced", existingLcms.getRevokedReason());
-        verify(sessionRepository).saveAll(List.of(existingLms, existingLcms));
+        assertEquals(null, phone.getRevokedAt());
+        verify(sessionRepository, never()).saveAll(any());
+        ArgumentCaptor<SecurityEvent> event = ArgumentCaptor.forClass(SecurityEvent.class);
+        verify(securityEventRepository).save(event.capture());
+        assertEquals("NEW_DEVICE_SIGN_IN", event.getValue().getEventType());
+        ArgumentCaptor<NewDeviceSignedIn> published = ArgumentCaptor.forClass(NewDeviceSignedIn.class);
+        verify(events).publishEvent(published.capture());
+        assertEquals("Chrome on Windows", published.getValue().deviceName());
+        assertEquals(user.getId(), published.getValue().userId());
     }
 
     @Test
-    void fifthSessionReplacementWithinTenMinutesEmitsWarningWithoutBlockingLogin() {
-        User user = activeUser("user-rapid", "rapid@example.com", "secret123");
-        AuthSession existingDesktop = session("session-desktop", user.getId(), "erg");
-        existingDesktop.setPlatform("WEB_DESKTOP");
-        stubLogin("rapid@example.com").thenReturn(Optional.of(user));
-        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), "erg"))
-                .thenReturn(List.of(existingDesktop));
-        when(securityEventRepository.countByTenantIdAndUserIdAndEventTypeAndOccurredAtAfter(
-                eq("erg"),
-                eq(user.getId()),
-                eq("SESSION_REPLACED"),
-                any(OffsetDateTime.class)
-        )).thenReturn(5L);
+    void staffSixthDeviceSignsOutOnlyTheLeastRecentlyUsedDevice() {
+        User user = activeUser("user-staff", "staff@example.com", "secret123");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        List<AuthSession> devices = new java.util.ArrayList<>();
+        for (int i = 1; i <= 5; i++) devices.add(deviceSession("session-" + i, user.getId(), "device-" + i, now.minusHours(i)));
+        stubLogin("staff@example.com").thenReturn(Optional.of(user));
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), "erg")).thenReturn(devices);
 
-        AuthResponse response = assertDoesNotThrow(() -> authService.login(
-                new LoginRequest("rapid@example.com", "secret123", "web-new", "Chrome", null, "lms", false),
-                new AuthClientContext("127.0.0.1", "JUnit", "web-new", "Chrome", null)
+        assertDoesNotThrow(() -> authService.login(
+                new LoginRequest("staff@example.com", "secret123", "device-6", "Safari on iPhone", null, "lms", false),
+                new AuthClientContext("10.0.0.2", "Mozilla Safari", "device-6", "Safari on iPhone", null)
         ));
 
-        assertNotNull(response.accessToken());
-        assertEquals("ACTIVE", user.getStatus());
-        ArgumentCaptor<SecurityEvent> eventCaptor = ArgumentCaptor.forClass(SecurityEvent.class);
-        verify(securityEventRepository, org.mockito.Mockito.times(2)).save(eventCaptor.capture());
-        assertEquals(
-                List.of("SESSION_REPLACED", "RAPID_SESSION_REPLACEMENT"),
-                eventCaptor.getAllValues().stream().map(SecurityEvent::getEventType).toList()
-        );
-        assertEquals("HIGH", eventCaptor.getAllValues().get(1).getSeverity());
-        assertEquals("WEB_DESKTOP", eventCaptor.getAllValues().get(1).getPlatform());
-        assertEquals("WARNING", eventCaptor.getAllValues().get(1).getResult());
-        assertEquals("RAPID_SESSION_REPLACEMENT", eventCaptor.getAllValues().get(1).getRiskCode());
+        assertEquals("device_limit", devices.get(4).getRevokedReason());
+        devices.subList(0, 4).forEach(kept -> assertEquals(null, kept.getRevokedAt()));
+    }
+
+    @Test
+    void studentFifthDeviceIsRefusedAndWaitsForTeacherApproval() {
+        User user = studentUser("student-limit", "hs-limit@example.com");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        List<AuthSession> devices = new java.util.ArrayList<>();
+        for (int i = 1; i <= 4; i++) devices.add(deviceSession("session-" + i, user.getId(), "device-" + i, now.minusMinutes(i)));
+        stubLogin("hs-limit@example.com").thenReturn(Optional.of(user));
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), "erg")).thenReturn(devices);
+        AuthDeviceApprovalRepository approvals = org.mockito.Mockito.mock(AuthDeviceApprovalRepository.class);
+        loginFlow.setDeviceApprovalRepository(approvals);
+
+        AuthFailure.DeviceLimitExceeded refused = assertThrows(AuthFailure.DeviceLimitExceeded.class, () -> authService.login(
+                new LoginRequest("hs-limit@example.com", "secret123", "device-5", "Chrome on Android", null, "elearning", false),
+                new AuthClientContext("10.0.0.2", "Mozilla Chrome", "device-5", "Chrome on Android", null)
+        ));
+
+        assertTrue(refused.getMessage().contains("4 thiết bị"));
+        devices.forEach(kept -> assertEquals(null, kept.getRevokedAt()));
+        verify(sessionRepository, never()).save(any(AuthSession.class));
+        ArgumentCaptor<AuthDeviceApproval> pending = ArgumentCaptor.forClass(AuthDeviceApproval.class);
+        verify(approvals).save(pending.capture());
+        assertEquals(AuthDeviceApproval.PENDING, pending.getValue().getStatus());
+        assertEquals("device-5", pending.getValue().getDeviceId());
+        assertEquals("Chrome on Android", pending.getValue().getDeviceName());
+    }
+
+    @Test
+    void studentDeviceIdleForTwoHoursFreesItsSlot() {
+        User user = studentUser("student-idle", "hs-idle@example.com");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        List<AuthSession> devices = new java.util.ArrayList<>();
+        for (int i = 1; i <= 3; i++) devices.add(deviceSession("session-" + i, user.getId(), "device-" + i, now.minusMinutes(i)));
+        AuthSession idle = deviceSession("session-idle", user.getId(), "device-idle", now.minusHours(3));
+        devices.add(idle);
+        stubLogin("hs-idle@example.com").thenReturn(Optional.of(user));
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), "erg")).thenReturn(devices);
+
+        assertDoesNotThrow(() -> authService.login(
+                new LoginRequest("hs-idle@example.com", "secret123", "device-5", "Chrome on Android", null, "elearning", false),
+                new AuthClientContext("10.0.0.2", "Mozilla Chrome", "device-5", "Chrome on Android", null)
+        ));
+
+        assertEquals("device_idle", idle.getRevokedReason());
+        devices.subList(0, 3).forEach(kept -> assertEquals(null, kept.getRevokedAt()));
+    }
+
+    @Test
+    void studentDeviceApprovedByTheTeacherIsAdmittedOnce() {
+        User user = studentUser("student-approved", "hs-approved@example.com");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        List<AuthSession> devices = new java.util.ArrayList<>();
+        for (int i = 1; i <= 4; i++) devices.add(deviceSession("session-" + i, user.getId(), "device-" + i, now.minusMinutes(i)));
+        stubLogin("hs-approved@example.com").thenReturn(Optional.of(user));
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), "erg")).thenReturn(devices);
+        AuthDeviceApproval approval = new AuthDeviceApproval();
+        approval.setStatus(AuthDeviceApproval.APPROVED);
+        approval.setDeviceId("device-5");
+        AuthDeviceApprovalRepository approvals = org.mockito.Mockito.mock(AuthDeviceApprovalRepository.class);
+        when(approvals.findByTenantIdAndUserIdAndDeviceId("erg", user.getId(), "device-5")).thenReturn(Optional.of(approval));
+        loginFlow.setDeviceApprovalRepository(approvals);
+
+        assertDoesNotThrow(() -> authService.login(
+                new LoginRequest("hs-approved@example.com", "secret123", "device-5", "Chrome on Android", null, "elearning", false),
+                new AuthClientContext("10.0.0.2", "Mozilla Chrome", "device-5", "Chrome on Android", null)
+        ));
+
+        verify(approvals).delete(approval);
+        devices.forEach(kept -> assertEquals(null, kept.getRevokedAt()));
+    }
+
+    @Test
+    void logoutOthersKeepsOnlyTheCurrentDevice() {
+        AuthSession current = session("session-1", "user-1", "erg");
+        AuthSession other = session("session-2", "user-1", "erg");
+        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull("user-1", "erg"))
+                .thenReturn(List.of(current, other));
+
+        int revoked = authService.logoutOthers("user-1", "erg", "session-1");
+
+        assertEquals(1, revoked);
+        assertEquals(null, current.getRevokedAt());
+        assertEquals("logout_others", other.getRevokedReason());
+    }
+
+    private AuthSession deviceSession(String sessionId, String userId, String deviceId, OffsetDateTime lastActiveAt) {
+        AuthSession session = session(sessionId, userId, "erg");
+        session.setDeviceId(deviceId);
+        session.setLastActiveAt(lastActiveAt);
+        return session;
+    }
+
+    private User studentUser(String id, String email) {
+        User user = activeUser(id, email, "secret123");
+        Role role = new Role();
+        role.setName("student");
+        role.setPermissions(new java.util.LinkedHashSet<>(List.of(perm("student.workspace.access"))));
+        user.setRoles(new java.util.LinkedHashSet<>(List.of(role)));
+        return user;
     }
 
     @Test

@@ -129,6 +129,9 @@ public class AttemptActivityStore {
         a.focusQuestion = rs.getString("focus_question");
         a.focusSince = instant(rs.getTimestamp("focus_since"));
         a.device = rs.getString("device");
+        // Read back, or the next write of this row would blank the hand-in's counters.
+        String integrity = rs.getString("integrity_json");
+        if (integrity != null) a.integrity = new LinkedHashMap<>(mapper.readValue(integrity, new TypeReference<Map<String, Integer>>() { }));
         return a;
     }
 

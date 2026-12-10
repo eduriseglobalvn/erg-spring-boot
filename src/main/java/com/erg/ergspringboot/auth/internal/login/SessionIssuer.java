@@ -5,6 +5,8 @@ import com.erg.ergspringboot.common.dto.auth.AuthClientContext;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.AuthResponse;
 import com.erg.ergspringboot.exception.auth.AuthFailure;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignment;
+import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApproval;
+import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApprovalRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.auth.SecurityEvent;
 import com.erg.ergspringboot.users.persistence.User;
@@ -15,20 +17,25 @@ import com.erg.ergspringboot.users.persistence.auth.SecurityEventRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import com.erg.ergspringboot.auth.AuthTokenService;
+import com.erg.ergspringboot.auth.NewDeviceSignedIn;
 import com.erg.ergspringboot.auth.internal.session.RememberedSession;
 import com.erg.ergspringboot.utils.IdGenerator;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 
 /**
- * Issues the session and tokens for a verified login. Owns the serialized session mutation and
- * the per-device/IP session replacement policy, including its security events.
+ * Issues the session and tokens for a verified login. Owns the serialized session mutation and the
+ * per-account device limit: a device is the client's stable device id, so a new login never signs out
+ * the account's other devices unless the limit is reached (BUG-056/057).
  * Runs inside the caller's transaction; it is not a Spring bean and adds no proxy boundary.
  */
 final class SessionIssuer {
@@ -44,8 +51,11 @@ final class SessionIssuer {
     private SecurityEventRepository securityEvents;
     private UserRoleAssignmentRepository roleAssignments;
 
-    private int rapidSessionReplacementThreshold = 5;
-    private long rapidSessionReplacementWindowMinutes = 10;
+    private AuthDeviceApprovalRepository deviceApprovals;
+    private ApplicationEventPublisher events;
+    private int studentDeviceLimit = 4;
+    private int staffDeviceLimit = 5;
+    private Duration deviceIdleTimeout = Duration.ofHours(2);
 
     SessionIssuer(
             UserRepository users,
@@ -66,9 +76,18 @@ final class SessionIssuer {
         this.roleAssignments = roleAssignments;
     }
 
-    void setRapidSessionReplacement(int threshold, long windowMinutes) {
-        this.rapidSessionReplacementThreshold = threshold;
-        this.rapidSessionReplacementWindowMinutes = windowMinutes;
+    void setDeviceApprovalRepository(AuthDeviceApprovalRepository deviceApprovals) {
+        this.deviceApprovals = deviceApprovals;
+    }
+
+    void setEventPublisher(ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
+    void setDeviceLimits(int studentDeviceLimit, int staffDeviceLimit, Duration deviceIdleTimeout) {
+        this.studentDeviceLimit = studentDeviceLimit;
+        this.staffDeviceLimit = staffDeviceLimit;
+        this.deviceIdleTimeout = deviceIdleTimeout;
     }
 
     AuthResponse issueTokens(
@@ -89,26 +108,23 @@ final class SessionIssuer {
         lockUserForSessionMutation(user.getId());
         List<AuthSession> activeSessions = activeAccountSessions(user.getId(), tenantId);
         SessionPlatform platform = sessionPlatform(context.deviceId(), context.deviceName(), context.userAgent());
-        boolean knownBrowserContext = activeSessions.stream()
-                .anyMatch(session -> matchesBrowserContext(session, context));
-        boolean knownIpAddress = activeSessions.stream()
-                .anyMatch(session -> sameKnownValue(session.getIpAddress(), context.ipAddress()));
-        List<AuthSession> replacedSessions = knownBrowserContext || knownIpAddress
-                ? List.of()
-                : activeSessions;
-        revokeSessions(replacedSessions, now, "session_replaced");
-        if (!replacedSessions.isEmpty()) {
-            recordSecurityEvent(user, context, portal, "SESSION_REPLACED", "MEDIUM",
-                    "active sessions replaced by a new browser context from an unknown IP");
-            recordRapidSessionReplacementWarningIfRequired(user, context, portal);
+        String deviceId = firstNonBlank(context.deviceId(), "web");
+        String deviceName = firstNonBlank(context.deviceName(), "Browser");
+        Map<String, List<AuthSession>> otherDevices = devicesOtherThan(activeSessions, deviceId);
+        // The same device signing in again keeps its slot; only a new device counts against the limit.
+        boolean knownDevice = otherDevices.values().stream().mapToInt(List::size).sum() < activeSessions.size();
+        if (!knownDevice && studentOnly) {
+            admitStudentDevice(user, tenantId, deviceId, deviceName, otherDevices, now);
+        } else if (!knownDevice) {
+            admitStaffDevice(user, tenantId, deviceId, deviceName, context, portal, otherDevices, now);
         }
 
         AuthSession session = new AuthSession();
         session.setId(IdGenerator.newId());
         session.setUserId(user.getId());
         session.setSessionId(IdGenerator.newId());
-        session.setDeviceId(firstNonBlank(context.deviceId(), "web"));
-        session.setDeviceName(firstNonBlank(context.deviceName(), "Browser"));
+        session.setDeviceId(deviceId);
+        session.setDeviceName(deviceName);
         session.setPlatform(platform.name());
         session.setDeviceFingerprint(trimToNull(context.deviceFingerprint()));
         session.setPortal(portal);
@@ -182,11 +198,7 @@ final class SessionIssuer {
         event.setReason(reason);
         event.setPlatform(sessionPlatform(
                 context.deviceId(), context.deviceName(), context.userAgent()).name());
-        event.setResult("RAPID_SESSION_REPLACEMENT".equals(eventType) ? "WARNING"
-                : eventType.endsWith("FORBIDDEN") ? "DENIED" : "SUCCESS");
-        event.setRiskCode("SESSION_REPLACED".equals(eventType)
-                || "RAPID_SESSION_REPLACEMENT".equals(eventType)
-                || eventType.endsWith("FORBIDDEN") ? eventType : null);
+        event.setResult("SUCCESS");
         event.setMetadata(Map.of(
                 "deviceName", firstNonBlank(context.deviceName(), "Browser"),
                 "portal", portal));
@@ -194,20 +206,72 @@ final class SessionIssuer {
         securityEvents.save(event);
     }
 
-    private void recordRapidSessionReplacementWarningIfRequired(
-            User user, AuthClientContext context, String portal) {
-        if (securityEvents == null) {
+    /**
+     * A student keeps up to {@code studentDeviceLimit} devices. A device that has not refreshed for
+     * {@code deviceIdleTimeout} gives its slot up; past the limit only a device the class teacher approved gets in.
+     */
+    private void admitStudentDevice(User user, String tenantId, String deviceId, String deviceName,
+            Map<String, List<AuthSession>> otherDevices, OffsetDateTime now) {
+        if (otherDevices.size() < studentDeviceLimit) {
             return;
         }
-        String tenantId = firstNonBlank(user.getTenantId(), DEFAULT_TENANT);
-        long replacementCount = securityEvents.countByTenantIdAndUserIdAndEventTypeAndOccurredAtAfter(
-                tenantId, user.getId(), "SESSION_REPLACED",
-                now().minusMinutes(rapidSessionReplacementWindowMinutes));
-        if (replacementCount < rapidSessionReplacementThreshold) {
+        OffsetDateTime idleBefore = now.minus(deviceIdleTimeout);
+        List<List<AuthSession>> idle = otherDevices.values().stream()
+                .filter(device -> lastActive(device).isBefore(idleBefore)).toList();
+        idle.forEach(device -> revokeSessions(device, now, "device_idle"));
+        if (otherDevices.size() - idle.size() < studentDeviceLimit) {
             return;
         }
-        recordSecurityEvent(user, context, portal, "RAPID_SESSION_REPLACEMENT", "HIGH",
-                "session replacement threshold reached; warning only");
+        AuthDeviceApproval approval = deviceApprovals == null ? null : deviceApprovals
+                .findByTenantIdAndUserIdAndDeviceId(tenantId, user.getId(), deviceId)
+                .filter(found -> AuthDeviceApproval.APPROVED.equals(found.getStatus()))
+                .orElse(null);
+        if (approval == null) {
+            throw new AuthFailure.DeviceLimitExceeded(studentDeviceLimit, tenantId, user.getId(), deviceId, deviceName);
+        }
+        deviceApprovals.delete(approval);
+    }
+
+    /** Staff keep up to {@code staffDeviceLimit} devices; one more signs out the least recently used. */
+    private void admitStaffDevice(User user, String tenantId, String deviceId, String deviceName,
+            AuthClientContext context, String portal, Map<String, List<AuthSession>> otherDevices, OffsetDateTime now) {
+        List<List<AuthSession>> byRecency = otherDevices.values().stream()
+                .sorted(Comparator.comparing(this::lastActive)).toList();
+        for (int i = 0; i <= byRecency.size() - staffDeviceLimit; i++) {
+            revokeSessions(byRecency.get(i), now, "device_limit");
+        }
+        boolean usedBefore = sessions.findTop50ByUserIdAndTenantIdOrderByLastActiveAtDesc(user.getId(), tenantId)
+                .stream().anyMatch(session -> deviceId.equals(deviceOf(session)));
+        if (usedBefore) {
+            return;
+        }
+        recordSecurityEvent(user, context, portal, "NEW_DEVICE_SIGN_IN", "LOW", "signed in on a new device");
+        if (events != null) {
+            events.publishEvent(new NewDeviceSignedIn(IdGenerator.newId(), tenantId, user.getId(), deviceName,
+                    context.ipAddress(), now));
+        }
+    }
+
+    private Map<String, List<AuthSession>> devicesOtherThan(List<AuthSession> activeSessions, String deviceId) {
+        Map<String, List<AuthSession>> devices = new LinkedHashMap<>();
+        activeSessions.stream().filter(session -> !deviceId.equals(deviceOf(session)))
+                .forEach(session -> devices.computeIfAbsent(deviceOf(session), key -> new java.util.ArrayList<>())
+                        .add(session));
+        return devices;
+    }
+
+    private String deviceOf(AuthSession session) {
+        return firstNonBlank(session.getDeviceId(), "web");
+    }
+
+    private OffsetDateTime lastActive(List<AuthSession> device) {
+        return device.stream().map(session -> firstNonNull(session.getLastActiveAt(), session.getCreatedAt()))
+                .filter(java.util.Objects::nonNull).max(Comparator.naturalOrder())
+                .orElse(OffsetDateTime.MIN);
+    }
+
+    private static OffsetDateTime firstNonNull(OffsetDateTime value, OffsetDateTime fallback) {
+        return value != null ? value : fallback;
     }
 
     private SessionPlatform sessionPlatform(String deviceId, String deviceName, String userAgent) {
@@ -216,26 +280,6 @@ final class SessionIssuer {
                 .toLowerCase(Locale.ROOT);
         return value.matches(".*(mobile|android|iphone|ipad|tablet|pwa).*\\b.*")
                 ? SessionPlatform.WEB_MOBILE : SessionPlatform.WEB_DESKTOP;
-    }
-
-    private boolean matchesBrowserContext(AuthSession session, AuthClientContext context) {
-        if (!sameKnownValue(session.getDeviceId(), context.deviceId())) {
-            return false;
-        }
-        String storedFingerprint = trimToNull(session.getDeviceFingerprint());
-        String incomingFingerprint = trimToNull(context.deviceFingerprint());
-        if (storedFingerprint != null && incomingFingerprint != null) {
-            return storedFingerprint.equals(incomingFingerprint);
-        }
-        return sameKnownValue(session.getDeviceName(), context.deviceName())
-                && sameKnownValue(session.getUserAgent(), context.userAgent());
-    }
-
-    private boolean sameKnownValue(String left, String right) {
-        String normalizedLeft = trimToNull(left);
-        String normalizedRight = trimToNull(right);
-        return normalizedLeft != null && normalizedRight != null
-                && normalizedLeft.equalsIgnoreCase(normalizedRight);
     }
 
     private List<AuthSession> activeAccountSessions(String userId, String tenantId) {
