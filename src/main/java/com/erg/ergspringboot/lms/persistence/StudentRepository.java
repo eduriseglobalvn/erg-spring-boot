@@ -122,7 +122,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                                 and latestAssignment.id = latest.assignmentId
                             where latest.tenantId = student.tenantId
                               and latest.studentId = student.id
-                              and latestAssignment.academicClassId = :academicClassId
+                              and (latestAssignment.academicClassId = :academicClassId
+                                   or latest.classId = :academicClassId)
                             order by latest.startedAt desc nulls last, latest.id desc
                             limit 1),
                         (select latest.status from Attempt latest
@@ -131,7 +132,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                                 and latestAssignment.id = latest.assignmentId
                             where latest.tenantId = student.tenantId
                               and latest.studentId = student.id
-                              and latestAssignment.academicClassId = :academicClassId
+                              and (latestAssignment.academicClassId = :academicClassId
+                                   or latest.classId = :academicClassId)
                             order by latest.startedAt desc nulls last, latest.id desc
                             limit 1)
                     )
