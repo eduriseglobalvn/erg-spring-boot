@@ -34,6 +34,8 @@ public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
     public static final String KEY_PREFIX = "private/timekeeping/";
     /** AMS asset photos ({@code ams/<tenant>/<yyyy>/<MM>/<uuid>.<ext>}). */
     public static final String AMS_PREFIX = "ams/";
+    /** User avatars ({@code avatars/<uuid>.jpg}), re-encoded by the users module and served by it. */
+    public static final String AVATAR_PREFIX = "avatars/";
 
     private static final Logger log = LoggerFactory.getLogger(LocalPrivateObjectStorage.class);
 
@@ -94,6 +96,11 @@ public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
         }
     }
 
+    @Override
+    public Optional<byte[]> get(String key) {
+        return read(key).map(StoredPhoto::bytes);
+    }
+
     /** True only for an unexpired URL signed by this store for exactly this key and expiry. */
     public boolean verify(String key, long exp, String sig) {
         if (key == null || sig == null || clock.instant().getEpochSecond() > exp) return false;
@@ -128,7 +135,9 @@ public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
     public record StoredPhoto(byte[] bytes, String contentType) {}
 
     private Path resolve(String key) {
-        if (key == null || !(key.startsWith(KEY_PREFIX) || key.startsWith(AMS_PREFIX)) || key.contains("..") || key.contains("\\")
+        if (key == null
+                || !(key.startsWith(KEY_PREFIX) || key.startsWith(AMS_PREFIX) || key.startsWith(AVATAR_PREFIX))
+                || key.contains("..") || key.contains("\\")
                 || key.contains(":") || key.startsWith("/")) {
             throw new IllegalArgumentException("invalid punch photo key");
         }

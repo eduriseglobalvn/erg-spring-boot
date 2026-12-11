@@ -136,7 +136,8 @@ class ApiCoverageCatalogIntegrationTest {
         String handlerPackage = handler.getBeanType().getPackageName();
         if (!handlerPackage.startsWith("com.erg.ergspringboot.controller")
                 && !handlerPackage.startsWith("com.erg.ergspringboot.timekeeping.web")
-                && !handlerPackage.startsWith("com.erg.ergspringboot.lms.internal.core")) return;
+                && !handlerPackage.startsWith("com.erg.ergspringboot.lms.internal.core")
+                && !handlerPackage.startsWith("com.erg.ergspringboot.users.web")) return;
         Set<String> paths = mapping.getPatternValues();
         RequestMethodsRequestCondition methodCondition = mapping.getMethodsCondition();
         Set<org.springframework.web.bind.annotation.RequestMethod> methods = methodCondition.getMethods();
