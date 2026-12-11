@@ -77,7 +77,9 @@ public class LmsResourceQueryUseCase {
     private QuizPackageResponse learnerPackage(String tenant, String quizId, String assignmentId, UserAccessContext access) {
         Student learner = policy.learner(tenant, access.userId()).orElse(null);
         if (assignmentId == null) {
-            if (!policy.isAssignedQuiz(tenant, quizId, learner, access.userId())) throw notAssigned(tenant, quizId);
+            // Tự ôn plays bank quizzes of the class curriculum that no teacher assigned (BUG-035), so they load without an assignment too.
+            if (!policy.isAssignedQuiz(tenant, quizId, learner, access.userId())
+                    && !policy.selfPracticeQuizIds(tenant, learner).contains(quizId)) throw notAssigned(tenant, quizId);
             QuizPackageResponse published = packages.activePackage(tenant, quizId).orElse(null);
             return published != null ? learnerView(published, false) : legacy(requireQuiz(tenant, quizId));
         }
