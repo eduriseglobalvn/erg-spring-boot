@@ -79,6 +79,16 @@ public class StudentEngagementService {
     @Transactional
     public StudentDiscussionPostResponse createDiscussion(CreateDiscussionCommand command) {
         StudentIdentity student = requireStudent(command.tenantId(), command.actorUserId());
+        return insertThread(command, student.academicClassId());
+    }
+
+    /** A teacher or admin opens a thread in {@code classId}; the caller has checked the moderator may moderate that class. */
+    @Transactional
+    public StudentDiscussionPostResponse createInClass(CreateDiscussionCommand command, String classId) {
+        return insertThread(command, classId);
+    }
+
+    private StudentDiscussionPostResponse insertThread(CreateDiscussionCommand command, String classId) {
         requireText(command.idempotencyKey(), "idempotencyKey", 192);
         requireText(command.title(), "title", 250);
         requireText(command.content(), "content", 4000);
@@ -87,21 +97,24 @@ public class StudentEngagementService {
         if (existing != null) return reader.postById(command.tenantId(), command.actorUserId(), existing);
         String id = IdGenerator.newId();
         OffsetDateTime now = OffsetDateTime.now();
+        boolean flagged = DiscussionContentFilter.flagged(command.title(), command.content());
         try {
             jdbc.update("""
                     insert into student_discussion_threads
                       (id, tenant_id, academic_class_id, title, content, assignment_id, attachment_ids,
-                       author_id, idempotency_key, latest_activity_at, created_at, updated_at, subject)
-                    values (?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?, ?, ?)
-                    """, id, command.tenantId(), student.academicClassId(), command.title().trim(),
+                       author_id, idempotency_key, latest_activity_at, created_at, updated_at, subject, hidden_at)
+                    values (?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?, ?, ?, ?)
+                    """, id, command.tenantId(), classId, command.title().trim(),
                     command.content().trim(), blank(command.assignmentId()), json(command.attachmentIds()),
-                    command.actorUserId(), command.idempotencyKey().trim(), now, now, now, blank(command.subject()));
+                    command.actorUserId(), command.idempotencyKey().trim(), now, now, now, blank(command.subject()),
+                    flagged ? now : null);
         } catch (DataIntegrityViolationException race) {
             String raced = existingId("student_discussion_threads", command.tenantId(), command.actorUserId(), command.idempotencyKey());
             if (raced != null) return reader.postById(command.tenantId(), command.actorUserId(), raced);
             throw race;
         }
-        feeds.evictClass(command.tenantId(), student.academicClassId());
+        feeds.evictClass(command.tenantId(), classId);
+        if (flagged) notifyAutoHidden(command.tenantId(), command.actorUserId(), id, id, "Câu hỏi");
         return reader.postById(command.tenantId(), command.actorUserId(), id);
     }
 
@@ -133,14 +146,16 @@ public class StudentEngagementService {
         if (parentId != null) parentId = visibleRootComment(command.tenantId(), parentId, command.postId());
         String id = IdGenerator.newId();
         OffsetDateTime now = OffsetDateTime.now();
+        boolean flagged = DiscussionContentFilter.flagged(command.content());
         try {
             jdbc.update("""
                     insert into student_discussion_comments
                       (id, tenant_id, post_id, parent_id, author_id, content, attachment_ids,
-                       idempotency_key, created_at, updated_at)
-                    values (?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?)
+                       idempotency_key, created_at, updated_at, hidden_at)
+                    values (?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?)
                     """, id, command.tenantId(), command.postId(), parentId, command.actorUserId(),
-                    command.content().trim(), json(command.attachmentIds()), command.idempotencyKey().trim(), now, now);
+                    command.content().trim(), json(command.attachmentIds()), command.idempotencyKey().trim(), now, now,
+                    flagged ? now : null);
         } catch (DataIntegrityViolationException race) {
             String raced = existingId("student_discussion_comments", command.tenantId(), command.actorUserId(), command.idempotencyKey());
             if (raced != null) return reader.commentById(command.tenantId(), command.actorUserId(), raced);
@@ -149,7 +164,9 @@ public class StudentEngagementService {
         jdbc.update("update student_discussion_threads set latest_activity_at = ?, updated_at = ? where tenant_id = ? and id = ?",
                 now, now, command.tenantId(), command.postId());
         feeds.evictClass(command.tenantId(), classId);
-        notifyFollowers(command, id);
+        // An auto-hidden reply tells only its author; followers would otherwise get the hidden text as a preview.
+        if (flagged) notifyAutoHidden(command.tenantId(), command.actorUserId(), command.postId(), id, "Bình luận");
+        else notifyFollowers(command, id);
         return reader.commentById(command.tenantId(), command.actorUserId(), id);
     }
 
@@ -239,6 +256,14 @@ public class StudentEngagementService {
         events.publishEvent(new ElearningNotice("discussion-reply:" + commentId, command.tenantId(), "DISCUSSION_REPLY",
                 "discussion", command.postId(), "Có trả lời mới: " + title,
                 content.length() > 140 ? content.substring(0, 140) : content, command.actorUserId(), followers));
+    }
+
+    /** Generic reason on purpose: the notice never repeats the matched word. hidden_by stays null = hidden by the filter. */
+    private void notifyAutoHidden(String tenantId, String authorId, String postId, String itemId, String what) {
+        events.publishEvent(new ElearningNotice("discussion-hidden:" + itemId, tenantId, "DISCUSSION_HIDDEN", "discussion",
+                postId, what + " của bạn đã bị ẩn tự động",
+                "Nội dung có từ ngữ không phù hợp nên chỉ giáo viên xem được. Giáo viên sẽ xem lại và có thể hiện lại.",
+                null, List.of(authorId)));
     }
 
     private StudentIdentity requireStudent(String tenantId, String actorUserId) {
