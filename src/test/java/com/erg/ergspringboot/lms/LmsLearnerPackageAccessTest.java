@@ -46,6 +46,20 @@ class LmsLearnerPackageAccessTest {
     }
 
     @Test
+    void selfPracticeQuizOfTheClassLoadsWithoutAnAssignment() {
+        var policy = org.mockito.Mockito.mock(LmsAssignmentAccessPolicy.class);
+        var student = new com.erg.ergspringboot.lms.persistence.Student();
+        when(policy.learner("erg", "usr-1")).thenReturn(Optional.of(student));
+        when(policy.selfPracticeQuizIds("erg", student)).thenReturn(List.of("quiz-1"));
+        when(fixture.packages.activePackage("erg", "quiz-1")).thenReturn(Optional.of(packageWithKey(null)));
+        resources = new LmsResourceQueryUseCase(fixture.quizzes, fixture.packages, policy, fixture.permissions);
+
+        assertThat(resources.getQuizPackage("quiz-1", null, learner).answerKey()).isNotEmpty();
+        when(policy.selfPracticeQuizIds("erg", student)).thenReturn(List.of());
+        assertThatThrownBy(() -> resources.getQuizPackage("quiz-1", null, learner)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
     void assignedLearnerGetsPinnedVersionWithoutAnswerKey() {
         Assignment assignment = assignment(false);
         assignment.setKind(Assignment.KIND_TESTING); // the assignment's kind, not the package mode, decides (owner rule 02/12/2026)
