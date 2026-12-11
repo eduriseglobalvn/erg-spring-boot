@@ -1,0 +1,53 @@
+package com.erg.ergspringboot.elearning.internal.engagement;
+
+import java.util.Map;
+
+/**
+ * Coins (xu) and gems (ngọc) of a student, pure (owner's rules 11/12/2026, numbers from the "Xu tri thức" design board).
+ * A first hand-in earns {@link #PER_CORRECT} per correct answer, {@link #GOOD} from 80% or {@link #PERFECT} at 100% (not both)
+ * and {@link #EARLY} when handed in before a due time. A training redo earns only for the correct answers above the best
+ * hand-in before it. A hand-in the rank counts as rushed (too fast and below 8/10) earns nothing. Hand-ins earn at most
+ * {@link #DAILY_CAP} a local day; streak rewards are outside the cap.
+ */
+final class WalletEngine {
+
+    static final int PER_CORRECT = 2;
+    static final int GOOD = 5;
+    static final int PERFECT = 10;
+    static final int EARLY = 3;
+    static final int DAILY_CAP = 100;
+    /** Streak length -> coins; -> gems. Given each time a streak reaches the length. */
+    static final Map<Integer, Integer> STREAK_COINS = Map.of(3, 10);
+    static final Map<Integer, Integer> STREAK_GEMS = Map.of(7, 1);
+    /** The one food on sale: FOOD_COINS for PetEngine.FEED_FULLNESS, like a seed. shortcut: one item until the owner prices the others. */
+    static final String FOOD = "food";
+    static final int FOOD_COINS = 10;
+
+    /** A wearable: its slot (one worn per slot) and its price in coins or gems. */
+    record Item(String slot, int coins, int gems) { }
+
+    /** Bought once, worn by every PET. Keys are the art folders (wear_<key>). */
+    static final Map<String, Item> ITEMS = Map.of(
+            "len", new Item("hat", 80, 0), "witch", new Item("hat", 180, 0), "crown", new Item("hat", 0, 2),
+            "bow", new Item("hat", 60, 0), "glass", new Item("face", 150, 0), "scarf", new Item("neck", 70, 0),
+            "sweater", new Item("body", 120, 0), "cape", new Item("body", 200, 0));
+
+    private WalletEngine() {
+    }
+
+    /** Coins of a first hand-in, before the daily cap. */
+    static int first(int correct, double score10, boolean beforeDue, boolean rushed) {
+        if (rushed) return 0;
+        return PER_CORRECT * Math.max(0, correct) + (score10 >= 10 ? PERFECT : score10 >= 8 ? GOOD : 0) + (beforeDue ? EARLY : 0);
+    }
+
+    /** Coins of a redo: only the correct answers above the best hand-in before it. */
+    static int redo(int correct, int bestBefore, boolean rushed) {
+        return rushed ? 0 : PER_CORRECT * Math.max(0, correct - bestBefore);
+    }
+
+    /** What is left of a day's cap. */
+    static int capped(int coins, int earnedThatDay) {
+        return Math.max(0, Math.min(coins, DAILY_CAP - earnedThatDay));
+    }
+}
