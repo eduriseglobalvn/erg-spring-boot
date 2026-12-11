@@ -197,7 +197,8 @@ public class StudentDiscussionModerationService {
         return new Target(type, id, type.equals("POST") ? "student_discussion_threads" : "student_discussion_comments", classId);
     }
 
-    private String requireClass(Moderator moderator, String classId) {
+    /** The class id when the moderator may moderate it; otherwise not found. */
+    public String requireClass(Moderator moderator, String classId) {
         if (classId == null || classId.isBlank()) throw new BadRequestException("classId is required.");
         String id = classId.trim();
         boolean allowed;
