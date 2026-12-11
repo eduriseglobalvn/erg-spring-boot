@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class AssignmentReassignNaming {
+    private static final Pattern TOPIC_NUMBERED = Pattern.compile("^chủ đề\\s*\\d", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern NUMBERED = Pattern.compile("^(.*) \\(([0-9]{1,6})\\)$");
 
     @PersistenceContext
@@ -68,17 +69,40 @@ class AssignmentReassignNaming {
         return new ReassignPreview((int) count, next.getTitle(), null);
     }
 
-    /** The title an API caller sent, else the first quiz's topic name, else the quiz title; null when none resolves. */
+    /**
+     * The title an API caller sent, else "Chủ đề N: &lt;topic&gt;" of the first quiz (BUG-060: N is the topic's place in its level,
+     * as the score sheet numbers it), else the quiz title; null when none resolves.
+     */
     String base(String tenantId, String quizId, String title) {
         if (title != null && !title.isBlank()) return title.trim();
         if (quizId == null) return null;
-        List<String> names = entityManager.createQuery("""
-                        select coalesce(nullif(trim(topic.name), ''), nullif(trim(q.title), ''))
+        List<Object[]> rows = entityManager.createQuery("""
+                        select topic.name, topic.id, topic.levelId, q.title
                         from Quiz q
                         left join CurriculumTopic topic on topic.tenantId = q.tenantId and topic.id = q.categoryId
-                        where q.tenantId = :tenantId and q.id = :quizId""", String.class)
+                        where q.tenantId = :tenantId and q.id = :quizId""", Object[].class)
                 .setParameter("tenantId", tenantId).setParameter("quizId", quizId).getResultList();
-        return names.isEmpty() ? null : names.getFirst();
+        if (rows.isEmpty()) return null;
+        Object[] row = rows.getFirst();
+        String topic = trimToNull((String) row[0]);
+        if (topic == null) return trimToNull((String) row[3]);
+        if (row[2] == null) return topic;
+        List<String> order = entityManager.createQuery("""
+                        select t.id from CurriculumTopic t
+                        where t.tenantId = :tenantId and t.levelId = :levelId and lower(coalesce(t.status, '')) <> 'archived'
+                        order by t.sortOrder asc nulls last, t.code asc""", String.class)
+                .setParameter("tenantId", tenantId).setParameter("levelId", row[2]).getResultList();
+        return topicTitle(order.indexOf((String) row[1]) + 1, topic);
+    }
+
+    /** "Chủ đề N: &lt;name&gt;", unless N is unknown (0) or the name already starts "Chủ đề &lt;digit&gt;". */
+    static String topicTitle(int number, String name) {
+        if (number <= 0 || TOPIC_NUMBERED.matcher(name).find()) return name;
+        return "Chủ đề " + number + ": " + name;
+    }
+
+    private static String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private List<Assignment> earlier(Assignment target, String base) {
