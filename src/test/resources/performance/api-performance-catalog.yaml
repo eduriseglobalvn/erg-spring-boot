@@ -156,7 +156,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: DELETE /api/v1/users/me/avatar => com.erg.ergspringboot.controller.users.UserAvatarController.remove
+    - route: DELETE /api/v1/users/me/avatar => com.erg.ergspringboot.users.web.UserAvatarController.remove
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -164,7 +164,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: DELETE /api/v1/users/{id}/avatar => com.erg.ergspringboot.controller.users.UserAvatarController.removeFor
+    - route: DELETE /api/v1/users/{id}/avatar => com.erg.ergspringboot.users.web.UserAvatarController.removeFor
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -172,7 +172,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/users/avatars/{file} => com.erg.ergspringboot.controller.users.UserAvatarController.serve
+    - route: GET /api/v1/users/avatars/{file} => com.erg.ergspringboot.users.web.UserAvatarController.serve
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -180,7 +180,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/users/me/avatar => com.erg.ergspringboot.controller.users.UserAvatarController.upload
+    - route: POST /api/v1/users/me/avatar => com.erg.ergspringboot.users.web.UserAvatarController.upload
       classification: persistent-write
       statement-budget: 12
       row-budget: 500

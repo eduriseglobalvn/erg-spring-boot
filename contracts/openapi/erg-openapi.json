@@ -1041,6 +1041,32 @@
         },
         "type": "object"
       },
+      "ApiResponseAvatarResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AvatarResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseBulkApproveResult": {
         "properties": {
           "data": {
@@ -8282,6 +8308,14 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AvatarResponse": {
+        "properties": {
+          "avatarUrl": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -35517,7 +35551,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseMapStringString"
+                  "$ref": "#/components/schemas/ApiResponseAvatarResponse"
                 }
               }
             },
@@ -35553,7 +35587,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseMapStringString"
+                  "$ref": "#/components/schemas/ApiResponseAvatarResponse"
                 }
               }
             },
@@ -35813,7 +35847,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseMapStringString"
+                  "$ref": "#/components/schemas/ApiResponseAvatarResponse"
                 }
               }
             },

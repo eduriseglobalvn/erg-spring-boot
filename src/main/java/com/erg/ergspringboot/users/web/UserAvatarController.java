@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.controller.users;
+package com.erg.ergspringboot.users.web;
 
 import com.erg.ergspringboot.common.response.ApiResponse;
 import com.erg.ergspringboot.exception.BadRequestException;
@@ -10,7 +10,6 @@ import com.erg.ergspringboot.platform.web.RequestCorrelation;
 import com.erg.ergspringboot.users.UserAvatars;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
-import java.util.Map;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -31,6 +30,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/v1/users")
 public class UserAvatarController {
 
+    /** {@code avatarUrl} is null after a removal. */
+    public record AvatarResponse(String avatarUrl) {}
+
     private final UserAvatars avatars;
 
     public UserAvatarController(UserAvatars avatars) {
@@ -38,23 +40,23 @@ public class UserAvatarController {
     }
 
     @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ApiResponse<Map<String, String>> upload(@RequestParam("avatar") MultipartFile avatar, HttpServletRequest request) {
+    public ApiResponse<AvatarResponse> upload(@RequestParam("avatar") MultipartFile avatar, HttpServletRequest request) {
         ErgPrincipal me = me();
         String url = avatars.replaceOwn(me.userId(), me.tenantId(), bytes(avatar));
-        return ok(Map.of("avatarUrl", url), request);
+        return ok(new AvatarResponse(url), request);
     }
 
     @DeleteMapping("/me/avatar")
-    public ApiResponse<Map<String, String>> remove(HttpServletRequest request) {
+    public ApiResponse<AvatarResponse> remove(HttpServletRequest request) {
         ErgPrincipal me = me();
         avatars.removeOwn(me.userId(), me.tenantId());
-        return ok(Map.of(), request);
+        return ok(new AvatarResponse(null), request);
     }
 
     @DeleteMapping("/{id}/avatar")
-    public ApiResponse<Map<String, String>> removeFor(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<AvatarResponse> removeFor(@PathVariable String id, HttpServletRequest request) {
         avatars.removeFor(me(), id);
-        return ok(Map.of(), request);
+        return ok(new AvatarResponse(null), request);
     }
 
     /**

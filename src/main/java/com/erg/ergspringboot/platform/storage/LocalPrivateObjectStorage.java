@@ -135,7 +135,9 @@ public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
     public record StoredPhoto(byte[] bytes, String contentType) {}
 
     private Path resolve(String key) {
-        if (key == null || !(key.startsWith(KEY_PREFIX) || key.startsWith(AMS_PREFIX) || key.startsWith(AVATAR_PREFIX)) || key.contains("..") || key.contains("\\")
+        if (key == null
+                || !(key.startsWith(KEY_PREFIX) || key.startsWith(AMS_PREFIX) || key.startsWith(AVATAR_PREFIX))
+                || key.contains("..") || key.contains("\\")
                 || key.contains(":") || key.startsWith("/")) {
             throw new IllegalArgumentException("invalid punch photo key");
         }
