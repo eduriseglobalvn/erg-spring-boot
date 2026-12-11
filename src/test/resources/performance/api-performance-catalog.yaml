@@ -156,6 +156,38 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
+    - route: DELETE /api/v1/users/me/avatar => com.erg.ergspringboot.controller.users.UserAvatarController.remove
+      classification: persistent-write
+      statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: DELETE /api/v1/users/{id}/avatar => com.erg.ergspringboot.controller.users.UserAvatarController.removeFor
+      classification: persistent-write
+      statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: GET /api/v1/users/avatars/{file} => com.erg.ergspringboot.controller.users.UserAvatarController.serve
+      classification: persistent-read
+      statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
+    - route: POST /api/v1/users/me/avatar => com.erg.ergspringboot.controller.users.UserAvatarController.upload
+      classification: persistent-write
+      statement-budget: 12
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
     - route: DELETE /api/v1/users/me/sessions/{sessionId} => com.erg.ergspringboot.controller.users.UserController.revokeSession
       classification: persistent-write
       statement-budget: 12
