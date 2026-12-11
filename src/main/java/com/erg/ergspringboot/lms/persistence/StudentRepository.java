@@ -140,14 +140,16 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                     from Student student
                     where student.tenantId = :tenantId
                       and student.academicClassId = :academicClassId
-                      and (:status is null or lower(student.status) = :status)
+                      and (:status is null or lower(student.status) = :status
+                           or (:status = 'active' and upper(student.status) = 'PENDING_APPROVAL'))
                     order by\s""" + GIVEN_NAME_ORDER + ", student.studentCode asc",
             countQuery = """
                     select count(student.id)
                     from Student student
                     where student.tenantId = :tenantId
                       and student.academicClassId = :academicClassId
-                      and (:status is null or lower(student.status) = :status)
+                      and (:status is null or lower(student.status) = :status
+                           or (:status = 'active' and upper(student.status) = 'PENDING_APPROVAL'))
                     """
     )
     // BUG-C-013: each student's own newest attempt in this class comes from subqueries in the page query, no extra statement.
@@ -265,7 +267,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
     String GIVEN_NAME_ORDER = "collate(function('regexp_replace', trim(student.fullName), '^.*\\s', '') as vi_base) asc,"
             + " collate(student.fullName as vi_base) asc";
 
-    /** Shared filter of the school student list; status is the UI group: studying, at-risk or inactive. */
+    /** Shared filter of the school student list; status is the UI group: studying, at-risk, pending (approval) or inactive. */
     String SCHOOL_STUDENT_FILTER = """
             from Student student
             left join Classroom classroom on classroom.id = student.academicClassId and classroom.tenantId = student.tenantId
@@ -280,8 +282,9 @@ public interface StudentRepository extends JpaRepository<Student, String> {
               and (:status is null
                    or (:status = 'at-risk' and upper(student.status) = 'AT_RISK')
                    or (:status = 'studying' and upper(student.status) in ('ACTIVE', 'ENROLLED'))
+                   or (:status = 'pending' and upper(student.status) = 'PENDING_APPROVAL')
                    or (:status = 'inactive' and (student.status is null
-                        or upper(student.status) not in ('AT_RISK', 'ACTIVE', 'ENROLLED'))))
+                        or upper(student.status) not in ('AT_RISK', 'ACTIVE', 'ENROLLED', 'PENDING_APPROVAL'))))
             """;
 
     @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by " + GIVEN_NAME_ORDER + ", student.id asc",
