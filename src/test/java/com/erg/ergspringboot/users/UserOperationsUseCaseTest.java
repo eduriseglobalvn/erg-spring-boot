@@ -178,7 +178,7 @@ class UserOperationsUseCaseTest {
         assertEquals("Updated User", response.fullName());
         assertEquals("0909000000", response.phone());
         assertEquals("1 Main St", response.address());
-        assertEquals("https://cdn.example/avatar.png", response.avatarUrl());
+        assertEquals(null, response.avatarUrl(), "PATCH /me must not set an arbitrary avatar URL");
         assertEquals("https://erg.edu.vn", response.socialLinks().get("website"));
         verify(userRepository).save(user);
         verify(userActivityRepository).save(org.mockito.ArgumentMatchers.argThat(activity ->
