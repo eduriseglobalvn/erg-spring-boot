@@ -111,6 +111,14 @@ public class StudentEngagementGraphQlController {
 
     @MutationMapping
     @ElearningDiscussionModerate
+    public StudentDiscussionPostResponse createStudentDiscussionAsTeacher(@Argument CreateTeacherDiscussionInput input) {
+        DiscussionModerator teacher = moderator(input.tenantId());
+        return service.teacherCreateDiscussion(teacher, input.classId(), new CreateDiscussionCommand(teacher.tenantId(),
+                teacher.userId(), input.idempotencyKey(), input.title(), input.content(), null, List.of(), input.subject()));
+    }
+
+    @MutationMapping
+    @ElearningDiscussionModerate
     public StudentDiscussionCommentResponse replyStudentDiscussionAsTeacher(@Argument ReplyStudentDiscussionInput input) {
         DiscussionModerator teacher = moderator(input.tenantId());
         return service.teacherReply(teacher, new ReplyCommand(teacher.tenantId(), teacher.userId(), input.idempotencyKey(),
@@ -484,6 +492,8 @@ public class StudentEngagementGraphQlController {
 
     public record CreateStudentDiscussionInput(String tenantId, String idempotencyKey, String title, String content,
                                                 String assignmentId, List<String> attachmentIds, String subject) { }
+    public record CreateTeacherDiscussionInput(String tenantId, String classId, String idempotencyKey, String title,
+                                               String content, String subject) { }
     public record FollowStudentDiscussionInput(String tenantId, String postId, Boolean follow) { }
     public record SetStudentDiscussionPinnedInput(String tenantId, String postId, Boolean pinned) { }
     public record AcceptStudentDiscussionReplyInput(String tenantId, String postId, String commentId) { }
