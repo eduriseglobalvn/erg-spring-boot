@@ -169,7 +169,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse choose(String tenantId, String userId, String species, String name) {
         String studentId = requireStudent(tenantId, userId);
-        if (species == null || !PetEngine.STARTER.contains(species)) throw new BadRequestException("Unknown PET species.");
+        if (species == null || !PetEngine.SPECIES.contains(species)) throw new BadRequestException("Unknown PET species.");
         String trimmed = name == null || name.isBlank() ? null : name.strip();
         if (trimmed != null && trimmed.length() > NAME_MAX) throw new BadRequestException("The PET name is too long.");
         int updated = jdbc.update("""
