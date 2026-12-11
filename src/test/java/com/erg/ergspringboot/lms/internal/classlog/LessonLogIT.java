@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.erg.ergspringboot.calendar.TeachingScheduleITBase;
 import com.erg.ergspringboot.exception.ApiException;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogCommandUseCase.AttendanceMark;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogClassYear;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogPeriod;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogWeek;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -234,5 +236,30 @@ class LessonLogIT extends TeachingScheduleITBase {
                 .isEqualTo("NOT_TEACHER_OF_PERIOD");
         assertThat(queries.classWeek(tenant, classId, MONDAY).days().get(0).periods().get(0).comment())
                 .isEqualTo("Ghi chu cua co giao");
+    }
+    @Test
+    void theClassYearReturnsEveryPeriodOfTheSchoolYearWithItsAbsentees() {
+        setUp();
+        commands.saveAttendanceAndLog(tenant, teacher, mondayFirst, MONDAY, 1,
+                List.of(new AttendanceMark(minh, "ABSENT"), new AttendanceMark(khoa, "EXCUSED")), 8, null, null, 0);
+
+        // no academic year entered: 1 September to 31 August
+        LessonLogClassYear year = queries.classYear(tenant, classId, MONDAY, null);
+        assertThat(year.from()).isEqualTo(LocalDate.of(2026, 9, 1));
+        assertThat(year.to()).isEqualTo(LocalDate.of(2027, 8, 31));
+        assertThat(year.periods()).hasSize(12);
+        assertThat(year.periods()).flatExtracting(LessonLogPeriod::absentees)
+                .extracting(a -> a.shortName() + (a.excused() ? "(P)" : "(K)"))
+                .containsExactlyInAnyOrder("Minh(K)", "Khoa(P)");
+
+        // with one, its own first and last day
+        write("insert into school_academic_years (id, tenant_id, school_id, start_year, end_year, status, starts_on, ends_on)"
+                + " values (?, ?, ?, 2026, 2027, 'CURRENT', date '2026-09-07', date '2027-05-31')", id(), tenant, schoolId);
+        LessonLogClassYear entered = queries.classYear(tenant, classId, "2027-01-20", null);
+        assertThat(entered.from()).isEqualTo(LocalDate.of(2026, 9, 7));
+        assertThat(entered.to()).isEqualTo(LocalDate.of(2027, 5, 31));
+        assertThat(entered.periods()).hasSize(12);
+
+        assertThat(queries.classYear(tenant, classId, MONDAY, "another-subject").periods()).isEmpty();
     }
 }

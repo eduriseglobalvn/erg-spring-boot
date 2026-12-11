@@ -3,6 +3,7 @@ package com.erg.ergspringboot.lms.internal.classlog;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogCommandUseCase.AttendanceMark;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.CurriculumLessonRow;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogChange;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogClassYear;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogPeriod;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogStats;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogWeek;
@@ -51,6 +52,14 @@ public class LessonLogGraphQlController {
         String tenantId = tenant(principal);
         access.assertClassScope(principal, classId, queries.schoolOf(tenantId, classId));
         return queries.classWeek(tenantId, classId, weekStart);
+    }
+
+    @SchemaMapping(typeName = "LmsQuery", field = "lessonLogClassYear")
+    public LessonLogClassYear lessonLogClassYear(@Argument String classId, @Argument String date, @Argument String subjectId) {
+        ErgPrincipal principal = principal(READ);
+        String tenantId = tenant(principal);
+        access.assertClassScope(principal, classId, queries.schoolOf(tenantId, classId));
+        return queries.classYear(tenantId, classId, date, subjectId);
     }
 
     @SchemaMapping(typeName = "LmsQuery", field = "lessonLogChanges")

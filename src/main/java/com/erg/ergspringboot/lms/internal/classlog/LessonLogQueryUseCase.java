@@ -5,6 +5,7 @@ import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lms.LessonScheduleReadPort;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.CurriculumLessonRow;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogChange;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogClassYear;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogPeriod;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogWeek;
 import com.erg.ergspringboot.lms.persistence.Classroom;
@@ -93,6 +94,16 @@ public class LessonLogQueryUseCase {
         List<LessonLogReader.Row> rows = reader.rows(tenantId,
                 schedule.classSlots(tenantId, classId, monday, monday.plusDays(6)), clock.instant());
         return reader.week(monday, weekNo(tenantId, schoolOf(tenantId, classId), weekStart), rows, null, null);
+    }
+
+    /** The class's periods of the school year holding {@code date}, of one subject when {@code subjectId} is set; the caller has checked the class scope. */
+    @Transactional(readOnly = true)
+    public LessonLogClassYear classYear(String tenantId, String classId, String date, String subjectId) {
+        LocalDate[] range = reader.yearRange(tenantId, schoolOf(tenantId, classId), date(date));
+        List<LessonLogPeriod> periods = reader.rows(tenantId, schedule.classSlots(tenantId, classId, range[0], range[1]).stream()
+                        .filter(s -> subjectId == null || subjectId.equals(s.subjectId())).toList(), clock.instant())
+                .stream().map(LessonLogReader.Row::period).toList();
+        return new LessonLogClassYear(range[0], range[1], periods);
     }
 
     /** The caller's periods of one day, flat, for attendance by period. */
