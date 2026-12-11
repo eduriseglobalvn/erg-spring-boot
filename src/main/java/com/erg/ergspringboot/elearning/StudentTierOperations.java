@@ -13,6 +13,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.elearning.internal.engagement.SelfPracticeTopicSettings;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentPetService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentRankReader;
+import com.erg.ergspringboot.elearning.internal.engagement.StudentThemeService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierJob;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierReader;
 import java.util.List;
@@ -27,9 +28,11 @@ public class StudentTierOperations {
     private final StudentRankReader ranks;
     private final StudentPetService pets;
     private final SelfPracticeTopicSettings practiceTopics;
+    private final StudentThemeService themes;
 
     public StudentTierOperations(StudentTierReader tiers, StudentTierJob job, StudentRankReader ranks, StudentPetService pets,
-                                 SelfPracticeTopicSettings practiceTopics) {
+                                 SelfPracticeTopicSettings practiceTopics, StudentThemeService themes) {
+        this.themes = themes;
         this.practiceTopics = practiceTopics;
         this.ranks = ranks;
         this.pets = pets;
@@ -113,5 +116,13 @@ public class StudentTierOperations {
 
     public StudentPetResponse feedPet(String tenantId, String userId) {
         return pets.feed(tenantId, userId);
+    }
+
+    public String myTheme(String tenantId, String userId) {
+        return themes.myTheme(tenantId, userId);
+    }
+
+    public String setMyTheme(String tenantId, String userId, String theme) {
+        return themes.setTheme(tenantId, userId, theme);
     }
 }

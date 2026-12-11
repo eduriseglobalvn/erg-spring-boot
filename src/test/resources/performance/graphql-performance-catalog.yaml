@@ -336,6 +336,22 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.myTheme
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myTheme
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 4
+    row-budget: 1
+    payload-budget-bytes: 262144
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.gradeRankBoard
     owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.gradeRankBoard
     auth: tenant-and-permission
@@ -567,6 +583,22 @@ fields:
     risk: bounded-write
     statement-budget: 6
     row-budget: 20
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.setMyTheme
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.setMyTheme
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 4
+    row-budget: 1
     payload-budget-bytes: 262144
     selection-scenario: bounded-mutation-input
     latency-budget-ms: 500
