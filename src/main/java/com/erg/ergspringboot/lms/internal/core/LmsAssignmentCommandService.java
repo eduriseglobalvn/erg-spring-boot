@@ -196,45 +196,51 @@ public class LmsAssignmentCommandService {
         String primaryClassId = this.recipients.primaryClassId(mode, request.classId(), recipients);
         int copies = request.copies() == null ? 1 : request.copies();
         if (copies < 1 || copies > MAX_COPIES) throw new BadRequestException("copies must be between 1 and " + MAX_COPIES);
-        String kind = blankToNull(request.kind()) != null ? Assignment.kindOf(request.kind())
-                : naming != null ? naming.quizKind(tenantId, request.quizIds().getFirst()) : Assignment.KIND_TRAINING;
-
-        List<Assignment> batch = new ArrayList<>();
-        for (int copy = 1; copy <= copies; copy++) {
-            Assignment assignment = new Assignment();
-            assignment.setTenantId(tenantId);
-            assignment.setTitle(blankToNull(request.title()));
-            assignment.setAcademicClassId(primaryClassId);
-            assignment.setQuizId(request.quizIds().getFirst());
-            assignment.setStudentIds(recipients.stream().map(Student::getId).toList());
-            assignment.setRecipientMode(mode);
-            assignment.setStartAt(request.startAt());
-            assignment.setDueAt(request.dueAt());
-            assignment.setAttemptLimit(request.attemptLimit());
-            assignment.setKind(kind);
-            assignment.setMaxDurationMinutes(request.maxDurationMinutes());
-            assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
-            assignment.setTeacherNote(blankToNull(request.teacherNote()));
-            assignment.setStatus(STATUS_ACTIVE);
-            assignment.setAssignedBy(userId);
-            // The key is unique per tenant: the first copy carries it (a replay finds that one), the others derive from it.
-            assignment.setIdempotencyKey(key == null || copy == 1 ? key : key + "#" + copy);
-            assignment.setRecipientCount(recipients.size());
-            batch.add(assignment);
-        }
-        if (naming != null) naming.number(batch);
+        // Every ticked package is its own assignment (BUG-059): one assignment carries one quiz, students only see quizId.
+        List<String> quizIds = new ArrayList<>(new LinkedHashSet<>(request.quizIds()));
 
         CreateAssignmentResponse result = null;
         Assignment first = null;
-        for (Assignment assignment : batch) {
-            Assignment saved = assignmentRepository.save(assignment);
-            List<AssignmentResource> resources = persistResources(tenantId, saved.getId(), request.quizIds(), userId);
-            persistRecipients(tenantId, saved.getId(), primaryClassId, mode, recipients);
-            events.publishEvent(new LmsAssignmentCreated("assignment-created:" + saved.getId(), tenantId, saved.getId(),
-                    userId, OffsetDateTime.now(ZoneOffset.UTC)));
-            if (result == null) {
-                first = saved;
-                result = new CreateAssignmentResponse(saved.getId(), recipients.size(), toResourceResponses(resources));
+        int created = 0;
+        for (String quizId : quizIds) {
+            String kind = blankToNull(request.kind()) != null ? Assignment.kindOf(request.kind())
+                    : naming != null ? naming.quizKind(tenantId, quizId) : Assignment.KIND_TRAINING;
+            List<Assignment> batch = new ArrayList<>();
+            for (int copy = 1; copy <= copies; copy++) {
+                Assignment assignment = new Assignment();
+                assignment.setTenantId(tenantId);
+                assignment.setTitle(blankToNull(request.title()));
+                assignment.setAcademicClassId(primaryClassId);
+                assignment.setQuizId(quizId);
+                assignment.setStudentIds(recipients.stream().map(Student::getId).toList());
+                assignment.setRecipientMode(mode);
+                assignment.setStartAt(request.startAt());
+                assignment.setDueAt(request.dueAt());
+                assignment.setAttemptLimit(request.attemptLimit());
+                assignment.setKind(kind);
+                assignment.setMaxDurationMinutes(request.maxDurationMinutes());
+                assignment.setOfflineAllowed(Boolean.TRUE.equals(request.offlineAllowed()));
+                assignment.setTeacherNote(blankToNull(request.teacherNote()));
+                assignment.setStatus(STATUS_ACTIVE);
+                assignment.setAssignedBy(userId);
+                // The key is unique per tenant: the first assignment carries it (a replay finds that one), the others derive from it.
+                created++;
+                assignment.setIdempotencyKey(key == null || created == 1 ? key : key + "#" + created);
+                assignment.setRecipientCount(recipients.size());
+                batch.add(assignment);
+            }
+            // Named after the previous package's batch is saved, so two packages of one topic number (2) after the first.
+            if (naming != null) naming.number(batch);
+            for (Assignment assignment : batch) {
+                Assignment saved = assignmentRepository.save(assignment);
+                List<AssignmentResource> resources = persistResources(tenantId, saved.getId(), List.of(quizId), userId);
+                persistRecipients(tenantId, saved.getId(), primaryClassId, mode, recipients);
+                events.publishEvent(new LmsAssignmentCreated("assignment-created:" + saved.getId(), tenantId, saved.getId(),
+                        userId, OffsetDateTime.now(ZoneOffset.UTC)));
+                if (result == null) {
+                    first = saved;
+                    result = new CreateAssignmentResponse(saved.getId(), recipients.size(), toResourceResponses(resources));
+                }
             }
         }
         evictAssignmentReads(tenantId, loginsOf(recipients));
