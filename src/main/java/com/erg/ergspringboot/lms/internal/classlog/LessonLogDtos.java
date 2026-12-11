@@ -11,6 +11,9 @@ public final class LessonLogDtos {
     public record LessonLogWeek(LocalDate weekStart, LocalDate weekEnd, int weekNo, List<LessonLogDay> days,
                                 LessonLogStats stats, LessonLogLag lagChip) {}
 
+    /** Every period of one class in one school year, for the attendance totals of a term or the year. */
+    public record LessonLogClassYear(LocalDate from, LocalDate to, List<LessonLogPeriod> periods) {}
+
     public record LessonLogDay(LocalDate date, String session, List<LessonLogPeriod> periods) {}
 
     public record LessonLogPeriod(String eventId, LocalDate date, int periodNo, String classId, String className,
