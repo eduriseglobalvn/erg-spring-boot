@@ -172,6 +172,31 @@ class LmsAssignmentCommandServiceTest {
     }
 
     @Test
+    void createGivesEveryTickedPackageItsOwnAssignment() {
+        // BUG-059: two ticked packages used to become one assignment of the first quiz only.
+        when(studentRepository.findByTenantIdAndAcademicClassIdOrderByFullNameAsc("tenant-a", "class-1"))
+                .thenReturn(List.of(student("s1", "class-1")));
+        when(quizVersionRepository.findByQuizIdInAndTenantIdAndIsActiveTrue(anyList(), eq("tenant-a")))
+                .thenAnswer(invocation -> invocation.<List<String>>getArgument(0).stream().map(this::activeVersion).toList());
+        java.util.concurrent.atomic.AtomicInteger ids = new java.util.concurrent.atomic.AtomicInteger();
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(invocation -> {
+            Assignment a = invocation.getArgument(0);
+            if (a.getId() == null) a.setId("assignment-" + ids.incrementAndGet());
+            return a;
+        });
+
+        CreateAssignmentResponse response = service.create(admin, "idem-2", new CreateAssignmentRequest(
+                null, List.of("quiz-1", "quiz-2"), "class", "class-1", null, null, null, null, null, null, null));
+
+        ArgumentCaptor<Assignment> captor = ArgumentCaptor.forClass(Assignment.class);
+        verify(assignmentRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(Assignment::getQuizId).containsExactly("quiz-1", "quiz-2");
+        assertThat(captor.getAllValues()).extracting(Assignment::getIdempotencyKey).containsExactly("idem-2", "idem-2#2");
+        assertThat(response.assignmentId()).isEqualTo("assignment-1");
+        assertThat(response.resources()).singleElement().satisfies(r -> assertThat(r.quizId()).isEqualTo("quiz-1"));
+    }
+
+    @Test
     void createNudgesEachRecipientsOpenTabs() {
         com.erg.ergspringboot.platform.realtime.RealtimeHub hub = org.mockito.Mockito.mock(com.erg.ergspringboot.platform.realtime.RealtimeHub.class);
         service.setRealtime(hub);

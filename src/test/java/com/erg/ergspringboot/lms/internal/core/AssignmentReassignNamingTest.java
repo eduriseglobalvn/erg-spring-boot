@@ -11,6 +11,14 @@ class AssignmentReassignNamingTest {
     private static final String TOPIC = "Chủ đề 9: GS6 LV3 - Part 1 (EN)";
 
     @Test
+    void topicNameCarriesItsTopicNumber() {
+        // BUG-060: "Sáng tạo nội dung" alone did not say which Chủ đề it was.
+        assertThat(AssignmentReassignNaming.topicTitle(4, "Sáng tạo nội dung")).isEqualTo("Chủ đề 4: Sáng tạo nội dung");
+        assertThat(AssignmentReassignNaming.topicTitle(9, TOPIC)).isEqualTo(TOPIC);
+        assertThat(AssignmentReassignNaming.topicTitle(0, "Sáng tạo nội dung")).isEqualTo("Sáng tạo nội dung");
+    }
+
+    @Test
     void firstEverAssignIsThePlainTopicName() {
         Assignment next = titled(null);
 
