@@ -41,6 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LmsOperationalCommandService {
     private static final Set<String> ACTIVE_STATUSES = Set.of("ACTIVE", "INACTIVE", "ARCHIVED", "DRAFT", "ENROLLED");
+    /** A student a teacher added: listed in the class, cannot sign in until an academic-office manager approves. */
+    public static final String PENDING_APPROVAL = "PENDING_APPROVAL";
 
     private final ClassroomRepository classrooms;
     private final StudentRepository students;
@@ -174,9 +176,16 @@ public class LmsOperationalCommandService {
 
     @Transactional
     public StudentResponse createStudent(String schoolId, CreateStudentRequest request, UserAccessContext access) {
+        return createStudent(schoolId, request, access, false);
+    }
+
+    /** pendingApproval: the caller may add students but not approve them (a teacher), so the student waits for the office. */
+    @Transactional
+    public StudentResponse createStudent(String schoolId, CreateStudentRequest request, UserAccessContext access,
+                                         boolean pendingApproval) {
         guard.assertSchool(access, schoolId);
         guard.school(access, schoolId);
-        Student saved = insertStudent(schoolId, request, access, new java.util.HashMap<>());
+        Student saved = insertStudent(schoolId, request, access, new java.util.HashMap<>(), pendingApproval);
         evictClasses(access.tenantId(), saved.getAcademicClassId());
         evictIdentity(access.tenantId(), saved.getAuthUserId()); // a cached "no student" for this login must go
         evictSchool(access.tenantId(), schoolId);
@@ -188,7 +197,7 @@ public class LmsOperationalCommandService {
      * The caller has already checked the school scope; {@code classes} memoises the class lookups of one request.
      */
     private Student insertStudent(String schoolId, CreateStudentRequest request, UserAccessContext access,
-                                  Map<String, Classroom> classes) {
+                                  Map<String, Classroom> classes, boolean pendingApproval) {
         String code = trim(request.studentCode());
         boolean generated = code == null;
         if (generated) code = identity.newCode(access.tenantId(), schoolId);
@@ -207,7 +216,8 @@ public class LmsOperationalCommandService {
         provisionAccount(access, schoolId, student, request);
         student.setStudentCode(code);
         student.setFullName(required(request.fullName(), "Student name"));
-        student.setStatus(status(request.status(), "ENROLLED"));
+        student.setStatus(pendingApproval ? PENDING_APPROVAL : status(request.status(), "ENROLLED"));
+        if (pendingApproval) setLoginStatus(student.getAuthUserId(), "INACTIVE");
         Student saved = saveNew(student, generated);
         if (assignmentBackfill != null) assignmentBackfill.grantOpenClassAssignments(saved);
         audit(access, "LMS_STUDENT_CREATED", saved.getId(), Map.of("schoolId", schoolId));
@@ -234,7 +244,14 @@ public class LmsOperationalCommandService {
         }
         applyStudent(student, request);
         linkAuthUser(access, student, request.authUserId());
-        if (request.status() != null) student.setStatus(status(request.status(), student.getStatus()));
+        if (PENDING_APPROVAL.equals(student.getStatus())) {
+            // Only the approve/reject command takes a student out of the queue.
+            if (request.status() != null && !PENDING_APPROVAL.equalsIgnoreCase(request.status().trim())) {
+                throw new ConflictException("Student is waiting for approval.");
+            }
+        } else if (request.status() != null) {
+            student.setStatus(status(request.status(), student.getStatus()));
+        }
         Student saved = students.save(student);
         audit(access, "LMS_STUDENT_UPDATED", saved.getId(), Map.of("schoolId", schoolId));
         evictClasses(access.tenantId(), saved.getAcademicClassId());
@@ -258,9 +275,40 @@ public class LmsOperationalCommandService {
         return studentResponse(saved);
     }
 
+    /**
+     * Approves (student active, login enabled) or rejects (student archived, login stays disabled) a student
+     * waiting for approval. The caller has checked the approver permission.
+     */
+    @Transactional
+    public StudentResponse decidePendingStudent(String schoolId, String studentId, boolean approve, UserAccessContext access) {
+        guard.assertSchool(access, schoolId);
+        Student student = guard.student(access, studentId);
+        if (!schoolId.equals(student.getSchoolId())) throw new ResourceNotFoundException("Student not found.");
+        if (!PENDING_APPROVAL.equals(student.getStatus())) throw new ConflictException("Student is not waiting for approval.");
+        student.setStatus(approve ? "ACTIVE" : "ARCHIVED"); // the class roster lists "active"
+        if (approve) setLoginStatus(student.getAuthUserId(), "ACTIVE");
+        Student saved = students.save(student);
+        audit(access, approve ? "LMS_STUDENT_APPROVED" : "LMS_STUDENT_REJECTED", saved.getId(), Map.of("schoolId", schoolId));
+        evictClasses(access.tenantId(), saved.getAcademicClassId());
+        evictIdentity(access.tenantId(), saved.getAuthUserId());
+        evictSchool(access.tenantId(), schoolId);
+        return studentResponse(saved);
+    }
+
+    private void setLoginStatus(String userId, String status) {
+        if (userId == null) return;
+        users.findById(userId).ifPresent(user -> { user.setStatus(status); users.save(user); });
+    }
+
     @Transactional
     public BulkStudentImportResponse importStudents(String schoolId, BulkStudentImportRequest request,
                                                     String idempotencyKey, UserAccessContext access) {
+        return importStudents(schoolId, request, idempotencyKey, access, false);
+    }
+
+    @Transactional
+    public BulkStudentImportResponse importStudents(String schoolId, BulkStudentImportRequest request,
+                                                    String idempotencyKey, UserAccessContext access, boolean pendingApproval) {
         guard.assertSchool(access, schoolId);
         guard.school(access, schoolId);
         String key = normalizeKey(idempotencyKey);
@@ -287,7 +335,7 @@ public class LmsOperationalCommandService {
                 replayedIds.add(student.getId());
                 continue;
             }
-            Student created = insertStudent(schoolId, item, access, classes);
+            Student created = insertStudent(schoolId, item, access, classes, pendingApproval);
             result.add(studentResponse(created));
             if (created.getAuthUserId() != null) createdLogins.add(created.getAuthUserId());
         }
@@ -423,6 +471,7 @@ public class LmsOperationalCommandService {
         var account = accounts.provisionForImport(access, schoolId, item.username(), trim(item.email()),
                 student.getFullName(), trim(item.phone()), item.password());
         student.setAuthUserId(account.userId()); student.setUsername(account.login()); // the login actually created
+        if (PENDING_APPROVAL.equals(student.getStatus())) setLoginStatus(account.userId(), "INACTIVE");
         Student saved = students.save(student);
         audit(access, "LMS_STUDENT_ACCOUNT_CREATED", saved.getId(), Map.of("schoolId", schoolId));
         evictIdentity(access.tenantId(), saved.getAuthUserId());

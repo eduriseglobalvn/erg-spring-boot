@@ -1306,6 +1306,10 @@ extend type Mutation {
   createSchoolStudent(input: CreateSchoolStudentInput!): OperationalStudentResponse!
   updateSchoolStudent(input: UpdateSchoolStudentInput!): OperationalStudentResponse!
   archiveSchoolStudent(input: ArchiveSchoolStudentInput!): OperationalStudentResponse!
+  "Academic office only: a student a teacher added (status PENDING_APPROVAL) becomes ENROLLED and can sign in."
+  approveSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Academic office only: a student waiting for approval is archived; the login stays disabled."
+  rejectSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
   importSchoolStudents(input: ImportSchoolStudentsInput!): BulkStudentImportResponse!
   enrollSchoolStudent(input: EnrollSchoolStudentInput!): OperationalEnrollmentResponse!
   bulkEnrollSchoolStudents(input: BulkEnrollSchoolStudentsInput!): BulkEnrollmentResponse!
@@ -1399,6 +1403,7 @@ input UpdateSchoolStudentInput {
 }
 
 input ArchiveSchoolStudentInput { tenantId: String, schoolId: String!, studentId: String!, version: String! }
+input DecideSchoolStudentInput { tenantId: String, schoolId: String!, studentId: String! }
 input ImportSchoolStudentsInput { tenantId: String, schoolId: String!, idempotencyKey: String, items: [CreateSchoolStudentInput!]! }
 
 

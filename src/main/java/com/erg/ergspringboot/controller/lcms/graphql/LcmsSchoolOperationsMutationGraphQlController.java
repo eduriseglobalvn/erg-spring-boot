@@ -117,6 +117,25 @@ public class LcmsSchoolOperationsMutationGraphQlController {
 
     @MutationMapping
     @LcmsStudentManage
+    public OperationalStudentResponse approveSchoolStudent(@Argument DecideSchoolStudentInput input) {
+        return decideStudent(input, true);
+    }
+
+    @MutationMapping
+    @LcmsStudentManage
+    public OperationalStudentResponse rejectSchoolStudent(@Argument DecideSchoolStudentInput input) {
+        return decideStudent(input, false);
+    }
+
+    private OperationalStudentResponse decideStudent(DecideSchoolStudentInput input, boolean approve) {
+        ErgPrincipal principal = principal();
+        UserAccessContext access = access(principal, input.tenantId(), "lms.student.manage", "*");
+        accessSupport.assertEducationUnitScope(principal, input.schoolId());
+        return studentResponse(operations.decidePendingStudent(input.schoolId(), input.studentId(), approve, access));
+    }
+
+    @MutationMapping
+    @LcmsStudentManage
     public BulkStudentImportResponse importSchoolStudents(@Argument ImportSchoolStudentsInput input) {
         ErgPrincipal principal = principal();
         UserAccessContext access = access(principal, input.tenantId(), "lms.student.manage", "lms.class.manage", "*");
@@ -243,6 +262,7 @@ public class LcmsSchoolOperationsMutationGraphQlController {
                                            String parentPhone, String parentEmail, String parentRelationship, String enrollmentDate,
                                            String note, String status) {}
     public record ArchiveSchoolStudentInput(String tenantId, String schoolId, String studentId, String version) {}
+    public record DecideSchoolStudentInput(String tenantId, String schoolId, String studentId) {}
     public record ImportSchoolStudentsInput(String tenantId, String schoolId, String idempotencyKey,
                                             List<CreateSchoolStudentInput> items) {}
     public record EnrollSchoolStudentInput(String tenantId, String studentId, String classId,
