@@ -187,6 +187,23 @@ class LessonLogReader {
         return LocalDate.of(Integer.parseInt(CurriculumLookup.academicYear(sunday).substring(0, 4)), 9, 1);
     }
 
+    /**
+     * First and last day of the school year holding {@code day}: the latest academic year of the school that has started
+     * by then; without one (or without its last day) 1 September to 31 August.
+     */
+    LocalDate[] yearRange(String tenantId, String schoolId, LocalDate day) {
+        List<LocalDate[]> found = jdbc.query("""
+                select starts_on, ends_on from school_academic_years
+                where tenant_id = ? and school_id = ? and starts_on <= ? and status <> 'ARCHIVED'
+                order by starts_on desc limit 1
+                """, (rs, i) -> new LocalDate[] {rs.getObject(1, LocalDate.class), rs.getObject(2, LocalDate.class)},
+                tenantId, schoolId, day);
+        LocalDate start = found.isEmpty()
+                ? LocalDate.of(Integer.parseInt(CurriculumLookup.academicYear(day).substring(0, 4)), 9, 1) : found.get(0)[0];
+        LocalDate end = found.isEmpty() || found.get(0)[1] == null ? start.plusYears(1).minusDays(1) : found.get(0)[1];
+        return new LocalDate[] {start, end};
+    }
+
     LessonLogWeek week(LocalDate weekStart, int weekNo, List<Row> rows, String session, String status) {
         List<LessonLogPeriod> all = rows.stream().map(Row::period).toList();
         Map<LocalDate, String> sessions = new HashMap<>();

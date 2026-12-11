@@ -61,6 +61,6 @@ class LmsOperationalCommandBoundaryTest {
                                 com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport.class));
         assertThat(Arrays.stream(LcmsSchoolOperationsMutationGraphQlController.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(MutationMapping.class))
-                .count()).isEqualTo(10);
+                .count()).isEqualTo(12);
     }
 }
