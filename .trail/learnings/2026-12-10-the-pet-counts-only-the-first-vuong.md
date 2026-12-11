@@ -14,7 +14,7 @@ touches:
 ## Decided
 - Owner, 11/12/2026: a common egg hatches after 10 hand-ins scoring above 8/10; a hatched PET gains score x 2 EXP per hand-in, stages at 0/200/600/1400/2800/5000. Streak days are still recorded but give nothing; a missed assignment no longer cools the egg.
 - Both rules read the same facts as the rank, which keep only the first submitted attempt per assignment, and the PET ledger is final. So redoing a practice assignment adds nothing to the PET.
-- Only the four common species (cu, meo, tho, shiba) can be chosen; rarer ones wait for eggs with a rarity.
+- Owner, later on 11/12/2026: all 18 species can be chosen at the hatch, because without an egg shop there is no other way to get the rarer 14. (The first cut allowed only cu, meo, tho, shiba.)
 
 ## Tried and ruled out
 - Crediting the score increase of a redo: needs a ledger keyed by attempt, not by assignment. Deferred to the coin-wallet round, which needs the same thing.
@@ -25,4 +25,4 @@ touches:
 - The migration cannot be reversed: 10 old species have no 3D counterpart and are cleared so the student picks again; choosing then keeps the old name.
 - The GraphQL description of the species field still lists the old keys; changing it moves the schema checksum and the frontend contract.
 
-In the code: PetEngine (HATCH, GOOD_ABOVE, exp, STARTER), StudentPetService.choose, V232__pet_3d_species_and_exp.sql, StudentRankService.FACTS.
+In the code: PetEngine (HATCH, GOOD_ABOVE, exp, SPECIES), StudentPetService.choose, V232__pet_3d_species_and_exp.sql, StudentRankService.FACTS.

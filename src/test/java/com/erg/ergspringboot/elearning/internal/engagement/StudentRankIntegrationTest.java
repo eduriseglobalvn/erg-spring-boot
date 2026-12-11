@@ -233,14 +233,15 @@ class StudentRankIntegrationTest {
 
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "robot", null)).hasMessageContaining("species");
         assertThat(pets.choose(TENANT, "usr-s-a", "cu", "  Cú ").name()).isEqualTo("Cú");
-        // A rarer species cannot be chosen until eggs carry a rarity.
-        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "ronglua", null)).hasMessageContaining("species");
+        // A retired key of the flat set is no longer a species.
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "owl", null)).hasMessageContaining("species");
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "meo", null)).hasMessageContaining("already");
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "meo", null)).hasMessageContaining("not hatched");
         // A species cleared by V232: choosing again keeps the name.
         jdbc.update("update student_pet set species = null where tenant_id = ? and student_id = 's-a'", TENANT);
-        assertThat(pets.choose(TENANT, "usr-s-a", "tho", null)).extracting(StudentPetResponse::species, StudentPetResponse::name)
-                .containsExactly("tho", "Cú");
+        // Any of the 18 can be chosen, the rare ones too.
+        assertThat(pets.choose(TENANT, "usr-s-a", "kylan", null)).extracting(StudentPetResponse::species, StudentPetResponse::name)
+                .containsExactly("kylan", "Cú");
         // A seed: +25% up to 100, no growth.
         StudentPetResponse fed = pets.feed(TENANT, "usr-s-a");
         assertThat(fed).extracting(StudentPetResponse::fullness, StudentPetResponse::seeds, StudentPetResponse::growth)
