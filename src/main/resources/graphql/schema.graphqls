@@ -1805,6 +1805,8 @@ extend type LmsQuery {
   "Teacher's class log for one Monday-Sunday week (rows come from the published timetable)"
   lessonLogTeacherWeek(weekStart: Date!, session: String, status: LessonLogStatus): LessonLogWeek!
   lessonLogClassWeek(classId: ID!, weekStart: Date!): LessonLogWeek!
+  "Every period of the class in the school year holding date (of one subject when subjectId is set), for attendance totals by term or year"
+  lessonLogClassYear(classId: ID!, date: Date!, subjectId: ID): LessonLogClassYear!
   lessonLogChanges(weekStart: Date!, classId: ID): [LessonLogChange!]!
   "Read-only curriculum framework rows of a class subject (the popup)"
   lessonLogCurriculum(classId: ID!, subjectId: ID!): [CurriculumLessonRow!]!
@@ -1832,6 +1834,7 @@ input SaveAttendanceAndLogInput { eventId: ID!, date: Date!, periodNo: Int!, rec
 input LessonLogAttendanceInput { studentId: ID!, status: String! }
 
 type LessonLogWeek { weekStart: Date!, weekEnd: Date!, weekNo: Int!, days: [LessonLogDay!]!, stats: LessonLogStats!, lagChip: LessonLogLag }
+type LessonLogClassYear { "First day of the school year" from: Date!, "Last day of the school year" to: Date!, periods: [LessonLogPeriod!]! }
 type LessonLogDay { date: Date!, session: String, periods: [LessonLogPeriod!]! }
 type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean! }
 type LessonLogAbsentee { studentId: ID!, shortName: String!, excused: Boolean! }
