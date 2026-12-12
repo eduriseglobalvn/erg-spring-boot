@@ -17,14 +17,13 @@ import com.erg.ergspringboot.utils.IdGenerator;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Owns refresh-token rotation, durable replay history and account-wide replay response. */
+/** Owns refresh-token rotation, durable replay history and per-session replay response. */
 @Service
 public class AuthRefreshUseCase {
 
@@ -74,7 +73,7 @@ public class AuthRefreshUseCase {
     }
 
     /**
-     * Replay handling revokes every session of the account and records a CRITICAL event before
+     * Replay handling revokes the session that token chain belongs to and records a CRITICAL event before
      * rejecting the request; {@code noRollbackFor} keeps that response durable.
      */
     @Transactional(noRollbackFor = AuthFailure.InvalidToken.class)
@@ -147,14 +146,12 @@ public class AuthRefreshUseCase {
 
     private void handleReplay(AuthSession replayed, AuthClientContext context) {
         OffsetDateTime now = now();
-        List<AuthSession> activeSessions = activeAccountSessions(
-                replayed.getUserId(), firstNonBlank(replayed.getTenantId(), DEFAULT_TENANT));
-        activeSessions.forEach(session -> {
-            session.setRevokedAt(now);
-            session.setRevokedReason("refresh_token_reuse");
-        });
-        if (!activeSessions.isEmpty()) {
-            sessions.saveAll(activeSessions);
+        // Only this token chain is exposed; the account's other devices hold their own chains and stay signed in
+        // (a classroom TV replaying its token used to sign the teacher's phone out too).
+        if (isSessionActive(replayed)) {
+            replayed.setRevokedAt(now);
+            replayed.setRevokedReason("refresh_token_reuse");
+            sessions.save(replayed);
         }
         if (securityEvents != null) {
             SecurityEvent event = new SecurityEvent();
@@ -172,14 +169,6 @@ public class AuthRefreshUseCase {
             event.setOccurredAt(now);
             securityEvents.save(event);
         }
-    }
-
-    private List<AuthSession> activeAccountSessions(String userId, String tenantId) {
-        List<AuthSession> activeSessions = sessions.findByUserIdAndTenantIdAndRevokedAtIsNull(userId, tenantId);
-        if (activeSessions == null || activeSessions.isEmpty()) {
-            return List.of();
-        }
-        return activeSessions.stream().filter(this::isSessionActive).toList();
     }
 
     private boolean isSessionActive(AuthSession session) {

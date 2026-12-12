@@ -113,7 +113,9 @@ class AuthRefreshConcurrencyIntegrationTest {
 
         try (Connection check = dataSource.getConnection()) {
             assertThat(count(check, "select count(*) from user_sessions where user_id = ? "
-                    + "and revoked_reason = 'refresh_token_reuse'", userId)).isEqualTo(2);
+                    + "and revoked_reason = 'refresh_token_reuse'", userId)).isEqualTo(1);
+            assertThat(count(check, "select count(*) from user_sessions where user_id = ? "
+                    + "and revoked_at is null", userId)).isEqualTo(1);
             assertThat(count(check, "select count(*) from security_events where user_id = ? "
                     + "and event_type = 'REFRESH_TOKEN_REUSE'", userId)).isEqualTo(1);
             execute(check, "delete from security_events where user_id = ?", userId);
