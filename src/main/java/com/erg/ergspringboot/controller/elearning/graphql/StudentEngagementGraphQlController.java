@@ -21,6 +21,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
 import com.erg.ergspringboot.elearning.ElearningOperations;
@@ -405,6 +406,27 @@ public class StudentEngagementGraphQlController {
     public StudentPetResponse choosePet(@Argument String species, @Argument String name, @Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
         return tiers.choosePet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), species, name);
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "myWallet")
+    @ElearningDashboardRead
+    public StudentWalletResponse myWallet(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.myWallet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentWalletResponse buyPetItem(@Argument String item, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.buyPetItem(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), item);
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentWalletResponse wearPetItems(@Argument List<String> items, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.wearPetItems(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), items);
     }
 
     @SchemaMapping(typeName = "ElearningQuery", field = "myTheme")

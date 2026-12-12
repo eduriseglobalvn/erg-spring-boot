@@ -8,12 +8,14 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.SelfPracticeTopicSettings;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentPetService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentRankReader;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentThemeService;
+import com.erg.ergspringboot.elearning.internal.engagement.StudentWalletService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierJob;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentTierReader;
 import java.util.List;
@@ -29,9 +31,11 @@ public class StudentTierOperations {
     private final StudentPetService pets;
     private final SelfPracticeTopicSettings practiceTopics;
     private final StudentThemeService themes;
+    private final StudentWalletService wallets;
 
     public StudentTierOperations(StudentTierReader tiers, StudentTierJob job, StudentRankReader ranks, StudentPetService pets,
-                                 SelfPracticeTopicSettings practiceTopics, StudentThemeService themes) {
+                                 SelfPracticeTopicSettings practiceTopics, StudentThemeService themes, StudentWalletService wallets) {
+        this.wallets = wallets;
         this.themes = themes;
         this.practiceTopics = practiceTopics;
         this.ranks = ranks;
@@ -116,6 +120,18 @@ public class StudentTierOperations {
 
     public StudentPetResponse feedPet(String tenantId, String userId) {
         return pets.feed(tenantId, userId);
+    }
+
+    public StudentWalletResponse myWallet(String tenantId, String userId) {
+        return wallets.myWallet(tenantId, userId);
+    }
+
+    public StudentWalletResponse buyPetItem(String tenantId, String userId, String item) {
+        return wallets.buy(tenantId, userId, item);
+    }
+
+    public StudentWalletResponse wearPetItems(String tenantId, String userId, List<String> items) {
+        return wallets.wear(tenantId, userId, items);
     }
 
     public String myTheme(String tenantId, String userId) {

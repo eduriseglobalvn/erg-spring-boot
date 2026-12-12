@@ -336,6 +336,22 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.myWallet
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myWallet
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.myTheme
     owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myTheme
     auth: tenant-and-permission
@@ -583,6 +599,38 @@ fields:
     risk: bounded-write
     statement-budget: 6
     row-budget: 20
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.buyPetItem
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.buyPetItem
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.wearPetItems
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.wearPetItems
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 8
+    row-budget: 60
     payload-budget-bytes: 262144
     selection-scenario: bounded-mutation-input
     latency-budget-ms: 500

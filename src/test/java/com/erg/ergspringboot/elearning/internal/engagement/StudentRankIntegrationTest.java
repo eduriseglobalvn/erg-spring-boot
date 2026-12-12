@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
 import com.erg.ergspringboot.lms.persistence.Assignment;
@@ -55,6 +56,9 @@ class StudentRankIntegrationTest {
 
     @Autowired
     private StudentPetService pets;
+
+    @Autowired
+    private StudentWalletService wallets;
 
     @Autowired
     private EntityManager entityManager;
@@ -310,6 +314,44 @@ class StudentRankIntegrationTest {
         assertThat(fresh.recentChanges()).isEmpty();
         assertThatThrownBy(() -> reader.myRank(TENANT, "usr-teacher-rank")).hasMessageContaining("student");
         assertThatThrownBy(() -> reader.gradeRankBoard("other-tenant", "usr-s-a", null, null)).hasMessageContaining("student");
+    }
+
+    @Test
+    void handInsEarnCoinsOnceAndTheShopSpendsThem() {
+        wallets.coinStart(NOW.minusDays(2).toInstant());
+        // Bình: three on-time 4/10 hand-ins of 10 questions: 3 x (4 x 2 + 3 before the deadline).
+        StudentWalletResponse wallet = wallets.myWallet(TENANT, "usr-s-b");
+        assertThat(wallet).extracting(StudentWalletResponse::coins, StudentWalletResponse::gems, StudentWalletResponse::dailyCap)
+                .containsExactly(33, 0, 100);
+        assertThat(wallet.recent()).hasSize(3).allMatch(row -> row.kind().equals("EARN") && row.coinsDelta() == 11);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(33); // a second read appends nothing
+
+        // An: x4 8/10 then redone at 10/10: the redo earns only the 2 answers above (unless the day's cap cut it).
+        wallets.myWallet(TENANT, "usr-s-a");
+        assertThat(jdbc.queryForList("select kind || ':' || correct from student_wallet_ledger where tenant_id = ? and student_id = 's-a' order by at",
+                String.class, TENANT)).containsExactly("EARN:10", "EARN:10", "EARN:9", "EARN:8", "REDO:10");
+        assertThat(jdbc.queryForObject("select sum(coins_delta) from student_wallet_ledger where tenant_id = ? and student_id = 's-a'",
+                Integer.class, TENANT)).isBetween(100, 117);
+
+        assertThatThrownBy(() -> wallets.buy(TENANT, "usr-s-b", "bow")).hasMessageContaining("Not enough");
+        assertThatThrownBy(() -> wallets.buy(TENANT, "usr-s-b", "robot")).hasMessageContaining("Unknown");
+        jdbc.update("update student_wallet set coins = 200 where tenant_id = ? and student_id = 's-b'", TENANT);
+        StudentWalletResponse bought = wallets.buy(TENANT, "usr-s-b", "scarf");
+        assertThat(bought.coins()).isEqualTo(130);
+        assertThat(bought.owned()).containsExactly("scarf");
+        assertThat(bought.recent().getFirst()).extracting("kind", "item", "coinsDelta").containsExactly("BUY", "scarf", -70);
+        assertThatThrownBy(() -> wallets.buy(TENANT, "usr-s-b", "scarf")).hasMessageContaining("already");
+        assertThatThrownBy(() -> wallets.buy(TENANT, "usr-s-b", "crown")).hasMessageContaining("Not enough");
+        assertThatThrownBy(() -> wallets.buy(TENANT, "usr-s-b", "food")).hasMessageContaining("not hatched"); // still an egg
+
+        assertThat(wallets.wear(TENANT, "usr-s-b", List.of("scarf")).worn()).containsExactly("scarf");
+        assertThatThrownBy(() -> wallets.wear(TENANT, "usr-s-b", List.of("len"))).hasMessageContaining("not owned");
+        assertThat(wallets.wear(TENANT, "usr-s-b", List.of()).worn()).isEmpty();
+
+        jdbc.update("update student_pet set hatched_at = now(), fullness = 50 where tenant_id = ? and student_id = 's-b'", TENANT);
+        assertThat(wallets.buy(TENANT, "usr-s-b", "food").coins()).isEqualTo(120);
+        assertThat(jdbc.queryForObject("select fullness from student_pet where tenant_id = ? and student_id = 's-b'", Integer.class, TENANT))
+                .isEqualTo(75);
     }
 
     private List<Map<String, Object>> ledger() {
