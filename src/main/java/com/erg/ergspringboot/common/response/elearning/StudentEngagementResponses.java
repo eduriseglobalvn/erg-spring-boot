@@ -261,6 +261,15 @@ public final class StudentEngagementResponses {
     }
 
     /** days: from the hatch to the leaving day. */
+    /** earnedToday of dailyCap: coins from hand-ins today. owned, worn: WalletEngine.ITEMS keys. */
+    public record StudentWalletResponse(int coins, int gems, int earnedToday, int dailyCap, List<String> owned, List<String> worn,
+                                        List<WalletEventResponse> recent) {
+    }
+
+    /** kind: EARN, REDO, STREAK or BUY. */
+    public record WalletEventResponse(String id, String kind, String assignmentTitle, String item, int coinsDelta, int gemsDelta, String at) {
+    }
+
     public record PetLeftResponse(String species, String name, int stage, int days, String at) {
     }
 

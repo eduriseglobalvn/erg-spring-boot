@@ -38,6 +38,10 @@ type Mutation {
   choosePet(species: String!, name: String, tenantId: String): StudentPet!
   "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
   feedPet(tenantId: String): StudentPet!
+  "Buys a wearable (StudentWallet.owned keys, once each) or food (10 coins, +25 fullness on the hatched PET); rejected without the coins or gems"
+  buyPetItem(item: String!, tenantId: String): StudentWallet!
+  "Sets the whole outfit: owned wearables, at most one per slot; an empty list undresses"
+  wearPetItems(items: [String!]!, tenantId: String): StudentWallet!
   "Saves the student's colour scheme on the account (one of ElearningQuery.myTheme's values); returns it"
   setMyTheme(theme: String!, tenantId: String): String!
   "Admin: runs the weekly tier update now for the caller's tenant; returns the number of students tiered. Safe to repeat."
