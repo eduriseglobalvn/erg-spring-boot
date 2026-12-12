@@ -298,6 +298,42 @@ class StudentDiscussionModerationIntegrationTest {
         return studentService().feed(new FeedScope(tenantId, STUDENT_USER, 0, 50)).items();
     }
 
+    @Test
+    void teacherOpensAThreadAndProfanityIsHiddenForStudentsWithANoticeToTheAuthor() {
+        jdbc.update("""
+                insert into users (id, tenant_id, email, full_name, status, created_at, updated_at)
+                values (?, ?, 'discussion-student@example.test', 'Học viên', 'ACTIVE', now(), now()) on conflict do nothing
+                """, STUDENT_USER, tenantId);
+        jdbc.update("""
+                insert into lms_students (id, created_at, updated_at, tenant_id, academic_class_id, full_name, auth_user_id, status)
+                values ('student-discussion', now(), now(), ?, ?, 'Học viên', ?, 'ENROLLED') on conflict do nothing
+                """, tenantId, classId, STUDENT_USER);
+        List<Object> notices = new java.util.ArrayList<>();
+        when(identities.byAuthUser(tenantId, STUDENT_USER)).thenReturn(
+                new StudentIdentity("student-discussion", STUDENT_USER, classId, null, null, "ENROLLED"));
+        StudentEngagementService service = new StudentEngagementService(identities, jdbc, notices::add, feeds());
+
+        StudentDiscussionPostResponse question = service.createInClass(new StudentEngagementService.CreateDiscussionCommand(
+                tenantId, TEACHER_USER, "teacher-thread", "Câu hỏi của cô", "Các em làm bài 3 nhé", null, List.of()), classId);
+        assertThat(question.authorIsTeacher()).isTrue();
+        assertThat(question.hidden()).isFalse();
+        assertThat(question.latestActivityAt()).isNotNull();
+
+        StudentDiscussionCommentResponse rude = service.reply(new ReplyCommand(
+                tenantId, STUDENT_USER, "rude-reply", question.id(), null, "đ.m khó quá", List.of()));
+        assertThat(rude.hidden()).isTrue();
+        assertThat(rude.authorIsTeacher()).isFalse();
+        assertThat(notices).singleElement().satisfies(notice -> {
+            var hidden = (com.erg.ergspringboot.elearning.ElearningNotice) notice;
+            assertThat(hidden.eventType()).isEqualTo("DISCUSSION_HIDDEN");
+            assertThat(hidden.recipientUserIds()).containsExactly(STUDENT_USER);
+            assertThat(hidden.title() + hidden.preview()).doesNotContain("đ.m");
+        });
+        assertThat(post(studentFeed(), question.id()).comments()).isEmpty();
+        assertThat(service.createDiscussion(new StudentEngagementService.CreateDiscussionCommand(
+                tenantId, STUDENT_USER, "rude-post", "Hỏi bài", "bài này vcl", null, List.of())).hidden()).isTrue();
+    }
+
     private StudentEngagementService studentService() {
         when(identities.byAuthUser(tenantId, STUDENT_USER)).thenReturn(
                 new StudentIdentity("student-discussion", STUDENT_USER, classId, null, null, "ENROLLED"));

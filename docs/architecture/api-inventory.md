@@ -8,7 +8,7 @@ statement, row, payload, state-owner, cache and pagination metadata. The existin
 `RequestMappingHandlerMapping`; a new production mapping therefore fails CI until it is
 explicitly inventoried.
 
-REST route count: `343`
+REST route count: `347`
 
 GraphQL mapped field count: `44`
 
@@ -65,6 +65,7 @@ that the declared count is exact, and that all GraphQL fields are owned below.
 | `com.erg.ergspringboot.controller.users` | `users` | `canonical` | authenticated; tenant and scoped-role policy |
 | `com.erg.ergspringboot.timekeeping.web` | `timekeeping` | `canonical` | authenticated + timekeeping.self/approve/manage; tenant/school scope; server clock only; idempotency on punches |
 | `com.erg.ergspringboot.lms.internal.core` | `lms` | `canonical` | authenticated + LMS permission; tenant/class/student scope |
+| `com.erg.ergspringboot.users.web` | `users` | `canonical` | authenticated for own avatar upload/remove; admin for other users; public read of opaque avatar file names |
 
 ## Status and persistence policy
 

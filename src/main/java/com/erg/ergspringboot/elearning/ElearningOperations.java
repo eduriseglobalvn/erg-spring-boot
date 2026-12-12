@@ -81,6 +81,15 @@ public class ElearningOperations {
                 command.parentCommentId(), command.content(), safe(command.attachmentIds())));
     }
 
+    /** A teacher or admin opens a thread for the students of a class they moderate. */
+    public StudentDiscussionPostResponse teacherCreateDiscussion(DiscussionModerator moderator, String classId,
+                                                                 CreateDiscussionCommand command) {
+        String classIdChecked = moderation.requireClass(moderator(moderator), classId);
+        return engagement.createInClass(new StudentEngagementService.CreateDiscussionCommand(
+                moderator.tenantId(), moderator.userId(), command.idempotencyKey(), command.title(), command.content(),
+                command.assignmentId(), safe(command.attachmentIds()), command.subject()), classIdChecked);
+    }
+
     /** A teacher or admin replies in a thread of a class they moderate. */
     public StudentDiscussionCommentResponse teacherReply(DiscussionModerator moderator, ReplyCommand command) {
         String classId = moderation.requirePostClass(moderator(moderator), command.postId());

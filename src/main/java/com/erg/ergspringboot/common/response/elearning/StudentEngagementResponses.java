@@ -38,12 +38,15 @@ public final class StudentEngagementResponses {
             String acceptedReplyId,
             boolean following,
             int commentCount,
-            boolean hasMoreComments
+            boolean hasMoreComments,
+            /** The author has no student row: a teacher or admin. */
+            boolean authorIsTeacher,
+            OffsetDateTime latestActivityAt
     ) {
         public static StudentDiscussionPostResponse empty(String id) {
             return new StudentDiscussionPostResponse(
                     id, null, null, null, null, null, null, null, null, List.of(), null, List.of(), null, List.of(), false, null, false, null, false,
-                    0, false
+                    0, false, false, null
             );
         }
     }
@@ -64,7 +67,9 @@ public final class StudentEngagementResponses {
             int replyCount,
             boolean hasMoreReplies,
             /** A teacher deleted it: content is null and clients show the placeholder line. */
-            boolean deleted
+            boolean deleted,
+            /** The author has no student row: a teacher or admin. */
+            boolean authorIsTeacher
     ) {
     }
 

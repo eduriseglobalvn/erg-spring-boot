@@ -105,7 +105,8 @@ final class StudentDiscussionReader {
             select p.id, p.author_id, coalesce(u.full_name, 'Học viên') author_name,
                    p.academic_class_id, coalesce(c.name, '') class_name, p.title, p.content,
                    p.created_at, p.attachment_ids::text, p.assignment_id, p.hidden_at is not null hidden,
-                   p.subject, p.pinned_at is not null pinned, p.accepted_comment_id
+                   p.subject, p.pinned_at is not null pinned, p.accepted_comment_id, p.latest_activity_at,
+                   not exists (select 1 from lms_students s where s.tenant_id = p.tenant_id and s.auth_user_id = p.author_id) author_is_teacher
             from student_discussion_threads p
             left join users u on u.id = p.author_id and u.tenant_id = p.tenant_id
             left join academic_classes c on c.id = p.academic_class_id and c.tenant_id = p.tenant_id
@@ -115,7 +116,8 @@ final class StudentDiscussionReader {
             select c.id, c.post_id, c.parent_id, c.author_id, coalesce(u.full_name, 'Học viên') author_name,
                    case when c.deleted_at is null then c.content end content, c.created_at,
                    case when c.deleted_at is null then c.attachment_ids::text else '[]' end attachment_ids,
-                   c.hidden_at is not null hidden, c.deleted_at is not null deleted
+                   c.hidden_at is not null hidden, c.deleted_at is not null deleted,
+                   not exists (select 1 from lms_students s where s.tenant_id = c.tenant_id and s.auth_user_id = c.author_id) author_is_teacher
             from student_discussion_comments c
             left join users u on u.id = c.author_id and u.tenant_id = c.tenant_id
             """;
@@ -208,7 +210,8 @@ final class StudentDiscussionReader {
                     assembleComments(own, counts, viewer, snapshot.replyTotals()), post.hidden(),
                     post.subject(), post.pinned(), post.acceptedCommentId(), followed.contains(post.id()),
                     snapshot.commentTotals().getOrDefault(post.id(), 0),
-                    snapshot.topLevelTotals().getOrDefault(post.id(), 0) > shownTopLevel
+                    snapshot.topLevelTotals().getOrDefault(post.id(), 0) > shownTopLevel,
+                    post.authorIsTeacher(), post.latestActivityAt()
             );
         }).toList();
     }
@@ -239,7 +242,7 @@ final class StudentDiscussionReader {
                 row.id(), row.parentId(), row.authorId(), row.authorName(), initials(row.authorName()), row.content(),
                 row.createdAt(), parseJsonList(row.attachmentIdsJson()), counts.getOrDefault(key, List.of()), viewer.get(key),
                 replies.stream().map(child -> toComment(child, List.of(), 0, counts, viewer)).toList(),
-                row.hidden(), replyTotal, replyTotal > replies.size(), row.deleted()
+                row.hidden(), replyTotal, replyTotal > replies.size(), row.deleted(), row.authorIsTeacher()
         );
     }
 
@@ -356,14 +359,15 @@ final class StudentDiscussionReader {
                 rs.getString("academic_class_id"), rs.getString("class_name"), rs.getString("title"),
                 rs.getString("content"), rs.getObject("created_at", OffsetDateTime.class),
                 rs.getString("attachment_ids"), rs.getString("assignment_id"), rs.getBoolean("hidden"),
-                rs.getString("subject"), rs.getBoolean("pinned"), rs.getString("accepted_comment_id"));
+                rs.getString("subject"), rs.getBoolean("pinned"), rs.getString("accepted_comment_id"),
+                rs.getBoolean("author_is_teacher"), rs.getObject("latest_activity_at", OffsetDateTime.class));
     }
 
     private Comment mapComment(ResultSet rs, int row) throws SQLException {
         return new Comment(rs.getString("id"), rs.getString("post_id"), rs.getString("parent_id"),
                 rs.getString("author_id"), rs.getString("author_name"), rs.getString("content"),
                 rs.getObject("created_at", OffsetDateTime.class), rs.getString("attachment_ids"), rs.getBoolean("hidden"),
-                rs.getBoolean("deleted"));
+                rs.getBoolean("deleted"), rs.getBoolean("author_is_teacher"));
     }
 
     private List<String> parseJsonList(String value) {

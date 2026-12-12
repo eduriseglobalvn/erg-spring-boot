@@ -141,6 +141,11 @@ public class SecurityConfig {
                         .access((auth, context) -> permissions.require("rbac.role.assign", auth, context))
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/*/effective-permissions")
                         .access((auth, context) -> permissions.require("rbac.permission.read", auth, context))
+                        // Avatar files: random immutable names, loaded by <img> that carries no bearer token.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/avatars/*").permitAll()
+                        // Own avatar: every signed-in account, students included (they may lack profile.self).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/users/me/avatar").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me/avatar").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me")
                         .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.read", "profile.self", "*")))
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/users/me")
