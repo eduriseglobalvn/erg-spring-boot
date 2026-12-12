@@ -14,7 +14,14 @@ public interface LmsNotificationProjection {
     /** Same lookup without the recipient list, for events that need only the title and the assigning teacher. */
     Optional<AssignmentSummary> assignmentSummary(String tenantId, String assignmentId);
 
-    Optional<Submitter> submitter(String tenantId, String studentId);
+    /**
+     * The student with the class they handed in for: {@code classId} when the assignment targets a class, otherwise
+     * the student's current class.
+     */
+    Optional<Submitter> submitter(String tenantId, String studentId, String classId);
+
+    /** Login ids of the teachers in charge of a class (homeroom plus "Gán lớp phụ trách"); empty for a null class. */
+    List<String> classManagers(String tenantId, String classId);
 
     /** Open assignments of every tenant due in {@code (from, to]}; call under the maintenance tenant context. */
     List<DueAssignment> openAssignmentsDueBetween(OffsetDateTime from, OffsetDateTime to);
@@ -50,7 +57,10 @@ public interface LmsNotificationProjection {
     record AssignmentSummary(String assignmentId, String title, String classId, String assignedBy) {
     }
 
-    /** {@code userId} is the student's login account ({@code users.id}); null when none is linked. */
-    record Submitter(String fullName, String userId) {
+    /**
+     * {@code userId} is the student's login account ({@code users.id}); null when none is linked. Class and school
+     * fields are null when unknown.
+     */
+    record Submitter(String fullName, String userId, String classId, String className, String schoolName) {
     }
 }
