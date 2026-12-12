@@ -9,10 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkRowRequest;
 import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.UserAccountProjection;
 import com.erg.ergspringboot.calendar.internal.support.CalendarExpansionService.ExpansionResult;
 import com.erg.ergspringboot.calendar.internal.support.CalendarExpansionService.ReferenceData;
 import java.time.DayOfWeek;
@@ -230,34 +230,24 @@ class CalendarExpansionServiceTest {
         private static final String CREATED_BY = "user-admin";
         private static final LocalDate APPLY_FROM = LocalDate.of(2026, 6, 15); // Monday
 
-        private Classroom classA;
-        private Classroom classB;
-        private CurriculumSubject math;
-        private User teacherMain;
-        private User teacherAssistant;
+        private ClassroomView classA;
+        private ClassroomView classB;
+        private SubjectView math;
+        private UserAccountProjection teacherMain;
+        private UserAccountProjection teacherAssistant;
         private ReferenceData refData;
 
         @BeforeEach
         void setUp() {
-            classA = new Classroom();
-            classA.setId("class-a");
-            classA.setName("Class 3A");
+            classA = new ClassroomView("class-a", null, null, "Class 3A", null, null, null, null);
 
-            classB = new Classroom();
-            classB.setId("class-b");
-            classB.setName("Class 3B");
+            classB = new ClassroomView("class-b", null, null, "Class 3B", null, null, null, null);
 
-            math = new CurriculumSubject();
-            math.setId("subj-math");
-            math.setName("Mathematics");
+            math = new SubjectView("subj-math", null, null, "Mathematics", null, null);
 
-            teacherMain = new User();
-            teacherMain.setId("teacher-main-1");
-            teacherMain.setFullName("Nguyen Van A");
+            teacherMain = new UserAccountProjection("teacher-main-1", "erg", "Nguyen Van A", null, null);
 
-            teacherAssistant = new User();
-            teacherAssistant.setId("teacher-assistant-1");
-            teacherAssistant.setFullName("Tran Thi B");
+            teacherAssistant = new UserAccountProjection("teacher-assistant-1", "erg", "Tran Thi B", null, null);
 
             refData = new ReferenceData(
                     Map.of("class-a", classA, "class-b", classB),
@@ -469,10 +459,8 @@ class CalendarExpansionServiceTest {
             );
 
             // Add a second main teacher to the user map
-            User teacherMain2 = new User();
-            teacherMain2.setId("teacher-main-2");
-            teacherMain2.setFullName("Le Van C");
-            Map<String, User> userMap = Map.of(
+            UserAccountProjection teacherMain2 = new UserAccountProjection("teacher-main-2", "erg", "Le Van C", null, null);
+            Map<String, UserAccountProjection> userMap = Map.of(
                     "teacher-main-1", teacherMain,
                     "teacher-main-2", teacherMain2,
                     "teacher-assistant-1", teacherAssistant

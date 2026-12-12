@@ -5,10 +5,10 @@ import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -29,12 +29,12 @@ public final class CalendarTeacherPeriodsQueryUseCase {
 
     private final CalendarEventRepository events;
     private final CalendarEventTeacherRepository eventTeachers;
-    private final ClassroomRepository classes;
-    private final CurriculumSubjectRepository subjects;
+    private final LmsClassDirectory classes;
+    private final CurriculumCatalogDirectory.Subjects subjects;
 
     public CalendarTeacherPeriodsQueryUseCase(
             CalendarEventRepository events, CalendarEventTeacherRepository eventTeachers,
-            ClassroomRepository classes, CurriculumSubjectRepository subjects) {
+            LmsClassDirectory classes, CurriculumCatalogDirectory.Subjects subjects) {
         this.events = events;
         this.eventTeachers = eventTeachers;
         this.classes = classes;
@@ -48,9 +48,9 @@ public final class CalendarTeacherPeriodsQueryUseCase {
                 List.of("PUBLISHED"));
         if (found.isEmpty()) return List.of();
         Map<String, String> classNames = classes.findAllById(ids(found, CalendarEvent::getAcademicClassId)).stream()
-                .collect(Collectors.toMap(Classroom::getId, Classroom::getName, (a, b) -> a));
+                .collect(Collectors.toMap(ClassroomView::id, ClassroomView::name, (a, b) -> a));
         Map<String, String> subjectNames = subjects.findAllById(ids(found, CalendarEvent::getSubjectId)).stream()
-                .collect(Collectors.toMap(CurriculumSubject::getId, CurriculumSubject::getName, (a, b) -> a));
+                .collect(Collectors.toMap(SubjectView::id, SubjectView::name, (a, b) -> a));
         // One query for the roles of this teacher on every found event (MAIN or ASSISTANT).
         Map<String, String> roles = eventTeachers.findByTenantIdAndEventIdIn(tenantId, ids(found, CalendarEvent::getId))
                 .stream().filter(t -> teacherUserId.equals(t.getTeacherUserId()))

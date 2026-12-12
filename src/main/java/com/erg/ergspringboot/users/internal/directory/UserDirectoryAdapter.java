@@ -60,6 +60,11 @@ public final class UserDirectoryAdapter implements UserDirectoryPort {
     }
 
     @Override
+    public List<UserAccountProjection> findAllById(Collection<String> ids) {
+        return users.findAllById(ids).stream().map(value -> map(value, value.getTenantId())).toList();
+    }
+
+    @Override
     public List<UserAccountProjection> findActiveByTenantIdAndIds(String tenantId, Collection<String> ids) {
         return map(users.findByTenantIdAndIdIn(tenantId, ids), tenantId);
     }

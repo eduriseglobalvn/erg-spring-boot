@@ -5,11 +5,11 @@ import com.erg.ergspringboot.common.response.calendar.CalendarResponses.Calendar
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarLaneSummaryResponse;
 import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.LevelView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.UserAccountProjection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -114,28 +114,28 @@ public class CalendarWorkspaceAssembler {
     }
 
     private String schoolName(String id, CalendarReferenceMaps references) {
-        EducationUnit value = id == null ? null : references.schoolMap().get(id);
-        return value == null ? null : value.getName();
+        EducationUnitView value = id == null ? null : references.schoolMap().get(id);
+        return value == null ? null : value.name();
     }
 
     private String className(String id, CalendarReferenceMaps references) {
-        Classroom value = id == null ? null : references.classMap().get(id);
-        return value == null ? null : value.getName();
+        ClassroomView value = id == null ? null : references.classMap().get(id);
+        return value == null ? null : value.name();
     }
 
     private String subjectName(String id, CalendarReferenceMaps references) {
-        CurriculumSubject value = id == null ? null : references.subjectMap().get(id);
-        return value == null ? null : value.getName();
+        SubjectView value = id == null ? null : references.subjectMap().get(id);
+        return value == null ? null : value.name();
     }
 
     private String levelName(String id, CalendarReferenceMaps references) {
-        CurriculumLevel value = id == null ? null : references.levelMap().get(id);
-        return value == null ? null : value.getName();
+        LevelView value = id == null ? null : references.levelMap().get(id);
+        return value == null ? null : value.name();
     }
 
     private String teacherName(String id, CalendarReferenceMaps references) {
-        User value = id == null ? null : references.userMap().get(id);
-        return value == null ? null : value.getFullName();
+        UserAccountProjection value = id == null ? null : references.userMap().get(id);
+        return value == null ? null : value.fullName();
     }
 
     private String teacherColor(String id, CalendarReferenceMaps references) {

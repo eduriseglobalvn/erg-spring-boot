@@ -42,20 +42,19 @@ import com.erg.ergspringboot.calendar.persistence.CalendarBatch;
 import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoom;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.UserAccountProjection;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
 import com.erg.ergspringboot.calendar.persistence.CalendarBatchRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoomRepository;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import com.erg.ergspringboot.calendar.internal.batch.CalendarBatchLifecycleUseCase;
 import com.erg.ergspringboot.calendar.CalendarSlotsChanged;
 import com.erg.ergspringboot.calendar.internal.schedule.ScheduleConflictService;
@@ -122,15 +121,15 @@ class CalendarCommandUseCaseTest {
     @Mock
     private GraphQlAccessSupport accessSupport;
     @Mock
-    private ClassroomRepository classroomRepository;
+    private LmsClassDirectory classroomRepository;
     @Mock
-    private CurriculumSubjectRepository subjectRepository;
+    private CurriculumCatalogDirectory.Subjects subjectRepository;
     @Mock
-    private CurriculumLevelRepository levelRepository;
+    private CurriculumCatalogDirectory.Levels levelRepository;
     @Mock
-    private UserRepository userRepository;
+    private UserDirectoryPort userRepository;
     @Mock
-    private EducationUnitRepository educationUnitRepository;
+    private EducationUnitDirectory educationUnitRepository;
     @Mock
     private EntityManager entityManager;
     @Mock
@@ -247,14 +246,9 @@ class CalendarCommandUseCaseTest {
     }
 
     private void mockReferenceData() {
-        Classroom classroom = new Classroom();
-        classroom.setId("class-a");
-        classroom.setName("Class A");
-        classroom.setSchoolId(SCHOOL_ID);
+        ClassroomView classroom = new ClassroomView("class-a", null, SCHOOL_ID, "Class A", null, null, null, null);
 
-        CurriculumSubject subject = new CurriculumSubject();
-        subject.setId("subj-math");
-        subject.setName("Mathematics");
+        SubjectView subject = new SubjectView("subj-math", null, null, "Mathematics", null, null);
 
         when(classroomRepository.findByTenantIdAndSchoolIdOrderByNameAsc(TENANT_ID, SCHOOL_ID))
                 .thenReturn(List.of(classroom));
@@ -263,7 +257,7 @@ class CalendarCommandUseCaseTest {
         when(levelRepository.findByTenantIdAndSubjectIdInAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(
                 eq(TENANT_ID), anySet(), eq("ACTIVE")))
                 .thenReturn(List.of());
-        when(userRepository.findByTenantIdAndIdIn(eq(TENANT_ID), anySet())).thenReturn(List.of());
+        when(userRepository.findActiveByTenantIdAndIds(eq(TENANT_ID), anySet())).thenReturn(List.of());
         when(educationUnitRepository.findByIdInOrderByNameAsc(List.of(SCHOOL_ID)))
                 .thenReturn(List.of());
         CalendarRoom room = new CalendarRoom();
@@ -331,7 +325,7 @@ class CalendarCommandUseCaseTest {
             assertEquals(1, payload.rowResults().size());
             assertTrue(payload.rowResults().get(0).valid());
             assertTrue(payload.conflicts().isEmpty());
-            verify(userRepository).findByTenantIdAndIdIn(
+            verify(userRepository).findActiveByTenantIdAndIds(
                     TENANT_ID, Set.of("teacher-1", "teacher-2"));
         }
 

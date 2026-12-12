@@ -2,16 +2,15 @@ package com.erg.ergspringboot.calendar.internal.readmodel;
 
 import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.LevelView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -23,18 +22,18 @@ import java.util.stream.Collectors;
 /** Batch-loads reference entities required to assemble Calendar workspace responses. */
 public final class CalendarReferenceMapsQueryUseCase {
 
-    private final EducationUnitRepository schools;
-    private final ClassroomRepository classes;
-    private final CurriculumSubjectRepository subjects;
-    private final CurriculumLevelRepository levels;
-    private final UserRepository users;
+    private final EducationUnitDirectory schools;
+    private final LmsClassDirectory classes;
+    private final CurriculumCatalogDirectory.Subjects subjects;
+    private final CurriculumCatalogDirectory.Levels levels;
+    private final UserDirectoryPort users;
 
     public CalendarReferenceMapsQueryUseCase(
-            EducationUnitRepository schools,
-            ClassroomRepository classes,
-            CurriculumSubjectRepository subjects,
-            CurriculumLevelRepository levels,
-            UserRepository users) {
+            EducationUnitDirectory schools,
+            LmsClassDirectory classes,
+            CurriculumCatalogDirectory.Subjects subjects,
+            CurriculumCatalogDirectory.Levels levels,
+            UserDirectoryPort users) {
         this.schools = schools;
         this.classes = classes;
         this.subjects = subjects;
@@ -70,15 +69,15 @@ public final class CalendarReferenceMapsQueryUseCase {
         }
         return new CalendarReferenceMaps(
                 allSchoolIds.isEmpty() ? Map.of() : schools.findByIdInOrderByNameAsc(allSchoolIds).stream()
-                        .collect(Collectors.toMap(EducationUnit::getId, Function.identity())),
+                        .collect(Collectors.toMap(EducationUnitView::id, Function.identity())),
                 classIdSet.isEmpty() ? Map.of() : classes.findAllById(classIdSet).stream()
-                        .collect(Collectors.toMap(Classroom::getId, Function.identity())),
+                        .collect(Collectors.toMap(ClassroomView::id, Function.identity())),
                 subjectIdSet.isEmpty() ? Map.of() : subjects.findAllById(subjectIdSet).stream()
-                        .collect(Collectors.toMap(CurriculumSubject::getId, Function.identity())),
+                        .collect(Collectors.toMap(SubjectView::id, Function.identity())),
                 levelIdSet.isEmpty() ? Map.of() : levels.findAllById(levelIdSet).stream()
-                        .collect(Collectors.toMap(CurriculumLevel::getId, Function.identity())),
+                        .collect(Collectors.toMap(LevelView::id, Function.identity())),
                 userIdSet.isEmpty() ? Map.of() : users.findAllById(userIdSet).stream()
-                        .collect(Collectors.toMap(User::getId, Function.identity())),
+                        .collect(Collectors.toMap(UserAccountProjection::id, Function.identity())),
                 Map.of());
     }
 }

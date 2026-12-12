@@ -3,17 +3,16 @@ package com.erg.ergspringboot.calendar.internal.bulk;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkCreateRequest;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkRowRequest;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoom;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import com.erg.ergspringboot.users.EducationUnitView;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoomRepository;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.LevelView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import com.erg.ergspringboot.calendar.internal.support.CalendarExpansionService.ReferenceData;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,21 +32,21 @@ public class CalendarBulkReferenceDataUseCase {
 
     private static final String ACTIVE = "ACTIVE";
 
-    private final ObjectProvider<ClassroomRepository> classrooms;
-    private final ObjectProvider<CurriculumSubjectRepository> subjects;
-    private final ObjectProvider<CurriculumLevelRepository> levels;
-    private final ObjectProvider<UserRepository> users;
+    private final ObjectProvider<LmsClassDirectory> classrooms;
+    private final ObjectProvider<CurriculumCatalogDirectory.Subjects> subjects;
+    private final ObjectProvider<CurriculumCatalogDirectory.Levels> levels;
+    private final ObjectProvider<UserDirectoryPort> users;
     private final ObjectProvider<CalendarRoomRepository> rooms;
-    private final ObjectProvider<EducationUnitRepository> schools;
+    private final ObjectProvider<EducationUnitDirectory> schools;
 
     @Autowired
     public CalendarBulkReferenceDataUseCase(
-            ObjectProvider<ClassroomRepository> classrooms,
-            ObjectProvider<CurriculumSubjectRepository> subjects,
-            ObjectProvider<CurriculumLevelRepository> levels,
-            ObjectProvider<UserRepository> users,
+            ObjectProvider<LmsClassDirectory> classrooms,
+            ObjectProvider<CurriculumCatalogDirectory.Subjects> subjects,
+            ObjectProvider<CurriculumCatalogDirectory.Levels> levels,
+            ObjectProvider<UserDirectoryPort> users,
             ObjectProvider<CalendarRoomRepository> rooms,
-            ObjectProvider<EducationUnitRepository> schools) {
+            ObjectProvider<EducationUnitDirectory> schools) {
         this.classrooms = classrooms;
         this.subjects = subjects;
         this.levels = levels;
@@ -58,12 +57,12 @@ public class CalendarBulkReferenceDataUseCase {
 
     /** Compatibility constructor for direct unit tests and legacy callers. */
     public CalendarBulkReferenceDataUseCase(
-            ClassroomRepository classrooms,
-            CurriculumSubjectRepository subjects,
-            CurriculumLevelRepository levels,
-            UserRepository users,
+            LmsClassDirectory classrooms,
+            CurriculumCatalogDirectory.Subjects subjects,
+            CurriculumCatalogDirectory.Levels levels,
+            UserDirectoryPort users,
             CalendarRoomRepository rooms,
-            EducationUnitRepository schools) {
+            EducationUnitDirectory schools) {
         this.classrooms = provider(classrooms);
         this.subjects = provider(subjects);
         this.levels = provider(levels);
@@ -73,30 +72,30 @@ public class CalendarBulkReferenceDataUseCase {
     }
 
     public ReferenceData load(String tenantId, String schoolId, CalendarBulkCreateRequest input) {
-        ClassroomRepository classroomRepository = require(classrooms, "classroom repository");
-        CurriculumSubjectRepository subjectRepository = require(subjects, "subject repository");
-        CurriculumLevelRepository levelRepository = require(levels, "level repository");
-        UserRepository userRepository = require(users, "user repository");
+        LmsClassDirectory classroomRepository = require(classrooms, "classroom repository");
+        CurriculumCatalogDirectory.Subjects subjectRepository = require(subjects, "subject repository");
+        CurriculumCatalogDirectory.Levels levelRepository = require(levels, "level repository");
+        UserDirectoryPort userRepository = require(users, "user repository");
         CalendarRoomRepository roomRepository = require(rooms, "room repository");
-        EducationUnitRepository schoolRepository = require(schools, "education-unit repository");
+        EducationUnitDirectory schoolRepository = require(schools, "education-unit repository");
 
-        Map<String, Classroom> classMap = classroomRepository
+        Map<String, ClassroomView> classMap = classroomRepository
                 .findByTenantIdAndSchoolIdOrderByNameAsc(tenantId, schoolId).stream()
-                .collect(Collectors.toMap(Classroom::getId, Function.identity()));
-        Map<String, CurriculumSubject> subjectMap = subjectRepository
+                .collect(Collectors.toMap(ClassroomView::id, Function.identity()));
+        Map<String, SubjectView> subjectMap = subjectRepository
                 .findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(tenantId, ACTIVE, org.springframework.data.domain.PageRequest.of(0, 500)).stream()
-                .collect(Collectors.toMap(CurriculumSubject::getId, Function.identity()));
+                .collect(Collectors.toMap(SubjectView::id, Function.identity()));
 
         Set<String> subjectIds = input.rows().stream()
                 .map(CalendarBulkRowRequest::subjectId)
                 .filter(id -> id != null && !id.isBlank())
                 .collect(Collectors.toSet());
-        Map<String, CurriculumLevel> levelMap = new HashMap<>();
+        Map<String, LevelView> levelMap = new HashMap<>();
         if (!subjectIds.isEmpty()) {
             levelMap = levelRepository
                     .findByTenantIdAndSubjectIdInAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(
                             tenantId, subjectIds, ACTIVE)
-                    .stream().collect(Collectors.toMap(CurriculumLevel::getId, Function.identity()));
+                    .stream().collect(Collectors.toMap(LevelView::id, Function.identity()));
         }
 
         Set<String> userIds = new HashSet<>();
@@ -104,10 +103,10 @@ public class CalendarBulkReferenceDataUseCase {
             if (row.mainTeacherIds() != null) userIds.addAll(row.mainTeacherIds());
             if (row.assistantTeacherIds() != null) userIds.addAll(row.assistantTeacherIds());
         }
-        Map<String, User> userMap = new HashMap<>();
+        Map<String, UserAccountProjection> userMap = new HashMap<>();
         if (!userIds.isEmpty()) {
-            userMap = userRepository.findByTenantIdAndIdIn(tenantId, userIds).stream()
-                    .collect(Collectors.toMap(User::getId, Function.identity()));
+            userMap = userRepository.findActiveByTenantIdAndIds(tenantId, userIds).stream()
+                    .collect(Collectors.toMap(UserAccountProjection::id, Function.identity()));
         }
 
         Set<String> requestedRoomIds = input.rows().stream()
@@ -126,10 +125,10 @@ public class CalendarBulkReferenceDataUseCase {
             }
         }
 
-        Map<String, EducationUnit> schoolMap = new HashMap<>();
+        Map<String, EducationUnitView> schoolMap = new HashMap<>();
         if (schoolId != null && !schoolId.isBlank()) {
             schoolMap = schoolRepository.findByIdInOrderByNameAsc(List.of(schoolId)).stream()
-                    .collect(Collectors.toMap(EducationUnit::getId, Function.identity()));
+                    .collect(Collectors.toMap(EducationUnitView::id, Function.identity()));
         }
         return new ReferenceData(classMap, subjectMap, levelMap, userMap, schoolMap);
     }

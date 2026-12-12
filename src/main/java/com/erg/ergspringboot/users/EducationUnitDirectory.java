@@ -18,6 +18,8 @@ public interface EducationUnitDirectory {
 
     List<EducationUnitView> findAllById(Collection<String> ids);
 
+    List<EducationUnitView> findByIdInOrderByNameAsc(Collection<String> ids);
+
     List<EducationUnitView> findByTenantIdOrderByNameAsc(String tenantId);
 
     List<EducationUnitView> findByTenantIdOrderByNameAsc(String tenantId, Pageable pageable);

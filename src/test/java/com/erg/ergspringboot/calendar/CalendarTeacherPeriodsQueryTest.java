@@ -11,10 +11,10 @@ import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -26,8 +26,8 @@ class CalendarTeacherPeriodsQueryTest {
 
     private final CalendarEventRepository events = mock(CalendarEventRepository.class);
     private final CalendarEventTeacherRepository eventTeachers = mock(CalendarEventTeacherRepository.class);
-    private final ClassroomRepository classes = mock(ClassroomRepository.class);
-    private final CurriculumSubjectRepository subjects = mock(CurriculumSubjectRepository.class);
+    private final LmsClassDirectory classes = mock(LmsClassDirectory.class);
+    private final CurriculumCatalogDirectory.Subjects subjects = mock(CurriculumCatalogDirectory.Subjects.class);
 
     @Test
     void publishedPeriodsOfTheTeacherInVietnamDaysWithClassSubjectAndRoom() {
@@ -42,12 +42,8 @@ class CalendarTeacherPeriodsQueryTest {
         event.setRoomName("P201");
         event.setStartAt(OffsetDateTime.parse("2026-11-12T08:00:00+07:00"));
         event.setEndAt(OffsetDateTime.parse("2026-11-12T08:45:00+07:00"));
-        Classroom classroom = new Classroom();
-        classroom.setId("class-7a");
-        classroom.setName("7A");
-        CurriculumSubject subject = new CurriculumSubject();
-        subject.setId("math");
-        subject.setName("Toán");
+        ClassroomView classroom = new ClassroomView("class-7a", null, null, "7A", null, null, null, null);
+        SubjectView subject = new SubjectView("math", null, null, "Toán", null, null);
         when(events.findTeacherCalendarEvents(any(), any(), any(), any(), any())).thenReturn(List.of(event));
         CalendarEventTeacher assistant = new CalendarEventTeacher();
         assistant.setEventId("event-1");

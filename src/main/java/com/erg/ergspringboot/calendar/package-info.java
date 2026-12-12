@@ -1,4 +1,4 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Calendar",
-        allowedDependencies = {"audit", "curriculum :: persistence", "lms", "lms :: persistence", "users", "users :: persistence"})
+        allowedDependencies = {"audit", "curriculum", "lms", "users"})
 package com.erg.ergspringboot.calendar;

@@ -1,10 +1,10 @@
 package com.erg.ergspringboot.calendar.internal.readmodel;
 
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.LevelView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.UserAccountProjection;
 import java.util.Map;
 
 /**
@@ -13,10 +13,10 @@ import java.util.Map;
  * {@code calendar.internal.readmodel} and must never appear on a public port.
  */
 public record CalendarReferenceMaps(
-        Map<String, EducationUnit> schoolMap,
-        Map<String, Classroom> classMap,
-        Map<String, CurriculumSubject> subjectMap,
-        Map<String, CurriculumLevel> levelMap,
-        Map<String, User> userMap,
+        Map<String, EducationUnitView> schoolMap,
+        Map<String, ClassroomView> classMap,
+        Map<String, SubjectView> subjectMap,
+        Map<String, LevelView> levelMap,
+        Map<String, UserAccountProjection> userMap,
         Map<String, String> teacherColorKeyMap
 ) { }

@@ -13,8 +13,8 @@ import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
-import com.erg.ergspringboot.lms.persistence.Student;
-import com.erg.ergspringboot.lms.persistence.StudentRepository;
+import com.erg.ergspringboot.lms.LmsStudentScopeLookup.StudentScope;
+import com.erg.ergspringboot.lms.LmsStudentScopeLookup;
 import com.erg.ergspringboot.calendar.internal.support.CalendarExpansionService;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -40,7 +40,7 @@ public final class CalendarWorkspaceQueryUseCase {
 
     private final CalendarEventRepository events;
     private final CalendarEventTeacherRepository eventTeachers;
-    private final StudentRepository students;
+    private final LmsStudentScopeLookup students;
     private final ReferenceLoader references;
     private final CatalogLoader catalogs;
     private final EventMapper eventMapper;
@@ -51,7 +51,7 @@ public final class CalendarWorkspaceQueryUseCase {
     public CalendarWorkspaceQueryUseCase(
             CalendarEventRepository events,
             CalendarEventTeacherRepository eventTeachers,
-            StudentRepository students,
+            LmsStudentScopeLookup students,
             ReferenceLoader references,
             CatalogLoader catalogs,
             EventMapper eventMapper,
@@ -120,10 +120,10 @@ public final class CalendarWorkspaceQueryUseCase {
     public String studentClassId(
             String tenantId, String studentUserId, String from, String to, List<String> subjectIds, List<String> levelIds) {
         validateBounds(from, to, null, null, null, subjectIds, levelIds);
-        Student student = students.findFirstByTenantIdAndAuthUserId(tenantId, studentUserId)
+        StudentScope student = students.findByAuthUser(tenantId, studentUserId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Student record not found for userId: " + studentUserId));
-        String academicClassId = student.getAcademicClassId();
+        String academicClassId = student.academicClassId();
         if (academicClassId == null) {
             throw new IllegalArgumentException(
                     "Student " + studentUserId + " has no academic class assignment.");

@@ -37,6 +37,11 @@ public final class EducationUnitDirectoryAdapter implements EducationUnitDirecto
     }
 
     @Override
+    public List<EducationUnitView> findByIdInOrderByNameAsc(Collection<String> ids) {
+        return views(units.findByIdInOrderByNameAsc(ids));
+    }
+
+    @Override
     public List<EducationUnitView> findByTenantIdOrderByNameAsc(String tenantId) {
         return views(units.findByTenantIdOrderByNameAsc(tenantId));
     }

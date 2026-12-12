@@ -7,16 +7,15 @@ import com.erg.ergspringboot.common.response.calendar.CalendarResponses.Calendar
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarRoomOptionResponse;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarSubjectOptionResponse;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarTeacherOptionResponse;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.users.EducationUnitView;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoomRepository;
 import com.erg.ergspringboot.calendar.persistence.projection.CalendarTeacherColorProjection;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import com.erg.ergspringboot.users.UserAccountProjection;
 import com.erg.ergspringboot.users.UserDirectoryPort;
 import java.time.OffsetDateTime;
@@ -41,19 +40,19 @@ public final class CalendarFullCatalogQueryUseCase {
     private static final int MAX_CATALOG_OPTIONS = 500;
 
     private final CalendarEventTeacherRepository eventTeacherRepository;
-    private final ClassroomRepository classroomRepository;
-    private final CurriculumSubjectRepository subjectRepository;
-    private final CurriculumLevelRepository levelRepository;
-    private final EducationUnitRepository educationUnitRepository;
+    private final LmsClassDirectory classroomRepository;
+    private final CurriculumCatalogDirectory.Subjects subjectRepository;
+    private final CurriculumCatalogDirectory.Levels levelRepository;
+    private final EducationUnitDirectory educationUnitRepository;
     private final CalendarRoomRepository roomRepository;
     private final UserDirectoryPort userDirectory;
 
     public CalendarFullCatalogQueryUseCase(
             CalendarEventTeacherRepository eventTeacherRepository,
-            ClassroomRepository classroomRepository,
-            CurriculumSubjectRepository subjectRepository,
-            CurriculumLevelRepository levelRepository,
-            EducationUnitRepository educationUnitRepository,
+            LmsClassDirectory classroomRepository,
+            CurriculumCatalogDirectory.Subjects subjectRepository,
+            CurriculumCatalogDirectory.Levels levelRepository,
+            EducationUnitDirectory educationUnitRepository,
             CalendarRoomRepository roomRepository,
             UserDirectoryPort userDirectory) {
         this.eventTeacherRepository = eventTeacherRepository;
@@ -72,16 +71,16 @@ public final class CalendarFullCatalogQueryUseCase {
             OffsetDateTime to) {
         // Keep repository access on the transaction-bound request thread. The facade owns
         // the read-only transaction and invokes this object synchronously.
-        List<EducationUnit> schools = schoolIds != null && !schoolIds.isEmpty()
+        List<EducationUnitView> schools = schoolIds != null && !schoolIds.isEmpty()
                 ? educationUnitRepository.findByTenantIdAndIdInOrderByNameAsc(
                         tenantId, schoolIds, PageRequest.of(0, MAX_CATALOG_OPTIONS + 1))
                 : List.of();
-        List<Classroom> classes = schoolIds != null && !schoolIds.isEmpty()
+        List<ClassroomView> classes = schoolIds != null && !schoolIds.isEmpty()
                 ? nonNull(classroomRepository.findByTenantIdAndSchoolIdInOrderByNameAsc(
                         tenantId, schoolIds, PageRequest.of(0, MAX_CATALOG_OPTIONS + 1)),
                         () -> classroomRepository.findByTenantIdAndSchoolIdInOrderByNameAsc(tenantId, schoolIds))
                 : List.of();
-        List<CurriculumSubject> subjects = nonNull(subjectRepository.findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(
+        List<SubjectView> subjects = nonNull(subjectRepository.findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(
                         tenantId, STATUS_ACTIVE, PageRequest.of(0, MAX_CATALOG_OPTIONS + 1)),
                 () -> subjectRepository.findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(tenantId, STATUS_ACTIVE));
         Map<String, String> teacherColorKeys = findTeacherColorKeys(tenantId, schoolIds, from, to);
@@ -102,30 +101,30 @@ public final class CalendarFullCatalogQueryUseCase {
         scopedTeachers = cap(scopedTeachers, cut);
         roomOptions = cap(roomOptions, cut);
 
-        Map<String, EducationUnit> schoolMap = schools.stream()
-                .collect(Collectors.toMap(EducationUnit::getId, Function.identity()));
+        Map<String, EducationUnitView> schoolMap = schools.stream()
+                .collect(Collectors.toMap(EducationUnitView::id, Function.identity()));
 
         List<CalendarFilterOptionResponse> schoolOptions = schools.stream()
                 .map(school -> new CalendarFilterOptionResponse(
-                        school.getId(), school.getName(), 0, null))
+                        school.id(), school.name(), 0, null))
                 .toList();
         List<CalendarClassOptionResponse> classOptions = classes.stream()
                 .map(classroom -> new CalendarClassOptionResponse(
-                        classroom.getId(), classroom.getSchoolId(), classroom.getName(),
-                        classroom.getGrade(), classroom.getAcademicYear()))
+                        classroom.id(), classroom.schoolId(), classroom.name(),
+                        classroom.grade(), classroom.academicYear()))
                 .toList();
         List<CalendarSubjectOptionResponse> subjectOptions = subjects.stream()
-                .map(subject -> new CalendarSubjectOptionResponse(subject.getId(), subject.getName()))
+                .map(subject -> new CalendarSubjectOptionResponse(subject.id(), subject.name()))
                 .toList();
 
-        Set<String> subjectIds = subjects.stream().map(CurriculumSubject::getId).collect(Collectors.toSet());
+        Set<String> subjectIds = subjects.stream().map(SubjectView::id).collect(Collectors.toSet());
         List<CalendarLevelOptionResponse> levelOptions = subjectIds.isEmpty() ? List.of()
                 : nonNull(levelRepository.findByTenantIdAndSubjectIdInAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(
                         tenantId, subjectIds, STATUS_ACTIVE, PageRequest.of(0, MAX_CATALOG_OPTIONS + 1)),
                         () -> levelRepository.findByTenantIdAndSubjectIdInAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(
                                 tenantId, subjectIds, STATUS_ACTIVE)).stream()
                         .map(level -> new CalendarLevelOptionResponse(
-                                level.getId(), level.getSubjectId(), level.getName(), level.getSortOrder()))
+                                level.id(), level.subjectId(), level.name(), level.sortOrder()))
                         .toList();
         levelOptions = cap(levelOptions, cut);
 

@@ -10,13 +10,11 @@ import com.erg.ergspringboot.calendar.persistence.CalendarBatchRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoomRepository;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
-import com.erg.ergspringboot.lms.persistence.StudentRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
+import com.erg.ergspringboot.lms.LmsStudentScopeLookup;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import com.erg.ergspringboot.calendar.TeacherPeriod;
 import java.time.LocalDate;
 import java.util.List;
@@ -57,14 +55,14 @@ public class CalendarReadUseCase implements CalendarReadPort {
     public CalendarReadUseCase(
             CalendarEventRepository eventRepository,
             CalendarEventTeacherRepository eventTeacherRepository,
-            ClassroomRepository classroomRepository,
-            CurriculumSubjectRepository subjectRepository,
-            CurriculumLevelRepository levelRepository,
-            EducationUnitRepository educationUnitRepository,
+            LmsClassDirectory classroomRepository,
+            CurriculumCatalogDirectory.Subjects subjectRepository,
+            CurriculumCatalogDirectory.Levels levelRepository,
+            EducationUnitDirectory educationUnitRepository,
             CalendarRoomRepository roomRepository,
             UserDirectoryPort userDirectory,
-            UserRepository legacyUserRepository,
-            StudentRepository studentRepository,
+            UserDirectoryPort legacyUserRepository,
+            LmsStudentScopeLookup studentRepository,
             CalendarBatchRepository batchRepository,
             CalendarCatalogQueryUseCase catalogQueries,
             CalendarScheduleBatchQueryUseCase scheduleBatchQueries,

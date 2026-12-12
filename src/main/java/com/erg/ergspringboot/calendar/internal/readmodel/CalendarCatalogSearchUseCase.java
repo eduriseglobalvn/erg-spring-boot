@@ -3,9 +3,9 @@ package com.erg.ergspringboot.calendar.internal.readmodel;
 import com.erg.ergspringboot.calendar.CalendarCatalogSearchResponse;
 import com.erg.ergspringboot.calendar.CalendarCatalogSearchResponse.Item;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
 import com.erg.ergspringboot.exception.BadRequestException;
-import com.erg.ergspringboot.lms.persistence.Classroom;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
 import com.erg.ergspringboot.users.UserAccountProjection;
 import com.erg.ergspringboot.users.UserDirectoryPort;
 import jakarta.persistence.EntityManager;
@@ -29,10 +29,15 @@ public class CalendarCatalogSearchUseCase {
 
     private final EntityManager entityManager;
     private final UserDirectoryPort userDirectory;
+    private final LmsClassDirectory classDirectory;
+    private final CurriculumCatalogDirectory.Subjects subjectDirectory;
 
-    public CalendarCatalogSearchUseCase(EntityManager entityManager, UserDirectoryPort userDirectory) {
+    public CalendarCatalogSearchUseCase(EntityManager entityManager, UserDirectoryPort userDirectory,
+            LmsClassDirectory classDirectory, CurriculumCatalogDirectory.Subjects subjectDirectory) {
         this.entityManager = entityManager;
         this.userDirectory = userDirectory;
+        this.classDirectory = classDirectory;
+        this.subjectDirectory = subjectDirectory;
     }
 
     @Transactional(value = "postgresTransactionManager", readOnly = true)
@@ -59,11 +64,8 @@ public class CalendarCatalogSearchUseCase {
     }
 
     private List<Item> classes(String tenantId, List<String> schools, String text, int page, int size) {
-        return window(entityManager.createQuery("select c from Classroom c where c.tenantId = :tenantId"
-                        + " and c.schoolId in :schoolIds and lower(c.name) like :q escape '\\'"
-                        + " order by c.name asc, c.id asc", Classroom.class)
-                .setParameter("tenantId", tenantId).setParameter("schoolIds", schools).setParameter("q", like(text)), page, size)
-                .stream().map(c -> new Item(c.getId(), c.getName(), c.getSchoolId(), c.getGrade(), c.getAcademicYear())).toList();
+        return classDirectory.searchByName(tenantId, schools, like(text), page * size, size + 1)
+                .stream().map(c -> new Item(c.id(), c.name(), c.schoolId(), c.grade(), c.academicYear())).toList();
     }
 
     private List<Item> rooms(String tenantId, List<String> schools, String text, int page, int size) {
@@ -75,11 +77,8 @@ public class CalendarCatalogSearchUseCase {
     }
 
     private List<Item> subjects(String tenantId, String text, int page, int size) {
-        return window(entityManager.createQuery("select s from CurriculumSubject s where s.tenantId = :tenantId"
-                        + " and upper(s.status) = 'ACTIVE' and lower(s.name) like :q escape '\\'"
-                        + " order by s.sortOrder asc, s.name asc, s.id asc", CurriculumSubject.class)
-                .setParameter("tenantId", tenantId).setParameter("q", like(text)), page, size)
-                .stream().map(s -> new Item(s.getId(), s.getName(), null, null, null)).toList();
+        return subjectDirectory.searchActiveByName(tenantId, like(text), page * size, size + 1)
+                .stream().map(s -> new Item(s.id(), s.name(), null, null, null)).toList();
     }
 
     private List<Item> teachers(String tenantId, List<String> schools, String text, int page, int size) {

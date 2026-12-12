@@ -8,10 +8,10 @@ import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -31,15 +31,15 @@ public class CalendarPublishedBatchProjectionAdapter implements CalendarPublishe
     private final CalendarBatchRepository batches;
     private final CalendarEventRepository events;
     private final CalendarEventTeacherRepository assignments;
-    private final EducationUnitRepository schools;
-    private final ClassroomRepository classes;
+    private final EducationUnitDirectory schools;
+    private final LmsClassDirectory classes;
 
     public CalendarPublishedBatchProjectionAdapter(
             CalendarBatchRepository batches,
             CalendarEventRepository events,
             CalendarEventTeacherRepository assignments,
-            EducationUnitRepository schools,
-            ClassroomRepository classes
+            EducationUnitDirectory schools,
+            LmsClassDirectory classes
     ) {
         this.batches = batches;
         this.events = events;
@@ -96,8 +96,8 @@ public class CalendarPublishedBatchProjectionAdapter implements CalendarPublishe
     }
 
     private PublishedBatch build(String tenantId, CalendarBatch batch, List<CalendarEvent> list) {
-        EducationUnit school = schools.findById(batch.getSchoolId()).orElse(null);
-        String schoolName = school == null || school.getName() == null ? "" : school.getName();
+        EducationUnitView school = schools.findById(batch.getSchoolId()).orElse(null);
+        String schoolName = school == null || school.name() == null ? "" : school.name();
         if (list.isEmpty()) {
             return new PublishedBatch(batch.getId(), batch.getSchoolId(), schoolName,
                     SchoolShortName.of(schoolName), batch.getStatus(), List.of());
@@ -106,16 +106,16 @@ public class CalendarPublishedBatchProjectionAdapter implements CalendarPublishe
                 .findByTenantIdAndEventIdIn(tenantId, list.stream().map(CalendarEvent::getId).toList()).stream()
                 .collect(Collectors.groupingBy(CalendarEventTeacher::getEventId));
         List<String> classIds = list.stream().map(CalendarEvent::getAcademicClassId).distinct().toList();
-        Map<String, Classroom> classMap = classes.findAllById(classIds).stream()
-                .collect(Collectors.toMap(Classroom::getId, Function.identity()));
+        Map<String, ClassroomView> classMap = classes.findAllById(classIds).stream()
+                .collect(Collectors.toMap(ClassroomView::id, Function.identity()));
         List<Slot> slots = list.stream().sorted(Comparator.comparing(CalendarEvent::getStartAt)).map(event -> {
-            Classroom classroom = classMap.get(event.getAcademicClassId());
+            ClassroomView classroom = classMap.get(event.getAcademicClassId());
             List<Person> people = byEvent.getOrDefault(event.getId(), List.of()).stream()
                     .filter(t -> t.getTeacherUserId() != null && !t.getTeacherUserId().isBlank())
                     .map(t -> new Person(t.getTeacherUserId(), t.getDisplayNameSnapshot(),
                             "ASSISTANT".equals(t.getRole()) ? "ASSISTANT" : "MAIN"))
                     .toList();
-            return new Slot(event.getId(), event.getAcademicClassId(), classroom == null ? "" : classroom.getName(),
+            return new Slot(event.getId(), event.getAcademicClassId(), classroom == null ? "" : classroom.name(),
                     event.getStartAt(), event.getPeriodStart(), event.getPeriodCount(), event.getRoomName(), people);
         }).toList();
         return new PublishedBatch(batch.getId(), batch.getSchoolId(), schoolName, SchoolShortName.of(schoolName),

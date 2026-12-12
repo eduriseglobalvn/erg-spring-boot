@@ -66,7 +66,9 @@ read port that returns immutable views:
 | organization | `users :: persistence` | `users` | `EducationUnitDirectory` |
 | learningoutcomes | `lms :: persistence` | `lms` | `LmsStudentScopeLookup` |
 
-Still importing `users :: persistence`: auth, authorization, calendar, elearning, lms, school,
-timekeeping (and lcms, platform). Read-only callers should move to `EducationUnitDirectory` /
-`UserDirectoryPort`; modules that write education units (school, the lms seed) need a command
-port first.
+| timekeeping | `users :: persistence` | `users` | `UserDirectoryPort`, `EducationUnitDirectory`, `EmployeeDirectory`, `UserPlacementDirectory` |
+| calendar | `users :: persistence`, `lms :: persistence`, `curriculum :: persistence` | `users`, `lms`, `curriculum` | `UserDirectoryPort`, `EducationUnitDirectory`, `LmsClassDirectory`, `LmsStudentScopeLookup`, `CurriculumCatalogDirectory` |
+
+Still importing `users :: persistence`: auth, authorization, elearning, lms, school (and lcms,
+platform). Read-only callers should move to the ports above; modules that write education units
+(school, the lms seed) need a command port first.

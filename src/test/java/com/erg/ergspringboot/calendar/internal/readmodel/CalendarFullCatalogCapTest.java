@@ -10,12 +10,11 @@ import static org.mockito.Mockito.when;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoomRepository;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarCatalogResponse;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
 import com.erg.ergspringboot.users.UserDirectoryPort;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,18 +23,16 @@ import org.springframework.data.domain.Pageable;
 
 class CalendarFullCatalogCapTest {
 
-    private final ClassroomRepository classrooms = mock(ClassroomRepository.class);
+    private final LmsClassDirectory classrooms = mock(LmsClassDirectory.class);
     private final CalendarFullCatalogQueryUseCase catalog = new CalendarFullCatalogQueryUseCase(
-            mock(CalendarEventTeacherRepository.class), classrooms, mock(CurriculumSubjectRepository.class),
-            mock(CurriculumLevelRepository.class), mock(EducationUnitRepository.class), mock(CalendarRoomRepository.class),
+            mock(CalendarEventTeacherRepository.class), classrooms, mock(CurriculumCatalogDirectory.Subjects.class),
+            mock(CurriculumCatalogDirectory.Levels.class), mock(EducationUnitDirectory.class), mock(CalendarRoomRepository.class),
             mock(UserDirectoryPort.class));
 
-    private List<Classroom> classes(int count) {
-        List<Classroom> list = new ArrayList<>();
+    private List<ClassroomView> classes(int count) {
+        List<ClassroomView> list = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            Classroom c = new Classroom();
-            c.setId("c" + i);
-            c.setName("Class " + i);
+            ClassroomView c = new ClassroomView("c" + i, null, null, "Class " + i, null, null, null, null);
             list.add(c);
         }
         return list;

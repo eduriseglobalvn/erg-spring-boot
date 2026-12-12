@@ -30,24 +30,22 @@ import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoom;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.internal.directory.UserDirectoryAdapter;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.LevelView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.UserAccountProjection;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.calendar.persistence.CalendarBatchRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoomRepository;
 import com.erg.ergspringboot.calendar.persistence.projection.CalendarTeacherColorProjection;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
-import com.erg.ergspringboot.lms.persistence.StudentRepository;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.lms.LmsClassDirectory;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory;
+import com.erg.ergspringboot.lms.LmsStudentScopeLookup;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -85,13 +83,13 @@ class CalendarReadUseCaseTest {
 
     @Mock private CalendarEventRepository eventRepository;
     @Mock private CalendarEventTeacherRepository eventTeacherRepository;
-    @Mock private ClassroomRepository classroomRepository;
-    @Mock private CurriculumSubjectRepository subjectRepository;
-    @Mock private CurriculumLevelRepository levelRepository;
-    @Mock private EducationUnitRepository educationUnitRepository;
+    @Mock private LmsClassDirectory classroomRepository;
+    @Mock private CurriculumCatalogDirectory.Subjects subjectRepository;
+    @Mock private CurriculumCatalogDirectory.Levels levelRepository;
+    @Mock private EducationUnitDirectory educationUnitRepository;
     @Mock private CalendarRoomRepository roomRepository;
-    @Mock private UserRepository userRepository;
-    @Mock private StudentRepository studentRepository;
+    @Mock private UserDirectoryPort userRepository;
+    @Mock private LmsStudentScopeLookup studentRepository;
     @Mock private CalendarBatchRepository batchRepository;
     private final CalendarEventResponseAssembler eventResponses = new CalendarEventResponseAssembler();
     private final CalendarWorkspaceAssembler workspaceAssembler = new CalendarWorkspaceAssembler();
@@ -101,8 +99,7 @@ class CalendarReadUseCaseTest {
 
     @BeforeEach
     void setUp() {
-        // Same wiring Spring uses: the user directory port over the user repository.
-        UserDirectoryAdapter userDirectory = new UserDirectoryAdapter(userRepository);
+        UserDirectoryPort userDirectory = userRepository;
         service = new CalendarReadUseCase(
                 eventRepository,
                 eventTeacherRepository,
@@ -242,42 +239,26 @@ class CalendarReadUseCaseTest {
 
             // educationUnitRepository.findByIdInOrderByNameAsc is called by buildReferenceMaps for the
             // school IDs present in events. school-a and school-b will be queried.
-            EducationUnit schoolA = new EducationUnit();
-            schoolA.setId(SCHOOL_ID_A);
-            schoolA.setName("School A");
-            EducationUnit schoolB = new EducationUnit();
-            schoolB.setId(SCHOOL_ID_B);
-            schoolB.setName("School B");
+            EducationUnitView schoolA = new EducationUnitView(SCHOOL_ID_A, "erg", "School A", null, null, null, null, null, null);
+            EducationUnitView schoolB = new EducationUnitView(SCHOOL_ID_B, "erg", "School B", null, null, null, null, null, null);
             when(educationUnitRepository.findByIdInOrderByNameAsc(anyList()))
                     .thenReturn(List.of(schoolA, schoolB));
 
             // classroomRepository.findAllById will be called for class-a and class-b
-            Classroom classA = new Classroom();
-            classA.setId(CLASS_ID_A);
-            classA.setName("Class A");
-            Classroom classB = new Classroom();
-            classB.setId(CLASS_ID_B);
-            classB.setName("Class B");
+            ClassroomView classA = new ClassroomView(CLASS_ID_A, null, null, "Class A", null, null, null, null);
+            ClassroomView classB = new ClassroomView(CLASS_ID_B, null, null, "Class B", null, null, null, null);
             when(classroomRepository.findAllById(any()))
                     .thenReturn(List.of(classA, classB));
 
             // subjectRepository.findAllById will be called for subj-a and subj-b
-            CurriculumSubject subjectA = new CurriculumSubject();
-            subjectA.setId(SUBJECT_ID_A);
-            subjectA.setName("Subject A");
-            CurriculumSubject subjectB = new CurriculumSubject();
-            subjectB.setId(SUBJECT_ID_B);
-            subjectB.setName("Subject B");
+            SubjectView subjectA = new SubjectView(SUBJECT_ID_A, null, null, "Subject A", null, null);
+            SubjectView subjectB = new SubjectView(SUBJECT_ID_B, null, null, "Subject B", null, null);
             when(subjectRepository.findAllById(any()))
                     .thenReturn(List.of(subjectA, subjectB));
 
             // levelRepository.findAllById will be called for level-a and level-b
-            CurriculumLevel levelA = new CurriculumLevel();
-            levelA.setId(LEVEL_ID_A);
-            levelA.setName("Level A");
-            CurriculumLevel levelB = new CurriculumLevel();
-            levelB.setId(LEVEL_ID_B);
-            levelB.setName("Level B");
+            LevelView levelA = new LevelView(LEVEL_ID_A, null, null, null, "Level A", null, null);
+            LevelView levelB = new LevelView(LEVEL_ID_B, null, null, null, "Level B", null, null);
             when(levelRepository.findAllById(any()))
                     .thenReturn(List.of(levelA, levelB));
 
@@ -336,27 +317,17 @@ class CalendarReadUseCaseTest {
                     .thenReturn(List.of(assignA));
 
             // buildReferenceMaps: educationUnitRepository for school-a
-            EducationUnit schoolA = new EducationUnit();
-            schoolA.setId(SCHOOL_ID_A);
-            schoolA.setName("School A");
+            EducationUnitView schoolA = new EducationUnitView(SCHOOL_ID_A, "erg", "School A", null, null, null, null, null, null);
             when(educationUnitRepository.findByIdInOrderByNameAsc(anyList()))
                     .thenReturn(List.of(schoolA));
 
-            Classroom classA = new Classroom();
-            classA.setId(CLASS_ID_A);
-            classA.setName("Class A");
-            Classroom classB = new Classroom();
-            classB.setId(CLASS_ID_B);
-            classB.setName("Class B");
+            ClassroomView classA = new ClassroomView(CLASS_ID_A, null, null, "Class A", null, null, null, null);
+            ClassroomView classB = new ClassroomView(CLASS_ID_B, null, null, "Class B", null, null, null, null);
             when(classroomRepository.findAllById(any()))
                     .thenReturn(List.of(classA, classB));
 
-            CurriculumSubject subjectA = new CurriculumSubject();
-            subjectA.setId(SUBJECT_ID_A);
-            subjectA.setName("Subject A");
-            CurriculumSubject subjectB = new CurriculumSubject();
-            subjectB.setId(SUBJECT_ID_B);
-            subjectB.setName("Subject B");
+            SubjectView subjectA = new SubjectView(SUBJECT_ID_A, null, null, "Subject A", null, null);
+            SubjectView subjectB = new SubjectView(SUBJECT_ID_B, null, null, "Subject B", null, null);
             when(subjectRepository.findAllById(any()))
                     .thenReturn(List.of(subjectA, subjectB));
 
@@ -401,14 +372,10 @@ class CalendarReadUseCaseTest {
                     .thenReturn(List.of());
 
             // buildReferenceMaps
-            EducationUnit schoolA = new EducationUnit();
-            schoolA.setId(SCHOOL_ID_A);
-            schoolA.setName("School A");
+            EducationUnitView schoolA = new EducationUnitView(SCHOOL_ID_A, "erg", "School A", null, null, null, null, null, null);
             when(educationUnitRepository.findByIdInOrderByNameAsc(anyList())).thenReturn(List.of(schoolA));
 
-            Classroom classA = new Classroom();
-            classA.setId(CLASS_ID_A);
-            classA.setName("Class A");
+            ClassroomView classA = new ClassroomView(CLASS_ID_A, null, null, "Class A", null, null, null, null);
             when(classroomRepository.findAllById(any())).thenReturn(List.of(classA));
 
             when(subjectRepository.findAllById(any())).thenReturn(List.of());
@@ -434,9 +401,7 @@ class CalendarReadUseCaseTest {
             stubLcmsWorkspaceEvents(List.of(SCHOOL_ID_A), List.of());
 
             // buildCatalog
-            EducationUnit schoolA = new EducationUnit();
-            schoolA.setId(SCHOOL_ID_A);
-            schoolA.setName("School A");
+            EducationUnitView schoolA = new EducationUnitView(SCHOOL_ID_A, "erg", "School A", null, null, null, null, null, null);
             when(educationUnitRepository.findByIdInOrderByNameAsc(List.of(SCHOOL_ID_A))).thenReturn(List.of(schoolA));
             when(classroomRepository.findByTenantIdAndSchoolIdInOrderByNameAsc(TENANT_ID, List.of(SCHOOL_ID_A))).thenReturn(List.of());
             when(subjectRepository.findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(TENANT_ID, "ACTIVE")).thenReturn(List.of());
@@ -464,9 +429,7 @@ class CalendarReadUseCaseTest {
 
             when(eventTeacherRepository.findByTenantIdAndEventIdIn(eq(TENANT_ID), any())).thenReturn(List.of());
 
-            EducationUnit schoolA = new EducationUnit();
-            schoolA.setId(SCHOOL_ID_A);
-            schoolA.setName("School A");
+            EducationUnitView schoolA = new EducationUnitView(SCHOOL_ID_A, "erg", "School A", null, null, null, null, null, null);
             when(educationUnitRepository.findByIdInOrderByNameAsc(anyList())).thenReturn(List.of(schoolA));
             when(classroomRepository.findAllById(any())).thenReturn(List.of());
             when(subjectRepository.findAllById(any())).thenReturn(List.of());
@@ -506,9 +469,7 @@ class CalendarReadUseCaseTest {
                     .thenReturn(List.of(assignA));
 
             // buildReferenceMaps
-            EducationUnit schoolA = new EducationUnit();
-            schoolA.setId(SCHOOL_ID_A);
-            schoolA.setName("School A");
+            EducationUnitView schoolA = new EducationUnitView(SCHOOL_ID_A, "erg", "School A", null, null, null, null, null, null);
             when(educationUnitRepository.findByIdInOrderByNameAsc(anyList())).thenReturn(List.of(schoolA));
             when(classroomRepository.findAllById(any())).thenReturn(List.of());
             when(subjectRepository.findAllById(any())).thenReturn(List.of());
@@ -541,9 +502,7 @@ class CalendarReadUseCaseTest {
             when(eventTeacherRepository.findByTenantIdAndEventIdIn(eq(TENANT_ID), any())).thenReturn(List.of());
 
             // buildReferenceMaps for school-a filter
-            EducationUnit schoolA = new EducationUnit();
-            schoolA.setId(SCHOOL_ID_A);
-            schoolA.setName("School A");
+            EducationUnitView schoolA = new EducationUnitView(SCHOOL_ID_A, "erg", "School A", null, null, null, null, null, null);
             when(educationUnitRepository.findByIdInOrderByNameAsc(anyList())).thenReturn(List.of(schoolA));
             when(classroomRepository.findAllById(any())).thenReturn(List.of());
             when(subjectRepository.findAllById(any())).thenReturn(List.of());
@@ -668,21 +627,11 @@ class CalendarReadUseCaseTest {
                     null, "green");
 
             // Build refMaps with userMap containing the teacher
-            EducationUnit school = new EducationUnit();
-            school.setId(SCHOOL_ID_A);
-            school.setName("School A");
-            Classroom cls = new Classroom();
-            cls.setId(CLASS_ID_A);
-            cls.setName("Class A");
-            CurriculumSubject subj = new CurriculumSubject();
-            subj.setId(SUBJECT_ID_A);
-            subj.setName("Subject A");
-            CurriculumLevel lvl = new CurriculumLevel();
-            lvl.setId(LEVEL_ID_A);
-            lvl.setName("Level A");
-            User teacherUser = new User();
-            teacherUser.setId(TEACHER_USER_ID_A);
-            teacherUser.setFullName("Resolved Teacher");
+            EducationUnitView school = new EducationUnitView(SCHOOL_ID_A, "erg", "School A", null, null, null, null, null, null);
+            ClassroomView cls = new ClassroomView(CLASS_ID_A, null, null, "Class A", null, null, null, null);
+            SubjectView subj = new SubjectView(SUBJECT_ID_A, null, null, "Subject A", null, null);
+            LevelView lvl = new LevelView(LEVEL_ID_A, null, null, null, "Level A", null, null);
+            UserAccountProjection teacherUser = new UserAccountProjection(TEACHER_USER_ID_A, "erg", "Resolved Teacher", null, null);
 
             CalendarReferenceMaps refMaps = mock(CalendarReferenceMaps.class);
             when(refMaps.schoolMap()).thenReturn(Map.of(SCHOOL_ID_A, school));
@@ -783,21 +732,11 @@ class CalendarReadUseCaseTest {
                     SUBJECT_ID_A, "Subject A",
                     LEVEL_ID_A, "Level A");
             // Also add class B / subject B / level B
-            Classroom classB = new Classroom();
-            classB.setId(CLASS_ID_B);
-            classB.setName("Class B");
-            CurriculumSubject subjectB = new CurriculumSubject();
-            subjectB.setId(SUBJECT_ID_B);
-            subjectB.setName("Subject B");
-            CurriculumLevel levelB = new CurriculumLevel();
-            levelB.setId(LEVEL_ID_B);
-            levelB.setName("Level B");
-            User teacherUserA = new User();
-            teacherUserA.setId(TEACHER_USER_ID_A);
-            teacherUserA.setFullName("Teacher A");
-            User teacherUserB = new User();
-            teacherUserB.setId(TEACHER_USER_ID_B);
-            teacherUserB.setFullName("Teacher B");
+            ClassroomView classB = new ClassroomView(CLASS_ID_B, null, null, "Class B", null, null, null, null);
+            SubjectView subjectB = new SubjectView(SUBJECT_ID_B, null, null, "Subject B", null, null);
+            LevelView levelB = new LevelView(LEVEL_ID_B, null, null, null, "Level B", null, null);
+            UserAccountProjection teacherUserA = new UserAccountProjection(TEACHER_USER_ID_A, "erg", "Teacher A", null, null);
+            UserAccountProjection teacherUserB = new UserAccountProjection(TEACHER_USER_ID_B, "erg", "Teacher B", null, null);
 
             // Build a new refMaps that includes all needed references
             CalendarReferenceMaps fullRefMaps = new CalendarReferenceMaps(
@@ -949,12 +888,8 @@ class CalendarReadUseCaseTest {
                     EVENT_ID_A, List.of(teacherA1),
                     EVENT_ID_B, List.of(teacherB));
 
-            User teacherUserA = new User();
-            teacherUserA.setId(TEACHER_USER_ID_A);
-            teacherUserA.setFullName("Teacher Alpha");
-            User teacherUserB = new User();
-            teacherUserB.setId(TEACHER_USER_ID_B);
-            teacherUserB.setFullName("Teacher Beta");
+            UserAccountProjection teacherUserA = new UserAccountProjection(TEACHER_USER_ID_A, "erg", "Teacher Alpha", null, null);
+            UserAccountProjection teacherUserB = new UserAccountProjection(TEACHER_USER_ID_B, "erg", "Teacher Beta", null, null);
 
             CalendarReferenceMaps refMaps = new CalendarReferenceMaps(
                     Map.of(), Map.of(), Map.of(), Map.of(),
@@ -1031,14 +966,14 @@ class CalendarReadUseCaseTest {
 
         @Test
         void shouldAggregateAllReferenceData() {
-            EducationUnit schoolA = createSchool(SCHOOL_ID_A, "School A");
-            EducationUnit schoolB = createSchool(SCHOOL_ID_B, "School B");
-            Classroom classA = createClass(CLASS_ID_A, "Class A");
-            Classroom classB = createClass(CLASS_ID_B, "Class B");
-            CurriculumSubject subjectA = createSubject(SUBJECT_ID_A, "Subject A");
-            CurriculumSubject subjectB = createSubject(SUBJECT_ID_B, "Subject B");
-            CurriculumLevel levelA = createLevel(LEVEL_ID_A, "Level A");
-            CurriculumLevel levelB = createLevel(LEVEL_ID_B, "Level B");
+            EducationUnitView schoolA = createSchool(SCHOOL_ID_A, "School A");
+            EducationUnitView schoolB = createSchool(SCHOOL_ID_B, "School B");
+            ClassroomView classA = createClass(CLASS_ID_A, "Class A");
+            ClassroomView classB = createClass(CLASS_ID_B, "Class B");
+            SubjectView subjectA = createSubject(SUBJECT_ID_A, "Subject A");
+            SubjectView subjectB = createSubject(SUBJECT_ID_B, "Subject B");
+            LevelView levelA = createLevel(LEVEL_ID_A, "Level A");
+            LevelView levelB = createLevel(LEVEL_ID_B, "Level B");
 
             when(educationUnitRepository.findByIdInOrderByNameAsc(List.of(SCHOOL_ID_A, SCHOOL_ID_B)))
                     .thenReturn(List.of(schoolA, schoolB));
@@ -1056,23 +991,15 @@ class CalendarReadUseCaseTest {
                     eq(List.of("DRAFT", "PUBLISHED"))))
                     .thenReturn(List.of(new CalendarTeacherColorProjection(TEACHER_USER_ID_A, "blue")));
 
-            User teacherUser = new User();
-            teacherUser.setId(TEACHER_USER_ID_A);
-            teacherUser.setFullName("Teacher A");
+            UserAccountProjection teacherUser = new UserAccountProjection(TEACHER_USER_ID_A, "erg", "Teacher A", null, null);
             when(userRepository.findCalendarTeachersByTenantAndSchoolIds(TENANT_ID, List.of(SCHOOL_ID_A, SCHOOL_ID_B)))
                     .thenReturn(List.of(teacherUser));
             // Homeroom teachers outside the scoped list are added, but never a deactivated account.
-            User homeroom = new User();
-            homeroom.setId("gv-homeroom");
-            homeroom.setFullName("Homeroom");
-            homeroom.setStatus("ACTIVE");
-            User deactivated = new User();
-            deactivated.setId("gv-deactivated");
-            deactivated.setFullName("Deactivated");
-            deactivated.setStatus("INACTIVE");
+            UserAccountProjection homeroom = new UserAccountProjection("gv-homeroom", "erg", "Homeroom", null, "ACTIVE");
+            UserAccountProjection deactivated = new UserAccountProjection("gv-deactivated", "erg", "Deactivated", null, "INACTIVE");
             when(classroomRepository.findHomeroomTeacherIdsByTenantAndSchoolIds(TENANT_ID, List.of(SCHOOL_ID_A, SCHOOL_ID_B)))
                     .thenReturn(List.of("gv-homeroom", "gv-deactivated"));
-            when(userRepository.findByTenantIdAndIdInAnyStatus(TENANT_ID, List.of("gv-homeroom", "gv-deactivated")))
+            when(userRepository.findByTenantIdAndIds(TENANT_ID, List.of("gv-homeroom", "gv-deactivated")))
                     .thenReturn(List.of(homeroom, deactivated));
 
             CalendarRoom room = new CalendarRoom();
@@ -1228,7 +1155,7 @@ class CalendarReadUseCaseTest {
             stubLcmsWorkspaceEvents(List.of(SCHOOL_ID_A), List.of());
 
             // buildCatalog with school-a
-            EducationUnit schoolA = createSchool(SCHOOL_ID_A, "School A");
+            EducationUnitView schoolA = createSchool(SCHOOL_ID_A, "School A");
             when(educationUnitRepository.findByIdInOrderByNameAsc(List.of(SCHOOL_ID_A))).thenReturn(List.of(schoolA));
             when(classroomRepository.findByTenantIdAndSchoolIdInOrderByNameAsc(TENANT_ID, List.of(SCHOOL_ID_A))).thenReturn(List.of());
             when(subjectRepository.findByTenantIdAndStatusIgnoreCaseOrderBySortOrderAscNameAsc(TENANT_ID, "ACTIVE")).thenReturn(List.of());
@@ -1300,10 +1227,10 @@ class CalendarReadUseCaseTest {
             String subjectId, String subjectName,
             String levelId, String levelName) {
 
-        EducationUnit school = createSchool(schoolId, schoolName);
-        Classroom cls = createClass(classId, className);
-        CurriculumSubject subj = createSubject(subjectId, subjectName);
-        CurriculumLevel lvl = createLevel(levelId, levelName);
+        EducationUnitView school = createSchool(schoolId, schoolName);
+        ClassroomView cls = createClass(classId, className);
+        SubjectView subj = createSubject(subjectId, subjectName);
+        LevelView lvl = createLevel(levelId, levelName);
 
         return new CalendarReferenceMaps(
                 schoolId != null ? Map.of(schoolId, school) : Map.of(),
@@ -1317,31 +1244,23 @@ class CalendarReadUseCaseTest {
         return new CalendarReferenceMaps(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
     }
 
-    private EducationUnit createSchool(String id, String name) {
-        EducationUnit school = new EducationUnit();
-        school.setId(id);
-        school.setName(name);
+    private EducationUnitView createSchool(String id, String name) {
+        EducationUnitView school = new EducationUnitView(id, "erg", name, null, null, null, null, null, null);
         return school;
     }
 
-    private Classroom createClass(String id, String name) {
-        Classroom cls = new Classroom();
-        cls.setId(id);
-        cls.setName(name);
+    private ClassroomView createClass(String id, String name) {
+        ClassroomView cls = new ClassroomView(id, null, null, name, null, null, null, null);
         return cls;
     }
 
-    private CurriculumSubject createSubject(String id, String name) {
-        CurriculumSubject subj = new CurriculumSubject();
-        subj.setId(id);
-        subj.setName(name);
+    private SubjectView createSubject(String id, String name) {
+        SubjectView subj = new SubjectView(id, null, null, name, null, null);
         return subj;
     }
 
-    private CurriculumLevel createLevel(String id, String name) {
-        CurriculumLevel lvl = new CurriculumLevel();
-        lvl.setId(id);
-        lvl.setName(name);
+    private LevelView createLevel(String id, String name) {
+        LevelView lvl = new LevelView(id, null, null, null, name, null, null);
         return lvl;
     }
 

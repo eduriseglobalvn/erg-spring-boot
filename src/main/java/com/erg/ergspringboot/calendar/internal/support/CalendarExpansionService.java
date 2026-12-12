@@ -4,11 +4,11 @@ import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBu
 import com.erg.ergspringboot.calendar.persistence.CalendarEvent;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.calendar.persistence.CalendarRoom;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.LevelView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.UserAccountProjection;
 import com.erg.ergspringboot.utils.IdGenerator;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -38,11 +38,11 @@ public class CalendarExpansionService {
     }
 
     public record ReferenceData(
-            Map<String, Classroom> classMap,
-            Map<String, CurriculumSubject> subjectMap,
-            Map<String, CurriculumLevel> levelMap,
-            Map<String, User> userMap,
-            Map<String, EducationUnit> schoolMap
+            Map<String, ClassroomView> classMap,
+            Map<String, SubjectView> subjectMap,
+            Map<String, LevelView> levelMap,
+            Map<String, UserAccountProjection> userMap,
+            Map<String, EducationUnitView> schoolMap
     ) {}
 
     public List<LocalDate> calculateDates(LocalDate applyFrom, int weekday, int repeatWeeks) {
@@ -139,9 +139,9 @@ public class CalendarExpansionService {
 
     private String resolveSubjectName(String subjectId, ReferenceData refData) {
         if (subjectId != null) {
-            CurriculumSubject subject = refData.subjectMap().get(subjectId);
+            SubjectView subject = refData.subjectMap().get(subjectId);
             if (subject != null) {
-                return subject.getName();
+                return subject.name();
             }
         }
         return null;
@@ -149,9 +149,9 @@ public class CalendarExpansionService {
 
     private String resolveClassName(String classId, ReferenceData refData) {
         if (classId != null) {
-            Classroom classroom = refData.classMap().get(classId);
+            ClassroomView classroom = refData.classMap().get(classId);
             if (classroom != null) {
-                return classroom.getName();
+                return classroom.name();
             }
         }
         return null;
@@ -176,9 +176,9 @@ public class CalendarExpansionService {
             teacher.setRole(role);
 
             if (teacherId != null) {
-                User user = refData.userMap().get(teacherId);
+                UserAccountProjection user = refData.userMap().get(teacherId);
                 if (user != null) {
-                    teacher.setDisplayNameSnapshot(user.getFullName());
+                    teacher.setDisplayNameSnapshot(user.fullName());
                 }
             }
 

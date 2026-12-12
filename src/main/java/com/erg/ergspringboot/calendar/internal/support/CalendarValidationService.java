@@ -3,8 +3,8 @@ package com.erg.ergspringboot.calendar.internal.support;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkCreateRequest;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkRowRequest;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarRowMessageResponse;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.LevelView;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -30,13 +30,13 @@ public class CalendarValidationService {
                 errors.add(msg("CLASS_REQUIRED", "classIds", "It nhat mot lop hoc la bat buoc"));
             } else {
                 for (String classId : row.classIds()) {
-                    Classroom cls = refData.classMap().get(classId);
+                    ClassroomView cls = refData.classMap().get(classId);
                     if (cls == null) {
                         errors.add(msg("CLASS_NOT_FOUND", "classIds",
                                 "Lop khong ton tai: " + classId));
-                    } else if (!input.schoolId().equals(cls.getSchoolId())) {
+                    } else if (!input.schoolId().equals(cls.schoolId())) {
                         errors.add(msg("CLASS_NOT_IN_SCHOOL", "classIds",
-                                "Lop " + cls.getName() + " khong thuoc truong da chon"));
+                                "Lop " + cls.name() + " khong thuoc truong da chon"));
                     }
                 }
             }
@@ -68,11 +68,11 @@ public class CalendarValidationService {
             }
 
             if (row.levelId() != null && !row.levelId().isBlank()) {
-                CurriculumLevel level = refData.levelMap().get(row.levelId());
+                LevelView level = refData.levelMap().get(row.levelId());
                 if (level == null) {
                     errors.add(msg("LEVEL_NOT_FOUND", "levelId",
                             "CurriculumLevel khong ton tai: " + row.levelId()));
-                } else if (!level.getSubjectId().equals(row.subjectId())) {
+                } else if (!level.subjectId().equals(row.subjectId())) {
                     errors.add(msg("LEVEL_NOT_IN_SUBJECT", "levelId",
                             "CurriculumLevel khong thuoc mon hoc da chon"));
                 }

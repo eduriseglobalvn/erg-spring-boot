@@ -7,10 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkCreateRequest;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkRowRequest;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarRowMessageResponse;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.lms.persistence.Classroom;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
-import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.lms.LmsClassDirectory.ClassroomView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.LevelView;
+import com.erg.ergspringboot.curriculum.CurriculumCatalogDirectory.SubjectView;
 import com.erg.ergspringboot.calendar.internal.support.CalendarExpansionService.ReferenceData;
 import com.erg.ergspringboot.calendar.internal.support.CalendarValidationService.RowValidationResult;
 import java.util.List;
@@ -25,50 +25,32 @@ class CalendarValidationServiceTest {
 
     private CalendarValidationService service;
 
-    private Classroom classInSchool;
-    private Classroom classOtherSchool;
-    private CurriculumSubject math;
-    private CurriculumLevel mathLevelBeginner;
-    private CurriculumLevel levelOtherSubject;
-    private User teacherMain;
-    private User teacherAssistant;
+    private ClassroomView classInSchool;
+    private ClassroomView classOtherSchool;
+    private SubjectView math;
+    private LevelView mathLevelBeginner;
+    private LevelView levelOtherSubject;
+    private UserAccountProjection teacherMain;
+    private UserAccountProjection teacherAssistant;
     private ReferenceData refData;
 
     @BeforeEach
     void setUp() {
         service = new CalendarValidationService();
 
-        classInSchool = new Classroom();
-        classInSchool.setId("class-a");
-        classInSchool.setName("Class 3A");
-        classInSchool.setSchoolId("school-001");
+        classInSchool = new ClassroomView("class-a", null, "school-001", "Class 3A", null, null, null, null);
 
-        classOtherSchool = new Classroom();
-        classOtherSchool.setId("class-b");
-        classOtherSchool.setName("Class 3B");
-        classOtherSchool.setSchoolId("school-999");
+        classOtherSchool = new ClassroomView("class-b", null, "school-999", "Class 3B", null, null, null, null);
 
-        math = new CurriculumSubject();
-        math.setId("subj-math");
-        math.setName("Mathematics");
+        math = new SubjectView("subj-math", null, null, "Mathematics", null, null);
 
-        mathLevelBeginner = new CurriculumLevel();
-        mathLevelBeginner.setId("level-beginner");
-        mathLevelBeginner.setSubjectId("subj-math");
-        mathLevelBeginner.setName("Beginner");
+        mathLevelBeginner = new LevelView("level-beginner", null, "subj-math", null, "Beginner", null, null);
 
-        levelOtherSubject = new CurriculumLevel();
-        levelOtherSubject.setId("level-other");
-        levelOtherSubject.setSubjectId("subj-physics");
-        levelOtherSubject.setName("Physics Level");
+        levelOtherSubject = new LevelView("level-other", null, "subj-physics", null, "Physics Level", null, null);
 
-        teacherMain = new User();
-        teacherMain.setId("teacher-main-1");
-        teacherMain.setFullName("Nguyen Van A");
+        teacherMain = new UserAccountProjection("teacher-main-1", "erg", "Nguyen Van A", null, null);
 
-        teacherAssistant = new User();
-        teacherAssistant.setId("teacher-assistant-1");
-        teacherAssistant.setFullName("Tran Thi B");
+        teacherAssistant = new UserAccountProjection("teacher-assistant-1", "erg", "Tran Thi B", null, null);
 
         refData = new ReferenceData(
                 Map.of("class-a", classInSchool, "class-b", classOtherSchool),
