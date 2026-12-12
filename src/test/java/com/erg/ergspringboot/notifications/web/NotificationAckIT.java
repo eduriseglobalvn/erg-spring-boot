@@ -111,7 +111,21 @@ class NotificationAckIT {
                 .andExpect(jsonPath("$.data.requireReadAck").value(false))
                 .andExpect(jsonPath("$.data.campaignId").doesNotExist())
                 .andExpect(jsonPath("$.data.senderName").doesNotExist());
-        mockMvc.perform(student(get(BASE + "/" + legacyMessage).param("portal", "elearning")))
+    }
+
+    @Test
+    void detailByIdOpensTheOwnRowFromAnyPortalButTheListStaysPortalScoped() throws Exception {
+        // A push deep link lands on the first workspace's detail page (admin asks "lcms") for an "lms" row.
+        mockMvc.perform(as(get(BASE + "/" + legacyMessage), "stu-ack", TENANT, "lcms").param("portal", "lcms"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(legacyMessage));
+        mockMvc.perform(as(patch(BASE + "/" + legacyMessage + "/read"), "stu-ack", TENANT, "lcms").param("portal", "lcms"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.updated").value(1));
+        mockMvc.perform(student(get(BASE).param("portal", "elearning")))
+                .andExpect(jsonPath("$.data.items[*].id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(legacyMessage))));
+        // Still only the caller's own row.
+        mockMvc.perform(as(get(BASE + "/" + otherUsersMessage), "stu-ack", TENANT, "lcms").param("portal", "lcms"))
                 .andExpect(status().isNotFound());
     }
 
