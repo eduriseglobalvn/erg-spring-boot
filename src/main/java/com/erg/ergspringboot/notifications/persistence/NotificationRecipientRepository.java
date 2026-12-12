@@ -58,6 +58,23 @@ public interface NotificationRecipientRepository extends JpaRepository<Notificat
               and recipient.archivedAt is null
             """;
 
+    /**
+     * One own row looked up by id: any portal. A push deep link opens the detail page of the user's first workspace
+     * (admin asks for "lcms"), while most events are stored under "lms" or "elearning"; the id already pins the row to
+     * this user, so the portal only picks which row wins when one message reached the user under several portals.
+     */
+    String OWN_BY_ID = """
+              recipient.tenantId = :tenantId
+              and recipient.userId = :userId
+              and recipient.archivedAt is null
+              and (recipient.id = :id or recipient.notificationId = :id)
+            """;
+
+    String OWN_BY_ID_ORDER = """
+             order by case when recipient.id = :id then 0 else 1 end,
+                      case when recipient.portal = :portal then 0 else 1 end
+            """;
+
     @Query(
             value = INBOX_ITEM + " where " + OWN_ROWS + """
                       and (:status is null or recipient.status = :status)
@@ -80,7 +97,7 @@ public interface NotificationRecipientRepository extends JpaRepository<Notificat
             Pageable pageable
     );
 
-    @Query(INBOX_ITEM + " where " + OWN_ROWS + " and (recipient.id = :id or recipient.notificationId = :id)")
+    @Query(INBOX_ITEM + " where " + OWN_BY_ID + OWN_BY_ID_ORDER)
     List<NotificationInboxProjection> findOwnDetail(String tenantId, String userId, String portal, String id);
 
     @Query("""
@@ -91,16 +108,11 @@ public interface NotificationRecipientRepository extends JpaRepository<Notificat
             where """ + OWN_ROWS + " and recipient.status = 'unread'")
     long countUnread(String tenantId, String userId, String portal);
 
-    /** Own recipient row by recipient id or notification id; same visibility as the inbox. */
+    /** Own recipient row by recipient id or notification id, whatever portal (see OWN_BY_ID). */
     @Query("""
             select recipient
             from NotificationRecipientEntity recipient
-            join NotificationMessageEntity message
-                on message.id = recipient.notificationId
-            where """ + OWN_ROWS + """
-              and (recipient.id = :id or recipient.notificationId = :id)
-            order by case when recipient.id = :id then 0 else 1 end
-            """)
+            where """ + OWN_BY_ID + OWN_BY_ID_ORDER)
     List<NotificationRecipientEntity> findOwn(String tenantId, String userId, String portal, String id);
 
     boolean existsByNotificationIdAndUserIdAndPortal(String notificationId, String userId, String portal);
