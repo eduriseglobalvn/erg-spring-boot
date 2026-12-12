@@ -79,7 +79,7 @@ public class UserProfileUseCase {
         if (request.jobTitle() != null) user.setJobTitle(trimToNull(request.jobTitle()));
         if (request.region() != null) user.setRegion(trimToNull(request.region()));
         if (request.socialLinks() != null) user.setSocialLinks(request.socialLinks());
-        if (request.avatarUrl() != null) user.setAvatarUrl(trimToNull(request.avatarUrl()));
+        // avatar_url is ignored: avatars change only through POST/DELETE /users/me/avatar (validated, re-encoded).
         user.setIsProfileCompleted(!isBlank(user.getFullName()) && !isBlank(user.getPhone()));
     }
 

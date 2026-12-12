@@ -1041,6 +1041,32 @@
         },
         "type": "object"
       },
+      "ApiResponseAvatarResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AvatarResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseBulkApproveResult": {
         "properties": {
           "data": {
@@ -8282,6 +8308,14 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AvatarResponse": {
+        "properties": {
+          "avatarUrl": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -35369,6 +35403,38 @@
         ]
       }
     },
+    "/api/v1/users/avatars/{file}": {
+      "get": {
+        "operationId": "serve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "tags": [
+          "user-avatar-controller"
+        ]
+      }
+    },
     "/api/v1/users/bulk": {
       "delete": {
         "operationId": "bulkDelete",
@@ -35474,6 +35540,62 @@
         },
         "tags": [
           "user-controller"
+        ]
+      }
+    },
+    "/api/v1/users/me/avatar": {
+      "delete": {
+        "operationId": "remove",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAvatarResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "user-avatar-controller"
+        ]
+      },
+      "post": {
+        "operationId": "upload",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "avatar": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "avatar"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAvatarResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "user-avatar-controller"
         ]
       }
     },
@@ -35704,6 +35826,36 @@
         },
         "tags": [
           "authorization-controller"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/avatar": {
+      "delete": {
+        "operationId": "removeFor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAvatarResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "user-avatar-controller"
         ]
       }
     },

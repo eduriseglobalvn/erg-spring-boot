@@ -64,6 +64,7 @@ class EndpointPermissionKindTest {
             "/api/v1/notifications/", // own inbox only: every call is scoped to principal.userId()
             "/api/v1/notification-devices", // own devices, gated by profile.self
             "/api/v1/profiles", // ProfileController: own profile, or users.manage for someone else's
+            "/api/v1/users/me/avatar", // own avatar only: UserAvatars works on principal.userId()
             "/api/v1/reports/jobs/assignment-progress", // enqueues a report: @ReportingRead, a read in effect
             "/api/v1/insight/"); // visit telemetry every signed-in user sends about their own session
 
