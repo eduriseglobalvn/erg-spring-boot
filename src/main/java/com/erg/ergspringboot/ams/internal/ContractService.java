@@ -8,8 +8,8 @@ import com.erg.ergspringboot.ams.internal.drive.DriveFiles.DriveFile;
 import com.erg.ergspringboot.ams.persistence.AmsAssetRepository;
 import com.erg.ergspringboot.ams.persistence.AmsContract;
 import com.erg.ergspringboot.ams.persistence.AmsContractRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -28,13 +28,13 @@ public class ContractService {
 
     private final AmsContractRepository contracts;
     private final AmsAssetRepository assets;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final CodeGenerator codes;
     private final DriveFiles drive;
     private final ActivityLog activity;
     private final Clock clock;
 
-    ContractService(AmsContractRepository contracts, AmsAssetRepository assets, EducationUnitRepository schools,
+    ContractService(AmsContractRepository contracts, AmsAssetRepository assets, EducationUnitDirectory schools,
             CodeGenerator codes, DriveFiles drive, ActivityLog activity, Clock clock) {
         this.contracts = contracts;
         this.assets = assets;
@@ -67,16 +67,16 @@ public class ContractService {
             throw AmsException.invalid("Cần loại hợp đồng, trường và ngày bắt đầu");
         }
         String kind = Wire.of(in.kind(), KINDS);
-        EducationUnit school = schools.findByIdAndTenantId(in.schoolId(), actor.tenantId())
+        EducationUnitView school = schools.findByIdAndTenantId(in.schoolId(), actor.tenantId())
                 .orElseThrow(() -> AmsException.notFound("AMS_SCHOOL_NOT_FOUND", "Không tìm thấy trường"));
         var existing = contracts.findFirstByTenantIdAndSchoolIdAndKindAndStartDate(
-                actor.tenantId(), school.getId(), kind, in.startDate());
+                actor.tenantId(), school.id(), kind, in.startDate());
         if (existing.isPresent()) return get(actor, existing.get().getId());
         checkDates(in.startDate(), in.endDate());
         AmsContract c = new AmsContract();
         c.setTenantId(actor.tenantId());
         c.setKind(kind);
-        c.setSchoolId(school.getId());
+        c.setSchoolId(school.id());
         c.setStartDate(in.startDate());
         c.setEndDate(in.endDate());
         c.setStatus(in.status() == null ? "draft" : Wire.of(in.status(), STATUSES));
@@ -142,7 +142,7 @@ public class ContractService {
 
     private Map<String, String> schoolNames(Actor actor) {
         Map<String, String> names = new HashMap<>();
-        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> names.put(s.getId(), s.getName()));
+        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> names.put(s.id(), s.name()));
         return names;
     }
 

@@ -14,8 +14,8 @@ import com.erg.ergspringboot.ams.persistence.AmsCategory;
 import com.erg.ergspringboot.ams.persistence.AmsCategoryRepository;
 import com.erg.ergspringboot.ams.persistence.AmsRoom;
 import com.erg.ergspringboot.ams.persistence.AmsRoomRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -40,13 +40,13 @@ public class OnboardService {
     private final AmsAssetRepository assets;
     private final AmsCategoryRepository categories;
     private final AmsRoomRepository rooms;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final CodeGenerator codes;
     private final EventRecorder recorder;
     private final ActivityLog activity;
 
     OnboardService(AmsAssetRepository assets, AmsCategoryRepository categories, AmsRoomRepository rooms,
-            EducationUnitRepository schools, CodeGenerator codes, EventRecorder recorder, ActivityLog activity) {
+            EducationUnitDirectory schools, CodeGenerator codes, EventRecorder recorder, ActivityLog activity) {
         this.assets = assets;
         this.categories = categories;
         this.rooms = rooms;
@@ -62,12 +62,12 @@ public class OnboardService {
             throw AmsException.invalid("Cần trường, ngày bàn giao và ít nhất một dòng");
         }
         if (c.rows().size() > MAX_ROWS) throw AmsException.invalid("Tối đa " + MAX_ROWS + " dòng mỗi lần");
-        EducationUnit school = schools.findByIdAndTenantId(c.schoolId(), actor.tenantId())
+        EducationUnitView school = schools.findByIdAndTenantId(c.schoolId(), actor.tenantId())
                 .orElseThrow(() -> AmsException.notFound("AMS_SCHOOL_NOT_FOUND", "Không tìm thấy trường"));
         AmsRoom room = null;
         if (c.roomId() != null) {
             room = rooms.findByIdAndTenantId(c.roomId(), actor.tenantId())
-                    .filter(r -> r.getSchoolId().equals(school.getId()))
+                    .filter(r -> r.getSchoolId().equals(school.id()))
                     .orElseThrow(() -> AmsException.invalid("Phòng máy không thuộc trường đã chọn"));
         }
         Map<String, AmsCategory> cats = categories.findByTenantIdOrderByCodeAsc(actor.tenantId()).stream()
@@ -88,7 +88,7 @@ public class OnboardService {
             if (serial != null) {
                 Optional<AmsAsset> booked = assets.findByTenantIdAndSerialIgnoreCase(actor.tenantId(), serial);
                 if (booked.isPresent()) {
-                    if (school.getId().equals(booked.get().getSchoolId())) {
+                    if (school.id().equals(booked.get().getSchoolId())) {
                         skipped++;
                         continue;
                     }
@@ -111,8 +111,8 @@ public class OnboardService {
             }
         }
         assets.saveAll(created);
-        recorder.recordAll(actor, created, EventKind.CREATED, "Ghi sổ khi tiếp nhận tại " + school.getName(), null);
-        activity.record(actor, "asset.onboard", "school", school.getId(), "Ghi sổ " + created.size() + " máy tại " + school.getName());
+        recorder.recordAll(actor, created, EventKind.CREATED, "Ghi sổ khi tiếp nhận tại " + school.name(), null);
+        activity.record(actor, "asset.onboard", "school", school.id(), "Ghi sổ " + created.size() + " máy tại " + school.name());
         return new OnboardResult(created.size(), skipped);
     }
 
@@ -135,7 +135,7 @@ public class OnboardService {
         }
     }
 
-    private AmsAsset newAsset(Actor actor, EducationUnit school, AmsRoom room, Onboard c, OnboardRow row, String code) {
+    private AmsAsset newAsset(Actor actor, EducationUnitView school, AmsRoom room, Onboard c, OnboardRow row, String code) {
         AmsAsset asset = new AmsAsset();
         asset.setTenantId(actor.tenantId());
         asset.setCode(code);
@@ -145,7 +145,7 @@ public class OnboardService {
         asset.setSerial(AssetService.blankToNull(row.serial()));
         asset.setStatus(AssetStatus.DEPLOYED.wire());
         asset.setOwnership(AssetOwnership.UNASSIGNED.wire());
-        asset.setSchoolId(school.getId());
+        asset.setSchoolId(school.id());
         asset.setRoomId(room == null ? null : room.getId());
         asset.setSeatNo(row.seatNo());
         asset.setAcceptanceDate(c.handoverDate());

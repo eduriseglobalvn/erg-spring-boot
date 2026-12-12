@@ -58,6 +58,11 @@ public final class UserDirectoryAdapter implements UserDirectoryPort {
         return users.findActiveStaffUserIds(tenantId, pageable);
     }
 
+    @Override
+    public List<String> findActiveUserIdsHoldingRole(String tenantId, String roleName) {
+        return users.findActiveUserIdsHoldingRole(tenantId, roleName);
+    }
+
     private List<UserAccountProjection> map(List<User> values, String tenantId) {
         if (values == null || values.isEmpty()) {
             return List.of();

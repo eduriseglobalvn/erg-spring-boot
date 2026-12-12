@@ -12,7 +12,7 @@ import com.erg.ergspringboot.crm.persistence.CrmSchoolActivity;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolContact;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDeal;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfile;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import com.erg.ergspringboot.users.EducationUnitView;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -22,9 +22,9 @@ final class CrmWorkspaceMapper {
     private CrmWorkspaceMapper() {
     }
 
-    static LeadResponse leadResponse(CrmSchoolProfile profile, EducationUnit unit, CrmSchoolContact contact) {
+    static LeadResponse leadResponse(CrmSchoolProfile profile, EducationUnitView unit, CrmSchoolContact contact) {
         return new LeadResponse(
-                profile.getId(), profile.getSchoolId(), unit == null ? null : unit.getName(), profile.getDistrict(),
+                profile.getId(), profile.getSchoolId(), unit == null ? null : unit.name(), profile.getDistrict(),
                 profile.getProvince(), profile.getSegment(), contact == null ? null : contact.getFullName(),
                 contact == null ? null : firstNonBlank(contact.getPosition(), contact.getContactType()),
                 contact == null ? null : contact.getPhone(), profile.getSource(),

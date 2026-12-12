@@ -13,7 +13,7 @@ import com.erg.ergspringboot.ams.persistence.AmsDepreciationPeriod;
 import com.erg.ergspringboot.ams.persistence.AmsDepreciationPeriodRepository;
 import com.erg.ergspringboot.ams.persistence.AmsDepreciationRow;
 import com.erg.ergspringboot.ams.persistence.AmsDepreciationRowRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
@@ -39,14 +39,14 @@ public class DepreciationService {
     private final AmsCategoryRepository categories;
     private final AmsDepreciationPeriodRepository periods;
     private final AmsDepreciationRowRepository storedRows;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final EventRecorder recorder;
     private final ActivityLog activity;
     private final Clock clock;
 
     DepreciationService(AmsAssetRepository assets, AmsCategoryRepository categories,
             AmsDepreciationPeriodRepository periods, AmsDepreciationRowRepository storedRows,
-            EducationUnitRepository schools, EventRecorder recorder, ActivityLog activity, Clock clock) {
+            EducationUnitDirectory schools, EventRecorder recorder, ActivityLog activity, Clock clock) {
         this.assets = assets;
         this.categories = categories;
         this.periods = periods;
@@ -111,7 +111,7 @@ public class DepreciationService {
         Map<String, AmsCategory> cats = categories.findByTenantIdOrderByCodeAsc(actor.tenantId()).stream()
                 .collect(Collectors.toMap(AmsCategory::getId, Function.identity()));
         Map<String, String> schoolNames = new HashMap<>();
-        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> schoolNames.put(s.getId(), s.getName()));
+        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> schoolNames.put(s.id(), s.name()));
         List<DepreciationRow> rows = new ArrayList<>();
         List<AmsAsset> charged = new ArrayList<>();
         long totalCost = 0;

@@ -9,14 +9,14 @@ import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolContact;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDeal;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfile;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import com.erg.ergspringboot.users.EducationUnitView;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolContactRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDealRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDealRepository.DealPerformanceAggregate;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfileRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
@@ -38,14 +38,14 @@ public class CrmSchoolService {
 
     static final String ANALYTICS_PERMISSION = "crm.analytics.read";
 
-    private final EducationUnitRepository educationUnitRepository;
+    private final EducationUnitDirectory educationUnitRepository;
     private final CrmSchoolProfileRepository profileRepository;
     private final CrmSchoolDealRepository dealRepository;
     private final CrmSchoolContactRepository contactRepository;
     private final AuthorizationOperations authorization;
 
     public CrmSchoolService(
-            EducationUnitRepository educationUnitRepository,
+            EducationUnitDirectory educationUnitRepository,
             CrmSchoolProfileRepository profileRepository,
             CrmSchoolDealRepository dealRepository,
             CrmSchoolContactRepository contactRepository,
@@ -79,9 +79,9 @@ public class CrmSchoolService {
         if (schoolIds.isEmpty()) {
             return List.of();
         }
-        Map<String, EducationUnit> educationUnits = byId(
+        Map<String, EducationUnitView> educationUnits = byId(
                 educationUnitRepository.findByTenantIdAndIdInOrderByNameAsc(tenantId, schoolIds, PageRequest.of(0, schoolIds.size())),
-                EducationUnit::getId);
+                EducationUnitView::id);
         Map<String, CrmSchoolProfile> profiles = byId(
                 profileRepository.findByTenantIdAndSchoolIdIn(tenantId, schoolIds), CrmSchoolProfile::getSchoolId);
         Map<String, CrmSchoolContact> primaryContacts = primaryContacts(tenantId, schoolIds);
@@ -140,11 +140,11 @@ public class CrmSchoolService {
         return value == null ? 0L : value;
     }
 
-    private CrmSchoolSummaryResponse summary(CrmSchoolDeal deal, EducationUnit school, CrmSchoolProfile profile, CrmSchoolContact contact) {
+    private CrmSchoolSummaryResponse summary(CrmSchoolDeal deal, EducationUnitView school, CrmSchoolProfile profile, CrmSchoolContact contact) {
         return new CrmSchoolSummaryResponse(
                 deal.getSchoolId(),
-                school == null ? null : school.getName(),
-                school == null ? deal.getStage() : school.getStatus(),
+                school == null ? null : school.name(),
+                school == null ? deal.getStage() : school.status(),
                 deal.getSignedAt(),
                 deal.getSignedRevenue() == null ? BigDecimal.ZERO : deal.getSignedRevenue(),
                 contactResponse(contact),

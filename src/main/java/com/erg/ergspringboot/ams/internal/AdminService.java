@@ -9,8 +9,8 @@ import com.erg.ergspringboot.ams.AmsViews.SheetLinkInput;
 import com.erg.ergspringboot.ams.persistence.AmsActivityRepository;
 import com.erg.ergspringboot.ams.persistence.AmsSheetLink;
 import com.erg.ergspringboot.ams.persistence.AmsSheetLinkRepository;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.persistence.UserRepository;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -40,10 +40,10 @@ public class AdminService {
 
     private final AmsActivityRepository log;
     private final AmsSheetLinkRepository sheets;
-    private final UserRepository users;
+    private final UserDirectoryPort users;
     private final ActivityLog activity;
 
-    AdminService(AmsActivityRepository log, AmsSheetLinkRepository sheets, UserRepository users, ActivityLog activity) {
+    AdminService(AmsActivityRepository log, AmsSheetLinkRepository sheets, UserDirectoryPort users, ActivityLog activity) {
         this.log = log;
         this.sheets = sheets;
         this.users = users;
@@ -72,10 +72,9 @@ public class AdminService {
                 .forEach(id -> roleOf.putIfAbsent(id, wire)));
         if (roleOf.isEmpty()) return List.of();
         List<RoleUser> out = new ArrayList<>();
-        for (User u : users.findAllById(roleOf.keySet())) {
-            if (!actor.tenantId().equals(u.getTenantId())) continue;
-            out.add(new RoleUser(u.getId(), u.getFullName() == null ? u.getEmail() : u.getFullName(), u.getEmail(),
-                    roleOf.get(u.getId()), List.of()));
+        for (UserAccountProjection u : users.findByTenantIdAndIds(actor.tenantId(), roleOf.keySet())) {
+            out.add(new RoleUser(u.id(), u.fullName() == null ? u.email() : u.fullName(), u.email(),
+                    roleOf.get(u.id()), List.of()));
         }
         out.sort(Comparator.comparing(RoleUser::name, String.CASE_INSENSITIVE_ORDER));
         return out;

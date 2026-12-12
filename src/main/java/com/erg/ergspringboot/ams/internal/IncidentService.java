@@ -10,7 +10,7 @@ import com.erg.ergspringboot.ams.persistence.AmsAsset;
 import com.erg.ergspringboot.ams.persistence.AmsAssetRepository;
 import com.erg.ergspringboot.ams.persistence.AmsIncident;
 import com.erg.ergspringboot.ams.persistence.AmsIncidentRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
@@ -34,7 +34,7 @@ public class IncidentService {
 
     private final AmsIncidentRepository incidents;
     private final AmsAssetRepository assets;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final CodeGenerator codes;
     private final EventRecorder recorder;
     private final TaskService tasks;
@@ -42,7 +42,7 @@ public class IncidentService {
     private final AmsActors actors;
     private final Clock clock;
 
-    IncidentService(AmsIncidentRepository incidents, AmsAssetRepository assets, EducationUnitRepository schools,
+    IncidentService(AmsIncidentRepository incidents, AmsAssetRepository assets, EducationUnitDirectory schools,
             CodeGenerator codes, EventRecorder recorder, TaskService tasks, ActivityLog activity, AmsActors actors,
             Clock clock) {
         this.incidents = incidents;
@@ -144,7 +144,7 @@ public class IncidentService {
                 rows.stream().map(AmsIncident::getAssetId).distinct().toList()).stream()
                 .collect(Collectors.toMap(AmsAsset::getId, a -> a));
         Map<String, String> schoolNames = new HashMap<>();
-        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> schoolNames.put(s.getId(), s.getName()));
+        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> schoolNames.put(s.id(), s.name()));
         return rows.stream().map(i -> {
             AmsAsset a = byId.get(i.getAssetId());
             return new Incident(i.getId(), i.getCode(), i.getAssetId(), a == null ? null : a.getCode(),

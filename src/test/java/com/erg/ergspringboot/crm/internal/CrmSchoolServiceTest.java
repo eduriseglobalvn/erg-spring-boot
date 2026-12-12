@@ -16,13 +16,13 @@ import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolContact;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDeal;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfile;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import com.erg.ergspringboot.users.EducationUnitView;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolContactRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDealRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfileRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -40,7 +40,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class CrmSchoolServiceTest {
 
     @Mock
-    private EducationUnitRepository educationUnitRepository;
+    private EducationUnitDirectory educationUnitRepository;
     @Mock
     private CrmSchoolProfileRepository profileRepository;
     @Mock
@@ -58,7 +58,7 @@ class CrmSchoolServiceTest {
     @Test
     void listsSignedSchoolsForSeoWithPrimaryContactAndReferrer() {
         CrmSchoolService service = service();
-        EducationUnit school = school("sch_binh_an", "THCS Binh An", "signed");
+        EducationUnitView school = school("sch_binh_an", "THCS Binh An", "signed");
         CrmSchoolDeal deal = deal("deal_1", "sch_binh_an", "seo_1", "signed", new BigDecimal("50000000"));
         CrmSchoolProfile profile = profile("sch_binh_an", "ref_1", "Nguyen Gioi Thieu", "0901000000");
         CrmSchoolContact contact = contact("sch_binh_an", "principal", "Tran Hieu Truong", "0902000000", true);
@@ -153,13 +153,8 @@ class CrmSchoolServiceTest {
                 new UsernamePasswordAuthenticationToken(principal, null, List.of()));
     }
 
-    private EducationUnit school(String id, String name, String status) {
-        EducationUnit educationUnit = new EducationUnit();
-        educationUnit.setId(id);
-        educationUnit.setName(name);
-        educationUnit.setType("school");
-        educationUnit.setStatus(status);
-        return educationUnit;
+    private EducationUnitView school(String id, String name, String status) {
+        return new EducationUnitView(id, "erg", name, null, "school", null, null, null, status);
     }
 
     private CrmSchoolDeal deal(String id, String schoolId, String ownerUserId, String stage, BigDecimal revenue) {

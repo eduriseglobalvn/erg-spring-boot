@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.erg.ergspringboot.platform.security.ErgPolicyService;
 import com.erg.ergspringboot.platform.storage.PrivateObjectStorage;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -23,8 +23,8 @@ class AmsModuleTest {
 
     // Collaborators from the users module and from platform (not a module), outside the standalone slice.
     @MockitoBean ErgPolicyService policy;
-    @MockitoBean UserRepository users;
-    @MockitoBean EducationUnitRepository educationUnits;
+    @MockitoBean UserDirectoryPort users;
+    @MockitoBean EducationUnitDirectory educationUnits;
     @MockitoBean PrivateObjectStorage storage;
 
     @Autowired

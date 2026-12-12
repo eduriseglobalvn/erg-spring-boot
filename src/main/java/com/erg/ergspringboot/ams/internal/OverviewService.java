@@ -10,7 +10,7 @@ import com.erg.ergspringboot.ams.persistence.AmsAssetRepository;
 import com.erg.ergspringboot.ams.persistence.AmsCategory;
 import com.erg.ergspringboot.ams.persistence.AmsCategoryRepository;
 import com.erg.ergspringboot.ams.persistence.AmsIncidentRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import com.erg.ergspringboot.utils.IdGenerator;
 import java.time.Clock;
 import java.time.YearMonth;
@@ -34,11 +34,11 @@ public class OverviewService {
     private final AmsAssetRepository assets;
     private final AmsAssetEventRepository events;
     private final AmsIncidentRepository incidents;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final Clock clock;
 
     OverviewService(AmsCategoryRepository categories, AmsAssetRepository assets, AmsAssetEventRepository events,
-            AmsIncidentRepository incidents, EducationUnitRepository schools, Clock clock) {
+            AmsIncidentRepository incidents, EducationUnitDirectory schools, Clock clock) {
         this.categories = categories;
         this.assets = assets;
         this.events = events;
@@ -76,7 +76,7 @@ public class OverviewService {
             }
         }
         long schoolsTotal = schools.findByTenantIdOrderByNameAsc(tenant).stream()
-                .filter(s -> "school".equalsIgnoreCase(s.getType())).count();
+                .filter(s -> "school".equalsIgnoreCase(s.type())).count();
         List<AssetEvent> recent = events.findTop5ByTenantIdOrderByAtDescCreatedAtDesc(tenant).stream()
                 .map(e -> new AssetEvent(e.getId(), e.getAssetId(), e.getAt(), e.getKind(), e.getTitle(),
                         e.getActorName(), e.getRefCode())).toList();

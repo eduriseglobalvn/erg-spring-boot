@@ -17,7 +17,7 @@ import com.erg.ergspringboot.ams.persistence.AmsAssetEventRepository;
 import com.erg.ergspringboot.ams.persistence.AmsAssetRepository;
 import com.erg.ergspringboot.ams.persistence.AmsCategoryRepository;
 import com.erg.ergspringboot.ams.persistence.AmsContractRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -45,7 +45,7 @@ public class AssetService {
     private final AmsAssetEventRepository events;
     private final AmsCategoryRepository categories;
     private final AmsContractRepository contracts;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final AssetMapper mapper;
     private final EventRecorder recorder;
     private final PhotoService photos;
@@ -53,7 +53,7 @@ public class AssetService {
     private final Clock clock;
 
     AssetService(AmsAssetRepository assets, AmsAssetEventRepository events, AmsCategoryRepository categories,
-            AmsContractRepository contracts, EducationUnitRepository schools, AssetMapper mapper,
+            AmsContractRepository contracts, EducationUnitDirectory schools, AssetMapper mapper,
             EventRecorder recorder, PhotoService photos, ActivityLog activity, Clock clock) {
         this.assets = assets;
         this.events = events;
@@ -75,8 +75,8 @@ public class AssetService {
         if (filter.q() != null && !filter.q().isBlank()) {
             String needle = filter.q().trim().toLowerCase(Locale.ROOT);
             schoolIds = schools.findByTenantIdOrderByNameAsc(actor.tenantId()).stream()
-                    .filter(s -> s.getName() != null && s.getName().toLowerCase(Locale.ROOT).contains(needle))
-                    .map(s -> s.getId()).collect(Collectors.toSet());
+                    .filter(s -> s.name() != null && s.name().toLowerCase(Locale.ROOT).contains(needle))
+                    .map(s -> s.id()).collect(Collectors.toSet());
         }
         LocalDate today = LocalDate.now(clock.withZone(AssetMapper.VIETNAM));
         var result = assets.findAll(AssetSpecs.of(actor.tenantId(), filter, schoolIds, today),
@@ -113,7 +113,7 @@ public class AssetService {
         AmsAsset asset = assets.findByQrToken(token).orElseThrow(AssetService::notFound);
         String category = categories.findById(asset.getCategoryId()).map(c -> c.getName()).orElse(null);
         String school = asset.getSchoolId() == null ? null
-                : schools.findById(asset.getSchoolId()).map(s -> s.getName()).orElse(null);
+                : schools.findById(asset.getSchoolId()).map(s -> s.name()).orElse(null);
         return new PublicAsset(asset.getCode(), category, asset.getModel(), asset.getStatus(), school);
     }
 

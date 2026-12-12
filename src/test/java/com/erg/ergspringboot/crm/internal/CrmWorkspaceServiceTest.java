@@ -23,7 +23,7 @@ import com.erg.ergspringboot.crm.persistence.CrmHandover;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolActivity;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDeal;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfile;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import com.erg.ergspringboot.users.EducationUnitView;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.crm.persistence.CrmHandoverRepository;
@@ -31,7 +31,7 @@ import com.erg.ergspringboot.crm.persistence.CrmSchoolActivityRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolContactRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDealRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfileRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +48,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 @ExtendWith(MockitoExtension.class)
 class CrmWorkspaceServiceTest {
 
-    @Mock EducationUnitRepository unitRepository;
+    @Mock EducationUnitDirectory unitRepository;
     @Mock CrmSchoolProfileRepository profileRepository;
     @Mock CrmSchoolContactRepository contactRepository;
     @Mock CrmSchoolDealRepository dealRepository;
@@ -64,7 +64,7 @@ class CrmWorkspaceServiceTest {
     @Test
     void workspaceOnlyIncludesSchoolsFromPrincipalTenantAndManagedScope() {
         CrmWorkspaceService service = service();
-        EducationUnit allowed = unit("school-1", "tenant-a");
+        EducationUnitView allowed = unit("school-1", "tenant-a");
         when(unitRepository.findPageByTenantIdAndIdInOrderByNameAsc(eq("tenant-a"), eq(List.of("school-1")), any(Pageable.class)))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(allowed)));
         when(profileRepository.findByTenantIdAndSchoolIdIn("tenant-a", List.of("school-1")))
@@ -286,13 +286,8 @@ class CrmWorkspaceServiceTest {
         return new UserAccessContext(userId, tenant, schools, List.of(), null, null);
     }
 
-    private EducationUnit unit(String id, String tenant) {
-        EducationUnit unit = new EducationUnit();
-        unit.setId(id);
-        unit.setTenantId(tenant);
-        unit.setName(id);
-        unit.setStatus("active");
-        return unit;
+    private EducationUnitView unit(String id, String tenant) {
+        return new EducationUnitView(id, tenant, id, null, null, null, null, null, "active");
     }
 
     private CrmSchoolProfile profile(String id, String schoolId) {

@@ -21,8 +21,8 @@ import com.erg.ergspringboot.ams.persistence.AmsMovementItemRepository;
 import com.erg.ergspringboot.ams.persistence.AmsMovementRepository;
 import com.erg.ergspringboot.ams.persistence.AmsRoom;
 import com.erg.ergspringboot.ams.persistence.AmsRoomRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -56,7 +56,7 @@ public class MovementService {
     private final AmsAssetRepository assets;
     private final AmsRoomRepository rooms;
     private final AmsContractRepository contracts;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final CodeGenerator codes;
     private final EventRecorder recorder;
     private final TaskService tasks;
@@ -68,7 +68,7 @@ public class MovementService {
 
     MovementService(AmsMovementRepository movements, AmsMovementItemRepository items, AmsMinutesRepository minutes,
             AmsAssetRepository assets, AmsRoomRepository rooms, AmsContractRepository contracts,
-            EducationUnitRepository schools, CodeGenerator codes, EventRecorder recorder, TaskService tasks,
+            EducationUnitDirectory schools, CodeGenerator codes, EventRecorder recorder, TaskService tasks,
             ActivityLog activity, PhotoService photos, DriveFiles drive, AmsActors actors, Clock clock) {
         this.movements = movements;
         this.items = items;
@@ -120,16 +120,16 @@ public class MovementService {
         if (!items.findAssetIdsInOpenMovements(actor.tenantId(), ids).isEmpty()) {
             throw AmsException.conflict("AMS_ASSET_IN_MOVEMENT", "Có tài sản đang nằm trong một phiếu khác chưa hoàn tất");
         }
-        EducationUnit school = in.schoolId() == null ? null : schools.findByIdAndTenantId(in.schoolId(), actor.tenantId())
+        EducationUnitView school = in.schoolId() == null ? null : schools.findByIdAndTenantId(in.schoolId(), actor.tenantId())
                 .orElseThrow(() -> AmsException.notFound("AMS_SCHOOL_NOT_FOUND", "Không tìm thấy trường"));
         AmsRoom room = in.roomId() == null ? null : rooms.findByIdAndTenantId(in.roomId(), actor.tenantId())
                 .orElseThrow(() -> AmsException.invalid("Phòng máy không tồn tại"));
-        if (room != null && (school == null || !room.getSchoolId().equals(school.getId()))) {
+        if (room != null && (school == null || !room.getSchoolId().equals(school.id()))) {
             throw AmsException.invalid("Phòng máy không thuộc trường đã chọn");
         }
         AmsContract contract = in.contractId() == null ? null : contracts.findByIdAndTenantId(in.contractId(), actor.tenantId())
                 .orElseThrow(() -> AmsException.invalid("Hợp đồng không tồn tại"));
-        if (contract != null && (school == null || !contract.getSchoolId().equals(school.getId()))) {
+        if (contract != null && (school == null || !contract.getSchoolId().equals(school.id()))) {
             throw AmsException.invalid("Hợp đồng không thuộc trường đã chọn");
         }
         String toName = AssetService.blankToNull(AssetService.limit(in.toName(), 255, "Người nhận"));
@@ -140,7 +140,7 @@ public class MovementService {
         String to = switch (kind) {
             case "recall" -> STORE;
             case "lend" -> toName;
-            default -> school.getName() + (room == null ? "" : " · " + room.getName());
+            default -> school.name() + (room == null ? "" : " · " + room.getName());
         };
         OffsetDateTime now = OffsetDateTime.now(clock);
         AmsMovement m = new AmsMovement();
@@ -148,7 +148,7 @@ public class MovementService {
         m.setCode(codes.yearly(actor.tenantId(), "movement", "PX", now.atZoneSameInstant(AssetMapper.VIETNAM).getYear()));
         m.setKind(kind);
         m.setStatus("draft");
-        m.setSchoolId(school == null ? commonSchool(found) : school.getId());
+        m.setSchoolId(school == null ? commonSchool(found) : school.id());
         m.setRoomId(room == null ? null : room.getId());
         m.setContractId(contract == null ? null : contract.getId());
         m.setToName(toName);
@@ -212,7 +212,7 @@ public class MovementService {
         }
         List<AmsMovementItem> lines = items.findByTenantIdAndMovementId(actor.tenantId(), id);
         List<AmsAsset> found = assets.findByTenantIdAndIdIn(actor.tenantId(), lines.stream().map(AmsMovementItem::getAssetId).toList());
-        EducationUnit school = m.getSchoolId() == null || "recall".equals(m.getKind()) ? null
+        EducationUnitView school = m.getSchoolId() == null || "recall".equals(m.getKind()) ? null
                 : schools.findByIdAndTenantId(m.getSchoolId(), actor.tenantId()).orElseThrow();
         for (AmsAsset a : found) requireAssetFits(m.getKind(), a, school);
 
@@ -250,7 +250,7 @@ public class MovementService {
         return get(actor, id);
     }
 
-    private static void requireShape(String kind, EducationUnit school, String toName) {
+    private static void requireShape(String kind, EducationUnitView school, String toName) {
         switch (kind) {
             case "handover", "transfer" -> {
                 if (school == null) throw AmsException.invalid("Cần chọn trường nhận");
@@ -263,12 +263,12 @@ public class MovementService {
     }
 
     /** The asset must be in the state the kind starts from; checked at create and again at signing. */
-    private static void requireAssetFits(String kind, AmsAsset a, EducationUnit school) {
+    private static void requireAssetFits(String kind, AmsAsset a, EducationUnitView school) {
         String status = a.getStatus();
         boolean fits = switch (kind) {
             case "handover", "lend" -> AssetStatus.IN_STOCK.wire().equals(status);
             case "recall" -> Set.of("deployed", "in_repair", "lent").contains(status);
-            default -> "deployed".equals(status) && school != null && !school.getId().equals(a.getSchoolId());
+            default -> "deployed".equals(status) && school != null && !school.id().equals(a.getSchoolId());
         };
         if (!fits) {
             throw AmsException.conflict("AMS_ASSET_STATE", "Tài sản " + a.getCode() + " không ở trạng thái phù hợp cho phiếu này");
@@ -333,7 +333,7 @@ public class MovementService {
 
     private String fromLabel(List<AmsAsset> found, Actor actor) {
         Map<String, String> names = schools.findByTenantIdOrderByNameAsc(actor.tenantId()).stream()
-                .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (x, y) -> x));
+                .collect(Collectors.toMap(EducationUnitView::id, EducationUnitView::name, (x, y) -> x));
         Set<String> labels = found.stream().map(a -> a.getSchoolId() == null ? STORE : names.getOrDefault(a.getSchoolId(), STORE))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         return labels.size() == 1 ? labels.iterator().next() : "Nhiều nơi";

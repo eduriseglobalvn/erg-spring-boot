@@ -12,8 +12,8 @@ import com.erg.ergspringboot.ams.persistence.AmsAuditRoundRepository;
 import com.erg.ergspringboot.ams.persistence.AmsAuditScan;
 import com.erg.ergspringboot.ams.persistence.AmsAuditScanRepository;
 import com.erg.ergspringboot.ams.persistence.AmsRoomRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
@@ -37,14 +37,14 @@ public class AuditService {
     private final AmsAuditScanRepository scans;
     private final AmsAssetRepository assets;
     private final AmsRoomRepository rooms;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final CodeGenerator codes;
     private final EventRecorder recorder;
     private final TaskService tasks;
     private final ActivityLog activity;
 
     AuditService(AmsAuditRoundRepository rounds, AmsAuditScanRepository scans, AmsAssetRepository assets,
-            AmsRoomRepository rooms, EducationUnitRepository schools, CodeGenerator codes, EventRecorder recorder,
+            AmsRoomRepository rooms, EducationUnitDirectory schools, CodeGenerator codes, EventRecorder recorder,
             TaskService tasks, ActivityLog activity) {
         this.rounds = rounds;
         this.scans = scans;
@@ -71,21 +71,21 @@ public class AuditService {
     @Transactional
     public AuditRound create(Actor actor, AuditRoundInput in) {
         if (in == null || in.schoolId() == null || in.dueDate() == null) throw AmsException.invalid("Cần trường và hạn kiểm kê");
-        EducationUnit school = schools.findByIdAndTenantId(in.schoolId(), actor.tenantId())
+        EducationUnitView school = schools.findByIdAndTenantId(in.schoolId(), actor.tenantId())
                 .orElseThrow(() -> AmsException.notFound("AMS_SCHOOL_NOT_FOUND", "Không tìm thấy trường"));
         var open = rounds.findByTenantIdOrderByDueDateDescCodeDesc(actor.tenantId()).stream()
-                .filter(r -> r.getSchoolId().equals(school.getId()) && !"done".equals(r.getStatus())).findFirst();
+                .filter(r -> r.getSchoolId().equals(school.id()) && !"done".equals(r.getStatus())).findFirst();
         if (open.isPresent()) return get(actor, open.get().getId());
         AmsAuditRound round = new AmsAuditRound();
         round.setTenantId(actor.tenantId());
         round.setCode(codes.yearly(actor.tenantId(), "audit", "KK", in.dueDate().getYear()));
-        round.setSchoolId(school.getId());
+        round.setSchoolId(school.id());
         round.setStatus("planned");
         round.setDueDate(in.dueDate());
-        round.setExpected(assets.findByTenantIdAndSchoolIdAndStatusIn(actor.tenantId(), school.getId(), EXPECTED_STATUSES).size());
+        round.setExpected(assets.findByTenantIdAndSchoolIdAndStatusIn(actor.tenantId(), school.id(), EXPECTED_STATUSES).size());
         round.setCreatedBy(actor.userId());
         rounds.save(round);
-        tasks.open(actor, "audit", "Kiểm kê " + school.getName(), school.getId(),
+        tasks.open(actor, "audit", "Kiểm kê " + school.name(), school.id(),
                 in.dueDate().atTime(LocalTime.of(17, 0)).atZone(AssetMapper.VIETNAM).toOffsetDateTime(), round.getId());
         activity.record(actor, "audit.create", "audit_round", round.getId(), "Lập đợt kiểm kê " + round.getCode());
         return get(actor, round.getId());
@@ -143,7 +143,7 @@ public class AuditService {
     private List<AuditRound> views(Actor actor, List<AmsAuditRound> rows) {
         if (rows.isEmpty()) return List.of();
         Map<String, String> names = new HashMap<>();
-        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> names.put(s.getId(), s.getName()));
+        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> names.put(s.id(), s.name()));
         Map<String, List<AmsAuditScan>> byRound = scans.findByTenantIdAndRoundIdIn(actor.tenantId(),
                 rows.stream().map(AmsAuditRound::getId).toList()).stream().collect(Collectors.groupingBy(AmsAuditScan::getRoundId));
         return rows.stream().map(r -> {

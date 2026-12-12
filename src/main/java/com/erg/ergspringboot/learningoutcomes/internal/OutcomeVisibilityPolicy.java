@@ -8,7 +8,7 @@ import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.learningoutcomes.persistence.CompetencyAttainment;
 import com.erg.ergspringboot.learningoutcomes.persistence.LearningPath;
 import com.erg.ergspringboot.learningoutcomes.persistence.OutcomeCertificate;
-import com.erg.ergspringboot.lms.persistence.StudentRepository;
+import com.erg.ergspringboot.lms.LmsStudentScopeLookup;
 import com.erg.ergspringboot.platform.security.AuthenticatedTenant;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
@@ -25,9 +25,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class OutcomeVisibilityPolicy {
 
-    private final StudentRepository students;
+    private final LmsStudentScopeLookup students;
 
-    public OutcomeVisibilityPolicy(StudentRepository students) {
+    public OutcomeVisibilityPolicy(LmsStudentScopeLookup students) {
         this.students = students;
     }
 
@@ -50,11 +50,11 @@ public class OutcomeVisibilityPolicy {
         // Students may carry their own class scope: only the teacher role gets the scoped read, never a classmate.
         if (principal == null || !principal.roles().contains(BusinessRoleCatalog.TEACHER)) return false;
         if (!access.hasManagedClassScope() && !access.hasManagedEducationUnitScope()) return false;
-        return students.findFirstByTenantIdAndAuthUserId(access.tenantId(), learnerId)
-                .filter(student -> (access.hasManagedClassScope() && hasText(student.getAcademicClassId())
-                        && access.canAccessClass(student.getAcademicClassId()))
-                        || (access.hasManagedEducationUnitScope() && hasText(student.getSchoolId())
-                        && access.canAccessEducationUnit(student.getSchoolId())))
+        return students.findByAuthUser(access.tenantId(), learnerId)
+                .filter(student -> (access.hasManagedClassScope() && hasText(student.academicClassId())
+                        && access.canAccessClass(student.academicClassId()))
+                        || (access.hasManagedEducationUnitScope() && hasText(student.schoolId())
+                        && access.canAccessEducationUnit(student.schoolId())))
                 .isPresent();
     }
 

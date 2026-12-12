@@ -53,3 +53,20 @@ Controllers live in `<module>/web`. Still in the horizontal `controller` package
 `AdminEmployeeController`), which cannot move into `users` until `users` stops needing
 `auth` and the `Users*`/`UserSelf*` policy annotations owned by `authorization`
 (both would close a cycle).
+
+## Persistence sharing removed (2026-12-12, slice 1)
+
+These modules no longer import another module's entities or repositories; they use a public
+read port that returns immutable views:
+
+| Module | Before | Now | Port |
+|---|---|---|---|
+| ams | `users :: persistence` | `users` | `EducationUnitDirectory`, `UserDirectoryPort` |
+| crm | `users :: persistence` | `users` | `EducationUnitDirectory` |
+| organization | `users :: persistence` | `users` | `EducationUnitDirectory` |
+| learningoutcomes | `lms :: persistence` | `lms` | `LmsStudentScopeLookup` |
+
+Still importing `users :: persistence`: auth, authorization, calendar, elearning, lms, school,
+timekeeping (and lcms, platform). Read-only callers should move to `EducationUnitDirectory` /
+`UserDirectoryPort`; modules that write education units (school, the lms seed) need a command
+port first.

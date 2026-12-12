@@ -10,8 +10,8 @@ import com.erg.ergspringboot.ams.persistence.AmsLot;
 import com.erg.ergspringboot.ams.persistence.AmsLotRepository;
 import com.erg.ergspringboot.ams.persistence.AmsRoom;
 import com.erg.ergspringboot.ams.persistence.AmsRoomRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.Clock;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -35,11 +35,11 @@ class AssetMapper {
     private final AmsRoomRepository rooms;
     private final AmsLotRepository lots;
     private final AmsContractRepository contracts;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final Clock clock;
 
     AssetMapper(AmsCategoryRepository categories, AmsRoomRepository rooms, AmsLotRepository lots,
-            AmsContractRepository contracts, EducationUnitRepository schools, Clock clock) {
+            AmsContractRepository contracts, EducationUnitDirectory schools, Clock clock) {
         this.categories = categories;
         this.rooms = rooms;
         this.lots = lots;
@@ -89,8 +89,8 @@ class AssetMapper {
     Map<String, String> schoolNames(String tenant, Collection<String> ids) {
         Map<String, String> names = new HashMap<>();
         if (ids.isEmpty()) return names;
-        for (EducationUnit unit : schools.findAllById(ids)) {
-            if (tenant.equals(unit.getTenantId())) names.put(unit.getId(), unit.getName());
+        for (EducationUnitView unit : schools.findAllById(ids)) {
+            if (tenant.equals(unit.tenantId())) names.put(unit.id(), unit.name());
         }
         return names;
     }

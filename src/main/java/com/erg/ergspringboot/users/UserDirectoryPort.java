@@ -27,4 +27,7 @@ public interface UserDirectoryPort {
 
     /** Active employees (employee profile, not terminated) by name; used to address staff. */
     List<String> findActiveStaffUserIds(String tenantId, Pageable pageable);
+
+    /** Ids of active users in the tenant who hold the named role, directly or through an unexpired assignment. */
+    List<String> findActiveUserIdsHoldingRole(String tenantId, String roleName);
 }

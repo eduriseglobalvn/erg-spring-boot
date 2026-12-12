@@ -15,7 +15,7 @@ import com.erg.ergspringboot.ams.persistence.AmsCaptureSession;
 import com.erg.ergspringboot.ams.persistence.AmsCaptureSessionRepository;
 import com.erg.ergspringboot.ams.persistence.AmsRoom;
 import com.erg.ergspringboot.ams.persistence.AmsRoomRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.time.Clock;
@@ -41,13 +41,13 @@ public class CaptureService {
     private final AmsCaptureRowRepository rows;
     private final AmsRoomRepository rooms;
     private final AmsAssetRepository assets;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final EventRecorder recorder;
     private final ActivityLog activity;
     private final Clock clock;
 
     CaptureService(AmsCaptureSessionRepository sessions, AmsCaptureRowRepository rows, AmsRoomRepository rooms,
-            AmsAssetRepository assets, EducationUnitRepository schools, EventRecorder recorder, ActivityLog activity, Clock clock) {
+            AmsAssetRepository assets, EducationUnitDirectory schools, EventRecorder recorder, ActivityLog activity, Clock clock) {
         this.sessions = sessions;
         this.rows = rows;
         this.rooms = rooms;
@@ -126,7 +126,7 @@ public class CaptureService {
 
     private CaptureSession view(Actor actor, AmsCaptureSession session) {
         String roomName = rooms.findByIdAndTenantId(session.getRoomId(), actor.tenantId()).map(AmsRoom::getName).orElse("");
-        String schoolName = schools.findById(session.getSchoolId()).map(s -> s.getName()).orElse("");
+        String schoolName = schools.findById(session.getSchoolId()).map(s -> s.name()).orElse("");
         List<AmsAsset> roomAssets = assets.findByTenantIdAndRoomId(actor.tenantId(), session.getRoomId());
         List<CaptureRow> out = new ArrayList<>();
         Set<String> reported = new HashSet<>();

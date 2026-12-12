@@ -17,8 +17,8 @@ import com.erg.ergspringboot.ams.persistence.AmsIncident;
 import com.erg.ergspringboot.ams.persistence.AmsIncidentRepository;
 import com.erg.ergspringboot.ams.persistence.AmsRoom;
 import com.erg.ergspringboot.ams.persistence.AmsRoomRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.Clock;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -43,7 +43,7 @@ public class SiteService {
     static final int MAX_GRID = 50;
     private static final String RESOLVED = "resolved";
 
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
     private final AmsRoomRepository rooms;
     private final AmsAssetRepository assets;
     private final AmsCategoryRepository categories;
@@ -53,7 +53,7 @@ public class SiteService {
     private final ActivityLog activity;
     private final Clock clock;
 
-    SiteService(EducationUnitRepository schools, AmsRoomRepository rooms, AmsAssetRepository assets,
+    SiteService(EducationUnitDirectory schools, AmsRoomRepository rooms, AmsAssetRepository assets,
             AmsCategoryRepository categories, AmsContractRepository contracts, AmsIncidentRepository incidents,
             AmsCaptureSessionRepository captures, ActivityLog activity, Clock clock) {
         this.schools = schools;
@@ -86,7 +86,7 @@ public class SiteService {
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
         YearMonth now = YearMonth.now(clock.withZone(AssetMapper.VIETNAM));
         return schools.findByTenantIdOrderByNameAsc(tenant).stream().filter(SiteService::isSchool).map(u -> {
-            List<AmsAsset> own = bySchool.getOrDefault(u.getId(), List.of());
+            List<AmsAsset> own = bySchool.getOrDefault(u.id(), List.of());
             Long book = null;
             if (actor.finance()) {
                 book = 0L;
@@ -95,9 +95,9 @@ public class SiteService {
                     if (v != null) book += v;
                 }
             }
-            return new School(u.getId(), u.getName(), "", roomCounts.getOrDefault(u.getId(), 0L).intValue(), own.size(),
-                    book, contractCounts.getOrDefault(u.getId(), 0L).intValue(),
-                    openIncidents.getOrDefault(u.getId(), 0L), onboardState(own));
+            return new School(u.id(), u.name(), "", roomCounts.getOrDefault(u.id(), 0L).intValue(), own.size(),
+                    book, contractCounts.getOrDefault(u.id(), 0L).intValue(),
+                    openIncidents.getOrDefault(u.id(), 0L), onboardState(own));
         }).toList();
     }
 
@@ -128,7 +128,7 @@ public class SiteService {
 
     @Transactional
     public Room createRoom(Actor actor, String schoolId, RoomInput input) {
-        EducationUnit school = requireSchool(actor, schoolId);
+        EducationUnitView school = requireSchool(actor, schoolId);
         if (input == null || input.name() == null || input.name().isBlank()) throw AmsException.invalid("Cần tên phòng máy");
         String name = AssetService.limit(input.name(), 255, "Tên phòng");
         if (rooms.existsByTenantIdAndSchoolIdAndNameIgnoreCase(actor.tenantId(), schoolId, name)) {
@@ -140,7 +140,7 @@ public class SiteService {
         room.setName(name);
         apply(room, input);
         rooms.save(room);
-        activity.record(actor, "room.create", "room", room.getId(), "Thêm " + name + " cho " + school.getName());
+        activity.record(actor, "room.create", "room", room.getId(), "Thêm " + name + " cho " + school.name());
         return views(actor, List.of(room)).get(0);
     }
 
@@ -226,13 +226,13 @@ public class SiteService {
                 .orElseThrow(() -> AmsException.notFound("AMS_ROOM_NOT_FOUND", "Không tìm thấy phòng máy"));
     }
 
-    private EducationUnit requireSchool(Actor actor, String id) {
+    private EducationUnitView requireSchool(Actor actor, String id) {
         return schools.findByIdAndTenantId(id, actor.tenantId()).filter(SiteService::isSchool)
                 .orElseThrow(SiteService::schoolNotFound);
     }
 
-    private static boolean isSchool(EducationUnit u) {
-        return "school".equalsIgnoreCase(u.getType());
+    private static boolean isSchool(EducationUnitView u) {
+        return "school".equalsIgnoreCase(u.type());
     }
 
     private static AmsException schoolNotFound() {

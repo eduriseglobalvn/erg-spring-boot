@@ -4,7 +4,7 @@ import com.erg.ergspringboot.ams.AmsException;
 import com.erg.ergspringboot.ams.AmsViews.Task;
 import com.erg.ergspringboot.ams.persistence.AmsTask;
 import com.erg.ergspringboot.ams.persistence.AmsTaskRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -23,9 +23,9 @@ public class TaskService {
     private static final String[] STATUSES = {"todo", "doing", "done"};
 
     private final AmsTaskRepository tasks;
-    private final EducationUnitRepository schools;
+    private final EducationUnitDirectory schools;
 
-    TaskService(AmsTaskRepository tasks, EducationUnitRepository schools) {
+    TaskService(AmsTaskRepository tasks, EducationUnitDirectory schools) {
         this.tasks = tasks;
         this.schools = schools;
     }
@@ -33,7 +33,7 @@ public class TaskService {
     @Transactional(readOnly = true)
     public List<Task> list(Actor actor) {
         Map<String, String> names = new HashMap<>();
-        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> names.put(s.getId(), s.getName()));
+        schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> names.put(s.id(), s.name()));
         return tasks.findTop500ByTenantIdOrderByStatusDescDueAtAscCreatedAtDesc(actor.tenantId()).stream()
                 .sorted(Comparator.comparingInt((AmsTask t) -> rank(t.getStatus()))
                         .thenComparing(AmsTask::getDueAt, Comparator.nullsLast(Comparator.naturalOrder())))
@@ -48,7 +48,7 @@ public class TaskService {
         task.setStatus(Wire.of(status, STATUSES));
         tasks.save(task);
         String school = task.getSchoolId() == null ? null
-                : schools.findByIdAndTenantId(task.getSchoolId(), actor.tenantId()).map(s -> s.getName()).orElse(null);
+                : schools.findByIdAndTenantId(task.getSchoolId(), actor.tenantId()).map(s -> s.name()).orElse(null);
         return new Task(task.getId(), task.getKind(), task.getTitle(), school, task.getDueAt(), task.getStatus(), task.getRefId());
     }
 

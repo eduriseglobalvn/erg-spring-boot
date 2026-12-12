@@ -32,7 +32,7 @@ import com.erg.ergspringboot.crm.persistence.CrmSchoolActivity;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolContact;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDeal;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfile;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import com.erg.ergspringboot.users.EducationUnitView;
 import com.erg.ergspringboot.authorization.AuthorizationOperations;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.crm.persistence.CrmHandoverRepository;
@@ -40,7 +40,7 @@ import com.erg.ergspringboot.crm.persistence.CrmSchoolActivityRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolContactRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolDealRepository;
 import com.erg.ergspringboot.crm.persistence.CrmSchoolProfileRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Collection;
@@ -71,7 +71,7 @@ public class CrmWorkspaceService {
     private static final Set<String> FOLLOW_UP_TYPES = Set.of("call", "meeting", "proposal", "contract", "handover");
     static final String HANDOVER_APPROVE_PERMISSION = "crm.handover.approve";
 
-    private final EducationUnitRepository unitRepository;
+    private final EducationUnitDirectory unitRepository;
     private final CrmSchoolProfileRepository profileRepository;
     private final CrmSchoolContactRepository contactRepository;
     private final CrmSchoolDealRepository dealRepository;
@@ -81,7 +81,7 @@ public class CrmWorkspaceService {
     private final CrmHandoverChecklistVerifier checklistVerifier;
 
     public CrmWorkspaceService(
-            EducationUnitRepository unitRepository,
+            EducationUnitDirectory unitRepository,
             CrmSchoolProfileRepository profileRepository,
             CrmSchoolContactRepository contactRepository,
             CrmSchoolDealRepository dealRepository,
@@ -115,22 +115,22 @@ public class CrmWorkspaceService {
     public WorkspaceResponse workspace(UserAccessContext access, int page, int size, boolean openFollowUpsOnly) {
         PageRequest request = PageRequest.of(Math.max(0, page), Math.clamp(size, 1, MAX_WORKSPACE_SCHOOLS));
         List<String> scope = safe(access.managedEducationUnitIds());
-        Page<EducationUnit> unitPage = scope.contains("*")
+        Page<EducationUnitView> unitPage = scope.contains("*")
                 ? unitRepository.findPageByTenantIdOrderByNameAsc(access.tenantId(), request)
                 : scope.isEmpty()
                         ? Page.empty(request)
                         : unitRepository.findPageByTenantIdAndIdInOrderByNameAsc(access.tenantId(), scope, request);
         WorkspacePage pageInfo = new WorkspacePage(request.getPageNumber(), request.getPageSize(),
                 unitPage.getTotalElements(), unitPage.hasNext());
-        List<EducationUnit> units = unitPage.getContent();
-        List<String> schoolIds = units.stream().map(EducationUnit::getId).toList();
+        List<EducationUnitView> units = unitPage.getContent();
+        List<String> schoolIds = units.stream().map(EducationUnitView::id).toList();
         if (schoolIds.isEmpty()) {
             return new WorkspaceResponse(List.of(), List.of(), List.of(), List.of(), pageInfo);
         }
 
         String tenantId = access.tenantId();
         List<CrmSchoolProfile> profiles = profileRepository.findByTenantIdAndSchoolIdIn(tenantId, schoolIds);
-        Map<String, EducationUnit> unitsById = index(units, EducationUnit::getId);
+        Map<String, EducationUnitView> unitsById = index(units, EducationUnitView::id);
         Map<String, CrmSchoolContact> contactsBySchool = primaryContacts(tenantId, schoolIds);
         Map<String, CrmSchoolProfile> profilesBySchool = index(profiles, CrmSchoolProfile::getSchoolId);
 
@@ -157,7 +157,7 @@ public class CrmWorkspaceService {
     @Transactional
     public LeadResponse updateLeadStatus(UserAccessContext access, String leadId, UpdateLeadStatusRequest request) {
         CrmSchoolProfile profile = profile(access, leadId);
-        EducationUnit unit = accessGuard.requireSchool(access, profile.getSchoolId());
+        EducationUnitView unit = accessGuard.requireSchool(access, profile.getSchoolId());
         checkVersion(request.expectedVersion(), profile.getVersion());
         profile.setLeadStatus(enumValue(request.status(), LEAD_STATUSES, "lead status"));
         profile.setLastTouchAt(OffsetDateTime.now());
