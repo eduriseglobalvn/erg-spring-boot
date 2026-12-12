@@ -5,6 +5,7 @@ import com.erg.ergspringboot.auth.internal.login.LoginFailureEnforcementService;
 import com.erg.ergspringboot.auth.internal.credential.PasswordService;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -219,7 +220,7 @@ class AuthOperationsFlowTest {
     }
 
     @Test
-    void reusedPreviousRefreshTokenRevokesAccountSessionsAndEmitsHighSeverityEvent() {
+    void reusedPreviousRefreshTokenRevokesOnlyThatSessionAndEmitsHighSeverityEvent() {
         String stolenToken = "already-rotated-token";
         String stolenHash = tokenService.hashToken(stolenToken);
         AuthSession replayed = session("replayed", "user-1", "tenant-a");
@@ -227,16 +228,14 @@ class AuthOperationsFlowTest {
         AuthSession other = session("other", "user-1", "tenant-a");
         when(sessionRepository.lockByRefreshTokenHash(stolenHash)).thenReturn(Optional.empty());
         when(sessionRepository.findByPreviousRefreshTokenHash(stolenHash)).thenReturn(Optional.of(replayed));
-        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull("user-1", "tenant-a"))
-                .thenReturn(List.of(replayed, other));
 
         assertThrows(AuthFailure.InvalidToken.class, () -> authService.refresh(
                 new RefreshRequest(stolenToken, "attacker-device"),
                 new AuthClientContext("198.51.100.66", "Attacker", "attacker-device", null, "attacker-fp")));
 
         assertEquals("refresh_token_reuse", replayed.getRevokedReason());
-        assertEquals("refresh_token_reuse", other.getRevokedReason());
-        verify(sessionRepository).saveAll(List.of(replayed, other));
+        assertNull(other.getRevokedAt(), "the account's other devices stay signed in");
+        verify(sessionRepository).save(replayed);
         ArgumentCaptor<SecurityEvent> event = ArgumentCaptor.forClass(SecurityEvent.class);
         verify(securityEventRepository).save(event.capture());
         assertEquals("REFRESH_TOKEN_REUSE", event.getValue().getEventType());
@@ -257,15 +256,13 @@ class AuthOperationsFlowTest {
         when(sessionRepository.findByPreviousRefreshTokenHash(oldHash)).thenReturn(Optional.empty());
         when(refreshTokenHistoryRepository.findByTokenHash(oldHash)).thenReturn(Optional.of(history));
         when(sessionRepository.findBySessionIdAndTenantId("session-old", "tenant-a")).thenReturn(Optional.of(session));
-        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull("user-1", "tenant-a"))
-                .thenReturn(List.of(session));
 
         assertThrows(AuthFailure.InvalidToken.class, () -> authService.refresh(
                 new RefreshRequest(oldToken, "attacker"),
                 new AuthClientContext("198.51.100.9", "Attacker", "attacker", null, null)));
 
         assertEquals("refresh_token_reuse", session.getRevokedReason());
-        verify(sessionRepository).saveAll(List.of(session));
+        verify(sessionRepository).save(session);
     }
 
     @Test
@@ -297,7 +294,7 @@ class AuthOperationsFlowTest {
     }
 
     @Test
-    void justRotatedRefreshTokenRetriedAfterGraceStillRevokesAccountSessions() {
+    void justRotatedRefreshTokenRetriedAfterGraceStillRevokesThatSession() {
         String staleToken = "stale-rotated-token";
         String staleHash = tokenService.hashToken(staleToken);
         AuthSession session = session("session-1", "user-1", "tenant-a");
@@ -306,8 +303,6 @@ class AuthOperationsFlowTest {
         when(sessionRepository.lockByRefreshTokenHash(staleHash)).thenReturn(Optional.empty());
         when(sessionRepository.lockByPreviousRefreshTokenHash(staleHash)).thenReturn(Optional.of(session));
         when(sessionRepository.findByPreviousRefreshTokenHash(staleHash)).thenReturn(Optional.of(session));
-        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull("user-1", "tenant-a"))
-                .thenReturn(List.of(session));
 
         assertThrows(AuthFailure.InvalidToken.class, () -> authService.refresh(
                 new RefreshRequest(staleToken, "device-a"),
@@ -332,8 +327,6 @@ class AuthOperationsFlowTest {
         when(sessionRepository.findByPreviousRefreshTokenHash(oldHash)).thenReturn(Optional.empty());
         when(refreshTokenHistoryRepository.findByTokenHash(oldHash)).thenReturn(Optional.of(history));
         when(sessionRepository.findBySessionIdAndTenantId("session-1", "tenant-a")).thenReturn(Optional.of(session));
-        when(sessionRepository.findByUserIdAndTenantIdAndRevokedAtIsNull("user-1", "tenant-a"))
-                .thenReturn(List.of(session));
 
         assertThrows(AuthFailure.InvalidToken.class, () -> authService.refresh(
                 new RefreshRequest(oldToken, "device-a"),
