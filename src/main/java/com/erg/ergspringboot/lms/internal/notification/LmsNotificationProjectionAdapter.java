@@ -12,9 +12,16 @@ import java.util.List;
 import java.util.Map;
 import com.erg.ergspringboot.lms.persistence.AssignmentRecipientRepository;
 import com.erg.ergspringboot.lms.persistence.AssignmentRepository;
+import com.erg.ergspringboot.lms.persistence.ClassTeacherRepository;
+import com.erg.ergspringboot.lms.persistence.Classroom;
+import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
+import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
+import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,17 +32,26 @@ class LmsNotificationProjectionAdapter implements LmsNotificationProjection {
     private final AssignmentRecipientRepository recipients;
     private final StudentRepository students;
     private final AssignmentProgressCountRepository counts;
+    private final ClassroomRepository classrooms;
+    private final ClassTeacherRepository classTeachers;
+    private final EducationUnitRepository schools;
 
     LmsNotificationProjectionAdapter(
             AssignmentRepository assignments,
             AssignmentRecipientRepository recipients,
             StudentRepository students,
-            AssignmentProgressCountRepository counts
+            AssignmentProgressCountRepository counts,
+            ClassroomRepository classrooms,
+            ClassTeacherRepository classTeachers,
+            EducationUnitRepository schools
     ) {
         this.assignments = assignments;
         this.recipients = recipients;
         this.students = students;
         this.counts = counts;
+        this.classrooms = classrooms;
+        this.classTeachers = classTeachers;
+        this.schools = schools;
     }
 
     @Override
@@ -63,9 +79,30 @@ class LmsNotificationProjectionAdapter implements LmsNotificationProjection {
 
     @Override
     @Transactional(value = "postgresTransactionManager", readOnly = true)
-    public Optional<Submitter> submitter(String tenantId, String studentId) {
-        return students.findByTenantIdAndId(tenantId, studentId)
-                .map(student -> new Submitter(student.getFullName(), student.getAuthUserId()));
+    public Optional<Submitter> submitter(String tenantId, String studentId, String classId) {
+        return students.findByTenantIdAndId(tenantId, studentId).map(student -> {
+            Classroom classroom = classroom(tenantId, classId != null ? classId : student.getAcademicClassId());
+            String schoolName = classroom == null || classroom.getSchoolId() == null ? null
+                    : schools.findByIdAndTenantId(classroom.getSchoolId(), tenantId).map(EducationUnit::getName).orElse(null);
+            return new Submitter(student.getFullName(), student.getAuthUserId(),
+                    classroom == null ? classId : classroom.getId(), classroom == null ? null : classroom.getName(), schoolName);
+        });
+    }
+
+    @Override
+    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    public List<String> classManagers(String tenantId, String classId) {
+        Classroom classroom = classroom(tenantId, classId);
+        if (classroom == null) return List.of();
+        Set<String> managers = new LinkedHashSet<>();
+        if (classroom.getHomeroomTeacherId() != null) managers.add(classroom.getHomeroomTeacherId());
+        classTeachers.findByTenantIdAndAcademicClassIdIn(tenantId, List.of(classroom.getId()))
+                .forEach(link -> managers.add(link.getTeacherUserId()));
+        return List.copyOf(managers);
+    }
+
+    private Classroom classroom(String tenantId, String classId) {
+        return classId == null ? null : classrooms.findByTenantIdAndId(tenantId, classId).orElse(null);
     }
 
     @Override
