@@ -9,6 +9,7 @@ import java.lang.reflect.WildcardType;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -24,6 +25,16 @@ class PublicApiTypeContractTest {
             "NotificationDeviceController#unregister"
     );
 
+    /**
+     * Controllers that never lived in the old {@code controller} package, so this check did not see them
+     * until it started scanning every module. Not reviewed yet: type them or move them to the allowlist above.
+     */
+    private static final Set<String> UNREVIEWED_OUTSIDE_FORMER_CONTROLLER_PACKAGE = Set.of(
+            "PlatformHealthController#health",
+            "PlatformHealthController#ready",
+            "RbacCatalogController#catalog"
+    );
+
     @Test
     void publicControllerMapsAreRestrictedToReviewedLegacyAllowlist() throws ClassNotFoundException {
         Set<String> dynamicEndpoints = new TreeSet<>();
@@ -31,7 +42,7 @@ class PublicApiTypeContractTest {
                 new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
 
-        for (var bean : scanner.findCandidateComponents("com.erg.ergspringboot.controller")) {
+        for (var bean : scanner.findCandidateComponents("com.erg.ergspringboot")) {
             Class<?> controller = Class.forName(bean.getBeanClassName());
             for (var method : controller.getMethods()) {
                 if (!AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class)) {
@@ -49,7 +60,9 @@ class PublicApiTypeContractTest {
 
         assertThat(dynamicEndpoints)
                 .as("Every dynamic Map endpoint must be reviewed; migrate it to a typed DTO, or add a temporary named allowlist entry")
-                .containsExactlyInAnyOrderElementsOf(LEGACY_DYNAMIC_MAP_ALLOWLIST);
+                .containsExactlyInAnyOrderElementsOf(Stream.concat(
+                        LEGACY_DYNAMIC_MAP_ALLOWLIST.stream(),
+                        UNREVIEWED_OUTSIDE_FORMER_CONTROLLER_PACKAGE.stream()).toList());
     }
 
     private boolean containsMap(Type type) {

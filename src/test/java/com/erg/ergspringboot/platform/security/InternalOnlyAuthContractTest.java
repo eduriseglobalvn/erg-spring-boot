@@ -10,7 +10,7 @@ class InternalOnlyAuthContractTest {
 
     @Test
     void publicAuthSurfaceContainsOnlyInternalLoginAndSessionEndpoints() throws Exception {
-        String controller = read("src/main/java/com/erg/ergspringboot/controller/auth/AuthController.java");
+        String controller = read("src/main/java/com/erg/ergspringboot/auth/web/AuthController.java");
         String security = read("src/main/java/com/erg/ergspringboot/platform/security/SecurityConfig.java");
 
         assertThat(controller)

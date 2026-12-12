@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.erg.ergspringboot.learningoutcomes.authorization.LearningOutcomesIssueCertificate;
 import com.erg.ergspringboot.learningoutcomes.authorization.LearningOutcomesRead;
 import com.erg.ergspringboot.learningoutcomes.authorization.LearningOutcomesWrite;
-import com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController;
+import com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.lang.reflect.Method;

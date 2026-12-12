@@ -49,10 +49,10 @@ class TransportContractTest {
         );
         List<Path> offenders = new ArrayList<>();
         for (Path path : sourceFiles()) {
-            if (!path.toString().replace('\\', '/').contains("/controller/")) {
+            String source = read(path);
+            if (!source.contains("@RestController") && !source.contains("@Controller")) {
                 continue;
             }
-            String source = read(path);
             if (forbiddenFragments.stream().anyMatch(source::contains)) {
                 offenders.add(path);
             }

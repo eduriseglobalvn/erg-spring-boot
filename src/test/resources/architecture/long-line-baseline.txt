@@ -1,10 +1,12 @@
 # Main files that already had a line over 160 characters. May only shrink: remove a file once its long lines are wrapped.
 com/erg/ergspringboot/audit/capture/AuditOutboxWriter.java
+com/erg/ergspringboot/audit/web/AuditController.java
 com/erg/ergspringboot/authorization/catalog/PermissionCatalog.java
 com/erg/ergspringboot/authorization/internal/access/AuthorizationAccessQueryUseCase.java
 com/erg/ergspringboot/authorization/internal/assignment/AuthorizationDirectRoleUseCase.java
 com/erg/ergspringboot/authorization/internal/catalog/AuthorizationPermissionCatalogUseCase.java
 com/erg/ergspringboot/authorization/internal/roledefinition/AuthorizationRoleDefinitionUseCase.java
+com/erg/ergspringboot/authorization/web/AuthorizationController.java
 com/erg/ergspringboot/calendar/internal/command/CalendarCommandUseCase.java
 com/erg/ergspringboot/calendar/internal/readmodel/CalendarReadUseCase.java
 com/erg/ergspringboot/calendar/internal/readmodel/CalendarScheduleBatchQueryUseCase.java
@@ -12,10 +14,7 @@ com/erg/ergspringboot/calendar/internal/schedule/ScheduleReuseService.java
 com/erg/ergspringboot/calendar/persistence/CalendarEventRepository.java
 com/erg/ergspringboot/content/lifecycle/ContentLifecycleOperations.java
 com/erg/ergspringboot/content/lifecycle/authorization/ContentLifecycleTransition.java
-com/erg/ergspringboot/controller/audit/AuditController.java
-com/erg/ergspringboot/controller/authorization/AuthorizationController.java
 com/erg/ergspringboot/controller/lcms/LmsOperationalCommandController.java
-com/erg/ergspringboot/controller/organization/EducationUnitController.java
 com/erg/ergspringboot/curriculum/internal/impact/CurriculumImpactQueryUseCase.java
 com/erg/ergspringboot/curriculum/persistence/CurriculumLevelRepository.java
 com/erg/ergspringboot/curriculum/persistence/CurriculumTopicRepository.java
@@ -54,6 +53,7 @@ com/erg/ergspringboot/lms/internal/seed/QuestionBankDemoSeedContent.java
 com/erg/ergspringboot/lms/internal/seed/QuizDemoSeedContent.java
 com/erg/ergspringboot/lms/persistence/StudentRepository.java
 com/erg/ergspringboot/notifications/NotificationOperations.java
+com/erg/ergspringboot/organization/web/EducationUnitController.java
 com/erg/ergspringboot/platform/security/SecurityConfig.java
 com/erg/ergspringboot/school/internal/command/SchoolCommandService.java
 com/erg/ergspringboot/school/internal/seed/SchoolOperationsDemoSeedService.java

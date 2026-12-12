@@ -11,7 +11,7 @@ class EnterpriseAuthBoundaryContractTest {
     void enterpriseProfileDisablesLocalPasswordLogin() throws Exception {
         String yaml = Files.readString(Path.of("src/main/resources/application-enterprise-auth.yml"));
         String controller = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/auth/AuthController.java"));
+                "src/main/java/com/erg/ergspringboot/auth/web/AuthController.java"));
         assertThat(yaml).contains("local-login-enabled: false");
         assertThat(controller).contains("erg.auth.local-login-enabled");
     }

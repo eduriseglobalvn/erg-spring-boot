@@ -9,13 +9,13 @@ import org.junit.jupiter.api.Test;
 class CalendarAuthorizationPolicyContractTest {
 
     private static final Path REST = Path.of(
-            "src/main/java/com/erg/ergspringboot/controller/calendar/rest/CalendarRestController.java");
+            "src/main/java/com/erg/ergspringboot/calendar/web/rest/CalendarRestController.java");
     private static final Path LCMS_QUERY = Path.of(
-            "src/main/java/com/erg/ergspringboot/controller/calendar/graphql/CalendarLcmsQueryGraphQlController.java");
+            "src/main/java/com/erg/ergspringboot/calendar/web/graphql/CalendarLcmsQueryGraphQlController.java");
     private static final Path LMS_QUERY = Path.of(
-            "src/main/java/com/erg/ergspringboot/controller/calendar/graphql/CalendarLmsQueryGraphQlController.java");
+            "src/main/java/com/erg/ergspringboot/calendar/web/graphql/CalendarLmsQueryGraphQlController.java");
     private static final Path MUTATION = Path.of(
-            "src/main/java/com/erg/ergspringboot/controller/calendar/graphql/CalendarMutationGraphQlController.java");
+            "src/main/java/com/erg/ergspringboot/calendar/web/graphql/CalendarMutationGraphQlController.java");
 
     @Test
     void restAndGraphQlUseTheSameModuleOwnedTypedPolicies() throws Exception {

@@ -12,10 +12,10 @@ class DependencyDirectionArchTest {
     void migratedCalendarRestAdapterDoesNotReachPersistence() {
         JavaClasses classes = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPackages("com.erg.ergspringboot.controller.calendar");
+                .importPackages("com.erg.ergspringboot.calendar.web");
 
         noClasses()
-                .that().resideInAnyPackage("..controller.calendar..")
+                .that().resideInAnyPackage("..calendar.web..")
                 .should().dependOnClassesThat()
                 .resideInAnyPackage("..repository..", "..model..", "jakarta.persistence..")
                 .check(classes);
@@ -25,10 +25,10 @@ class DependencyDirectionArchTest {
     void migratedReportingRestAdapterDoesNotReachPersistence() {
         JavaClasses classes = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPackages("com.erg.ergspringboot.controller.reporting");
+                .importPackages("com.erg.ergspringboot.reporting.web");
 
         noClasses()
-                .that().resideInAnyPackage("..controller.reporting..")
+                .that().resideInAnyPackage("..reporting.web..")
                 .should().dependOnClassesThat()
                 .resideInAnyPackage("..repository..", "..model..", "jakarta.persistence..", "..service..")
                 .check(classes);

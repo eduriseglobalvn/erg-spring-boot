@@ -2,7 +2,7 @@ package com.erg.ergspringboot.lms;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.erg.ergspringboot.controller.lms.LmsAssignmentController;
+import com.erg.ergspringboot.lms.web.LmsAssignmentController;
 import org.junit.jupiter.api.Test;
 
 class LmsAssignmentBoundaryTest {

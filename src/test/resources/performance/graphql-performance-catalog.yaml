@@ -1,7 +1,7 @@
 ﻿version: 2
 fields:
   - coordinate: ElearningQuery.studentDashboard
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentDashboardGraphQlController.studentDashboard
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentDashboardGraphQlController.studentDashboard
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -17,7 +17,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: ElearningQuery.discussionFeed
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.discussionFeed
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.discussionFeed
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -33,7 +33,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-read-v1
   - coordinate: ElearningQuery.discussionComments
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.discussionComments
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.discussionComments
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -49,7 +49,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-read-v1
   - coordinate: Mutation.createStudentDiscussion
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.createStudentDiscussion
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.createStudentDiscussion
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -65,7 +65,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-write-v1
   - coordinate: Mutation.replyStudentDiscussion
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.replyStudentDiscussion
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.replyStudentDiscussion
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -81,7 +81,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-write-v1
   - coordinate: Mutation.setStudentDiscussionReaction
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.setStudentDiscussionReaction
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.setStudentDiscussionReaction
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -97,7 +97,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-write-v1
   - coordinate: Mutation.markStudentAnnouncementRead
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.markStudentAnnouncementRead
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.markStudentAnnouncementRead
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -113,7 +113,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-announcement-read-v1
   - coordinate: Mutation.markStudentQuestionThreadRead
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.markStudentQuestionThreadRead
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.markStudentQuestionThreadRead
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -129,7 +129,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-announcement-read-v1
   - coordinate: ElearningQuery.discussionModerationClasses
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.discussionModerationClasses
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.discussionModerationClasses
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -145,7 +145,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: ElearningQuery.discussionModerationFeed
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.discussionModerationFeed
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.discussionModerationFeed
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -161,7 +161,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: ElearningQuery.discussionModerationComments
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.discussionModerationComments
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.discussionModerationComments
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -177,7 +177,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.setStudentDiscussionHidden
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.setStudentDiscussionHidden
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.setStudentDiscussionHidden
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -193,7 +193,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.deleteStudentDiscussionItem
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.deleteStudentDiscussionItem
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.deleteStudentDiscussionItem
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -209,7 +209,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: ElearningQuery.studentClassLeaderboard
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.studentClassLeaderboard
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.studentClassLeaderboard
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -225,7 +225,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.leaderboardClasses
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.leaderboardClasses
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.leaderboardClasses
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -241,7 +241,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.classLeaderboard
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.classLeaderboard
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.classLeaderboard
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -257,7 +257,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.setClassLeaderboardEnabled
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.setClassLeaderboardEnabled
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.setClassLeaderboardEnabled
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -273,7 +273,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.setMyLeaderboardHidden
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.setMyLeaderboardHidden
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.setMyLeaderboardHidden
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -289,7 +289,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.myTier
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myTier
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.myTier
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -305,7 +305,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.myRank
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myRank
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.myRank
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -321,7 +321,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.myPet
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myPet
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.myPet
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -337,7 +337,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.myTheme
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myTheme
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.myTheme
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -353,7 +353,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.gradeRankBoard
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.gradeRankBoard
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.gradeRankBoard
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -369,7 +369,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.masterRankBoard
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.masterRankBoard
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.masterRankBoard
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -385,7 +385,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.assignmentXpPreview
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.assignmentXpPreview
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.assignmentXpPreview
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -401,7 +401,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.selfPracticeCatalog
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.selfPracticeCatalog
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.selfPracticeCatalog
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -417,7 +417,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.selfPracticePartQuestionIds
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.selfPracticePartQuestionIds
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.selfPracticePartQuestionIds
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -433,7 +433,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.selfPracticeTopics
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.selfPracticeTopics
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.selfPracticeTopics
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -449,7 +449,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.assignmentRankChanges
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.assignmentRankChanges
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.assignmentRankChanges
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -465,7 +465,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.classRanks
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.classRanks
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.classRanks
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -481,7 +481,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.tierTable
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.tierTable
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.tierTable
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -497,7 +497,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.myFrames
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myFrames
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.myFrames
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -513,7 +513,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.selectFrame
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.selectFrame
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.selectFrame
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -529,7 +529,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.acknowledgeTierPromotion
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.acknowledgeTierPromotion
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.acknowledgeTierPromotion
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -545,7 +545,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.acknowledgeRankMove
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.acknowledgeRankMove
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.acknowledgeRankMove
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -561,7 +561,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.choosePet
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.choosePet
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.choosePet
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -577,7 +577,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.feedPet
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.feedPet
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.feedPet
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -593,7 +593,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.setMyTheme
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.setMyTheme
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.setMyTheme
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -609,7 +609,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.runStudentTierUpdate
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.runStudentTierUpdate
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.runStudentTierUpdate
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -625,7 +625,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.setSelfPracticeTopicsVisible
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.setSelfPracticeTopicsVisible
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.setSelfPracticeTopicsVisible
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -817,7 +817,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LcmsQuery.teachingCalendarWorkspace
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarLcmsQueryGraphQlController.teachingCalendarWorkspace
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarLcmsQueryGraphQlController.teachingCalendarWorkspace
     auth: tenant-and-permission
     classification: persistent-read
     risk: high-cost-bounded-read
@@ -833,7 +833,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LcmsQuery.teachingScheduleBatch
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarLcmsQueryGraphQlController.teachingScheduleBatch
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarLcmsQueryGraphQlController.teachingScheduleBatch
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -849,7 +849,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LcmsQuery.teachingScheduleBatches
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarLcmsQueryGraphQlController.teachingScheduleBatches
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarLcmsQueryGraphQlController.teachingScheduleBatches
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -865,7 +865,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.assignmentProgressWorkspace
-    owner: com.erg.ergspringboot.controller.lms.graphql.LmsHomeworkWorkspaceGraphQlController.assignmentProgressWorkspace
+    owner: com.erg.ergspringboot.lms.web.graphql.LmsHomeworkWorkspaceGraphQlController.assignmentProgressWorkspace
     auth: tenant-and-permission
     classification: persistent-read
     risk: high-cost-bounded-read
@@ -881,7 +881,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.classWorkspace
-    owner: com.erg.ergspringboot.controller.lms.graphql.LmsClassWorkspaceGraphQlController.classWorkspace
+    owner: com.erg.ergspringboot.lms.web.graphql.LmsClassWorkspaceGraphQlController.classWorkspace
     auth: tenant-and-permission
     classification: persistent-read
     risk: high-cost-bounded-read
@@ -913,7 +913,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.learningResourceLibrary
-    owner: com.erg.ergspringboot.controller.lms.graphql.LmsLearningResourceGraphQlController.learningResourceLibrary
+    owner: com.erg.ergspringboot.lms.web.graphql.LmsLearningResourceGraphQlController.learningResourceLibrary
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -929,7 +929,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.myStudentCalendar
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarLmsQueryGraphQlController.myStudentCalendar
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarLmsQueryGraphQlController.myStudentCalendar
     auth: tenant-and-permission
     classification: persistent-read
     risk: high-cost-bounded-read
@@ -945,7 +945,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.myTeachingCalendar
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarLmsQueryGraphQlController.myTeachingCalendar
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarLmsQueryGraphQlController.myTeachingCalendar
     auth: tenant-and-permission
     classification: persistent-read
     risk: high-cost-bounded-read
@@ -961,7 +961,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.studentGroups
-    owner: com.erg.ergspringboot.controller.lms.graphql.LmsHomeworkWorkspaceGraphQlController.studentGroups
+    owner: com.erg.ergspringboot.lms.web.graphql.LmsHomeworkWorkspaceGraphQlController.studentGroups
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -977,7 +977,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.teacherHomeworkWorkspace
-    owner: com.erg.ergspringboot.controller.lms.graphql.LmsHomeworkWorkspaceGraphQlController.teacherHomeworkWorkspace
+    owner: com.erg.ergspringboot.lms.web.graphql.LmsHomeworkWorkspaceGraphQlController.teacherHomeworkWorkspace
     auth: tenant-and-permission
     classification: persistent-read
     risk: high-cost-bounded-read
@@ -1009,7 +1009,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-calendar-write-v1
   - coordinate: Mutation.createRoom
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarMutationGraphQlController.createRoom
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarMutationGraphQlController.createRoom
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1025,7 +1025,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-calendar-write-v1
   - coordinate: Mutation.createTeachingSchedule
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarMutationGraphQlController.createTeachingSchedule
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarMutationGraphQlController.createTeachingSchedule
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1041,7 +1041,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-calendar-write-v1
   - coordinate: Mutation.deleteTeacherSchedule
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarMutationGraphQlController.deleteTeacherSchedule
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarMutationGraphQlController.deleteTeacherSchedule
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1057,7 +1057,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-calendar-write-v1
   - coordinate: Mutation.deleteTeachingScheduleEvent
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarMutationGraphQlController.deleteTeachingScheduleEvent
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarMutationGraphQlController.deleteTeachingScheduleEvent
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1073,7 +1073,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-calendar-write-v1
   - coordinate: Mutation.previewTeachingSchedule
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarMutationGraphQlController.previewTeachingSchedule
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarMutationGraphQlController.previewTeachingSchedule
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1105,7 +1105,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-calendar-write-v1
   - coordinate: Mutation.updateTeachingScheduleEvent
-    owner: com.erg.ergspringboot.controller.calendar.graphql.CalendarMutationGraphQlController.updateTeachingScheduleEvent
+    owner: com.erg.ergspringboot.calendar.web.graphql.CalendarMutationGraphQlController.updateTeachingScheduleEvent
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1121,7 +1121,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-calendar-write-v1
   - coordinate: Query.crm
-    owner: com.erg.ergspringboot.controller.platform.graphql.GraphQlShellController.crm
+    owner: com.erg.ergspringboot.platform.graphql.GraphQlShellController.crm
     auth: authenticated
     classification: framework
     risk: framework-shell
@@ -1137,7 +1137,7 @@ fields:
     cold-warm-scenario: authenticated-shell
     fixture-id: graphql-shell-v1
   - coordinate: Query.elearning
-    owner: com.erg.ergspringboot.controller.platform.graphql.GraphQlShellController.elearning
+    owner: com.erg.ergspringboot.platform.graphql.GraphQlShellController.elearning
     auth: authenticated
     classification: framework
     risk: framework-shell
@@ -1153,7 +1153,7 @@ fields:
     cold-warm-scenario: authenticated-shell
     fixture-id: graphql-shell-v1
   - coordinate: Query.lcms
-    owner: com.erg.ergspringboot.controller.platform.graphql.GraphQlShellController.lcms
+    owner: com.erg.ergspringboot.platform.graphql.GraphQlShellController.lcms
     auth: authenticated
     classification: framework
     risk: framework-shell
@@ -1169,7 +1169,7 @@ fields:
     cold-warm-scenario: authenticated-shell
     fixture-id: graphql-shell-v1
   - coordinate: Query.lms
-    owner: com.erg.ergspringboot.controller.platform.graphql.GraphQlShellController.lms
+    owner: com.erg.ergspringboot.platform.graphql.GraphQlShellController.lms
     auth: authenticated
     classification: framework
     risk: framework-shell
@@ -1474,7 +1474,7 @@ fields:
     fixture-id: graphql-lms-gradebook-write-v1
 
   - coordinate: LmsQuery.learningOutcomes
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.learningOutcomes
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.learningOutcomes
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -1490,7 +1490,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-learning-outcomes-read-v1
   - coordinate: LmsQuery.learningOutcomePath
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.learningOutcomePath
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.learningOutcomePath
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -1506,7 +1506,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-learning-outcomes-read-v1
   - coordinate: LmsQuery.verifyOutcomeCertificate
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.verifyOutcomeCertificate
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.verifyOutcomeCertificate
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -1522,7 +1522,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-learning-outcomes-verify-v1
   - coordinate: Mutation.createLearningPath
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.createLearningPath
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.createLearningPath
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1538,7 +1538,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-learning-outcomes-write-v1
   - coordinate: Mutation.publishLearningPath
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.publishLearningPath
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.publishLearningPath
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1554,7 +1554,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-learning-outcomes-write-v1
   - coordinate: Mutation.addLearningPathNode
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.addLearningPathNode
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.addLearningPathNode
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1570,7 +1570,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-learning-outcomes-write-v1
   - coordinate: Mutation.createCompetency
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.createCompetency
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.createCompetency
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1586,7 +1586,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-learning-outcomes-write-v1
   - coordinate: Mutation.recordCompetencyAttainment
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.recordCompetencyAttainment
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.recordCompetencyAttainment
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1602,7 +1602,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-learning-outcomes-write-v1
   - coordinate: Mutation.evaluateLearningPathCompletion
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.evaluateLearningPathCompletion
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.evaluateLearningPathCompletion
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1618,7 +1618,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-learning-outcomes-write-v1
   - coordinate: Mutation.issueOutcomeCertificate
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.issueOutcomeCertificate
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.issueOutcomeCertificate
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1634,7 +1634,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-learning-outcomes-write-v1
   - coordinate: Mutation.revokeOutcomeCertificate
-    owner: com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesGraphQlController.revokeOutcomeCertificate
+    owner: com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesGraphQlController.revokeOutcomeCertificate
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1650,7 +1650,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-learning-outcomes-write-v1
   - coordinate: ElearningQuery.myQuestionThreads
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myQuestionThreads
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.myQuestionThreads
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -1666,7 +1666,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: ElearningQuery.questionThread
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.questionThread
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.questionThread
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -1682,7 +1682,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: ElearningQuery.teacherQuestionThreads
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.teacherQuestionThreads
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.teacherQuestionThreads
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -1698,7 +1698,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: ElearningQuery.teacherQuestionThread
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.teacherQuestionThread
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.teacherQuestionThread
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -1714,7 +1714,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.followStudentDiscussion
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.followStudentDiscussion
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.followStudentDiscussion
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1730,7 +1730,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.setStudentDiscussionPinned
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.setStudentDiscussionPinned
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.setStudentDiscussionPinned
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -1746,7 +1746,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.acceptStudentDiscussionReply
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.acceptStudentDiscussionReply
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.acceptStudentDiscussionReply
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -1762,7 +1762,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.replyStudentDiscussionAsTeacher
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.replyStudentDiscussionAsTeacher
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.replyStudentDiscussionAsTeacher
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write
@@ -1778,7 +1778,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.askTeacherAboutQuestion
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.askTeacherAboutQuestion
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.askTeacherAboutQuestion
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1794,7 +1794,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.sendQuestionThreadMessage
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.sendQuestionThreadMessage
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.sendQuestionThreadMessage
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -1810,7 +1810,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-student-discussion-moderation-v1
   - coordinate: Mutation.answerQuestionThread
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.answerQuestionThread
+    owner: com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController.answerQuestionThread
     auth: tenant-user-class-permission
     classification: persistent-write
     risk: bounded-write

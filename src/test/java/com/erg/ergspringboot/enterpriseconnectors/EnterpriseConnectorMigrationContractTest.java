@@ -3,7 +3,7 @@ package com.erg.ergspringboot.enterpriseconnectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.erg.ergspringboot.config.persistence.JpaRegistrationCatalog;
-import com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController;
+import com.erg.ergspringboot.enterpriseconnectors.web.EnterpriseConnectorController;
 import com.erg.ergspringboot.enterpriseconnectors.authorization.EnterpriseConnectorsRead;
 import com.erg.ergspringboot.enterpriseconnectors.authorization.EnterpriseConnectorsSync;
 import com.erg.ergspringboot.enterpriseconnectors.authorization.EnterpriseConnectorsWrite;

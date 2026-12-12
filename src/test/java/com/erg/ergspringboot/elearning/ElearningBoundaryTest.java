@@ -2,8 +2,8 @@ package com.erg.ergspringboot.elearning;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.erg.ergspringboot.controller.elearning.graphql.StudentDashboardGraphQlController;
-import com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController;
+import com.erg.ergspringboot.elearning.web.graphql.StudentDashboardGraphQlController;
+import com.erg.ergspringboot.elearning.web.graphql.StudentEngagementGraphQlController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;

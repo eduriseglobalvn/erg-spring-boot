@@ -3,7 +3,7 @@ package com.erg.ergspringboot.learningstandards;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.erg.ergspringboot.config.persistence.JpaRegistrationCatalog;
-import com.erg.ergspringboot.controller.learningstandards.LearningStandardsController;
+import com.erg.ergspringboot.learningstandards.web.LearningStandardsController;
 import com.erg.ergspringboot.learningstandards.authorization.LearningStandardsLaunch;
 import com.erg.ergspringboot.learningstandards.authorization.LearningStandardsRead;
 import com.erg.ergspringboot.learningstandards.authorization.LearningStandardsWrite;

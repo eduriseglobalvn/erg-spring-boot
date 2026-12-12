@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.erg.ergspringboot.authorization.AuthorizationOperations;
 import com.erg.ergspringboot.authorization.authorization.UsersActivityRead;
 import com.erg.ergspringboot.authorization.authorization.UsersRead;
-import com.erg.ergspringboot.controller.authorization.AuthorizationController;
+import com.erg.ergspringboot.authorization.web.AuthorizationController;
 import com.erg.ergspringboot.controller.users.AdminEmployeeController;
 import java.lang.reflect.Method;
 import java.nio.file.Files;

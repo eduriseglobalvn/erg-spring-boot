@@ -11,7 +11,7 @@ class ContentLifecycleAuthorizationPolicyContractTest {
     @Test
     void controllerUsesModuleOwnedTypedLifecyclePolicy() throws Exception {
         String controller = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/content/ContentLifecycleController.java"));
+                "src/main/java/com/erg/ergspringboot/content/web/ContentLifecycleController.java"));
         String policy = Files.readString(Path.of(
                 "src/main/java/com/erg/ergspringboot/content/lifecycle/authorization/ContentLifecycleTransition.java"));
         assertThat(controller).contains("@ContentLifecycleTransition").doesNotContain("@PreAuthorize(");

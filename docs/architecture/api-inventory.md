@@ -34,33 +34,32 @@ that the declared count is exact, and that all GraphQL fields are owned below.
 | Controller prefix | Module owner | Default status | Authentication / tenant policy |
 |---|---|---|---|
 | `com.erg.ergspringboot.controller.ai` | `platform-ai` | `prototype` | authenticated; tenant-scoped; replace Map payloads before production |
-| `com.erg.ergspringboot.controller.auth` | `auth` | `canonical` | login/refresh exact public exceptions; session routes authenticated |
-| `com.erg.ergspringboot.controller.audit` | `audit` | `canonical` | authenticated + audit.read/export; tenant/scope bounded |
-| `com.erg.ergspringboot.controller.authorization` | `authorization` | `canonical` | authenticated + permission; tenant/education-unit scope |
-| `com.erg.ergspringboot.controller.bot` | `platform-webhook` | `canonical` | exact provider verification; durable enqueue; no blanket public access |
-| `com.erg.ergspringboot.controller.calendar` | `calendar` | `canonical` | authenticated + calendar permission; tenant/class scope |
+| `com.erg.ergspringboot.auth.web` | `auth` | `canonical` | login/refresh exact public exceptions; session routes authenticated (session owner or admin) |
+| `com.erg.ergspringboot.audit.web` | `audit` | `canonical` | authenticated + audit.read/export; tenant/scope bounded |
+| `com.erg.ergspringboot.authorization.web` | `authorization` | `canonical` | authenticated + permission; tenant/education-unit scope |
+| `com.erg.ergspringboot.platform.webhook` | `platform-webhook` | `canonical` | exact provider verification; durable enqueue; no blanket public access |
+| `com.erg.ergspringboot.calendar.web` | `calendar` | `canonical` | authenticated + calendar permission; tenant/class scope |
 | `com.erg.ergspringboot.controller.catalog` | `learningcontent` | `legacy` | authenticated for writes; tenant-scoped; prototype rows disabled in production |
-| `com.erg.ergspringboot.controller.content` | `learningcontent` | `canonical` | authenticated + lifecycle permission; tenant/resource scope |
+| `com.erg.ergspringboot.content.web` | `learningcontent` | `canonical` | authenticated + lifecycle permission; tenant/resource scope |
 | `com.erg.ergspringboot.controller.cms` | `learningcontent` | `legacy` | authenticated for writes; typed DTO migration required |
 | `com.erg.ergspringboot.controller.crawler` | `platform-crawler` | `prototype` | authenticated; process-local stubs disabled in production |
-| `com.erg.ergspringboot.controller.crm` | `crm` | `canonical` | authenticated + CRM permission; tenant-scoped |
-| `com.erg.ergspringboot.controller.curriculum` | `curriculum` | `canonical` | authenticated + curriculum permission; canonical prefix is `/api/v1/curriculum` |
+| `com.erg.ergspringboot.crm.web` | `crm` | `canonical` | authenticated + CRM permission; tenant-scoped |
+| `com.erg.ergspringboot.curriculum.web` | `curriculum` | `canonical` | authenticated + curriculum permission; canonical prefix is `/api/v1/curriculum` |
 | `com.erg.ergspringboot.controller.documents` | `documents` | `canonical` | authenticated + document permission; tenant ownership required |
 | `com.erg.ergspringboot.controller.engagement` | `crm` | `canonical` | public read only where explicitly configured; mutations authenticated and tenant-scoped |
 | `com.erg.ergspringboot.controller.lcms` | `lcms` | `canonical` | authenticated + authoring permission; tenant/school scope |
-| `com.erg.ergspringboot.controller.learningcontent` | `learningcontent` | `canonical` | authenticated + content permission; `/api` aliases remain under deprecation policy |
-| `com.erg.ergspringboot.controller.learningoutcomes` | `learningoutcomes` | `canonical` | authenticated + learning.outcomes policy; tenant/education-unit/class scope; idempotency on mutations |
-| `com.erg.ergspringboot.controller.learningstandards` | `learningstandards` | `canonical` | authenticated + learning.standards policy; tenant-scoped package/LTI/xAPI metadata; idempotency on mutations; provider I/O stays behind adapters |
-| `com.erg.ergspringboot.controller.enterpriseconnectors` | `enterpriseconnectors` | `canonical` | authenticated + enterprise.connectors policy; tenant-scoped provider metadata and bounded run records; provider secrets/payloads stay behind adapters |
-| `com.erg.ergspringboot.controller.lms` | `lms` | `canonical` | authenticated + LMS permission; tenant/class/attempt scope |
-| `com.erg.ergspringboot.controller.notifications` | `notifications` | `canonical` | authenticated except exact provider/admin policies; tenant ownership |
+| `com.erg.ergspringboot.learningcontent.web` | `learningcontent` | `canonical` | authenticated + content permission; `/api` aliases remain under deprecation policy |
+| `com.erg.ergspringboot.learningoutcomes.web` | `learningoutcomes` | `canonical` | authenticated + learning.outcomes policy; tenant/education-unit/class scope; idempotency on mutations |
+| `com.erg.ergspringboot.learningstandards.web` | `learningstandards` | `canonical` | authenticated + learning.standards policy; tenant-scoped package/LTI/xAPI metadata; idempotency on mutations; provider I/O stays behind adapters |
+| `com.erg.ergspringboot.enterpriseconnectors.web` | `enterpriseconnectors` | `canonical` | authenticated + enterprise.connectors policy; tenant-scoped provider metadata and bounded run records; provider secrets/payloads stay behind adapters |
+| `com.erg.ergspringboot.lms.web` | `lms` | `canonical` | authenticated + LMS permission; tenant/class/attempt scope |
+| `com.erg.ergspringboot.notifications.web` | `notifications` | `canonical` | authenticated except exact provider/admin policies; tenant ownership |
 | `com.erg.ergspringboot.controller.operations` | `platform-operations` | `prototype` | admin-only; process-local rows disabled in production |
-| `com.erg.ergspringboot.controller.organization` | `organization` | `canonical` | authenticated + organization permission; tenant scope |
-| `com.erg.ergspringboot.controller.platform` | `platform` | `canonical` | management network/admin only; never public Internet |
-| `com.erg.ergspringboot.controller.profiles` | `users` | `canonical` | authenticated; user/tenant ownership |
-| `com.erg.ergspringboot.controller.reporting` | `reporting` | `canonical` | authenticated + report permission; tenant/class scope |
+| `com.erg.ergspringboot.organization.web` | `organization` | `canonical` | authenticated + organization permission; tenant scope |
+| `com.erg.ergspringboot.platform.graphql` | `platform` | `canonical` | management network/admin only; never public Internet |
+| `com.erg.ergspringboot.users.web` | `users` | `canonical` | authenticated; user/tenant ownership |
+| `com.erg.ergspringboot.reporting.web` | `reporting` | `canonical` | authenticated + report permission; tenant/class scope |
 | `com.erg.ergspringboot.controller.seo` | `learningcontent` | `legacy` | public read only by exact matcher; writes authenticated |
-| `com.erg.ergspringboot.controller.sessions` | `auth` | `canonical` | authenticated; session owner or admin |
 | `com.erg.ergspringboot.controller.trending` | `platform-trending` | `prototype` | authenticated/admin; process-local state disabled in production |
 | `com.erg.ergspringboot.controller.users` | `users` | `canonical` | authenticated; tenant and scoped-role policy |
 | `com.erg.ergspringboot.timekeeping.web` | `timekeeping` | `canonical` | authenticated + timekeeping.self/approve/manage; tenant/school scope; server clock only; idempotency on punches |

@@ -6,7 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.erg.ergspringboot.controller.sessions.SessionController;
+import com.erg.ergspringboot.auth.web.SessionController;
 import com.erg.ergspringboot.exception.UnauthorizedException;
 import com.erg.ergspringboot.auth.SessionService;
 import java.util.List;
@@ -362,7 +362,7 @@ class SecurityHardeningTest {
         String securitySource = Files.readString(Path.of(
                 "src/main/java/com/erg/ergspringboot/platform/security/SecurityConfig.java"));
         String graphQlSource = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/lms/graphql/LmsHomeworkWorkspaceGraphQlController.java"));
+                "src/main/java/com/erg/ergspringboot/lms/web/graphql/LmsHomeworkWorkspaceGraphQlController.java"));
         String lcmsGraphQlSource = Files.readString(Path.of(
                 "src/main/java/com/erg/ergspringboot/controller/lcms/graphql/LcmsWorkspaceGraphQlController.java"));
         String lmsPolicySource;
@@ -472,8 +472,8 @@ class SecurityHardeningTest {
     void authenticatedBusinessTenantResolversNeverFallbackToErg() throws Exception {
         List<Path> roots = List.of(
                 Path.of("src/main/java/com/erg/ergspringboot/platform/graphql"),
-                Path.of("src/main/java/com/erg/ergspringboot/controller/calendar/rest"),
-                Path.of("src/main/java/com/erg/ergspringboot/controller/sessions"),
+                Path.of("src/main/java/com/erg/ergspringboot/calendar/web/rest"),
+                Path.of("src/main/java/com/erg/ergspringboot/auth/web"),
                 Path.of("src/main/java/com/erg/ergspringboot/lms/internal"));
         List<Path> offenders = new ArrayList<>();
         for (Path root : roots) {

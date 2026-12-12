@@ -4,7 +4,7 @@ profiles:
 rest:
   route-count: 343
   routes:
-    - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
+    - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.learningcontent.web.LearningContentController.deleteContentItem
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -12,7 +12,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/curriculum/levels/{id} => com.erg.ergspringboot.controller.curriculum.CurriculumController.hardDeleteLevel
+    - route: DELETE /api/v1/curriculum/levels/{id} => com.erg.ergspringboot.curriculum.web.CurriculumController.hardDeleteLevel
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -20,7 +20,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/curriculum/subjects/{id} => com.erg.ergspringboot.controller.curriculum.CurriculumController.hardDeleteSubject
+    - route: DELETE /api/v1/curriculum/subjects/{id} => com.erg.ergspringboot.curriculum.web.CurriculumController.hardDeleteSubject
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -28,7 +28,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/curriculum/topics/{id} => com.erg.ergspringboot.controller.curriculum.CurriculumController.hardDeleteTopic
+    - route: DELETE /api/v1/curriculum/topics/{id} => com.erg.ergspringboot.curriculum.web.CurriculumController.hardDeleteTopic
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -36,7 +36,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/curriculum/topics/{topicId}/content-items/{placementId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.removePlacement
+    - route: DELETE /api/curriculum/topics/{topicId}/content-items/{placementId} => com.erg.ergspringboot.learningcontent.web.LearningContentController.removePlacement
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -44,7 +44,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/calendar/events/{eventId} => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.deleteEvent
+    - route: DELETE /api/v1/calendar/events/{eventId} => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.deleteEvent
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -76,7 +76,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/lms/assignments/{assignmentId} => com.erg.ergspringboot.controller.lms.LmsAssignmentController.delete
+    - route: DELETE /api/v1/lms/assignments/{assignmentId} => com.erg.ergspringboot.lms.web.LmsAssignmentController.delete
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -84,7 +84,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/lms/student-groups/{groupId} => com.erg.ergspringboot.controller.lms.LmsAssignmentController.deleteGroup
+    - route: DELETE /api/v1/lms/student-groups/{groupId} => com.erg.ergspringboot.lms.web.LmsAssignmentController.deleteGroup
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -92,7 +92,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/notification-devices/{deviceId} => com.erg.ergspringboot.controller.notifications.NotificationDeviceController.revoke
+    - route: DELETE /api/v1/notification-devices/{deviceId} => com.erg.ergspringboot.notifications.web.NotificationDeviceController.revoke
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -100,7 +100,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/notifications/{id} => com.erg.ergspringboot.controller.notifications.NotificationController.archive
+    - route: DELETE /api/v1/notifications/{id} => com.erg.ergspringboot.notifications.web.NotificationController.archive
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -108,7 +108,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/profiles/{userId} => com.erg.ergspringboot.controller.profiles.ProfileController.deleteProfile
+    - route: DELETE /api/v1/profiles/{userId} => com.erg.ergspringboot.users.web.ProfileController.deleteProfile
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -180,7 +180,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: DELETE /api/v1/users/{userId}/role-assignments/{assignmentId} => com.erg.ergspringboot.controller.authorization.AuthorizationController.revokeScopedRole
+    - route: DELETE /api/v1/users/{userId}/role-assignments/{assignmentId} => com.erg.ergspringboot.authorization.web.AuthorizationController.revokeScopedRole
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -188,7 +188,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: DELETE /api/v1/users/{userId}/roles/{roleId} => com.erg.ergspringboot.controller.authorization.AuthorizationController.removeRole
+    - route: DELETE /api/v1/users/{userId}/roles/{roleId} => com.erg.ergspringboot.authorization.web.AuthorizationController.removeRole
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -196,7 +196,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/curriculum/levels/{id}/impact => com.erg.ergspringboot.controller.curriculum.CurriculumController.levelImpact
+    - route: GET /api/v1/curriculum/levels/{id}/impact => com.erg.ergspringboot.curriculum.web.CurriculumController.levelImpact
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -204,7 +204,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/curriculum/class-subjects => com.erg.ergspringboot.controller.curriculum.CurriculumController.classSubjects
+    - route: GET /api/v1/curriculum/class-subjects => com.erg.ergspringboot.curriculum.web.CurriculumController.classSubjects
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -212,7 +212,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/curriculum/program => com.erg.ergspringboot.controller.curriculum.CurriculumController.program
+    - route: GET /api/v1/curriculum/program => com.erg.ergspringboot.curriculum.web.CurriculumController.program
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -220,7 +220,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/curriculum/subjects/{id}/impact => com.erg.ergspringboot.controller.curriculum.CurriculumController.subjectImpact
+    - route: GET /api/v1/curriculum/subjects/{id}/impact => com.erg.ergspringboot.curriculum.web.CurriculumController.subjectImpact
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -228,7 +228,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/curriculum/teaching-plan => com.erg.ergspringboot.controller.curriculum.CurriculumController.teachingPlan
+    - route: GET /api/v1/curriculum/teaching-plan => com.erg.ergspringboot.curriculum.web.CurriculumController.teachingPlan
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -236,7 +236,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/curriculum/topics/{id}/impact => com.erg.ergspringboot.controller.curriculum.CurriculumController.topicImpact
+    - route: GET /api/v1/curriculum/topics/{id}/impact => com.erg.ergspringboot.curriculum.web.CurriculumController.topicImpact
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -244,7 +244,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/curriculum/tree => com.erg.ergspringboot.controller.curriculum.CurriculumController.tree
+    - route: GET /api/v1/curriculum/tree => com.erg.ergspringboot.curriculum.web.CurriculumController.tree
       classification: persistent-read
       statement-budget: 3
       row-budget: 1500
@@ -252,7 +252,7 @@ rest:
       state-owner: postgresql
       cache-policy: post-commit-tenant-generation-ttl-900
       pagination-policy: bounded-500-per-node-type
-    - route: GET /api/v1/admin/notifications/stats => com.erg.ergspringboot.controller.notifications.NotificationAdminController.stats
+    - route: GET /api/v1/admin/notifications/stats => com.erg.ergspringboot.notifications.web.NotificationAdminController.stats
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -308,7 +308,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/audit/events => com.erg.ergspringboot.controller.audit.AuditController.events
+    - route: GET /api/v1/audit/events => com.erg.ergspringboot.audit.web.AuditController.events
       classification: persistent-read
       statement-budget: 8
       row-budget: 1000
@@ -316,7 +316,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/audit/export => com.erg.ergspringboot.controller.audit.AuditController.export
+    - route: GET /api/v1/audit/export => com.erg.ergspringboot.audit.web.AuditController.export
       classification: persistent-read
       statement-budget: 10
       row-budget: 1000
@@ -324,7 +324,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/learning-outcomes/competencies/{competencyId} => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.competency
+    - route: GET /api/v1/learning-outcomes/competencies/{competencyId} => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.competency
       classification: persistent-read
       statement-budget: 6
       row-budget: 100
@@ -332,7 +332,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
-    - route: GET /api/v1/learning-outcomes/competencies => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.competencies
+    - route: GET /api/v1/learning-outcomes/competencies => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.competencies
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -340,7 +340,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/learning-outcomes/learners/{learnerId}/attainments => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.attainments
+    - route: GET /api/v1/learning-outcomes/learners/{learnerId}/attainments => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.attainments
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -348,7 +348,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/learning-outcomes/learners/{learnerId}/certificates => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.certificates
+    - route: GET /api/v1/learning-outcomes/learners/{learnerId}/certificates => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.certificates
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -356,7 +356,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/learning-outcomes/learners/{learnerId}/completions => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.completions
+    - route: GET /api/v1/learning-outcomes/learners/{learnerId}/completions => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.completions
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -364,7 +364,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/learning-outcomes/paths => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.paths
+    - route: GET /api/v1/learning-outcomes/paths => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.paths
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -372,7 +372,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/learning-outcomes/paths/{pathId} => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.path
+    - route: GET /api/v1/learning-outcomes/paths/{pathId} => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.path
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -380,7 +380,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/learning-outcomes/certificates/verify/{verificationId} => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.verifyCertificate
+    - route: GET /api/v1/learning-outcomes/certificates/verify/{verificationId} => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.verifyCertificate
       classification: persistent-read
       statement-budget: 6
       row-budget: 100
@@ -388,7 +388,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
-    - route: GET /api/v1/lms/quizzes/{quizId}/students/page => com.erg.ergspringboot.controller.lms.LmsController.quizStudentsPage
+    - route: GET /api/v1/lms/quizzes/{quizId}/students/page => com.erg.ergspringboot.lms.web.LmsController.quizStudentsPage
       classification: persistent-read
       statement-budget: 8
       row-budget: 200
@@ -604,7 +604,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
-    - route: POST /api/v1/learning-outcomes/attainments => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.recordAttainment
+    - route: POST /api/v1/learning-outcomes/attainments => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.recordAttainment
       classification: persistent-write
       statement-budget: 12
       row-budget: 100
@@ -612,7 +612,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-outcomes/certificates => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.issueCertificate
+    - route: POST /api/v1/learning-outcomes/certificates => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.issueCertificate
       classification: persistent-write
       statement-budget: 14
       row-budget: 100
@@ -620,7 +620,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-outcomes/certificates/{certificateId}/revoke => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.revokeCertificate
+    - route: POST /api/v1/learning-outcomes/certificates/{certificateId}/revoke => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.revokeCertificate
       classification: persistent-write
       statement-budget: 14
       row-budget: 100
@@ -628,7 +628,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-outcomes/competencies => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.createCompetency
+    - route: POST /api/v1/learning-outcomes/competencies => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.createCompetency
       classification: persistent-write
       statement-budget: 12
       row-budget: 100
@@ -636,7 +636,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-outcomes/paths => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.createPath
+    - route: POST /api/v1/learning-outcomes/paths => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.createPath
       classification: persistent-write
       statement-budget: 14
       row-budget: 100
@@ -644,7 +644,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-outcomes/paths/{pathId}/nodes => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.addNode
+    - route: POST /api/v1/learning-outcomes/paths/{pathId}/nodes => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.addNode
       classification: persistent-write
       statement-budget: 16
       row-budget: 100
@@ -652,7 +652,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-outcomes/paths/{pathId}/completion => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.evaluateCompletion
+    - route: POST /api/v1/learning-outcomes/paths/{pathId}/completion => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.evaluateCompletion
       classification: persistent-write
       statement-budget: 18
       row-budget: 100
@@ -660,7 +660,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-outcomes/paths/{pathId}/publish => com.erg.ergspringboot.controller.learningoutcomes.LearningOutcomesController.publishPath
+    - route: POST /api/v1/learning-outcomes/paths/{pathId}/publish => com.erg.ergspringboot.learningoutcomes.web.LearningOutcomesController.publishPath
       classification: persistent-write
       statement-budget: 16
       row-budget: 100
@@ -668,7 +668,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: GET /api/v1/learning-standards/packages => com.erg.ergspringboot.controller.learningstandards.LearningStandardsController.packages
+    - route: GET /api/v1/learning-standards/packages => com.erg.ergspringboot.learningstandards.web.LearningStandardsController.packages
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -676,7 +676,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/learning-standards/packages/{packageId} => com.erg.ergspringboot.controller.learningstandards.LearningStandardsController.packageById
+    - route: GET /api/v1/learning-standards/packages/{packageId} => com.erg.ergspringboot.learningstandards.web.LearningStandardsController.packageById
       classification: persistent-read
       statement-budget: 6
       row-budget: 1
@@ -684,7 +684,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
-    - route: GET /api/v1/learning-standards/packages/{packageId}/launch => com.erg.ergspringboot.controller.learningstandards.LearningStandardsController.launchPackage
+    - route: GET /api/v1/learning-standards/packages/{packageId}/launch => com.erg.ergspringboot.learningstandards.web.LearningStandardsController.launchPackage
       classification: persistent-read
       statement-budget: 6
       row-budget: 1
@@ -692,7 +692,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
-    - route: POST /api/v1/learning-standards/lti/registrations => com.erg.ergspringboot.controller.learningstandards.LearningStandardsController.createLtiRegistration
+    - route: POST /api/v1/learning-standards/lti/registrations => com.erg.ergspringboot.learningstandards.web.LearningStandardsController.createLtiRegistration
       classification: persistent-write
       statement-budget: 12
       row-budget: 1
@@ -700,7 +700,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-standards/lti/registrations/{registrationId}/launch => com.erg.ergspringboot.controller.learningstandards.LearningStandardsController.launchLti
+    - route: POST /api/v1/learning-standards/lti/registrations/{registrationId}/launch => com.erg.ergspringboot.learningstandards.web.LearningStandardsController.launchLti
       classification: persistent-write
       statement-budget: 12
       row-budget: 1
@@ -708,7 +708,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: none
       pagination-policy: none
-    - route: POST /api/v1/learning-standards/packages => com.erg.ergspringboot.controller.learningstandards.LearningStandardsController.createPackage
+    - route: POST /api/v1/learning-standards/packages => com.erg.ergspringboot.learningstandards.web.LearningStandardsController.createPackage
       classification: persistent-write
       statement-budget: 14
       row-budget: 1
@@ -716,7 +716,7 @@ rest:
       state-owner: postgresql-outbox-and-object-storage
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-standards/packages/{packageId}/validate => com.erg.ergspringboot.controller.learningstandards.LearningStandardsController.validatePackage
+    - route: POST /api/v1/learning-standards/packages/{packageId}/validate => com.erg.ergspringboot.learningstandards.web.LearningStandardsController.validatePackage
       classification: persistent-write
       statement-budget: 16
       row-budget: 1
@@ -724,7 +724,7 @@ rest:
       state-owner: postgresql-outbox-and-object-storage
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/learning-standards/xapi/statements => com.erg.ergspringboot.controller.learningstandards.LearningStandardsController.ingestXapi
+    - route: POST /api/v1/learning-standards/xapi/statements => com.erg.ergspringboot.learningstandards.web.LearningStandardsController.ingestXapi
       classification: persistent-write
       statement-budget: 14
       row-budget: 1
@@ -732,7 +732,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: none
       pagination-policy: none
-    - route: GET /api/v1/auth/csrf => com.erg.ergspringboot.controller.auth.OidcBffController.csrf
+    - route: GET /api/v1/auth/csrf => com.erg.ergspringboot.auth.web.OidcBffController.csrf
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -740,7 +740,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/auth/login => com.erg.ergspringboot.controller.auth.OidcBffController.login
+    - route: GET /api/v1/auth/login => com.erg.ergspringboot.auth.web.OidcBffController.login
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -748,7 +748,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/auth/login-attempts => com.erg.ergspringboot.controller.auth.AuthController.loginAttempts
+    - route: GET /api/v1/auth/login-attempts => com.erg.ergspringboot.auth.web.AuthController.loginAttempts
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -756,7 +756,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/auth/security/ip-status => com.erg.ergspringboot.controller.auth.AuthController.ipSecurityStatus
+    - route: GET /api/v1/auth/security/ip-status => com.erg.ergspringboot.auth.web.AuthController.ipSecurityStatus
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -764,7 +764,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/auth/session => com.erg.ergspringboot.controller.auth.OidcBffController.session
+    - route: GET /api/v1/auth/session => com.erg.ergspringboot.auth.web.OidcBffController.session
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -772,7 +772,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/calendar/batches => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.batches
+    - route: GET /api/v1/calendar/batches => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.batches
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -780,7 +780,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/calendar/batches/{batchId} => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.batchDetail
+    - route: GET /api/v1/calendar/batches/{batchId} => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.batchDetail
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -788,7 +788,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/calendar/catalog/search => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.catalogSearch
+    - route: GET /api/v1/calendar/catalog/search => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.catalogSearch
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -796,7 +796,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/calendar/events/{eventId} => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.eventDetail
+    - route: GET /api/v1/calendar/events/{eventId} => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.eventDetail
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -804,7 +804,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/calendar/my-calendar => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.myCalendar
+    - route: GET /api/v1/calendar/my-calendar => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.myCalendar
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -812,7 +812,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/calendar/rooms => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.rooms
+    - route: GET /api/v1/calendar/rooms => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.rooms
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -820,7 +820,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/calendar/workspace => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.workspace
+    - route: GET /api/v1/calendar/workspace => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.workspace
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -828,7 +828,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/centers => com.erg.ergspringboot.controller.organization.EducationUnitController.listEducationUnits
+    - route: GET /api/v1/centers => com.erg.ergspringboot.organization.web.EducationUnitController.listEducationUnits
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -836,7 +836,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/crm/seo/{seoId}/performance => com.erg.ergspringboot.controller.crm.CrmSchoolController.performance
+    - route: GET /api/v1/crm/seo/{seoId}/performance => com.erg.ergspringboot.crm.web.CrmSchoolController.performance
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -844,7 +844,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/crm/seo/{seoId}/schools => com.erg.ergspringboot.controller.crm.CrmSchoolController.schoolsBySeo
+    - route: GET /api/v1/crm/seo/{seoId}/schools => com.erg.ergspringboot.crm.web.CrmSchoolController.schoolsBySeo
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -852,7 +852,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/crm/workspace => com.erg.ergspringboot.controller.crm.CrmWorkspaceController.workspace
+    - route: GET /api/v1/crm/workspace => com.erg.ergspringboot.crm.web.CrmWorkspaceController.workspace
       classification: persistent-read
       statement-budget: 8
       row-budget: 2500
@@ -860,7 +860,7 @@ rest:
       state-owner: postgresql
       cache-policy: identity-scoped-query-cache
       pagination-policy: bounded-to-500-schools
-    - route: PATCH /api/v1/crm/follow-ups/{followUpId}/completion => com.erg.ergspringboot.controller.crm.CrmWorkspaceController.updateFollowUpCompletion
+    - route: PATCH /api/v1/crm/follow-ups/{followUpId}/completion => com.erg.ergspringboot.crm.web.CrmWorkspaceController.updateFollowUpCompletion
       classification: persistent-write
       statement-budget: 6
       row-budget: 10
@@ -868,7 +868,7 @@ rest:
       state-owner: postgresql
       cache-policy: invalidate-crm-workspace
       pagination-policy: not-applicable
-    - route: PATCH /api/v1/crm/leads/{leadId}/status => com.erg.ergspringboot.controller.crm.CrmWorkspaceController.updateLeadStatus
+    - route: PATCH /api/v1/crm/leads/{leadId}/status => com.erg.ergspringboot.crm.web.CrmWorkspaceController.updateLeadStatus
       classification: persistent-write
       statement-budget: 7
       row-budget: 10
@@ -876,7 +876,7 @@ rest:
       state-owner: postgresql
       cache-policy: invalidate-crm-workspace
       pagination-policy: not-applicable
-    - route: PATCH /api/v1/crm/opportunities/{opportunityId} => com.erg.ergspringboot.controller.crm.CrmWorkspaceController.updateOpportunity
+    - route: PATCH /api/v1/crm/opportunities/{opportunityId} => com.erg.ergspringboot.crm.web.CrmWorkspaceController.updateOpportunity
       classification: persistent-write
       statement-budget: 7
       row-budget: 10
@@ -884,7 +884,7 @@ rest:
       state-owner: postgresql
       cache-policy: invalidate-crm-workspace
       pagination-policy: not-applicable
-    - route: POST /api/v1/crm/follow-ups => com.erg.ergspringboot.controller.crm.CrmWorkspaceController.createFollowUp
+    - route: POST /api/v1/crm/follow-ups => com.erg.ergspringboot.crm.web.CrmWorkspaceController.createFollowUp
       classification: persistent-write
       statement-budget: 8
       row-budget: 10
@@ -892,7 +892,7 @@ rest:
       state-owner: postgresql
       cache-policy: invalidate-crm-workspace
       pagination-policy: not-applicable
-    - route: POST /api/v1/crm/handovers => com.erg.ergspringboot.controller.crm.CrmWorkspaceController.createHandover
+    - route: POST /api/v1/crm/handovers => com.erg.ergspringboot.crm.web.CrmWorkspaceController.createHandover
       classification: persistent-write
       statement-budget: 9
       row-budget: 20
@@ -900,7 +900,7 @@ rest:
       state-owner: postgresql
       cache-policy: invalidate-crm-workspace
       pagination-policy: not-applicable
-    - route: POST /api/v1/crm/handovers/{handoverId}/approve => com.erg.ergspringboot.controller.crm.CrmWorkspaceController.approveHandover
+    - route: POST /api/v1/crm/handovers/{handoverId}/approve => com.erg.ergspringboot.crm.web.CrmWorkspaceController.approveHandover
       classification: persistent-write
       statement-budget: 10
       row-budget: 20
@@ -908,7 +908,7 @@ rest:
       state-owner: postgresql
       cache-policy: invalidate-crm-workspace
       pagination-policy: not-applicable
-    - route: POST /api/v1/crm/opportunities => com.erg.ergspringboot.controller.crm.CrmWorkspaceController.createOpportunity
+    - route: POST /api/v1/crm/opportunities => com.erg.ergspringboot.crm.web.CrmWorkspaceController.createOpportunity
       classification: persistent-write
       statement-budget: 8
       row-budget: 10
@@ -916,7 +916,7 @@ rest:
       state-owner: postgresql
       cache-policy: invalidate-crm-workspace
       pagination-policy: not-applicable
-    - route: GET /api/v1/education-units => com.erg.ergspringboot.controller.organization.EducationUnitController.listEducationUnits
+    - route: GET /api/v1/education-units => com.erg.ergspringboot.organization.web.EducationUnitController.listEducationUnits
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -964,7 +964,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/assignments/{assignmentId}/progress => com.erg.ergspringboot.controller.lms.LmsController.assignmentProgress
+    - route: GET /api/v1/lms/assignments/{assignmentId}/progress => com.erg.ergspringboot.lms.web.LmsController.assignmentProgress
       classification: persistent-read
       statement-budget: 3
       row-budget: 10000
@@ -996,7 +996,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: not-applicable
-    - route: GET /api/v1/lms/attempts/{attemptId}/manual-answers => com.erg.ergspringboot.controller.lms.LmsController.manualAnswers
+    - route: GET /api/v1/lms/attempts/{attemptId}/manual-answers => com.erg.ergspringboot.lms.web.LmsController.manualAnswers
       classification: persistent-read
       statement-budget: 8
       row-budget: 200
@@ -1012,7 +1012,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/assignments/{assignmentId}/attempts/latest-submitted => com.erg.ergspringboot.controller.lms.LmsController.latestSubmittedAttempt
+    - route: GET /api/v1/lms/assignments/{assignmentId}/attempts/latest-submitted => com.erg.ergspringboot.lms.web.LmsController.latestSubmittedAttempt
       classification: persistent-read
       statement-budget: 8
       row-budget: 200
@@ -1020,7 +1020,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/classes => com.erg.ergspringboot.controller.lms.LmsController.classes
+    - route: GET /api/v1/lms/classes => com.erg.ergspringboot.lms.web.LmsController.classes
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1028,7 +1028,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/classes/{classId}/assignments/reassign-preview => com.erg.ergspringboot.controller.lms.LmsAssignmentController.reassignPreview
+    - route: GET /api/v1/lms/classes/{classId}/assignments/reassign-preview => com.erg.ergspringboot.lms.web.LmsAssignmentController.reassignPreview
       classification: persistent-read
       statement-budget: 6
       row-budget: 200
@@ -1036,7 +1036,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: not-applicable
-    - route: GET /api/v1/lms/education-units => com.erg.ergspringboot.controller.lms.LmsController.educationUnits
+    - route: GET /api/v1/lms/education-units => com.erg.ergspringboot.lms.web.LmsController.educationUnits
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1044,7 +1044,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/quizzes/{quizId} => com.erg.ergspringboot.controller.lms.LmsController.quiz
+    - route: GET /api/v1/lms/quizzes/{quizId} => com.erg.ergspringboot.lms.web.LmsController.quiz
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1052,7 +1052,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/quizzes/{quizId}/package => com.erg.ergspringboot.controller.lms.LmsController.quizPackage
+    - route: GET /api/v1/lms/quizzes/{quizId}/package => com.erg.ergspringboot.lms.web.LmsController.quizPackage
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1060,7 +1060,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/quizzes/{quizId}/students => com.erg.ergspringboot.controller.lms.LmsController.quizStudents
+    - route: GET /api/v1/lms/quizzes/{quizId}/students => com.erg.ergspringboot.lms.web.LmsController.quizStudents
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1068,7 +1068,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/students/me/assignments => com.erg.ergspringboot.controller.lms.LmsController.assignments
+    - route: GET /api/v1/lms/students/me/assignments => com.erg.ergspringboot.lms.web.LmsController.assignments
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1076,7 +1076,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/lms/students/me/scores => com.erg.ergspringboot.controller.lms.LmsController.scores
+    - route: GET /api/v1/lms/students/me/scores => com.erg.ergspringboot.lms.web.LmsController.scores
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1084,7 +1084,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/me/feature-config => com.erg.ergspringboot.controller.authorization.AuthorizationController.currentFeatureConfig
+    - route: GET /api/v1/me/feature-config => com.erg.ergspringboot.authorization.web.AuthorizationController.currentFeatureConfig
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1092,7 +1092,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/notification-devices/web-push-config => com.erg.ergspringboot.controller.notifications.NotificationDeviceController.webPushConfig
+    - route: GET /api/v1/notification-devices/web-push-config => com.erg.ergspringboot.notifications.web.NotificationDeviceController.webPushConfig
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1100,7 +1100,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/notifications => com.erg.ergspringboot.controller.notifications.NotificationController.list
+    - route: GET /api/v1/notifications => com.erg.ergspringboot.notifications.web.NotificationController.list
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1108,7 +1108,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/notifications/preferences => com.erg.ergspringboot.controller.notifications.NotificationController.preferences
+    - route: GET /api/v1/notifications/preferences => com.erg.ergspringboot.notifications.web.NotificationController.preferences
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1116,7 +1116,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/notifications/unread-count => com.erg.ergspringboot.controller.notifications.NotificationController.unreadCount
+    - route: GET /api/v1/notifications/unread-count => com.erg.ergspringboot.notifications.web.NotificationController.unreadCount
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1124,7 +1124,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/notifications/{id} => com.erg.ergspringboot.controller.notifications.NotificationController.get
+    - route: GET /api/v1/notifications/{id} => com.erg.ergspringboot.notifications.web.NotificationController.get
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1132,7 +1132,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/permission-groups => com.erg.ergspringboot.controller.authorization.AuthorizationController.listPermissionGroups
+    - route: GET /api/v1/permission-groups => com.erg.ergspringboot.authorization.web.AuthorizationController.listPermissionGroups
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1140,7 +1140,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/permissions => com.erg.ergspringboot.controller.authorization.AuthorizationController.listPermissions
+    - route: GET /api/v1/permissions => com.erg.ergspringboot.authorization.web.AuthorizationController.listPermissions
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1148,7 +1148,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/permissions/catalog => com.erg.ergspringboot.controller.authorization.AuthorizationController.permissionCatalog
+    - route: GET /api/v1/permissions/catalog => com.erg.ergspringboot.authorization.web.AuthorizationController.permissionCatalog
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1156,7 +1156,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/permissions/{permissionId} => com.erg.ergspringboot.controller.authorization.AuthorizationController.permissionDetail
+    - route: GET /api/v1/permissions/{permissionId} => com.erg.ergspringboot.authorization.web.AuthorizationController.permissionDetail
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1164,7 +1164,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/profiles/me => com.erg.ergspringboot.controller.profiles.ProfileController.getCurrentProfile
+    - route: GET /api/v1/profiles/me => com.erg.ergspringboot.users.web.ProfileController.getCurrentProfile
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1172,7 +1172,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/profiles/{userId} => com.erg.ergspringboot.controller.profiles.ProfileController.getProfile
+    - route: GET /api/v1/profiles/{userId} => com.erg.ergspringboot.users.web.ProfileController.getProfile
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1180,7 +1180,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/reports/jobs/{jobId} => com.erg.ergspringboot.controller.reporting.ReportJobController.status
+    - route: GET /api/v1/reports/jobs/{jobId} => com.erg.ergspringboot.reporting.web.ReportJobController.status
       classification: persistent-read
       statement-budget: 3
       row-budget: 10000
@@ -1188,7 +1188,7 @@ rest:
       state-owner: postgresql-report-job
       cache-policy: tenant-generation
       pagination-policy: required-or-job
-    - route: GET /api/v1/roles => com.erg.ergspringboot.controller.authorization.AuthorizationController.listRoles
+    - route: GET /api/v1/roles => com.erg.ergspringboot.authorization.web.AuthorizationController.listRoles
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1196,7 +1196,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/roles/{roleId} => com.erg.ergspringboot.controller.authorization.AuthorizationController.getRole
+    - route: GET /api/v1/roles/{roleId} => com.erg.ergspringboot.authorization.web.AuthorizationController.getRole
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1204,7 +1204,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/session/current => com.erg.ergspringboot.controller.sessions.SessionController.currentBootstrap
+    - route: GET /api/v1/session/current => com.erg.ergspringboot.auth.web.SessionController.currentBootstrap
       classification: persistent-read
       statement-budget: 12
       row-budget: 1000
@@ -1212,7 +1212,7 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/sessions/context => com.erg.ergspringboot.controller.sessions.SessionController.currentSession
+    - route: GET /api/v1/sessions/context => com.erg.ergspringboot.auth.web.SessionController.currentSession
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1220,7 +1220,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/sessions/current => com.erg.ergspringboot.controller.sessions.SessionController.currentBootstrap
+    - route: GET /api/v1/sessions/current => com.erg.ergspringboot.auth.web.SessionController.currentBootstrap
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1228,7 +1228,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/sessions/me => com.erg.ergspringboot.controller.sessions.SessionController.currentIdentity
+    - route: GET /api/v1/sessions/me => com.erg.ergspringboot.auth.web.SessionController.currentIdentity
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1236,7 +1236,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/sessions/scope => com.erg.ergspringboot.controller.sessions.SessionController.currentScope
+    - route: GET /api/v1/sessions/scope => com.erg.ergspringboot.auth.web.SessionController.currentScope
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1284,7 +1284,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/users/{userId}/effective-permissions => com.erg.ergspringboot.controller.authorization.AuthorizationController.effectivePermissions
+    - route: GET /api/v1/users/{userId}/effective-permissions => com.erg.ergspringboot.authorization.web.AuthorizationController.effectivePermissions
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1292,7 +1292,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: GET /api/v1/users/{userId}/feature-config => com.erg.ergspringboot.controller.authorization.AuthorizationController.featureConfig
+    - route: GET /api/v1/users/{userId}/feature-config => com.erg.ergspringboot.authorization.web.AuthorizationController.featureConfig
       classification: persistent-read
       statement-budget: 12
       row-budget: 500
@@ -1300,7 +1300,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: PATCH /api/content/assets/{contentAssetId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.updateContentAsset
+    - route: PATCH /api/content/assets/{contentAssetId} => com.erg.ergspringboot.learningcontent.web.LearningContentController.updateContentAsset
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1308,7 +1308,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.updateContentItem
+    - route: PATCH /api/content/items/{contentItemId} => com.erg.ergspringboot.learningcontent.web.LearningContentController.updateContentItem
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1316,7 +1316,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/curriculum/levels/{id} => com.erg.ergspringboot.controller.curriculum.CurriculumController.updateLevel
+    - route: PATCH /api/v1/curriculum/levels/{id} => com.erg.ergspringboot.curriculum.web.CurriculumController.updateLevel
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1324,7 +1324,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/curriculum/subjects/{id} => com.erg.ergspringboot.controller.curriculum.CurriculumController.updateSubject
+    - route: PATCH /api/v1/curriculum/subjects/{id} => com.erg.ergspringboot.curriculum.web.CurriculumController.updateSubject
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1332,7 +1332,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/curriculum/topics/{id} => com.erg.ergspringboot.controller.curriculum.CurriculumController.updateTopic
+    - route: PATCH /api/v1/curriculum/topics/{id} => com.erg.ergspringboot.curriculum.web.CurriculumController.updateTopic
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1340,7 +1340,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/curriculum/topics/{topicId}/content-items/reorder => com.erg.ergspringboot.controller.learningcontent.LearningContentController.reorderPlacements
+    - route: PATCH /api/curriculum/topics/{topicId}/content-items/reorder => com.erg.ergspringboot.learningcontent.web.LearningContentController.reorderPlacements
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1388,7 +1388,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/lms/assignments/{assignmentId} => com.erg.ergspringboot.controller.lms.LmsAssignmentController.update
+    - route: PATCH /api/v1/lms/assignments/{assignmentId} => com.erg.ergspringboot.lms.web.LmsAssignmentController.update
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1396,7 +1396,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/lms/attempts/{attemptId}/draft => com.erg.ergspringboot.controller.lms.LmsController.saveDraft
+    - route: PATCH /api/v1/lms/attempts/{attemptId}/draft => com.erg.ergspringboot.lms.web.LmsController.saveDraft
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1404,7 +1404,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/notifications/read-all => com.erg.ergspringboot.controller.notifications.NotificationController.readAll
+    - route: PATCH /api/v1/notifications/read-all => com.erg.ergspringboot.notifications.web.NotificationController.readAll
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1412,7 +1412,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/notifications/{id}/read => com.erg.ergspringboot.controller.notifications.NotificationController.markRead
+    - route: PATCH /api/v1/notifications/{id}/read => com.erg.ergspringboot.notifications.web.NotificationController.markRead
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1428,7 +1428,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/content/assets => com.erg.ergspringboot.controller.learningcontent.LearningContentController.createContentAsset
+    - route: POST /api/content/assets => com.erg.ergspringboot.learningcontent.web.LearningContentController.createContentAsset
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1436,7 +1436,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/content/items => com.erg.ergspringboot.controller.learningcontent.LearningContentController.createContentItem
+    - route: POST /api/content/items => com.erg.ergspringboot.learningcontent.web.LearningContentController.createContentItem
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1444,7 +1444,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/content/items/{contentItemId}/assets => com.erg.ergspringboot.controller.learningcontent.LearningContentController.attachContentAsset
+    - route: POST /api/content/items/{contentItemId}/assets => com.erg.ergspringboot.learningcontent.web.LearningContentController.attachContentAsset
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1452,7 +1452,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/content/lectures/google-slides => com.erg.ergspringboot.controller.learningcontent.LearningContentController.createGoogleSlidesLecture
+    - route: POST /api/content/lectures/google-slides => com.erg.ergspringboot.learningcontent.web.LearningContentController.createGoogleSlidesLecture
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1460,7 +1460,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/curriculum/levels/{id}/archive => com.erg.ergspringboot.controller.curriculum.CurriculumController.archiveLevel
+    - route: POST /api/v1/curriculum/levels/{id}/archive => com.erg.ergspringboot.curriculum.web.CurriculumController.archiveLevel
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1468,7 +1468,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/curriculum/levels/{levelId}/topics => com.erg.ergspringboot.controller.curriculum.CurriculumController.createTopic
+    - route: POST /api/v1/curriculum/levels/{levelId}/topics => com.erg.ergspringboot.curriculum.web.CurriculumController.createTopic
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1476,7 +1476,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/curriculum/subjects => com.erg.ergspringboot.controller.curriculum.CurriculumController.createSubject
+    - route: POST /api/v1/curriculum/subjects => com.erg.ergspringboot.curriculum.web.CurriculumController.createSubject
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1484,7 +1484,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/curriculum/subjects/{id}/archive => com.erg.ergspringboot.controller.curriculum.CurriculumController.archiveSubject
+    - route: POST /api/v1/curriculum/subjects/{id}/archive => com.erg.ergspringboot.curriculum.web.CurriculumController.archiveSubject
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1492,7 +1492,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/curriculum/subjects/{subjectId}/levels => com.erg.ergspringboot.controller.curriculum.CurriculumController.createLevel
+    - route: POST /api/v1/curriculum/subjects/{subjectId}/levels => com.erg.ergspringboot.curriculum.web.CurriculumController.createLevel
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1500,7 +1500,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/curriculum/topics/{id}/archive => com.erg.ergspringboot.controller.curriculum.CurriculumController.archiveTopic
+    - route: POST /api/v1/curriculum/topics/{id}/archive => com.erg.ergspringboot.curriculum.web.CurriculumController.archiveTopic
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1508,7 +1508,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/curriculum/topics/{topicId}/content-items => com.erg.ergspringboot.controller.learningcontent.LearningContentController.placeContentItem
+    - route: POST /api/curriculum/topics/{topicId}/content-items => com.erg.ergspringboot.learningcontent.web.LearningContentController.placeContentItem
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1516,7 +1516,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/admin/notifications/broadcast => com.erg.ergspringboot.controller.notifications.NotificationAdminController.send
+    - route: POST /api/v1/admin/notifications/broadcast => com.erg.ergspringboot.notifications.web.NotificationAdminController.send
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1524,7 +1524,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/admin/notifications/outbox/run => com.erg.ergspringboot.controller.notifications.NotificationAdminController.runOutbox
+    - route: POST /api/v1/admin/notifications/outbox/run => com.erg.ergspringboot.notifications.web.NotificationAdminController.runOutbox
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1532,7 +1532,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/admin/notifications/outbox/replay-dead => com.erg.ergspringboot.controller.notifications.NotificationAdminController.replayDeadLetters
+    - route: POST /api/v1/admin/notifications/outbox/replay-dead => com.erg.ergspringboot.notifications.web.NotificationAdminController.replayDeadLetters
       classification: persistent-write
       statement-budget: 25
       row-budget: 500
@@ -1540,7 +1540,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: none
       pagination-policy: bounded-limit-500
-    - route: POST /api/v1/admin/notifications/send => com.erg.ergspringboot.controller.notifications.NotificationAdminController.send
+    - route: POST /api/v1/admin/notifications/send => com.erg.ergspringboot.notifications.web.NotificationAdminController.send
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1580,7 +1580,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/auth/login => com.erg.ergspringboot.controller.auth.AuthController.login
+    - route: POST /api/v1/auth/login => com.erg.ergspringboot.auth.web.AuthController.login
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -1588,7 +1588,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/auth/logout => com.erg.ergspringboot.controller.auth.AuthController.logout
+    - route: POST /api/v1/auth/logout => com.erg.ergspringboot.auth.web.AuthController.logout
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -1596,7 +1596,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/auth/logout-all => com.erg.ergspringboot.controller.auth.AuthController.logoutAll
+    - route: POST /api/v1/auth/logout-all => com.erg.ergspringboot.auth.web.AuthController.logoutAll
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -1604,7 +1604,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/auth/logout-others => com.erg.ergspringboot.controller.auth.AuthController.logoutOthers
+    - route: POST /api/v1/auth/logout-others => com.erg.ergspringboot.auth.web.AuthController.logoutOthers
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -1612,7 +1612,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/auth/refresh => com.erg.ergspringboot.controller.auth.AuthController.refresh
+    - route: POST /api/v1/auth/refresh => com.erg.ergspringboot.auth.web.AuthController.refresh
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -1620,7 +1620,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/calendar => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.create
+    - route: POST /api/v1/calendar => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.create
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1628,7 +1628,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/calendar/batches/{batchId}/cancel => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.cancelBatch
+    - route: POST /api/v1/calendar/batches/{batchId}/cancel => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.cancelBatch
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1636,7 +1636,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/calendar/batches/{batchId}/publish => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.publishBatch
+    - route: POST /api/v1/calendar/batches/{batchId}/publish => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.publishBatch
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1644,7 +1644,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/calendar/preview => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.preview
+    - route: POST /api/v1/calendar/preview => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.preview
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1652,7 +1652,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/calendar/rooms => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.createRoom
+    - route: POST /api/v1/calendar/rooms => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.createRoom
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1660,7 +1660,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/calendar/teachers/delete-bulk => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.deleteTeacherSchedule
+    - route: POST /api/v1/calendar/teachers/delete-bulk => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.deleteTeacherSchedule
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1812,7 +1812,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/lms/assignments => com.erg.ergspringboot.controller.lms.LmsAssignmentController.create
+    - route: POST /api/v1/lms/assignments => com.erg.ergspringboot.lms.web.LmsAssignmentController.create
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1836,7 +1836,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
-    - route: POST /api/v1/lms/attempts => com.erg.ergspringboot.controller.lms.LmsController.startAttempt
+    - route: POST /api/v1/lms/attempts => com.erg.ergspringboot.lms.web.LmsController.startAttempt
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1844,7 +1844,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/lms/attempts/{attemptId}/answers => com.erg.ergspringboot.controller.lms.LmsController.saveAnswers
+    - route: POST /api/v1/lms/attempts/{attemptId}/answers => com.erg.ergspringboot.lms.web.LmsController.saveAnswers
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1852,7 +1852,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/lms/attempts/{attemptId}/answers/{questionId}/grade => com.erg.ergspringboot.controller.lms.LmsController.gradeAnswer
+    - route: POST /api/v1/lms/attempts/{attemptId}/answers/{questionId}/grade => com.erg.ergspringboot.lms.web.LmsController.gradeAnswer
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1860,7 +1860,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/lms/attempts/import => com.erg.ergspringboot.controller.lms.LmsController.importPortableResult
+    - route: POST /api/v1/lms/attempts/import => com.erg.ergspringboot.lms.web.LmsController.importPortableResult
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1868,7 +1868,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/lms/attempts/{attemptId}/submit => com.erg.ergspringboot.controller.lms.LmsController.submitAttempt
+    - route: POST /api/v1/lms/attempts/{attemptId}/submit => com.erg.ergspringboot.lms.web.LmsController.submitAttempt
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1876,7 +1876,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/lms/attempts/{attemptId}/sync => com.erg.ergspringboot.controller.lms.LmsController.syncAttempt
+    - route: POST /api/v1/lms/attempts/{attemptId}/sync => com.erg.ergspringboot.lms.web.LmsController.syncAttempt
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1932,7 +1932,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/lms/student-groups => com.erg.ergspringboot.controller.lms.LmsAssignmentController.createGroup
+    - route: POST /api/v1/lms/student-groups => com.erg.ergspringboot.lms.web.LmsAssignmentController.createGroup
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1940,7 +1940,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/notification-devices => com.erg.ergspringboot.controller.notifications.NotificationDeviceController.register
+    - route: POST /api/v1/notification-devices => com.erg.ergspringboot.notifications.web.NotificationDeviceController.register
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1948,7 +1948,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/notification-devices/heartbeat => com.erg.ergspringboot.controller.notifications.NotificationDeviceController.heartbeat
+    - route: POST /api/v1/notification-devices/heartbeat => com.erg.ergspringboot.notifications.web.NotificationDeviceController.heartbeat
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1956,7 +1956,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/notification-devices/unregister => com.erg.ergspringboot.controller.notifications.NotificationDeviceController.unregister
+    - route: POST /api/v1/notification-devices/unregister => com.erg.ergspringboot.notifications.web.NotificationDeviceController.unregister
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1964,7 +1964,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/notifications/{id}/ack => com.erg.ergspringboot.controller.notifications.NotificationController.ack
+    - route: POST /api/v1/notifications/{id}/ack => com.erg.ergspringboot.notifications.web.NotificationController.ack
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1972,7 +1972,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/profiles => com.erg.ergspringboot.controller.profiles.ProfileController.createProfile
+    - route: POST /api/v1/profiles => com.erg.ergspringboot.users.web.ProfileController.createProfile
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -1980,7 +1980,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/reports/jobs/assignment-progress => com.erg.ergspringboot.controller.reporting.ReportJobController.enqueue
+    - route: POST /api/v1/reports/jobs/assignment-progress => com.erg.ergspringboot.reporting.web.ReportJobController.enqueue
       classification: persistent-write
       statement-budget: 3
       row-budget: 10000
@@ -2212,7 +2212,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/users/roles/bulk => com.erg.ergspringboot.controller.authorization.AuthorizationController.bulkAssignRole
+    - route: POST /api/v1/users/roles/bulk => com.erg.ergspringboot.authorization.web.AuthorizationController.bulkAssignRole
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -2220,7 +2220,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/users/{userId}/preview => com.erg.ergspringboot.controller.authorization.AuthorizationController.previewChanges
+    - route: POST /api/v1/users/{userId}/preview => com.erg.ergspringboot.authorization.web.AuthorizationController.previewChanges
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -2252,7 +2252,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/users/{userId}/role-assignments => com.erg.ergspringboot.controller.authorization.AuthorizationController.assignScopedRole
+    - route: POST /api/v1/users/{userId}/role-assignments => com.erg.ergspringboot.authorization.web.AuthorizationController.assignScopedRole
       classification: persistent-write
       statement-budget: 12
       row-budget: 500
@@ -2268,7 +2268,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /webhooks/discord => com.erg.ergspringboot.controller.bot.WebhookController.discord
+    - route: POST /webhooks/discord => com.erg.ergspringboot.platform.webhook.WebhookController.discord
       classification: process-local-stub
       disposition: disable-in-prod
       statement-budget: 0
@@ -2277,7 +2277,7 @@ rest:
       state-owner: process-local-disabled-prod
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: POST /webhooks/telegram => com.erg.ergspringboot.controller.bot.WebhookController.telegram
+    - route: POST /webhooks/telegram => com.erg.ergspringboot.platform.webhook.WebhookController.telegram
       classification: process-local-stub
       disposition: disable-in-prod
       statement-budget: 0
@@ -2294,7 +2294,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: PUT /api/v1/audit/events/{eventId}/legal-hold => com.erg.ergspringboot.controller.audit.AuditController.legalHold
+    - route: PUT /api/v1/audit/events/{eventId}/legal-hold => com.erg.ergspringboot.audit.web.AuditController.legalHold
       classification: persistent-write
       statement-budget: 8
       row-budget: 1
@@ -2302,7 +2302,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
-    - route: PUT /api/v1/calendar/events/{eventId} => com.erg.ergspringboot.controller.calendar.rest.CalendarRestController.updateEvent
+    - route: PUT /api/v1/calendar/events/{eventId} => com.erg.ergspringboot.calendar.web.rest.CalendarRestController.updateEvent
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2310,7 +2310,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PUT /api/v1/curriculum/class-subjects => com.erg.ergspringboot.controller.curriculum.CurriculumController.replaceClassSubjects
+    - route: PUT /api/v1/curriculum/class-subjects => com.erg.ergspringboot.curriculum.web.CurriculumController.replaceClassSubjects
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2318,7 +2318,7 @@ rest:
       state-owner: postgresql
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PUT /api/v1/curriculum/program => com.erg.ergspringboot.controller.curriculum.CurriculumController.upsertProgram
+    - route: PUT /api/v1/curriculum/program => com.erg.ergspringboot.curriculum.web.CurriculumController.upsertProgram
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2326,7 +2326,7 @@ rest:
       state-owner: postgresql
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PUT /api/v1/curriculum/teaching-plan => com.erg.ergspringboot.controller.curriculum.CurriculumController.upsertTeachingPlan
+    - route: PUT /api/v1/curriculum/teaching-plan => com.erg.ergspringboot.curriculum.web.CurriculumController.upsertTeachingPlan
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2374,7 +2374,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PUT /api/v1/lms/assignments/{assignmentId}/recipients => com.erg.ergspringboot.controller.lms.LmsAssignmentController.updateRecipients
+    - route: PUT /api/v1/lms/assignments/{assignmentId}/recipients => com.erg.ergspringboot.lms.web.LmsAssignmentController.updateRecipients
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2382,7 +2382,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PUT /api/v1/lms/attempts/{attemptId}/answers/{questionId} => com.erg.ergspringboot.controller.lms.LmsController.saveAnswer
+    - route: PUT /api/v1/lms/attempts/{attemptId}/answers/{questionId} => com.erg.ergspringboot.lms.web.LmsController.saveAnswer
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2390,7 +2390,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PUT /api/v1/lms/student-groups/{groupId} => com.erg.ergspringboot.controller.lms.LmsAssignmentController.updateGroup
+    - route: PUT /api/v1/lms/student-groups/{groupId} => com.erg.ergspringboot.lms.web.LmsAssignmentController.updateGroup
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2398,7 +2398,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PUT /api/v1/notifications/preferences => com.erg.ergspringboot.controller.notifications.NotificationController.updatePreferences
+    - route: PUT /api/v1/notifications/preferences => com.erg.ergspringboot.notifications.web.NotificationController.updatePreferences
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2406,7 +2406,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PUT /api/v1/profiles/{userId} => com.erg.ergspringboot.controller.profiles.ProfileController.updateProfile
+    - route: PUT /api/v1/profiles/{userId} => com.erg.ergspringboot.users.web.ProfileController.updateProfile
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2494,7 +2494,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/content/lectures/google-slides => com.erg.ergspringboot.controller.learningcontent.LearningContentController.createGoogleSlidesLecture
+    - route: POST /api/v1/content/lectures/google-slides => com.erg.ergspringboot.learningcontent.web.LearningContentController.createGoogleSlidesLecture
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2502,7 +2502,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/content/items => com.erg.ergspringboot.controller.learningcontent.LearningContentController.createContentItem
+    - route: POST /api/v1/content/items => com.erg.ergspringboot.learningcontent.web.LearningContentController.createContentItem
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2510,7 +2510,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/content/{resourceKind}/{resourceId}/lifecycle => com.erg.ergspringboot.controller.content.ContentLifecycleController.transition
+    - route: POST /api/v1/content/{resourceKind}/{resourceId}/lifecycle => com.erg.ergspringboot.content.web.ContentLifecycleController.transition
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2518,7 +2518,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.updateContentItem
+    - route: PATCH /api/v1/content/items/{contentItemId} => com.erg.ergspringboot.learningcontent.web.LearningContentController.updateContentItem
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2526,7 +2526,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
+    - route: DELETE /api/v1/content/items/{contentItemId} => com.erg.ergspringboot.learningcontent.web.LearningContentController.deleteContentItem
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2534,7 +2534,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/content/assets => com.erg.ergspringboot.controller.learningcontent.LearningContentController.createContentAsset
+    - route: POST /api/v1/content/assets => com.erg.ergspringboot.learningcontent.web.LearningContentController.createContentAsset
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2542,7 +2542,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/content/assets/{contentAssetId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.updateContentAsset
+    - route: PATCH /api/v1/content/assets/{contentAssetId} => com.erg.ergspringboot.learningcontent.web.LearningContentController.updateContentAsset
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2550,7 +2550,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/content/items/{contentItemId}/assets => com.erg.ergspringboot.controller.learningcontent.LearningContentController.attachContentAsset
+    - route: POST /api/v1/content/items/{contentItemId}/assets => com.erg.ergspringboot.learningcontent.web.LearningContentController.attachContentAsset
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2558,7 +2558,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/curriculum/topics/{topicId}/content-items => com.erg.ergspringboot.controller.learningcontent.LearningContentController.placeContentItem
+    - route: POST /api/v1/curriculum/topics/{topicId}/content-items => com.erg.ergspringboot.learningcontent.web.LearningContentController.placeContentItem
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2566,7 +2566,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: DELETE /api/v1/curriculum/topics/{topicId}/content-items/{placementId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.removePlacement
+    - route: DELETE /api/v1/curriculum/topics/{topicId}/content-items/{placementId} => com.erg.ergspringboot.learningcontent.web.LearningContentController.removePlacement
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2574,7 +2574,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: PATCH /api/v1/curriculum/topics/{topicId}/content-items/reorder => com.erg.ergspringboot.controller.learningcontent.LearningContentController.reorderPlacements
+    - route: PATCH /api/v1/curriculum/topics/{topicId}/content-items/reorder => com.erg.ergspringboot.learningcontent.web.LearningContentController.reorderPlacements
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -2598,7 +2598,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: GET /api/v1/reports/jobs/assignments/{assignmentId}/progress => com.erg.ergspringboot.controller.reporting.ReportJobController.assignmentProgress
+    - route: GET /api/v1/reports/jobs/assignments/{assignmentId}/progress => com.erg.ergspringboot.reporting.web.ReportJobController.assignmentProgress
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -2606,7 +2606,7 @@ rest:
       state-owner: postgresql-report-job
       cache-policy: tenant-generation
       pagination-policy: required
-    - route: GET /api/v1/reports/jobs/{jobId}/download => com.erg.ergspringboot.controller.reporting.ReportJobController.download
+    - route: GET /api/v1/reports/jobs/{jobId}/download => com.erg.ergspringboot.reporting.web.ReportJobController.download
       classification: persistent-read
       statement-budget: 3
       row-budget: 10000
@@ -2694,7 +2694,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: GET /api/v1/enterprise-connectors => com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController.connectors
+    - route: GET /api/v1/enterprise-connectors => com.erg.ergspringboot.enterpriseconnectors.web.EnterpriseConnectorController.connectors
       classification: persistent-read
       statement-budget: 8
       row-budget: 100
@@ -2702,7 +2702,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: GET /api/v1/enterprise-connectors/{connectorId} => com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController.connectorById
+    - route: GET /api/v1/enterprise-connectors/{connectorId} => com.erg.ergspringboot.enterpriseconnectors.web.EnterpriseConnectorController.connectorById
       classification: persistent-read
       statement-budget: 6
       row-budget: 1
@@ -2710,7 +2710,7 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
-    - route: POST /api/v1/enterprise-connectors => com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController.register
+    - route: POST /api/v1/enterprise-connectors => com.erg.ergspringboot.enterpriseconnectors.web.EnterpriseConnectorController.register
       classification: persistent-write
       statement-budget: 12
       row-budget: 1
@@ -2718,7 +2718,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/enterprise-connectors/{connectorId}/dry-run => com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController.dryRun
+    - route: POST /api/v1/enterprise-connectors/{connectorId}/dry-run => com.erg.ergspringboot.enterpriseconnectors.web.EnterpriseConnectorController.dryRun
       classification: external-io
       statement-budget: 14
       row-budget: 100
@@ -2726,7 +2726,7 @@ rest:
       state-owner: postgresql-provider-adapter
       cache-policy: none
       pagination-policy: bounded-or-disabled
-    - route: POST /api/v1/enterprise-connectors/{connectorId}/sync => com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController.sync
+    - route: POST /api/v1/enterprise-connectors/{connectorId}/sync => com.erg.ergspringboot.enterpriseconnectors.web.EnterpriseConnectorController.sync
       classification: external-io
       statement-budget: 18
       row-budget: 100
@@ -2734,7 +2734,7 @@ rest:
       state-owner: postgresql-outbox-provider-adapter
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/enterprise-connectors/{connectorId}/runs/{runId}/retry => com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController.retry
+    - route: POST /api/v1/enterprise-connectors/{connectorId}/runs/{runId}/retry => com.erg.ergspringboot.enterpriseconnectors.web.EnterpriseConnectorController.retry
       classification: external-io
       statement-budget: 18
       row-budget: 100
@@ -2742,7 +2742,7 @@ rest:
       state-owner: postgresql-outbox-provider-adapter
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/enterprise-connectors/{connectorId}/deprovision => com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController.deprovision
+    - route: POST /api/v1/enterprise-connectors/{connectorId}/deprovision => com.erg.ergspringboot.enterpriseconnectors.web.EnterpriseConnectorController.deprovision
       classification: external-io
       statement-budget: 18
       row-budget: 100

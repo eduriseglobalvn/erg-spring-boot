@@ -2,8 +2,8 @@ package com.erg.ergspringboot.crm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.erg.ergspringboot.controller.crm.CrmSchoolController;
-import com.erg.ergspringboot.controller.crm.CrmWorkspaceController;
+import com.erg.ergspringboot.crm.web.CrmSchoolController;
+import com.erg.ergspringboot.crm.web.CrmWorkspaceController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;

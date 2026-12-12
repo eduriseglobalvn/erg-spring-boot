@@ -25,7 +25,7 @@ class OrganizationBoundaryContractTest {
     @Test
     void legacyEducationUnitServiceIsRemoved() throws Exception {
         String controller = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/organization/EducationUnitController.java"));
+                "src/main/java/com/erg/ergspringboot/organization/web/EducationUnitController.java"));
         assertThat(Path.of("src/main/java/com/erg/ergspringboot/service/organization/EducationUnitService.java"))
                 .doesNotExist();
         assertThat(controller).contains("OrganizationOperations").doesNotContain("EducationUnitService");

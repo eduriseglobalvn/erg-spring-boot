@@ -11,7 +11,7 @@ class CalendarModuleArchitectureTest {
     @Test
     void restAdapterUsesCalendarFacadeInsteadOfLegacyRepositories() throws Exception {
         String controller = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/calendar/rest/CalendarRestController.java"));
+                "src/main/java/com/erg/ergspringboot/calendar/web/rest/CalendarRestController.java"));
 
         assertThat(controller)
                 .contains("CalendarOperations")

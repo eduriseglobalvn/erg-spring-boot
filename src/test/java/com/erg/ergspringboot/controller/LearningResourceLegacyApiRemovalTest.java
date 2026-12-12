@@ -27,10 +27,10 @@ class LearningResourceLegacyApiRemovalTest {
     @Test
     void canonicalCurriculumAndContentRestSurfaceIsCommandOnlyForLearningResourceReads() throws IOException {
         String curriculumController = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/curriculum/CurriculumController.java"
+                "src/main/java/com/erg/ergspringboot/curriculum/web/CurriculumController.java"
         ));
         String learningContentController = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/learningcontent/LearningContentController.java"
+                "src/main/java/com/erg/ergspringboot/learningcontent/web/LearningContentController.java"
         ));
 
         assertThat(curriculumController)
@@ -46,7 +46,7 @@ class LearningResourceLegacyApiRemovalTest {
     @Test
     void lmsControllerDoesNotReintroducePlaceholderLearningResourceReads() throws IOException {
         String lmsController = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/lms/LmsController.java"
+                "src/main/java/com/erg/ergspringboot/lms/web/LmsController.java"
         ));
 
         assertThat(lmsController)

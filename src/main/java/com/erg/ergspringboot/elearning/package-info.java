@@ -1,4 +1,4 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "ELEARNING",
-        allowedDependencies = {"lms", "lms :: persistence", "users", "users :: persistence"})
+        allowedDependencies = {"curriculum :: authorization", "lms", "lms :: persistence", "users", "users :: persistence"})
 package com.erg.ergspringboot.elearning;

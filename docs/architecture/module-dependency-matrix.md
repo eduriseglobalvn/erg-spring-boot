@@ -27,3 +27,29 @@ by a shrinking ratchet until their callers move behind module public APIs.
 No module may import another module's `internal` package, persistence entity or
 repository. New modules must add a row here and an `@ApplicationModule` package
 annotation before code is merged.
+
+## Declared `allowedDependencies` (2026-12-12)
+
+Every module except `lcms` now declares `allowedDependencies` in its `package-info.java`;
+`ApplicationModules.verify()` rejects any dependency not listed here. The lists record the
+dependencies that existed on that date, including `:: persistence` named interfaces that the
+rule above still wants removed. They are ceilings: shrink them, do not grow them.
+
+| Module | allowedDependencies |
+|---|---|
+| audit | (none) |
+| users | (none) |
+| auth | `audit`, `lms :: persistence`, `users`, `users :: persistence` |
+| authorization | `audit`, `users`, `users :: persistence` |
+| calendar | `audit`, `curriculum :: persistence`, `lms`, `lms :: persistence`, `users`, `users :: persistence` |
+| curriculum | `authorization` |
+| lms | `curriculum`, `curriculum :: persistence`, `lcms :: persistence`, `lcms :: quiz-authoring`, `lcms :: quiz-publish`, `learningcontent :: library`, `reporting`, `users`, `users :: persistence` |
+| reporting | `lcms :: persistence` |
+| elearning | adds `curriculum :: authorization` (policy annotation on its GraphQL adapter) |
+| organization | adds `lms :: authorization` (policy annotation on its REST adapter) |
+
+Controllers live in `<module>/web`. Still in the horizontal `controller` package:
+`controller/lcms` (not migrated yet) and `controller/users` (`UserController`,
+`AdminEmployeeController`), which cannot move into `users` until `users` stops needing
+`auth` and the `Users*`/`UserSelf*` policy annotations owned by `authorization`
+(both would close a cycle).

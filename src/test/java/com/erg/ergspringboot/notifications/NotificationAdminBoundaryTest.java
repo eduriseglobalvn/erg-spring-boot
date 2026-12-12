@@ -11,7 +11,7 @@ class NotificationAdminBoundaryTest {
     @Test
     void controllerUsesModuleFacadeInsteadOfPersistenceOrLegacyCommands() throws Exception {
         String source = Files.readString(Path.of(
-                "src/main/java/com/erg/ergspringboot/controller/notifications/NotificationAdminController.java"));
+                "src/main/java/com/erg/ergspringboot/notifications/web/NotificationAdminController.java"));
         assertTrue(source.contains("NotificationAdminOperations"));
         assertFalse(source.contains("notifications.persistence"));
         assertFalse(source.contains("NotificationCommandService"));

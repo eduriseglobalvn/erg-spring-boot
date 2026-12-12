@@ -2,7 +2,7 @@ package com.erg.ergspringboot.learningcontent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.erg.ergspringboot.controller.learningcontent.LearningContentController;
+import com.erg.ergspringboot.learningcontent.web.LearningContentController;
 import com.erg.ergspringboot.learningcontent.api.LearningContentRequests.CreateContentItemRequest;
 import com.erg.ergspringboot.learningcontent.api.LearningContentResponses.ContentItemResponse;
 import java.nio.file.Files;
