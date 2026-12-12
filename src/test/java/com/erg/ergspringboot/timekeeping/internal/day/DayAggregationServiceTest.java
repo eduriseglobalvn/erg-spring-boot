@@ -36,7 +36,7 @@ import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
-import com.erg.ergspringboot.users.persistence.UserRepository;
+import com.erg.ergspringboot.users.UserDirectoryPort;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -67,7 +67,7 @@ class DayAggregationServiceTest {
     private final WorkContextResolver context = mock(WorkContextResolver.class);
     private final CalendarReadPort calendar = mock(CalendarReadPort.class);
     private final TeachingPeriodReadPort bulkCalendar = mock(TeachingPeriodReadPort.class);
-    private final UserRepository users = mock(UserRepository.class);
+    private final UserDirectoryPort users = mock(UserDirectoryPort.class);
     private final SaturdayModeResolver saturdays = mock(SaturdayModeResolver.class);
     private final LeaveBalanceService balances = mock(LeaveBalanceService.class);
     private final TkShift shift = shift();

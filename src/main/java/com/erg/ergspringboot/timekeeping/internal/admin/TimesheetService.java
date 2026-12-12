@@ -13,9 +13,9 @@ import com.erg.ergspringboot.timekeeping.persistence.TkDay;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
-import com.erg.ergspringboot.users.persistence.EmployeeProfile;
-import com.erg.ergspringboot.users.persistence.EmployeeProfileRepository;
-import com.erg.ergspringboot.users.persistence.UserRepository;
+import com.erg.ergspringboot.users.EmployeeDirectory.EmployeeProfileView;
+import com.erg.ergspringboot.users.EmployeeDirectory;
+import com.erg.ergspringboot.users.UserDirectoryPort;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.Normalizer;
@@ -46,14 +46,14 @@ public class TimesheetService {
     private static final int MAX_SIZE = 200;
     private static final BigDecimal HALF = new BigDecimal("0.5");
 
-    private final UserRepository users;
-    private final EmployeeProfileRepository profiles;
+    private final UserDirectoryPort users;
+    private final EmployeeDirectory profiles;
     private final WorkContextResolver context;
     private final TkDayRepository days;
     private final TkRequestRepository requests;
     private final AdminSupport support;
 
-    TimesheetService(UserRepository users, EmployeeProfileRepository profiles, WorkContextResolver context,
+    TimesheetService(UserDirectoryPort users, EmployeeDirectory profiles, WorkContextResolver context,
             TkDayRepository days, TkRequestRepository requests, AdminSupport support) {
         this.users = users;
         this.profiles = profiles;
@@ -88,15 +88,15 @@ public class TimesheetService {
                 });
         ids.addAll(days.findUserIdsWithRows(tenantId, schoolId, from, to));
         Map<String, String> names = support.names(tenantId, ids);
-        Map<String, EmployeeProfile> profileOf = ids.isEmpty() ? Map.of()
+        Map<String, EmployeeProfileView> profileOf = ids.isEmpty() ? Map.of()
                 : profiles.findByTenantIdAndUserIdIn(tenantId, ids).stream()
-                        .collect(Collectors.toMap(EmployeeProfile::getUserId, Function.identity(), (a, b) -> a));
+                        .collect(Collectors.toMap(EmployeeProfileView::userId, Function.identity(), (a, b) -> a));
         String needle = q == null || q.isBlank() ? null : fold(q.strip());
         List<String> people = ids.stream()
                 .filter(u -> team == null || team.isBlank() || profileOf.containsKey(u)
-                        && team.equals(profileOf.get(u).getDepartmentId()))
+                        && team.equals(profileOf.get(u).departmentId()))
                 .filter(u -> needle == null || fold(names.getOrDefault(u, "")).contains(needle)
-                        || profileOf.containsKey(u) && fold(profileOf.get(u).getEmployeeCode()).contains(needle))
+                        || profileOf.containsKey(u) && fold(profileOf.get(u).employeeCode()).contains(needle))
                 .sorted(Comparator.comparing((String u) -> fold(names.getOrDefault(u, ""))).thenComparing(u -> u))
                 .toList();
         List<String> pageIds = people.stream().skip((long) pageNo * pageSize).limit(pageSize).toList();
@@ -140,7 +140,7 @@ public class TimesheetService {
         };
     }
 
-    private static TimesheetRow row(String userId, String name, EmployeeProfile profile, List<TkDay> rows,
+    private static TimesheetRow row(String userId, String name, EmployeeProfileView profile, List<TkDay> rows,
             YearMonth month) {
         Map<Integer, String> codes = rows.stream()
                 .collect(Collectors.toMap(d -> d.getWorkDate().getDayOfMonth(), TimesheetService::code, (a, b) -> a));
@@ -172,8 +172,8 @@ public class TimesheetService {
                 default -> { }
             }
         }
-        return new TimesheetRow(userId, name, profile == null ? null : profile.getEmployeeCode(),
-                profile == null ? null : profile.getDepartmentId(), cells, work.setScale(1, RoundingMode.HALF_UP), late,
+        return new TimesheetRow(userId, name, profile == null ? null : profile.employeeCode(),
+                profile == null ? null : profile.departmentId(), cells, work.setScale(1, RoundingMode.HALF_UP), late,
                 leave.setScale(1, RoundingMode.HALF_UP), kpKc.setScale(1, RoundingMode.HALF_UP), periods, deduct);
     }
 

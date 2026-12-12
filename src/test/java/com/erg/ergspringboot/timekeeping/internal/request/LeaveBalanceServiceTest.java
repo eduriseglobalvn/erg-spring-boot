@@ -17,8 +17,8 @@ import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
-import com.erg.ergspringboot.users.persistence.EmployeeProfile;
-import com.erg.ergspringboot.users.persistence.EmployeeProfileRepository;
+import com.erg.ergspringboot.users.EmployeeDirectory.EmployeeProfileView;
+import com.erg.ergspringboot.users.EmployeeDirectory;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -35,7 +35,7 @@ class LeaveBalanceServiceTest {
     private final TkRequestRepository requests = mock(TkRequestRepository.class);
     private final TkHolidayRepository holidays = mock(TkHolidayRepository.class);
     private final WorkContextResolver context = mock(WorkContextResolver.class);
-    private final EmployeeProfileRepository profiles = mock(EmployeeProfileRepository.class);
+    private final EmployeeDirectory profiles = mock(EmployeeDirectory.class);
     private final LeaveBalanceService service = new LeaveBalanceService(requests, holidays, context, profiles);
 
     @BeforeEach
@@ -88,8 +88,7 @@ class LeaveBalanceServiceTest {
     }
 
     private void joined(LocalDate date) {
-        EmployeeProfile profile = new EmployeeProfile();
-        profile.setJoinedAt(date);
+        EmployeeProfileView profile = new EmployeeProfileView(U, null, null, null, date);
         when(profiles.findByUserIdAndTenantId(U, T)).thenReturn(Optional.of(profile));
     }
 

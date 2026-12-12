@@ -26,8 +26,8 @@ import com.erg.ergspringboot.timekeeping.persistence.TkShift;
 import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
 import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.persistence.UserRepository;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -59,7 +59,7 @@ public class TodayDashboardService {
     private static final int RECENT = 20;
     private static final int REMIND_MAX = 200;
 
-    private final UserRepository users;
+    private final UserDirectoryPort users;
     private final WorkContextResolver context;
     private final TkPunchRepository punches;
     private final TkDayRepository days;
@@ -71,7 +71,7 @@ public class TodayDashboardService {
     private final NotificationAdminOperations notifications;
     private final AdminSupport support;
 
-    TodayDashboardService(UserRepository users, WorkContextResolver context, TkPunchRepository punches,
+    TodayDashboardService(UserDirectoryPort users, WorkContextResolver context, TkPunchRepository punches,
             TkDayRepository days, TkRequestRepository requests, TkRequestStepRepository steps, TkShiftRepository shifts,
             TkSiteRepository sites, CalendarReadPort calendar, NotificationAdminOperations notifications,
             AdminSupport support) {
@@ -96,7 +96,7 @@ public class TodayDashboardService {
     /** A scoped caller sees only their managed schools: {@code schoolId} outside them is 403, omitted = all of theirs. */
     public TodayDashboard today(String tenantId, SchoolScope scope, String schoolId, LocalDate date) {
         LocalDate day = date == null ? support.today() : date;
-        Set<String> schools = schoolId != null ? Set.of(support.requireSchool(tenantId, scope, schoolId).getId())
+        Set<String> schools = schoolId != null ? Set.of(support.requireSchool(tenantId, scope, schoolId).id())
                 : scope.restrict(configuredSchools(tenantId));
         Instant now = support.clock().instant();
 
@@ -185,7 +185,7 @@ public class TodayDashboardService {
         }
         LocalDate day = support.today();
         Set<String> wanted = new LinkedHashSet<>(userIds);
-        Set<String> known = users.findByTenantIdAndIdIn(tenantId, wanted).stream().map(User::getId)
+        Set<String> known = users.findActiveByTenantIdAndIds(tenantId, wanted).stream().map(UserAccountProjection::id)
                 .collect(Collectors.toSet());
         Set<String> punchedIn = known.isEmpty() ? Set.of() : punches
                 .findByTenantIdAndUserIdInAndWorkDateBetweenOrderByServerTimeAscCodeAsc(tenantId, known, day, day).stream()

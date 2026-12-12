@@ -10,10 +10,10 @@ import com.erg.ergspringboot.lms.LessonReportNotifier;
 import com.erg.ergspringboot.notifications.NotificationAdminOperations;
 import com.erg.ergspringboot.platform.events.ClusterJobLock;
 import com.erg.ergspringboot.platform.security.ErgPolicyService;
-import com.erg.ergspringboot.users.persistence.EmployeeProfileRepository;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
-import com.erg.ergspringboot.users.persistence.organization.UserAccessScopeRepository;
+import com.erg.ergspringboot.users.EmployeeDirectory;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
+import com.erg.ergspringboot.users.UserPlacementDirectory;
 import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,15 +37,14 @@ class TimekeepingModuleTest {
     @MockitoBean LessonLogReportPort lessonLog;
     @MockitoBean LessonReportNotifier lessonReportNotifier;
     @MockitoBean NotificationAdminOperations notifications;
-    @MockitoBean EducationUnitRepository educationUnits;
-    @MockitoBean com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository roleAssignments;
-    @MockitoBean UserAccessScopeRepository accessScopes;
+    @MockitoBean EducationUnitDirectory educationUnits;
+    @MockitoBean UserPlacementDirectory placement;
     @MockitoBean ClusterJobLock jobLock;
     @MockitoBean com.erg.ergspringboot.lms.LmsReadCacheInvalidator lmsCaches;
     @MockitoBean ErgPolicyService policy;
     @MockitoBean com.erg.ergspringboot.platform.storage.PrivateObjectStorage photoStorage; // platform, outside the slice
-    @MockitoBean UserRepository users;
-    @MockitoBean EmployeeProfileRepository profiles;
+    @MockitoBean UserDirectoryPort users;
+    @MockitoBean EmployeeDirectory profiles;
 
     @Autowired
     private ApplicationContext context;

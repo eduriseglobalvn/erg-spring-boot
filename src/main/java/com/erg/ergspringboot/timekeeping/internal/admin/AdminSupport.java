@@ -5,10 +5,10 @@ import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLog;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLogRepository;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.users.EducationUnitView;
+import com.erg.ergspringboot.users.EducationUnitDirectory;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -29,12 +29,12 @@ class AdminSupport {
     static final String MANAGE = "timekeeping.manage";
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final EducationUnitRepository units;
-    private final UserRepository users;
+    private final EducationUnitDirectory units;
+    private final UserDirectoryPort users;
     private final TkAuditLogRepository audit;
     private final Clock clock;
 
-    AdminSupport(EducationUnitRepository units, UserRepository users, TkAuditLogRepository audit, Clock clock) {
+    AdminSupport(EducationUnitDirectory units, UserDirectoryPort users, TkAuditLogRepository audit, Clock clock) {
         this.units = units;
         this.users = users;
         this.audit = audit;
@@ -42,28 +42,28 @@ class AdminSupport {
     }
 
     /** 404 unless {@code schoolId} is an education unit of the tenant (the client never names the tenant). */
-    EducationUnit requireSchool(String tenantId, String schoolId) {
+    EducationUnitView requireSchool(String tenantId, String schoolId) {
         if (schoolId == null || schoolId.isBlank()) throw bad("SCHOOL_REQUIRED", "Chọn cơ sở");
         return units.findByIdAndTenantId(schoolId, tenantId)
                 .orElseThrow(() -> notFound("Không tìm thấy cơ sở"));
     }
 
     /** Choke point of every school-bound admin read/write: 403 outside the caller's scope, then the tenant check above. */
-    EducationUnit requireSchool(String tenantId, SchoolScope scope, String schoolId) {
+    EducationUnitView requireSchool(String tenantId, SchoolScope scope, String schoolId) {
         if (schoolId == null || schoolId.isBlank()) throw bad("SCHOOL_REQUIRED", "Chọn cơ sở");
         scope.require(schoolId);
         return requireSchool(tenantId, schoolId);
     }
 
     Map<String, String> schoolNames(String tenantId, Collection<String> schoolIds) {
-        return units.findByTenantIdOrderByNameAsc(tenantId).stream().filter(u -> schoolIds.contains(u.getId()))
-                .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (a, b) -> a));
+        return units.findByTenantIdOrderByNameAsc(tenantId).stream().filter(u -> schoolIds.contains(u.id()))
+                .collect(Collectors.toMap(EducationUnitView::id, EducationUnitView::name, (a, b) -> a));
     }
 
     Map<String, String> names(String tenantId, Collection<String> userIds) {
         if (userIds.isEmpty()) return Map.of();
-        return users.findByTenantIdAndIdInAnyStatus(tenantId, userIds).stream()
-                .collect(Collectors.toMap(User::getId, u -> u.getFullName() == null ? "" : u.getFullName(), (a, b) -> a));
+        return users.findByTenantIdAndIds(tenantId, userIds).stream()
+                .collect(Collectors.toMap(UserAccountProjection::id, u -> u.fullName() == null ? "" : u.fullName(), (a, b) -> a));
     }
 
     LocalDate today() {

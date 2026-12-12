@@ -4,6 +4,7 @@ import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import com.erg.ergspringboot.users.UserAccountProjection;
 import com.erg.ergspringboot.users.UserDirectoryPort;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
@@ -56,6 +57,16 @@ public final class UserDirectoryAdapter implements UserDirectoryPort {
     @Override
     public List<String> findActiveStaffUserIds(String tenantId, Pageable pageable) {
         return users.findActiveStaffUserIds(tenantId, pageable);
+    }
+
+    @Override
+    public List<UserAccountProjection> findActiveByTenantIdAndIds(String tenantId, Collection<String> ids) {
+        return map(users.findByTenantIdAndIdIn(tenantId, ids), tenantId);
+    }
+
+    @Override
+    public List<String> findActiveUserIdsHoldingPermission(String tenantId, String permission, LocalDate date) {
+        return users.findActiveUserIdsHoldingPermission(tenantId, permission, date);
     }
 
     @Override

@@ -3,12 +3,12 @@ package com.erg.ergspringboot.timekeeping.internal.request;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.ApproverRef;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
-import com.erg.ergspringboot.users.persistence.EmployeeProfile;
-import com.erg.ergspringboot.users.persistence.EmployeeProfileRepository;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.users.persistence.organization.UserAccessScope;
-import com.erg.ergspringboot.users.persistence.organization.UserAccessScopeRepository;
+import com.erg.ergspringboot.users.EmployeeDirectory.EmployeeProfileView;
+import com.erg.ergspringboot.users.EmployeeDirectory;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.users.UserPlacementDirectory.AccessScopeView;
+import com.erg.ergspringboot.users.UserPlacementDirectory;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -50,13 +50,13 @@ public class ApprovalChainResolver {
     /** {@code approverIds} is empty exactly when {@code skipped}. */
     public record ChainStep(int stepNo, String resolver, List<String> approverIds, boolean skipped) {}
 
-    private final EmployeeProfileRepository profiles;
-    private final UserRepository users;
-    private final UserAccessScopeRepository scopes;
+    private final EmployeeDirectory profiles;
+    private final UserDirectoryPort users;
+    private final UserPlacementDirectory scopes;
     private final WorkContextResolver context;
     private final Clock clock;
 
-    ApprovalChainResolver(EmployeeProfileRepository profiles, UserRepository users, UserAccessScopeRepository scopes,
+    ApprovalChainResolver(EmployeeDirectory profiles, UserDirectoryPort users, UserPlacementDirectory scopes,
             WorkContextResolver context, Clock clock) {
         this.profiles = profiles;
         this.users = users;
@@ -86,8 +86,8 @@ public class ApprovalChainResolver {
 
     public Map<String, String> names(String tenantId, Collection<String> userIds) {
         if (userIds.isEmpty()) return Map.of();
-        return users.findByTenantIdAndIdInAnyStatus(tenantId, userIds).stream()
-                .collect(Collectors.toMap(User::getId, u -> u.getFullName() == null ? "" : u.getFullName(), (a, b) -> a));
+        return users.findByTenantIdAndIds(tenantId, userIds).stream()
+                .collect(Collectors.toMap(UserAccountProjection::id, u -> u.fullName() == null ? "" : u.fullName(), (a, b) -> a));
     }
 
     public List<ChainStep> resolve(String tenantId, String schoolId, String requesterId, RequestType type, BigDecimal days) {
@@ -120,10 +120,10 @@ public class ApprovalChainResolver {
     private List<String> candidates(String tenantId, String schoolId, String requesterId, String resolver) {
         if (MANAGER.equals(resolver)) {
             String managerId = profiles.findByUserIdAndTenantId(requesterId, tenantId)
-                    .map(EmployeeProfile::getManagerId).filter(id -> !id.isBlank()).orElse(null);
+                    .map(EmployeeProfileView::managerId).filter(id -> !id.isBlank()).orElse(null);
             if (managerId == null) return List.of();
             if (managerId.equals(requesterId)) return List.of(managerId);
-            return users.findByTenantIdAndIdIn(tenantId, List.of(managerId)).isEmpty() ? List.of() : List.of(managerId);
+            return users.findActiveByTenantIdAndIds(tenantId, List.of(managerId)).isEmpty() ? List.of() : List.of(managerId);
         }
         if (resolver.startsWith(SCHOOL_ROLE)) {
             // No role names: every SCHOOL_ROLE step is held by the school's active timekeeping.approve holders.
@@ -136,9 +136,9 @@ public class ApprovalChainResolver {
 
     private List<String> inSchool(List<String> userIds, String schoolId) {
         if (userIds.isEmpty()) return List.of();
-        Set<String> members = scopes.findByUserIdInOrderByCreatedAtAsc(userIds).stream()
-                .filter(scope -> schoolId.equals(scope.getEducationUnitId()))
-                .map(UserAccessScope::getUserId).collect(Collectors.toSet());
+        Set<String> members = scopes.findAccessScopes(userIds).stream()
+                .filter(scope -> schoolId.equals(scope.educationUnitId()))
+                .map(AccessScopeView::userId).collect(Collectors.toSet());
         return userIds.stream().filter(members::contains).distinct().toList();
     }
 

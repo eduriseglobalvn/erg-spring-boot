@@ -10,8 +10,8 @@ import com.erg.ergspringboot.timekeeping.persistence.TkHolidayRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
-import com.erg.ergspringboot.users.persistence.EmployeeProfile;
-import com.erg.ergspringboot.users.persistence.EmployeeProfileRepository;
+import com.erg.ergspringboot.users.EmployeeDirectory.EmployeeProfileView;
+import com.erg.ergspringboot.users.EmployeeDirectory;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -38,10 +38,10 @@ public class LeaveBalanceService {
     private final TkRequestRepository requests;
     private final TkHolidayRepository holidays;
     private final WorkContextResolver context;
-    private final EmployeeProfileRepository profiles;
+    private final EmployeeDirectory profiles;
 
     LeaveBalanceService(TkRequestRepository requests, TkHolidayRepository holidays, WorkContextResolver context,
-            EmployeeProfileRepository profiles) {
+            EmployeeDirectory profiles) {
         this.requests = requests;
         this.holidays = holidays;
         this.context = context;
@@ -120,7 +120,7 @@ public class LeaveBalanceService {
 
     private BigDecimal entitlement(String tenantId, String userId, int year, String schoolId) {
         TkPolicy policy = context.policyFor(tenantId, schoolId == null ? "" : schoolId, LocalDate.of(year, 12, 31));
-        LocalDate joinedAt = profiles.findByUserIdAndTenantId(userId, tenantId).map(EmployeeProfile::getJoinedAt)
+        LocalDate joinedAt = profiles.findByUserIdAndTenantId(userId, tenantId).map(EmployeeProfileView::joinedAt)
                 .orElse(null);
         return BigDecimal.valueOf(entitlement(policy.getAnnualLeaveDays(), policy.getSeniorityStepYears(), joinedAt, year));
     }

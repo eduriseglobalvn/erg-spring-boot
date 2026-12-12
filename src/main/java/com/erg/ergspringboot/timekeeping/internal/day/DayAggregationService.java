@@ -26,7 +26,7 @@ import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
-import com.erg.ergspringboot.users.persistence.UserRepository;
+import com.erg.ergspringboot.users.UserDirectoryPort;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -83,13 +83,13 @@ public class DayAggregationService {
     private final TkRequestRepository requests;
     private final WorkContextResolver context;
     private final TeacherPeriodReader periods;
-    private final UserRepository users;
+    private final UserDirectoryPort users;
     private final SaturdayModeResolver saturdays;
     private final LeaveBalanceService balances;
     private final Clock clock;
 
     DayAggregationService(TkPunchRepository punches, TkDayRepository days, TkHolidayRepository holidays,
-            TkRequestRepository requests, WorkContextResolver context, TeacherPeriodReader periods, UserRepository users,
+            TkRequestRepository requests, WorkContextResolver context, TeacherPeriodReader periods, UserDirectoryPort users,
             SaturdayModeResolver saturdays, LeaveBalanceService balances, Clock clock) {
         this.punches = punches;
         this.days = days;

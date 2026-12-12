@@ -67,7 +67,7 @@ public class SiteShiftConfigService {
         List<TkSite> rows = schoolId == null
                 ? sites.findByTenantIdOrderByNameAsc(tenantId).stream().filter(s -> scope.allows(s.getSchoolId())).toList()
                 : sites.findByTenantIdAndSchoolIdOrderByNameAsc(tenantId,
-                        support.requireSchool(tenantId, scope, schoolId).getId());
+                        support.requireSchool(tenantId, scope, schoolId).id());
         return rows.stream().map(SiteShiftConfigService::site).toList();
     }
 
@@ -142,7 +142,7 @@ public class SiteShiftConfigService {
         List<TkShift> rows = schoolId == null
                 ? shifts.findByTenantId(tenantId).stream().filter(s -> scope.allows(s.getSchoolId())).toList()
                 : shifts.findByTenantIdAndSchoolIdOrderByStartTimeAsc(tenantId,
-                        support.requireSchool(tenantId, scope, schoolId).getId());
+                        support.requireSchool(tenantId, scope, schoolId).id());
         return rows.stream().map(SiteShiftConfigService::shift).toList();
     }
 

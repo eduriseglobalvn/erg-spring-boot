@@ -12,10 +12,9 @@ import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
 import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
 import com.erg.ergspringboot.platform.security.AccessScopeAssembler;
-import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignment;
-import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
-import com.erg.ergspringboot.users.persistence.organization.UserAccessScope;
-import com.erg.ergspringboot.users.persistence.organization.UserAccessScopeRepository;
+import com.erg.ergspringboot.users.UserPlacementDirectory.RoleAssignmentView;
+import com.erg.ergspringboot.users.UserPlacementDirectory.AccessScopeView;
+import com.erg.ergspringboot.users.UserPlacementDirectory;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -44,8 +43,7 @@ public class WorkContextResolver {
     public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter PERIOD = DateTimeFormatter.ofPattern("yyyy-MM");
 
-    private final UserAccessScopeRepository scopes;
-    private final UserRoleAssignmentRepository assignments;
+    private final UserPlacementDirectory placement;
     private final TkShiftRepository shifts;
     private final TkSiteRepository sites;
     private final TkRemoteRuleRepository remoteRules;
@@ -54,11 +52,10 @@ public class WorkContextResolver {
     private final SaturdayModeResolver saturdays;
     private final SchoolSetupCache setups;
 
-    WorkContextResolver(UserAccessScopeRepository scopes, UserRoleAssignmentRepository assignments, TkShiftRepository shifts, TkSiteRepository sites,
+    WorkContextResolver(UserPlacementDirectory placement, TkShiftRepository shifts, TkSiteRepository sites,
             TkRemoteRuleRepository remoteRules, TkPeriodLockRepository locks,
             TkRequestRepository requests, SaturdayModeResolver saturdays, SchoolSetupCache setups) {
-        this.scopes = scopes;
-        this.assignments = assignments;
+        this.placement = placement;
         this.shifts = shifts;
         this.sites = sites;
         this.remoteRules = remoteRules;
@@ -75,13 +72,13 @@ public class WorkContextResolver {
     public Optional<String> schoolOf(String tenantId, String userId) {
         // two queries on the person, then the cached setup of each candidate school: nothing tenant-wide is read
         Set<String> tried = new HashSet<>();
-        for (UserAccessScope scope : scopes.findByUserIdInOrderByCreatedAtAsc(List.of(userId))) {
-            String school = scope.getEducationUnitId();
+        for (AccessScopeView scope : placement.findAccessScopes(List.of(userId))) {
+            String school = scope.educationUnitId();
             if (school != null && tried.add(school) && setups.get(tenantId, school).configured()) return Optional.of(school);
         }
-        for (UserRoleAssignment assignment : assignments.findActiveForUsers(tenantId, List.of(userId), OffsetDateTime.now())) {
-            String school = assignment.getScopeId();
-            if (AccessScopeAssembler.isEducationUnitScopeType(assignment.getScopeType()) && school != null
+        for (RoleAssignmentView assignment : placement.findActiveRoleAssignments(tenantId, List.of(userId), OffsetDateTime.now())) {
+            String school = assignment.scopeId();
+            if (AccessScopeAssembler.isEducationUnitScopeType(assignment.scopeType()) && school != null
                     && tried.add(school) && setups.get(tenantId, school).configured()) {
                 return Optional.of(school);
             }
@@ -96,15 +93,15 @@ public class WorkContextResolver {
         shifts.findByTenantId(tenantId).forEach(shift -> configured.add(shift.getSchoolId()));
         sites.findByTenantIdAndActiveTrue(tenantId).forEach(site -> configured.add(site.getSchoolId()));
         Map<String, String> schools = new HashMap<>();
-        for (UserAccessScope scope : scopes.findByUserIdInOrderByCreatedAtAsc(userIds)) {
-            if (configured.contains(scope.getEducationUnitId())) {
-                schools.putIfAbsent(scope.getUserId(), scope.getEducationUnitId());
+        for (AccessScopeView scope : placement.findAccessScopes(userIds)) {
+            if (configured.contains(scope.educationUnitId())) {
+                schools.putIfAbsent(scope.userId(), scope.educationUnitId());
             }
         }
-        for (UserRoleAssignment assignment : assignments.findActiveForUsers(tenantId, userIds, OffsetDateTime.now())) {
-            if (AccessScopeAssembler.isEducationUnitScopeType(assignment.getScopeType())
-                    && configured.contains(assignment.getScopeId())) {
-                schools.putIfAbsent(assignment.getUserId(), assignment.getScopeId());
+        for (RoleAssignmentView assignment : placement.findActiveRoleAssignments(tenantId, userIds, OffsetDateTime.now())) {
+            if (AccessScopeAssembler.isEducationUnitScopeType(assignment.scopeType())
+                    && configured.contains(assignment.scopeId())) {
+                schools.putIfAbsent(assignment.userId(), assignment.scopeId());
             }
         }
         return schools;

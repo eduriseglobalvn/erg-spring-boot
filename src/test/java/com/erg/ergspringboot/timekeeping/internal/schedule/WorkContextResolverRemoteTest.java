@@ -11,7 +11,7 @@ import com.erg.ergspringboot.timekeeping.persistence.TkRemoteRuleRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
-import com.erg.ergspringboot.users.persistence.organization.UserAccessScopeRepository;
+import com.erg.ergspringboot.users.UserPlacementDirectory;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -23,8 +23,7 @@ class WorkContextResolverRemoteTest {
 
     private final TkRemoteRuleRepository rules = mock(TkRemoteRuleRepository.class);
     private final TkRequestRepository requests = mock(TkRequestRepository.class);
-    private final WorkContextResolver resolver = new WorkContextResolver(mock(UserAccessScopeRepository.class),
-            mock(com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository.class),
+    private final WorkContextResolver resolver = new WorkContextResolver(mock(UserPlacementDirectory.class),
             mock(TkShiftRepository.class), mock(TkSiteRepository.class), rules,
             mock(TkPeriodLockRepository.class), requests,
             mock(SaturdayModeResolver.class), mock(SchoolSetupCache.class));

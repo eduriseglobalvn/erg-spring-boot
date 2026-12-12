@@ -15,7 +15,7 @@ import com.erg.ergspringboot.timekeeping.persistence.TkPolicyRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRemoteRule;
 import com.erg.ergspringboot.timekeeping.persistence.TkRemoteRuleRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
-import com.erg.ergspringboot.users.persistence.UserRepository;
+import com.erg.ergspringboot.users.UserDirectoryPort;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Arrays;
@@ -41,13 +41,13 @@ public class TimekeepingConfigService {
     private final TkShiftRepository shifts;
     private final TkPolicyRepository policies;
     private final TkRemoteRuleRepository remoteRules;
-    private final UserRepository users;
+    private final UserDirectoryPort users;
     private final WorkContextResolver context;
     private final AdminSupport support;
     private final SchoolSetupCache setups;
 
     TimekeepingConfigService(TkShiftRepository shifts, TkPolicyRepository policies,
-            TkRemoteRuleRepository remoteRules, UserRepository users, WorkContextResolver context, AdminSupport support,
+            TkRemoteRuleRepository remoteRules, UserDirectoryPort users, WorkContextResolver context, AdminSupport support,
             SchoolSetupCache setups) {
         this.setups = setups;
         this.shifts = shifts;
@@ -128,7 +128,7 @@ public class TimekeepingConfigService {
         List<TkRemoteRule> rows = schoolId == null
                 ? remoteRules.findByTenantId(tenantId).stream().filter(r -> scope.allows(r.getSchoolId())).toList()
                 : remoteRules.findByTenantIdAndSchoolId(tenantId,
-                        support.requireSchool(tenantId, scope, schoolId).getId());
+                        support.requireSchool(tenantId, scope, schoolId).id());
         return rows.stream().map(TimekeepingConfigService::rule).toList();
     }
 
@@ -153,7 +153,7 @@ public class TimekeepingConfigService {
             if (userIds.isEmpty() || userIds.size() > 500) {
                 throw AdminSupport.bad("INVALID_USERS", "Chọn từ 1 đến 500 nhân sự");
             }
-            if (users.findByTenantIdAndIdInAnyStatus(tenantId, userIds).size() != userIds.size()) {
+            if (users.findByTenantIdAndIds(tenantId, userIds).size() != userIds.size()) {
                 throw AdminSupport.bad("UNKNOWN_USERS", "Có nhân sự không thuộc đơn vị");
             }
         } else if (c.kind() == RemoteRuleKind.WEEKDAY) {

@@ -32,8 +32,8 @@ import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStep;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStepRepository;
-import com.erg.ergspringboot.users.persistence.EmployeeProfile;
-import com.erg.ergspringboot.users.persistence.EmployeeProfileRepository;
+import com.erg.ergspringboot.users.EmployeeDirectory.EmployeeProfileView;
+import com.erg.ergspringboot.users.EmployeeDirectory;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -79,7 +79,7 @@ public class ApprovalInboxService {
     private final TkRequestRepository requests;
     private final TkRequestStepRepository steps;
     private final TkDayRepository days;
-    private final EmployeeProfileRepository profiles;
+    private final EmployeeDirectory profiles;
     private final RequestViewAssembler views;
     private final ApprovalService approvals;
     private final LeaveBalanceService balances;
@@ -90,7 +90,7 @@ public class ApprovalInboxService {
     private final TransactionTemplate readOnly;
 
     ApprovalInboxService(TkRequestRepository requests, TkRequestStepRepository steps, TkDayRepository days,
-            EmployeeProfileRepository profiles, RequestViewAssembler views, ApprovalService approvals,
+            EmployeeDirectory profiles, RequestViewAssembler views, ApprovalService approvals,
             LeaveBalanceService balances, TeacherPeriodReader periods, ErgPolicyService policy, AdminSupport support,
             PlatformTransactionManager transactionManager) {
         this.requests = requests;
@@ -269,14 +269,14 @@ public class ApprovalInboxService {
         Set<String> ids = new HashSet<>();
         ids.add(r.getUserId());
         others.forEach(o -> ids.add(o.getUserId()));
-        Map<String, EmployeeProfile> profileOf = profiles.findByTenantIdAndUserIdIn(tenantId, ids).stream()
-                .collect(Collectors.toMap(EmployeeProfile::getUserId, Function.identity(), (a, b) -> a));
-        EmployeeProfile mine = profileOf.get(r.getUserId());
+        Map<String, EmployeeProfileView> profileOf = profiles.findByTenantIdAndUserIdIn(tenantId, ids).stream()
+                .collect(Collectors.toMap(EmployeeProfileView::userId, Function.identity(), (a, b) -> a));
+        EmployeeProfileView mine = profileOf.get(r.getUserId());
         if (mine == null) return List.of();
         List<TkRequest> team = others.stream().filter(o -> {
-            EmployeeProfile p = profileOf.get(o.getUserId());
-            return p != null && (mine.getDepartmentId() != null && mine.getDepartmentId().equals(p.getDepartmentId())
-                    || mine.getManagerId() != null && mine.getManagerId().equals(p.getManagerId()));
+            EmployeeProfileView p = profileOf.get(o.getUserId());
+            return p != null && (mine.departmentId() != null && mine.departmentId().equals(p.departmentId())
+                    || mine.managerId() != null && mine.managerId().equals(p.managerId()));
         }).toList();
         Map<String, String> names = support.names(tenantId, team.stream().map(TkRequest::getUserId).toList());
         return team.stream().map(o -> new TeammateLeave(o.getUserId(), names.get(o.getUserId()), o.getFromDate(),

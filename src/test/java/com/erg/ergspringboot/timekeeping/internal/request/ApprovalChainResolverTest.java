@@ -12,12 +12,12 @@ import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.ApproverRef;
 import com.erg.ergspringboot.timekeeping.internal.request.ApprovalChainResolver.ChainStep;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
-import com.erg.ergspringboot.users.persistence.EmployeeProfile;
-import com.erg.ergspringboot.users.persistence.EmployeeProfileRepository;
-import com.erg.ergspringboot.users.persistence.User;
-import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.users.persistence.organization.UserAccessScope;
-import com.erg.ergspringboot.users.persistence.organization.UserAccessScopeRepository;
+import com.erg.ergspringboot.users.EmployeeDirectory.EmployeeProfileView;
+import com.erg.ergspringboot.users.EmployeeDirectory;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
+import com.erg.ergspringboot.users.UserPlacementDirectory.AccessScopeView;
+import com.erg.ergspringboot.users.UserPlacementDirectory;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -35,12 +35,12 @@ class ApprovalChainResolverTest {
     private static final String SCHOOL = "school-1";
     private static final String REQUESTER = "teacher-1";
 
-    private final EmployeeProfileRepository profiles = mock(EmployeeProfileRepository.class);
-    private final UserRepository users = mock(UserRepository.class);
-    private final UserAccessScopeRepository scopes = mock(UserAccessScopeRepository.class);
+    private final EmployeeDirectory profiles = mock(EmployeeDirectory.class);
+    private final UserDirectoryPort users = mock(UserDirectoryPort.class);
+    private final UserPlacementDirectory scopes = mock(UserPlacementDirectory.class);
     private final WorkContextResolver context = mock(WorkContextResolver.class);
     private final TkPolicy policy = new TkPolicy();
-    private final List<UserAccessScope> scopeRows = new ArrayList<>();
+    private final List<AccessScopeView> scopeRows = new ArrayList<>();
     private final ApprovalChainResolver resolver = new ApprovalChainResolver(profiles, users, scopes, context,
             Clock.fixed(Instant.parse("2026-11-12T01:00:00Z"), ZoneOffset.UTC));
 
@@ -56,12 +56,12 @@ class ApprovalChainResolverTest {
         inSchool("vp-1", SCHOOL);
         inSchool("approver-1", SCHOOL);
         inSchool("approver-other-school", "school-2");
-        when(scopes.findByUserIdInOrderByCreatedAtAsc(anyCollection())).thenAnswer(call -> {
+        when(scopes.findAccessScopes(anyCollection())).thenAnswer(call -> {
             Collection<?> ids = call.getArgument(0);
-            return scopeRows.stream().filter(s -> ids.contains(s.getUserId())).toList();
+            return scopeRows.stream().filter(s -> ids.contains(s.userId())).toList();
         });
-        when(users.findByTenantIdAndIdIn(eq(T), anyCollection())).thenAnswer(call -> active(call.getArgument(1)));
-        when(users.findByTenantIdAndIdInAnyStatus(eq(T), anyCollection())).thenAnswer(call -> active(call.getArgument(1)));
+        when(users.findActiveByTenantIdAndIds(eq(T), anyCollection())).thenAnswer(call -> active(call.getArgument(1)));
+        when(users.findByTenantIdAndIds(eq(T), anyCollection())).thenAnswer(call -> active(call.getArgument(1)));
     }
 
     @Test
@@ -171,24 +171,16 @@ class ApprovalChainResolverTest {
     }
 
     private void manager(String managerId) {
-        EmployeeProfile profile = new EmployeeProfile();
-        profile.setManagerId(managerId);
+        EmployeeProfileView profile = new EmployeeProfileView(REQUESTER, null, null, managerId, null);
         when(profiles.findByUserIdAndTenantId(REQUESTER, T)).thenReturn(Optional.of(profile));
     }
 
     private void inSchool(String userId, String schoolId) {
-        UserAccessScope scope = new UserAccessScope();
-        scope.setUserId(userId);
-        scope.setEducationUnitId(schoolId);
-        scopeRows.add(scope);
+        scopeRows.add(new AccessScopeView(userId, schoolId));
     }
 
-    private static List<User> active(Collection<?> ids) {
-        return ids.stream().map(Object::toString).filter(id -> !id.startsWith("gone")).map(id -> {
-            User user = new User();
-            user.setId(id);
-            user.setFullName("Name " + id);
-            return user;
-        }).toList();
+    private static List<UserAccountProjection> active(Collection<?> ids) {
+        return ids.stream().map(Object::toString).filter(id -> !id.startsWith("gone"))
+                .map(id -> new UserAccountProjection(id, T, "Name " + id, null, "ACTIVE")).toList();
     }
 }
