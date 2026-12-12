@@ -4,7 +4,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.erg.ergspringboot.lms.LmsNotificationProjection.Submitter;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.Map;
 
 /**
@@ -215,8 +220,7 @@ public class LmsNotificationEventPublisher {
      * @param assignmentTitle display title of the assignment
      * @param attemptId       identifier of the submitted attempt
      * @param studentId       lms_students id of the submitting student (kept in the payload)
-     * @param studentUserId   login account (users.id) of the student, recorded as created_by; may be null
-     * @param studentName     display name of the student
+     * @param student         name, login account (users.id, recorded as created_by; may be null), class and school
      * @param teacherUserIds  user IDs of the teachers to notify
      * @param late            submitted after the due time: sent as {@code ATTEMPT_SUBMITTED_LATE} so teachers can
      *                        keep late submissions while muting on-time ones
@@ -228,8 +232,7 @@ public class LmsNotificationEventPublisher {
             String assignmentTitle,
             String attemptId,
             String studentId,
-            String studentUserId,
-            String studentName,
+            Submitter student,
             List<String> teacherUserIds,
             boolean late
     ) {
@@ -245,12 +248,19 @@ public class LmsNotificationEventPublisher {
             }
         }
         String title = (late ? "Nộp bài trễ hạn: " : "Bài làm đã được nộp: ") + safeLabel(assignmentTitle);
-        String bodyPreview = "Học sinh " + safeLabel(studentName)
+        String bodyPreview = "Học sinh " + safeLabel(student.fullName()) + classLabel(student)
                 + (late ? " đã nộp trễ hạn bài \"" : " đã nộp bài cho \"") + safeLabel(assignmentTitle) + "\".";
+        Map<String, String> data = new HashMap<>(Map.of(
+                "assignmentId", assignmentId,
+                "attemptId", attemptId,
+                "studentId", studentId));
+        if (student.classId() != null) data.put("classId", student.classId());
+        if (student.className() != null) data.put("className", student.className());
+        if (student.schoolName() != null) data.put("schoolName", student.schoolName());
 
         NotificationCommand command = new NotificationCommand(
                 tenantId,
-                studentUserId,
+                student.userId(),
                 idempotencyKey,
                 late ? "ATTEMPT_SUBMITTED_LATE" : "ATTEMPT_SUBMITTED",
                 "attempt",
@@ -262,11 +272,7 @@ public class LmsNotificationEventPublisher {
                 "lms",
                 teacherUserIds,
                 null,                           // topicName
-                Map.of(
-                        "assignmentId", assignmentId,
-                        "attemptId", attemptId,
-                        "studentId", studentId
-                )
+                data
         );
 
         notificationCommandService.enqueue(command);
@@ -391,6 +397,18 @@ public class LmsNotificationEventPublisher {
 
     private static String safeLabel(String value) {
         return value == null || value.isBlank() ? "" : value.trim();
+    }
+
+    /** " (lớp 3/1 – Trường TH X)", skipping the unknown parts; empty when both are unknown. */
+    static String classLabel(Submitter student) {
+        String className = safeLabel(student.className());
+        String schoolName = safeLabel(student.schoolName());
+        if (!className.isEmpty() && !className.toLowerCase(Locale.ROOT).startsWith("lớp")) {
+            className = "lớp " + className;
+        }
+        String joined = Stream.of(className, schoolName).filter(part -> !part.isEmpty())
+                .collect(Collectors.joining(" – "));
+        return joined.isEmpty() ? "" : " (" + joined + ")";
     }
 
     private static String formatScore(double score) {

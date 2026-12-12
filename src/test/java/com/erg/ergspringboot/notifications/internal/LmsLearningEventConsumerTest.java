@@ -53,13 +53,13 @@ class LmsLearningEventConsumerTest {
     @Test
     void failedGradedAttemptAlsoRaisesLowScoreSupportForTheAssigningTeacher() {
         when(lms.assignmentSummary("erg", "asg-1")).thenReturn(Optional.of(summary));
-        when(lms.submitter("erg", "stu-1")).thenReturn(Optional.of(new Submitter("An", "user-9")));
+        when(lms.submitter("erg", "stu-1", "class-1")).thenReturn(Optional.of(new Submitter("An", "user-9", "class-1", "3/1", "TH X")));
 
         consumer.on(submitted("submitted", false));
 
         // handed on as on time: the publisher sends it only to a teacher who switched that on
         verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
-                "user-9", "An", List.of("teacher-1"), false);
+                student("user-9"), List.of("teacher-1"), false);
         // one key per student per assignment, so a redo below the pass mark is not announced again
         verify(publisher).supportNeededLowScore("low-score:asg-1:stu-1", "erg", "asg-1", "Bai 1",
                 "att-1", "stu-1", "user-9", "An", 3.0, 10.0, List.of("teacher-1"));
@@ -68,7 +68,7 @@ class LmsLearningEventConsumerTest {
     @Test
     void provisionalNeedsReviewScoreIsNotReportedAsLowScore() {
         when(lms.assignmentSummary("erg", "asg-1")).thenReturn(Optional.of(summary));
-        when(lms.submitter("erg", "stu-1")).thenReturn(Optional.of(new Submitter("An", "user-9")));
+        when(lms.submitter("erg", "stu-1", "class-1")).thenReturn(Optional.of(new Submitter("An", "user-9", "class-1", "3/1", "TH X")));
 
         consumer.on(submitted("needs_review", false));
 
@@ -79,35 +79,78 @@ class LmsLearningEventConsumerTest {
     @Test
     void studentWithoutLoginAccountIsSentWithNoCreator() {
         when(lms.assignmentSummary("erg", "asg-1")).thenReturn(Optional.of(summary));
-        when(lms.submitter("erg", "stu-1")).thenReturn(Optional.of(new Submitter("An", null)));
+        when(lms.submitter("erg", "stu-1", "class-1")).thenReturn(Optional.of(new Submitter("An", null, "class-1", "3/1", "TH X")));
 
         consumer.on(new LmsAttemptSubmitted("attempt-submitted:att-1", "erg", "att-1", "asg-1", "stu-1", "submitted",
                 9.0, 10.0, true, OffsetDateTime.now(), true));
 
         verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
-                null, "An", List.of("teacher-1"), true);
+                student(null), List.of("teacher-1"), true);
     }
 
     @Test
     void lateSubmissionIsForwardedWithTheLateFlag() {
         when(lms.assignmentSummary("erg", "asg-1")).thenReturn(Optional.of(summary));
-        when(lms.submitter("erg", "stu-1")).thenReturn(Optional.of(new Submitter("An", "user-9")));
+        when(lms.submitter("erg", "stu-1", "class-1")).thenReturn(Optional.of(new Submitter("An", "user-9", "class-1", "3/1", "TH X")));
 
         consumer.on(new LmsAttemptSubmitted("attempt-submitted:att-1", "erg", "att-1", "asg-1", "stu-1", "submitted",
                 9.0, 10.0, true, OffsetDateTime.now(), true));
 
         verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
-                "user-9", "An", List.of("teacher-1"), true);
+                student("user-9"), List.of("teacher-1"), true);
     }
 
     @Test
     void submitNeverLoadsTheFullAudience() {
         when(lms.assignmentSummary("erg", "asg-1")).thenReturn(Optional.of(summary));
-        when(lms.submitter("erg", "stu-1")).thenReturn(Optional.of(new Submitter("An", "user-9")));
+        when(lms.submitter("erg", "stu-1", "class-1")).thenReturn(Optional.of(new Submitter("An", "user-9", "class-1", "3/1", "TH X")));
 
         consumer.on(submitted("submitted", true));
 
         verify(lms, never()).assignmentAudience(anyString(), anyString());
+    }
+
+    @Test
+    void everyClassManagerIsToldOnceAlongsideTheAssigningTeacher() {
+        when(lms.assignmentSummary("erg", "asg-1")).thenReturn(Optional.of(summary));
+        when(lms.submitter("erg", "stu-1", "class-1")).thenReturn(Optional.of(student("user-9")));
+        when(lms.classManagers("erg", "class-1")).thenReturn(List.of("homeroom-1", "teacher-1", "subject-2"));
+
+        consumer.on(submitted("submitted", false));
+
+        List<String> managers = List.of("teacher-1", "homeroom-1", "subject-2");
+        verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
+                student("user-9"), managers, false);
+        verify(publisher).supportNeededLowScore("low-score:asg-1:stu-1", "erg", "asg-1", "Bai 1",
+                "att-1", "stu-1", "user-9", "An", 3.0, 10.0, managers);
+    }
+
+    @Test
+    void assignmentWithoutAssigningTeacherStillReachesTheClassManagers() {
+        when(lms.assignmentSummary("erg", "asg-1"))
+                .thenReturn(Optional.of(new AssignmentSummary("asg-1", "Bai 1", "class-1", null)));
+        when(lms.submitter("erg", "stu-1", "class-1")).thenReturn(Optional.of(student("user-9")));
+        when(lms.classManagers("erg", "class-1")).thenReturn(List.of("homeroom-1"));
+
+        consumer.on(submitted("submitted", true));
+
+        verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
+                student("user-9"), List.of("homeroom-1"), false);
+    }
+
+    @Test
+    void nobodyInChargeMeansNothingIsSent() {
+        when(lms.assignmentSummary("erg", "asg-1"))
+                .thenReturn(Optional.of(new AssignmentSummary("asg-1", "Bai 1", "class-1", null)));
+        when(lms.submitter("erg", "stu-1", "class-1")).thenReturn(Optional.of(student("user-9")));
+
+        consumer.on(submitted("submitted", false));
+
+        verifyNoInteractions(publisher);
+    }
+
+    private static Submitter student(String userId) {
+        return new Submitter("An", userId, "class-1", "3/1", "TH X");
     }
 
     private LmsAttemptSubmitted submitted(String status, boolean passed) {

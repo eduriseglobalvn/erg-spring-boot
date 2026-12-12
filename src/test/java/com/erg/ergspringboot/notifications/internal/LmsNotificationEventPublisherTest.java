@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.erg.ergspringboot.lms.LmsNotificationProjection.Submitter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +28,7 @@ class LmsNotificationEventPublisherTest {
     private static final String STUDENT_ID = "student-1";
     private static final String STUDENT_USER_ID = "user-of-student-1";
     private static final String STUDENT_NAME = "Nguyen Van A";
+    private static final Submitter STUDENT = new Submitter(STUDENT_NAME, STUDENT_USER_ID, CLASS_ID, "3/1", "Trường TH X");
     private static final String DUE_AT = "2026-06-20T23:59:59+07:00";
     private static final String CREATED_BY = "teacher-1";
 
@@ -96,7 +98,7 @@ class LmsNotificationEventPublisherTest {
     @Test
     void onTimeAttemptIsSilentUntilTheTeacherSwitchesItOn() {
         publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
-                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1"), false);
+                STUDENT_ID, STUDENT, List.of("teacher-1"), false);
         verify(notificationCommandService, never()).enqueue(any());
     }
 
@@ -105,7 +107,7 @@ class LmsNotificationEventPublisherTest {
         org.mockito.Mockito.when(notificationCommandService.optedIn(TENANT_ID, "lms", "ATTEMPT_SUBMITTED",
                 List.of("teacher-1", "teacher-2"))).thenReturn(List.of("teacher-1"));
         publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
-                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1", "teacher-2"), false);
+                STUDENT_ID, STUDENT, List.of("teacher-1", "teacher-2"), false);
         verify(notificationCommandService).enqueue(commandCaptor.capture());
         assertThat(commandCaptor.getValue().userIds()).containsExactly("teacher-1");
     }
@@ -115,7 +117,7 @@ class LmsNotificationEventPublisherTest {
         org.mockito.Mockito.when(notificationCommandService.optedIn(TENANT_ID, "lms", "ATTEMPT_SUBMITTED",
                 List.of("teacher-1"))).thenReturn(List.of("teacher-1"));
         publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
-                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1"), false);
+                STUDENT_ID, STUDENT, List.of("teacher-1"), false);
         verify(notificationCommandService).enqueue(commandCaptor.capture());
         NotificationCommand cmd = commandCaptor.getValue();
         assertThat(cmd.eventType()).isEqualTo("ATTEMPT_SUBMITTED");
@@ -130,12 +132,33 @@ class LmsNotificationEventPublisherTest {
     @Test
     void lateAttemptIsRoutedToItsOwnEventType() {
         publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
-                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, List.of("teacher-1"), true);
+                STUDENT_ID, STUDENT, List.of("teacher-1"), true);
         verify(notificationCommandService).enqueue(commandCaptor.capture());
         NotificationCommand cmd = commandCaptor.getValue();
         assertThat(cmd.eventType()).isEqualTo("ATTEMPT_SUBMITTED_LATE");
         assertThat(cmd.idempotencyKey()).isEqualTo("evt-1");
         assertThat(cmd.title()).contains("trễ hạn");
+    }
+
+    @Test
+    void attemptSubmitted_namesTheClassAndSchoolOfTheStudent() {
+        publisher.attemptSubmitted("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
+                STUDENT_ID, STUDENT, List.of("teacher-1"), true);
+        verify(notificationCommandService).enqueue(commandCaptor.capture());
+        NotificationCommand cmd = commandCaptor.getValue();
+        assertThat(cmd.bodyPreview())
+                .isEqualTo("Học sinh Nguyen Van A (lớp 3/1 – Trường TH X) đã nộp trễ hạn bài \"Bai tap 1\".");
+        assertThat(cmd.data()).containsEntry("classId", CLASS_ID).containsEntry("className", "3/1")
+                .containsEntry("schoolName", "Trường TH X");
+    }
+
+    @Test
+    void classLabel_leavesOutWhatIsUnknown() {
+        assertThat(LmsNotificationEventPublisher.classLabel(new Submitter("A", null, null, "Lớp 3/1", null)))
+                .isEqualTo(" (Lớp 3/1)");
+        assertThat(LmsNotificationEventPublisher.classLabel(new Submitter("A", null, null, null, "TH X")))
+                .isEqualTo(" (TH X)");
+        assertThat(LmsNotificationEventPublisher.classLabel(new Submitter("A", null, null, " ", null))).isEmpty();
     }
 
     @Test
