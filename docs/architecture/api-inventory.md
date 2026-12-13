@@ -65,6 +65,7 @@ that the declared count is exact, and that all GraphQL fields are owned below.
 | `com.erg.ergspringboot.controller.users` | `users` | `canonical` | authenticated; tenant and scoped-role policy |
 | `com.erg.ergspringboot.timekeeping.web` | `timekeeping` | `canonical` | authenticated + timekeeping.self/approve/manage; tenant/school scope; server clock only; idempotency on punches |
 | `com.erg.ergspringboot.lms.internal.core` | `lms` | `canonical` | authenticated + LMS permission; tenant/class/student scope |
+| `com.erg.ergspringboot.auth.internal.session.LmsPreviewStudentController` | `auth` | `canonical` | authenticated + LMS student-preview permission; teacher must manage the class |
 | `com.erg.ergspringboot.users.web` | `users` | `canonical` | authenticated for own avatar upload/remove; admin for other users; public read of opaque avatar file names |
 
 ## Status and persistence policy
