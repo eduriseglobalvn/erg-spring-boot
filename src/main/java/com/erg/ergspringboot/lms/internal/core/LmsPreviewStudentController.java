@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.controller.lms;
+package com.erg.ergspringboot.lms.internal.core;
 
 import com.erg.ergspringboot.auth.AuthOperations;
 import com.erg.ergspringboot.common.dto.auth.AuthClientContext;
