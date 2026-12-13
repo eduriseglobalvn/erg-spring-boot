@@ -51,7 +51,8 @@ public class ClassLeaderboardService {
     private static final String CLASS_ROWS = "select id, name, leaderboard_enabled from academic_classes where tenant_id = :tenantId";
     private static final int STREAK_LOOKBACK_DAYS = 60;
 
-    private static final String MEMBERS = """
+    /** Every member, the class's hidden test student (preview) included: for cache eviction only. */
+    private static final String ALL_MEMBERS = """
             select s.id, s.full_name, s.auth_user_id, s.leaderboard_hidden from lms_students s
             where s.tenant_id = :tenantId
               and (s.status is null or lower(s.status) in ('active', 'enrolled'))
@@ -60,6 +61,9 @@ public class ClassLeaderboardService {
                               where e.tenant_id = s.tenant_id and e.student_id = s.id
                                 and e.class_id in (:classIds) and upper(e.status) = 'ENROLLED'))
             """;
+
+    /** Members anyone else sees: a test student (preview) is left out, except on the board it views itself ({@code selfId}). */
+    private static final String MEMBERS = ALL_MEMBERS + " and (not s.preview or s.id = :selfId)";
 
     /** First hand-in with at least one answer of each assignment (a retake or a blank one earns nothing), from {@code since}. */
     static final String HAND_INS = """
@@ -100,7 +104,8 @@ public class ClassLeaderboardService {
                       and (s.academic_class_id = c.id
                            or exists (select 1 from lms_student_enrollments e
                                       where e.tenant_id = s.tenant_id and e.student_id = s.id
-                                        and e.class_id = c.id and upper(e.status) = 'ENROLLED'))) as self_state
+                                        and e.class_id = c.id and upper(e.status) = 'ENROLLED'))) as self_state,
+                   (select s.preview from lms_students s where s.tenant_id = c.tenant_id and s.id = :studentId) as self_preview
             from academic_classes c where c.tenant_id = :tenantId and c.id = :classId
             """;
 
@@ -144,10 +149,10 @@ public class ClassLeaderboardService {
         Period boardPeriod = boardPeriod(period);
         Scope boardScope = boardScope(scope);
         // Class row and membership of the requested class itself in one read, so a grade board never opens a classmate class of the same grade.
-        record Found(LeaderboardClassResponse target, Integer selfState) { }
+        record Found(LeaderboardClassResponse target, Integer selfState, boolean selfPreview) { }
         Found found = jdbc.query(STUDENT_TARGET, Map.of("tenantId", tenantId, "classId", id, "studentId", student.studentId()),
                 rs -> rs.next() ? new Found(new LeaderboardClassResponse(rs.getString("id"), rs.getString("name"),
-                        rs.getBoolean("leaderboard_enabled")), (Integer) rs.getObject("self_state")) : null);
+                        rs.getBoolean("leaderboard_enabled")), (Integer) rs.getObject("self_state"), rs.getBoolean("self_preview")) : null);
         if (found == null) throw new ResourceNotFoundException("Class was not found.");
         if (found.selfState() == null) throw new ForbiddenException("The class is outside the authenticated student's enrollment scope.");
         LeaderboardClassResponse target = found.target();
@@ -157,12 +162,16 @@ public class ClassLeaderboardService {
             return new ClassLeaderboardResponse(target.id(), target.name(), false, boardPeriod.name(), boardScope.name(),
                     window.end().toOffsetDateTime().toString(), selfHidden, List.of(), null);
         }
-        Board board = cachedBoard(tenantId, target, boardPeriod, boardScope);
+        // A test student sees itself ranked on a board of its own, never cached, so classmates' boards never hold it.
+        String selfId = found.selfPreview() ? student.studentId() : null;
+        Board board = selfId == null ? cachedBoard(tenantId, target, boardPeriod, boardScope)
+                : board(tenantId, target, boardPeriod, boardScope, selfId);
         List<ClassLeaderboardEntryResponse> all = forViewer(board, userId);
         List<ClassLeaderboardEntryResponse> visible = all.stream()
                 .filter(entry -> viewerOnly ? entry.isViewer() : entry.isViewer() || !board.hidden().contains(entry.studentId())).toList();
         List<ClassLeaderboardEntryResponse> gradeAll = board.scope() == Scope.GRADE ? all
-                : forViewer(cachedBoard(tenantId, target, board.period(), Scope.GRADE), userId);
+                : forViewer(selfId == null ? cachedBoard(tenantId, target, board.period(), Scope.GRADE)
+                        : board(tenantId, target, board.period(), Scope.GRADE, selfId), userId);
         return board.response(true, selfHidden, visible, me(all, gradeAll));
     }
 
@@ -195,7 +204,7 @@ public class ClassLeaderboardService {
     public List<ClassRankStudentResponse> classRanks(Manager manager, String classId) {
         LeaderboardClassResponse target = requireClass(manager, classId);
         Map<String, String> names = new LinkedHashMap<>();
-        byName(jdbc.query(MEMBERS, Map.of("tenantId", manager.tenantId(), "classIds", List.of(target.id())), (rs, row) ->
+        byName(jdbc.query(MEMBERS, Map.of("tenantId", manager.tenantId(), "classIds", List.of(target.id()), "selfId", ""), (rs, row) ->
                 new Member(rs.getString("id"), rs.getString("full_name"), rs.getString("auth_user_id"), rs.getBoolean("leaderboard_hidden"))))
                 .forEach(member -> names.put(member.studentId(), member.fullName()));
         return ranks.classRanks(manager.tenantId(), target.id(), names);
@@ -209,7 +218,7 @@ public class ClassLeaderboardService {
         // A grade board includes or drops this class, so every board of this tenant is stale; other tenants keep theirs.
         evictBoards(manager.tenantId(), board -> true);
         // The (cached) student dashboard tells the student menu whether to show "Thi đua": only this class's members (enrolments too).
-        List<String> memberLogins = jdbc.query(MEMBERS, Map.of("tenantId", manager.tenantId(), "classIds", List.of(target.id())),
+        List<String> memberLogins = jdbc.query(ALL_MEMBERS, Map.of("tenantId", manager.tenantId(), "classIds", List.of(target.id())),
                 (rs, row) -> rs.getString("auth_user_id")).stream().filter(login -> login != null && !login.isBlank()).toList();
         if (!memberLogins.isEmpty()) caches.evictScopesAfterCommit(manager.tenantId(), Map.of("studentDashboard", memberLogins));
         return new LeaderboardClassResponse(target.id(), target.name(), enabled);
@@ -233,7 +242,7 @@ public class ClassLeaderboardService {
 
     /** Key is tenant, class, period and scope: the board is the same for every classmate of that target. */
     private Board cachedBoard(String tenantId, LeaderboardClassResponse target, Period period, Scope scope) {
-        return boards.get(tenantId + '|' + target.id() + '|' + period + '|' + scope, key -> board(tenantId, target, period, scope));
+        return boards.get(tenantId + '|' + target.id() + '|' + period + '|' + scope, key -> board(tenantId, target, period, scope, ""));
     }
 
     /** Drops the boards of one tenant that match; a read between the clear and the commit re-caches the old board, so clear again after commit. */
@@ -260,9 +269,10 @@ public class ClassLeaderboardService {
         boards.invalidateAll();
     }
 
-    private Board board(String tenantId, LeaderboardClassResponse target, Period period, Scope scope) {
+    /** {@code selfId}: the test student viewing its own board, or "" for the board everyone else shares. */
+    private Board board(String tenantId, LeaderboardClassResponse target, Period period, Scope scope, String selfId) {
         List<String> classIds = scope == Scope.GRADE ? gradeClassIds(tenantId, target.id()) : List.of(target.id());
-        List<Member> members = jdbc.query(MEMBERS, Map.of("tenantId", tenantId, "classIds", classIds), (rs, row) ->
+        List<Member> members = jdbc.query(MEMBERS, Map.of("tenantId", tenantId, "classIds", classIds, "selfId", selfId), (rs, row) ->
                 new Member(rs.getString("id"), rs.getString("full_name"), rs.getString("auth_user_id"), rs.getBoolean("leaderboard_hidden")));
         Window current = LeaderboardXp.window(period, ZonedDateTime.now(LeaderboardXp.ZONE));
         boolean course = period == Period.COURSE;

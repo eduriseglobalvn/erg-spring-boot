@@ -38,7 +38,7 @@ final class AttendanceBatchWriter {
         args.add(classId);
         Integer members = jdbc.queryForObject("""
                 select count(*) from lms_students s
-                where s.tenant_id = ? and s.id in (%s)
+                where s.tenant_id = ? and s.id in (%s) and not s.preview
                   and (s.academic_class_id = ?
                        or exists (select 1 from lms_student_enrollments e
                                   where e.tenant_id = s.tenant_id and e.student_id = s.id

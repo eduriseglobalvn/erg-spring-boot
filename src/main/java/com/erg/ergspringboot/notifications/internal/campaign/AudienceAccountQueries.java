@@ -21,6 +21,7 @@ public class AudienceAccountQueries {
     private static final String ACTIVE_STUDENT = """
             s.tenant_id = :tenantId and s.auth_user_id is not null
               and (s.status is null or lower(s.status) in ('active', 'enrolled'))
+              and not s.preview
             """;
     private static final String ACTIVE_LOGIN = "(u.status is null or lower(u.status) = 'active')";
 

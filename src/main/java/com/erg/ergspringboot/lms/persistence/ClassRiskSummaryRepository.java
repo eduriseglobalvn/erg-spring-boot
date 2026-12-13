@@ -36,6 +36,7 @@ public interface ClassRiskSummaryRepository extends Repository<Student, String> 
             from Student student
             where student.tenantId = :tenantId
               and student.academicClassId = :academicClassId
+              and student.preview = false
             """)
     ClassRiskSummaryProjection summarizeClassWorkspaceRisks(@Param("tenantId") String tenantId,
             @Param("academicClassId") String academicClassId, @Param("lowScoreThreshold") double lowScoreThreshold,

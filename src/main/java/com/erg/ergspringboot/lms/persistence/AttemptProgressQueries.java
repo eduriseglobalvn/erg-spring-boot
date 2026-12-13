@@ -20,6 +20,9 @@ public interface AttemptProgressQueries {
             from Attempt attempt
             where attempt.tenantId = :tenantId
               and attempt.assignmentId = :assignmentId
+              and not exists (select previewStudent.id from Student previewStudent
+                  where previewStudent.tenantId = attempt.tenantId and previewStudent.preview = true
+                    and (previewStudent.id = attempt.studentId or previewStudent.authUserId = attempt.studentId))
               and (
                   (lower(attempt.status) = 'in_progress'
                       and not exists (select handedIn.id from Attempt handedIn

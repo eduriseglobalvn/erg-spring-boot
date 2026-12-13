@@ -355,6 +355,9 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
                     where attempt.tenantId = :tenantId
                       and assignment.assignedBy = :teacherId
                       and lower(attempt.status) in :reviewStates
+                      and not exists (select previewStudent.id from Student previewStudent
+                          where previewStudent.tenantId = attempt.tenantId and previewStudent.preview = true
+                            and (previewStudent.id = attempt.studentId or previewStudent.authUserId = attempt.studentId))
                     order by attempt.updatedAt desc
                     """,
             countQuery = """
@@ -366,6 +369,9 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
                     where attempt.tenantId = :tenantId
                       and assignment.assignedBy = :teacherId
                       and lower(attempt.status) in :reviewStates
+                      and not exists (select previewStudent.id from Student previewStudent
+                          where previewStudent.tenantId = attempt.tenantId and previewStudent.preview = true
+                            and (previewStudent.id = attempt.studentId or previewStudent.authUserId = attempt.studentId))
                     """
     )
     Page<PendingReviewProjection> findTeacherPendingReviews(String tenantId, String teacherId, Pageable pageable, java.util.Collection<String> reviewStates);

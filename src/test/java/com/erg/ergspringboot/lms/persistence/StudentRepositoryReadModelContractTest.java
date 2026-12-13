@@ -37,7 +37,25 @@ class StudentRepositoryReadModelContractTest {
         assertThat(query.countQuery())
                 .contains("count(student.id)")
                 .contains("student.tenantId = :tenantId")
-                .contains("student.academicClassId = :academicClassId");
+                .contains("student.academicClassId = :academicClassId")
+                .contains("student.preview = false");
+        assertThat(query.value()).contains("student.preview = false");
+    }
+
+    @Test
+    void staffListsAndCountsSkipTheHiddenTestStudent() throws Exception {
+        for (Method method : StudentRepository.class.getDeclaredMethods()) {
+            String name = method.getName();
+            boolean staffFacing = name.startsWith("findAudienceStudents") || name.equals("findSchoolStudents")
+                    || name.equals("summarizeSchoolStudents") || name.equals("countSchoolStudentsByClass")
+                    || name.equals("findTeacherOverdueStudents") || name.equals("summarizeClassWorkspaceRisks");
+            if (!staffFacing || method.isDefault()) {
+                continue;
+            }
+            Query query = method.getAnnotation(Query.class);
+            assertThat(query).as(name).isNotNull();
+            assertThat(query.value()).as(name).contains("student.preview = false");
+        }
     }
 
     @Test

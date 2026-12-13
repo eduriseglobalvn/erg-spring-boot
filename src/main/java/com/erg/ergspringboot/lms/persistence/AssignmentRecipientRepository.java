@@ -17,7 +17,10 @@ public interface AssignmentRecipientRepository extends JpaRepository<AssignmentR
 
     Optional<AssignmentRecipient> findFirstByTenantIdAndAssignmentIdAndStudentId(String tenantId, String assignmentId, String studentId);
 
-    long countByAssignmentId(String assignmentId);
+    /** Recipients other people see: the class's hidden test student (Student.preview) is not counted. */
+    @Query("select count(r) from AssignmentRecipient r where r.assignmentId = :assignmentId and not exists ("
+            + "select s.id from Student s where s.id = r.studentId and s.preview = true)")
+    long countByAssignmentId(@Param("assignmentId") String assignmentId);
 
     boolean existsByTenantIdAndAssignmentId(String tenantId, String assignmentId);
 

@@ -92,6 +92,19 @@ final class SessionIssuer {
 
     AuthResponse issueTokens(
             User user, AuthClientContext context, String loginProvider, String portal, boolean rememberMe) {
+        return issue(user, context, loginProvider, portal, rememberMe, false);
+    }
+
+    /**
+     * A staff member's session as a class's hidden test student ("Xem như học sinh"). No password was typed, so it
+     * is not a login: no device limit, no login attempt, no login count.
+     */
+    AuthResponse issuePreviewTokens(User user, AuthClientContext context) {
+        return issue(user, context, "staff_preview", "elearning", false, true);
+    }
+
+    private AuthResponse issue(User user, AuthClientContext context, String loginProvider, String portal,
+                               boolean rememberMe, boolean preview) {
         List<UserRoleAssignment> assignments = activeAssignments(user);
         List<String> permissions = EffectivePermissionResolver.resolve(user, assignments, now()).granted();
         boolean studentOnly = StudentAccountPolicy.isStudentOnly(user, assignments, now());
@@ -113,7 +126,9 @@ final class SessionIssuer {
         Map<String, List<AuthSession>> otherDevices = devicesOtherThan(activeSessions, deviceId);
         // The same device signing in again keeps its slot; only a new device counts against the limit.
         boolean knownDevice = otherDevices.values().stream().mapToInt(List::size).sum() < activeSessions.size();
-        if (!knownDevice && studentOnly) {
+        if (preview) {
+            // a teacher previewing the class, not a student device
+        } else if (!knownDevice && studentOnly) {
             admitStudentDevice(user, tenantId, deviceId, deviceName, otherDevices, now);
         } else if (!knownDevice) {
             admitStaffDevice(user, tenantId, deviceId, deviceName, context, portal, otherDevices, now);
@@ -141,13 +156,14 @@ final class SessionIssuer {
         session.setExpiresAt(now.plus(rememberMe ? RememberedSession.slidingTtl(session) : sessionTtl(permissions)));
         session.setAccessTokenExpiresAt(now.plus(ACCESS_TOKEN_TTL));
         sessions.save(session);
-        attemptRecorder.recordLoginAttempt(
-                user.getId(), tenantId, user.getEmail(), context, portal, "SUCCESS", "login_success");
-
-        user.setLastLoginProvider(loginProvider);
-        user.setLastLoginAt(now);
-        user.setLoginCount(user.getLoginCount() == null ? 1L : user.getLoginCount() + 1);
-        users.save(user);
+        if (!preview) {
+            attemptRecorder.recordLoginAttempt(
+                    user.getId(), tenantId, user.getEmail(), context, portal, "SUCCESS", "login_success");
+            user.setLastLoginProvider(loginProvider);
+            user.setLastLoginAt(now);
+            user.setLoginCount(user.getLoginCount() == null ? 1L : user.getLoginCount() + 1);
+            users.save(user);
+        }
 
         return new AuthResponse(
                 LoginResponseMapper.profile(user, studentOnly), accessToken, refreshToken, ACCESS_TOKEN_TTL.toSeconds(),

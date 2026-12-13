@@ -224,6 +224,49 @@ public class LmsOperationalCommandService {
         return saved;
     }
 
+    /** Display name of the hidden per-class test student teachers sign in as ("Xem như học sinh"). */
+    public static final String PREVIEW_STUDENT_NAME = "Học sinh thử";
+
+    /**
+     * Login id of the class's hidden test student, created on first use. {@code reset} archives the current one
+     * (its work goes with it) and starts a fresh one. The caller has checked the class scope.
+     */
+    @Transactional
+    public String previewStudentLogin(UserAccessContext access, Classroom classroom, boolean reset) {
+        String tenantId = access.tenantId();
+        String schoolId = classroom.getSchoolId();
+        var current = students.findFirstByTenantIdAndAcademicClassIdAndPreviewTrueAndStatus(tenantId, classroom.getId(), "ENROLLED");
+        if (current.isPresent() && !reset) return current.get().getAuthUserId();
+        if (accounts == null) throw new BadRequestException("Student account creation is not available.");
+        current.ifPresent(old -> {
+            old.setStatus("ARCHIVED");
+            students.saveAndFlush(old); // before the insert: one live test student per class (unique index)
+            setLoginStatus(old.getAuthUserId(), "INACTIVE");
+            evictIdentity(tenantId, old.getAuthUserId());
+        });
+        Student student = new Student();
+        student.setId(IdGenerator.newId());
+        student.setTenantId(tenantId);
+        student.setSchoolId(schoolId);
+        student.setAcademicClassId(classroom.getId());
+        student.setPreview(true);
+        String login = "hs.thu." + student.getId().replace("-", "");
+        student.setUsername(login);
+        // Nobody signs in with this password: the session is issued to the teacher, so make it unguessable.
+        student.setAuthUserId(accounts.provision(access, schoolId, login, null, PREVIEW_STUDENT_NAME, null,
+                java.util.UUID.randomUUID() + "-" + java.util.UUID.randomUUID()));
+        student.setStudentCode(identity.newCode(tenantId, schoolId));
+        student.setFullName(PREVIEW_STUDENT_NAME);
+        student.setStatus("ENROLLED");
+        Student saved = saveNew(student, true);
+        if (assignmentBackfill != null) assignmentBackfill.grantOpenClassAssignments(saved);
+        audit(access, "LMS_PREVIEW_STUDENT_CREATED", saved.getId(), Map.of("classId", classroom.getId(), "reset", reset));
+        evictClasses(tenantId, classroom.getId());
+        evictIdentity(tenantId, saved.getAuthUserId());
+        evictSchool(tenantId, schoolId);
+        return saved.getAuthUserId();
+    }
+
     @Transactional
     public StudentResponse updateStudent(String schoolId, String studentId, UpdateStudentRequest request,
                                          UserAccessContext access) {

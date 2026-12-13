@@ -46,7 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StudentTierService {
 
-    private static final String ACTIVE = "(s.status is null or lower(s.status) in ('active', 'enrolled'))";
+    /** On the roll; a class's hidden test student (preview) never takes a place in a cohort. */
+    private static final String ACTIVE = "(s.status is null or lower(s.status) in ('active', 'enrolled')) and not s.preview";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -207,7 +208,7 @@ public class StudentTierService {
                     join lms_students s on s.tenant_id = r.tenant_id and s.id = r.student_id
                     join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
                     where r.tenant_id = :t and r.season_key = :season and r.tier_key = :top
-                      and (s.status is null or lower(s.status) in ('active', 'enrolled'))
+                      and (s.status is null or lower(s.status) in ('active', 'enrolled')) and not s.preview
                       and (c.school_id, c.grade) in (select c2.school_id, c2.grade from lms_students s2
                                                      join academic_classes c2 on c2.tenant_id = s2.tenant_id and c2.id = s2.academic_class_id
                                                      where s2.tenant_id = :t and s2.id in (:ids))

@@ -332,7 +332,7 @@ class LessonLogReader {
         jdbc.query("""
                 select a.class_id, a.subject_id, a.attendance_date, a.lesson_index, a.status, a.student_id, s.full_name
                 from lms_attendance_records a
-                join lms_students s on s.tenant_id = a.tenant_id and s.id = a.student_id
+                join lms_students s on s.tenant_id = a.tenant_id and s.id = a.student_id and not s.preview
                 where a.tenant_id = ? and a.class_id in (%s) and a.attendance_date between ? and ?
                   and a.status in ('ABSENT', 'EXCUSED')
                 order by s.full_name
