@@ -1916,6 +1916,14 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
+    - route: POST /api/v1/lms/classes/{classId}/preview-student/session => com.erg.ergspringboot.controller.lms.LmsPreviewStudentController.session
+      classification: persistent-write
+      statement-budget: 40
+      row-budget: 500
+      payload-budget-bytes: 1048576
+      state-owner: postgresql-and-redis-state
+      cache-policy: none
+      pagination-policy: required-for-collections
     - route: POST /api/v1/lms/classes/{classId}/students/{studentId}/reset-credential => com.erg.ergspringboot.lms.internal.core.LmsStudentCredentialController.reset
       classification: persistent-write
       statement-budget: 12

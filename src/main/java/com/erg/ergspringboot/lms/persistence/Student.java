@@ -90,6 +90,10 @@ public class Student extends BaseEntity {
 
     private String status;
 
+    /** Hidden "Học sinh thử" used by teachers to preview the student portal; never counted anywhere. */
+    @Column(name = "preview", nullable = false)
+    private boolean preview;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metrics", columnDefinition = "jsonb")
     private StudentMetrics metrics;

@@ -233,10 +233,9 @@ public class StudentCredentialResetService {
 
     private record StudentLogin(Student student, User user) {}
 
-    /** Class scope, class membership and the student-only check shared by reset, lock status and unlock. */
-    private StudentLogin studentLogin(UserAccessContext access, String classId, String studentId) {
-        String tenantId = access.tenantId();
-        Classroom classroom = classrooms.findByTenantIdAndId(tenantId, classId)
+    /** The class, if the caller may manage its students: teachers only their own classes, PĐT/admin by school scope. */
+    public Classroom scopedClass(UserAccessContext access, String classId) {
+        Classroom classroom = classrooms.findByTenantIdAndId(access.tenantId(), classId)
                 .orElseThrow(() -> new ResourceNotFoundException("Class not found."));
         // Teachers: only a class they manage. Student managers (PĐT, admin) have no class scope, so their
         // school scope decides (BUG-A-008).
@@ -244,6 +243,13 @@ public class StudentCredentialResetService {
                 || (access.canAccessEducationUnit(classroom.getSchoolId())
                         && (access.canAccessClass(classId) || permissions.hasAny("lms.student.manage", "*")));
         if (!inScope) throw new ForbiddenException("You can only manage students of your own classes.");
+        return classroom;
+    }
+
+    /** Class scope, class membership and the student-only check shared by reset, lock status and unlock. */
+    private StudentLogin studentLogin(UserAccessContext access, String classId, String studentId) {
+        String tenantId = access.tenantId();
+        scopedClass(access, classId);
         Student student = students.findByTenantIdAndId(tenantId, studentId)
                 .filter(s -> classId.equals(s.getAcademicClassId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found in this class."));

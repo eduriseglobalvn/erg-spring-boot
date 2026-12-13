@@ -117,7 +117,7 @@ public class LmsAcademicRecordUseCase implements LmsAcademicRecordOperations {
     public void assertStudentInClass(String tenantId, String classId, String studentId) {
         Boolean member = jdbc.queryForObject("""
                 select exists (select 1 from lms_students s
-                  where s.tenant_id = ? and s.id = ?
+                  where s.tenant_id = ? and s.id = ? and not s.preview
                     and (s.academic_class_id = ?
                          or exists (select 1 from lms_student_enrollments e
                                     where e.tenant_id = s.tenant_id and e.student_id = s.id

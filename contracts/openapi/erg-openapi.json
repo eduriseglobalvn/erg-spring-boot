@@ -30547,6 +30547,45 @@
         ]
       }
     },
+    "/api/v1/lms/classes/{classId}/preview-student/session": {
+      "post": {
+        "operationId": "session",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reset",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAuthResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-preview-student-controller"
+        ]
+      }
+    },
     "/api/v1/lms/classes/{classId}/students/{studentId}/devices": {
       "get": {
         "operationId": "devices",

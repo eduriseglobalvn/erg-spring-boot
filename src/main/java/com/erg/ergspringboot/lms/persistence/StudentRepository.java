@@ -20,6 +20,9 @@ public interface StudentRepository extends JpaRepository<Student, String> {
 
     Optional<Student> findByTenantIdAndId(String tenantId, String id);
 
+    /** The live hidden test student ("Học sinh thử") of a class. */
+    Optional<Student> findFirstByTenantIdAndAcademicClassIdAndPreviewTrueAndStatus(String tenantId, String academicClassId, String status);
+
     /** A student code is unique inside one school only: two schools both have a class 6A1 with student no. 1 (BUG-A-003). */
     @Query("""
             select student from Student student
@@ -57,6 +60,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
               and student.academicClassId in :academicClassIds
               and student.authUserId is not null
               and (student.status is null or lower(student.status) in ('active', 'enrolled'))
+              and student.preview = false
             order by student.fullName asc
             """)
     List<Student> findAudienceStudentsInClasses(
@@ -67,6 +71,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             where student.tenantId = :tenantId
               and student.authUserId is not null
               and (student.status is null or lower(student.status) in ('active', 'enrolled'))
+              and student.preview = false
             order by student.fullName asc
             """)
     List<Student> findAudienceStudents(String tenantId, Pageable pageable);
@@ -77,6 +82,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
               and student.academicClassId in :academicClassIds
               and student.authUserId in :authUserIds
               and (student.status is null or lower(student.status) in ('active', 'enrolled'))
+              and student.preview = false
             """)
     List<Student> findAudienceStudentsInClassesAmong(
             String tenantId, Collection<String> academicClassIds, Collection<String> authUserIds);
@@ -94,6 +100,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             where student.tenantId = :tenantId
               and student.authUserId is not null
               and (student.status is null or lower(student.status) in ('active', 'enrolled'))
+              and student.preview = false
               and (lower(student.studentCode) in :codes
                    or lower(student.email) in :emails
                    or replace(replace(replace(student.phone, ' ', ''), '.', ''), '-', '') in :phones)
@@ -140,6 +147,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                     from Student student
                     where student.tenantId = :tenantId
                       and student.academicClassId = :academicClassId
+                      and student.preview = false
                       and (:status is null or lower(student.status) = :status
                            or (:status = 'active' and upper(student.status) = 'PENDING_APPROVAL'))
                     order by\s""" + GIVEN_NAME_ORDER + ", student.studentCode asc",
@@ -148,6 +156,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                     from Student student
                     where student.tenantId = :tenantId
                       and student.academicClassId = :academicClassId
+                      and student.preview = false
                       and (:status is null or lower(student.status) = :status
                            or (:status = 'active' and upper(student.status) = 'PENDING_APPROVAL'))
                     """
@@ -190,6 +199,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                       and assignment.dueAt < CURRENT_TIMESTAMP
                       and (assignment.recipientMode is null or upper(assignment.recipientMode) = 'CLASS')
                       and completedAttempt.id is null
+                      and student.preview = false
                     order by assignment.dueAt asc, student.fullName asc, student.studentCode asc
                     """,
             countQuery = """
@@ -210,6 +220,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                       and assignment.dueAt < CURRENT_TIMESTAMP
                       and (assignment.recipientMode is null or upper(assignment.recipientMode) = 'CLASS')
                       and completedAttempt.id is null
+                      and student.preview = false
                     """
     )
     Page<OverdueStudentProjection> findTeacherOverdueStudents(String tenantId, String teacherId, Pageable pageable, java.util.Collection<String> completedStates);
@@ -249,6 +260,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                 and lowScoreAttempt.percent < :lowScoreThreshold
             where student.tenantId = :tenantId
               and student.academicClassId = :academicClassId
+              and student.preview = false
             """)
     ClassRiskSummaryProjection summarizeClassWorkspaceRisks(String tenantId,
             String academicClassId,
@@ -273,6 +285,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             left join Classroom classroom on classroom.id = student.academicClassId and classroom.tenantId = student.tenantId
             where student.tenantId = :tenantId
               and student.schoolId = :schoolId
+              and student.preview = false
               and (:search is null
                    or lower(student.fullName) like :search
                    or lower(student.studentCode) like :search
@@ -308,6 +321,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
     @Query("""
             select student.academicClassId, count(student.id) from Student student
             where student.tenantId = :tenantId and student.schoolId = :schoolId and student.academicClassId is not null
+              and student.preview = false
             group by student.academicClassId
             """)
     List<Object[]> countSchoolStudentsByClass(String tenantId, String schoolId);
@@ -316,7 +330,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
     @Query(value = """
             select count(*), avg(cast(metrics ->> 'averageScore' as double precision))
             from lms_students
-            where tenant_id = :tenantId and school_id = :schoolId and metrics ->> 'averageScore' is not null
+            where tenant_id = :tenantId and school_id = :schoolId and metrics ->> 'averageScore' is not null and not preview
             """, nativeQuery = true)
     List<Object[]> scoreSchoolStudents(String tenantId, String schoolId);
 }

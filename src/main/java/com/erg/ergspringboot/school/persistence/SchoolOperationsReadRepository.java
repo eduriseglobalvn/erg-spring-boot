@@ -24,7 +24,7 @@ public interface SchoolOperationsReadRepository extends JpaRepository<SchoolOper
                    coalesce(classes.scheduled_count, 0) AS "scheduledClassCount",
                    (SELECT count(*) FROM lms_students student
                      WHERE student.tenant_id = :tenantId AND student.school_id = eu.id
-                       AND lower(coalesce(student.status, '')) <> 'archived') AS "studentCount",
+                       AND lower(coalesce(student.status, '')) <> 'archived' AND NOT student.preview) AS "studentCount",
                    profile.version AS version
             FROM education_units eu
             JOIN school_operational_profiles profile
