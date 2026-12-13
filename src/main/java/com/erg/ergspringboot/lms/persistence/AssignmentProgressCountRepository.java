@@ -16,6 +16,10 @@ public interface AssignmentProgressCountRepository extends Repository<Assignment
             select new com.erg.ergspringboot.lms.persistence.projection.AssignmentCountProjection(
                 recipient.assignmentId, count(distinct recipient.studentId))
             from AssignmentRecipient recipient
+            join Student student
+                on student.tenantId = recipient.tenantId
+                and student.id = recipient.studentId
+                and student.preview = false
             where recipient.tenantId = :tenantId
               and recipient.assignmentId in :assignmentIds
             group by recipient.assignmentId
@@ -29,6 +33,7 @@ public interface AssignmentProgressCountRepository extends Repository<Assignment
             join Student student
                 on student.tenantId = assignment.tenantId
                 and student.academicClassId = assignment.academicClassId
+                and student.preview = false
             where assignment.tenantId = :tenantId
               and assignment.id in :assignmentIds
               and lower(coalesce(assignment.recipientMode, 'class')) = 'class'
@@ -51,6 +56,7 @@ public interface AssignmentProgressCountRepository extends Repository<Assignment
             join Student student
                 on student.tenantId = assignment.tenantId
                 and student.id = attempt.studentId
+                and student.preview = false
             where assignment.tenantId = :tenantId
               and assignment.id in :assignmentIds
             """ + AssignmentRecipientScope.RECIPIENT_OF_ASSIGNMENT + """

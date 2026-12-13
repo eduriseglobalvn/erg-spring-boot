@@ -194,6 +194,7 @@ public interface ClassroomRepository extends JpaRepository<Classroom, String> {
                             from Student student
                             where student.tenantId = :tenantId
                               and student.academicClassId = classroom.id
+                              and student.preview = false
                         ),
                         (
                             select count(assignment.id)
@@ -238,6 +239,7 @@ public interface ClassroomRepository extends JpaRepository<Classroom, String> {
                     from Student student
                     where student.tenantId = :tenantId
                       and student.academicClassId = classroom.id
+                      and student.preview = false
                 ),
                 (
                     select count(assignment.id)

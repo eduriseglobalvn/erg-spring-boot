@@ -72,6 +72,8 @@ public class StudentRankReader {
                 where r.tenant_id = :t and r.season_key = :k and r.tier_key is not null
                   and %2$s
                   and (s.status is null or lower(s.status) in ('active', 'enrolled'))
+                  -- a class's test student (preview) holds no seat; it sees itself (:s) on its own board only
+                  and (not s.preview or s.id = :s)
             )
             """.formatted(LADDER_SQL, where);
     }
@@ -302,7 +304,8 @@ public class StudentRankReader {
     public List<ClassRankStudentResponse> classRanks(String tenantId, String classId, Map<String, String> namesById) {
         if (namesById.isEmpty()) return List.of();
         Season season = Season.at(Instant.now());
-        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("k", season.key()).addValue("ids", namesById.keySet())
+        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", "").addValue("k", season.key())
+                .addValue("ids", namesById.keySet())
                 .addValue("since", season.start().toOffsetDateTime()); // owner, 08/12/2026: the stats count the whole season, not the week
         Map<String, State> states = new HashMap<>();
         jdbc.query("select student_id, tier_key, division, lp from student_rank where tenant_id = :t and season_key = :k and student_id in (:ids)",

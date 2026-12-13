@@ -38,12 +38,14 @@ final class AssignmentRecipientProgressSql {
             from AssignmentRecipient recipient
             join Assignment assignment on assignment.tenantId = recipient.tenantId and assignment.id = recipient.assignmentId
             join Student student on student.tenantId = recipient.tenantId and student.id = recipient.studentId
+              and student.preview = false
             where recipient.tenantId = :tenantId and recipient.assignmentId = :assignmentId
             """;
 
     static final String FROM_ROSTER = """
             from Assignment assignment
             join Student student on student.tenantId = assignment.tenantId and student.academicClassId = assignment.academicClassId
+              and student.preview = false
             where assignment.tenantId = :tenantId and assignment.id = :assignmentId
               and lower(coalesce(assignment.recipientMode, 'class')) = 'class'
             """;
@@ -52,6 +54,7 @@ final class AssignmentRecipientProgressSql {
             from Assignment assignment
             join Student student on student.tenantId = assignment.tenantId
             where assignment.tenantId = :tenantId and assignment.id = :assignmentId and student.id in :studentIds
+              and student.preview = false
             """;
 
     /** Overdue and no on-time completed attempt: the rows of the missing/late list. */

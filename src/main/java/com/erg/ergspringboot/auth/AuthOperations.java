@@ -64,6 +64,13 @@ public class AuthOperations {
         }
     }
 
+    /** A staff member's session as the class test student whose login id the LMS returned ("Xem như học sinh"). */
+    public AuthResponse previewSession(String userId, AuthClientContext context) {
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
+            return loginFlow.previewSession(userId, context);
+        }
+    }
+
     public TokenResponse refresh(RefreshRequest request, AuthClientContext context) {
         // The access token has usually expired, so no tenant is known yet: the token hash finds the session across
         // tenants and refresh_token_history's RLS policy rejects writes without one. Same system scope as the jobs.

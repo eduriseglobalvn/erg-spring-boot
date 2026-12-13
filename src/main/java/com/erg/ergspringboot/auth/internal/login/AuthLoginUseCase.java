@@ -169,6 +169,19 @@ public class AuthLoginUseCase {
         }
     }
 
+    /**
+     * Session as a class's hidden test student for a staff member who passed the class-scope check (the caller's job).
+     * Only an active account qualifies.
+     */
+    public AuthResponse previewSession(String userId, AuthClientContext context) {
+        return transaction.execute(status -> {
+            User user = users.findForLoginById(userId)
+                    .filter(found -> "ACTIVE".equalsIgnoreCase(found.getStatus()))
+                    .orElseThrow(AuthFailure.InvalidCredentials::new);
+            return sessionIssuer.issuePreviewTokens(user, context);
+        });
+    }
+
     private void requestDeviceApproval(AuthFailure.DeviceLimitExceeded refused) {
         if (deviceApprovals == null) {
             return;

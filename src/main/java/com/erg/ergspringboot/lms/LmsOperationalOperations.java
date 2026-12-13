@@ -43,6 +43,8 @@ public class LmsOperationalOperations {
     }
 
     public StudentCredentialResetResponse resetStudentCredential(UserAccessContext access, String classId, String studentId, String requestId, String ip, String userAgent) { return credentials.reset(access, classId, studentId, requestId, ip, userAgent); }
+    /** Login id of the class's hidden "Học sinh thử", created (or, with reset, recreated) for a teacher's preview. */
+    public String previewStudentLogin(UserAccessContext access, String classId, boolean reset) { return commands.previewStudentLogin(access, credentials.scopedClass(access, classId), reset); }
     public StudentLoginLockResponse studentLoginLock(UserAccessContext access, String classId, String studentId) { return credentials.lockStatus(access, classId, studentId); }
     public StudentDevicesResponse studentDevices(UserAccessContext access, String classId, String studentId) { return credentials.devices(access, classId, studentId); }
     public StudentDevicesResponse removeStudentDevice(UserAccessContext access, String classId, String studentId, String deviceId, String requestId, String ip, String userAgent) { return credentials.removeDevice(access, classId, studentId, deviceId, requestId, ip, userAgent); }
