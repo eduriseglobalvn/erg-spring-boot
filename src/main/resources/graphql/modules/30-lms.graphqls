@@ -623,6 +623,66 @@ type LearningRecentResource {
 
 extend type LmsQuery {
   classScoreBoard(input: ClassScoreBoardInput!): ClassScoreBoard!
+  "Every hand-in of a class (assignments and self-study) with the XP and coins it earned, newest first; for its teachers"
+  classActivity(input: ClassActivityInput!): ClassActivity!
+}
+
+input ClassActivityInput {
+  tenantId: String
+  classId: String!
+  "ISO instant; without from and to the window is the last 60 days"
+  from: String
+  "ISO instant, exclusive; defaults to now"
+  to: String
+}
+
+type ClassActivity {
+  classId: String!
+  from: String!
+  to: String!
+  "Class students (preview accounts left out) and anyone with a row; counts are inside the window"
+  students: [ClassActivityStudent!]!
+  rows: [ClassActivityRow!]!
+  "More than 5000 rows in the window: the oldest were cut"
+  truncated: Boolean!
+}
+
+type ClassActivityStudent {
+  id: String!
+  studentCode: String
+  fullName: String
+  assignmentAttempts: Int!
+  practiceAttempts: Int!
+  "Rank LP gained this school year (1 Sep - 31 Aug)"
+  seasonXp: Int!
+  "Current wallet balance"
+  coins: Int!
+  lastActiveAt: String
+}
+
+type ClassActivityRow {
+  attemptId: String!
+  studentId: String!
+  "ASSIGNMENT or PRACTICE (self-study)"
+  kind: String!
+  assignmentId: String
+  quizId: String
+  "Assignment title, or the quiz title for self-study"
+  title: String
+  "Self-study part; 0 when the quiz has none"
+  part: Int
+  "1 for the first hand-in of this assignment (or quiz and part), counted over all time"
+  attemptNumber: Int!
+  score: Float
+  maxScore: Float
+  percent: Float
+  startedAt: String
+  submittedAt: String
+  durationSeconds: Int
+  "Rank LP this hand-in earned; null when none was recorded"
+  xp: Int
+  "Coins this hand-in earned; null when none were recorded"
+  coins: Int
 }
 
 input ClassScoreBoardInput {
