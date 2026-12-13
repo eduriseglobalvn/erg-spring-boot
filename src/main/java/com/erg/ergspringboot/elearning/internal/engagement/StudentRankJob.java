@@ -29,17 +29,21 @@ public class StudentRankJob {
     static final String JOB_NAME = "student-rank-lp";
     /** xp-v5: V227 emptied the ledger for the 10/12/2026 rules (retry XP, self-study XP, no series below bk); the replay rebuilds it. */
     static final String REPLAY = "xp-v5";
+    /** wallet-v1: owner 13/12/2026, coins backfilled from 1/9 for every student, not only those who open the shop. */
+    static final String WALLET_REPLAY = "wallet-v1";
     /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
     static final int SWEEP_DAYS = 7;
     private static final Logger log = LoggerFactory.getLogger(StudentRankJob.class);
 
     private final StudentRankService ranks;
+    private final StudentWalletService wallets;
     private final ClusterJobLock jobLock;
     private final boolean enabled;
 
-    public StudentRankJob(StudentRankService ranks, ObjectProvider<ClusterJobLock> jobLock,
+    public StudentRankJob(StudentRankService ranks, StudentWalletService wallets, ObjectProvider<ClusterJobLock> jobLock,
             @Value("${erg.elearning.rank.enabled:true}") boolean enabled) {
         this.ranks = ranks;
+        this.wallets = wallets;
         this.jobLock = jobLock.getIfAvailable();
         this.enabled = enabled;
     }
@@ -59,6 +63,7 @@ public class StudentRankJob {
         if (!enabled) return;
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
             ranks.recompute(tenantId, studentId, at == null ? Instant.now() : at.toInstant());
+            wallets.sync(tenantId, studentId);
         }
     }
 
@@ -75,13 +80,16 @@ public class StudentRankJob {
         Instant now = Instant.now();
         Season season = Season.at(now);
         List<String> unreplayed;
+        List<String> walletless;
         List<String> tenants;
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
             unreplayed = ranks.tenantsWithoutReplay(REPLAY);
+            walletless = ranks.tenantsWithoutReplay(WALLET_REPLAY);
             tenants = ranks.tenants();
         }
         int done = 0;
         for (String tenantId : unreplayed) done += replay(tenantId, season, now);
+        for (String tenantId : walletless) replayWallets(tenantId, season);
         for (String tenantId : tenants) {
             List<String> pending;
             try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
@@ -112,9 +120,30 @@ public class StudentRankJob {
         return done;
     }
 
+    /** Brings every student wallet of the tenant up to date once; the ledger ids are deterministic, so a rerun only fills gaps. */
+    int replayWallets(String tenantId, Season season) {
+        int done = 0;
+        int failed = 0;
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
+            for (String studentId : wallets.studentsOf(tenantId)) {
+                try {
+                    wallets.sync(tenantId, studentId);
+                    done++;
+                } catch (RuntimeException error) {
+                    failed++;
+                    log.warn("Wallet sync failed for student {} of tenant {}: {}", studentId, tenantId, error.getMessage());
+                }
+            }
+            if (failed == 0) ranks.markReplayed(tenantId, WALLET_REPLAY, season, done);
+        }
+        log.info("Wallet replay for tenant {}: {} student(s), {} failed", tenantId, done, failed);
+        return done;
+    }
+
     private boolean recompute(String tenantId, String studentId, Instant now) {
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
             ranks.recompute(tenantId, studentId, now);
+            wallets.sync(tenantId, studentId);
             return true;
         } catch (RuntimeException error) {
             // One broken student must not stop the others; the next sweep picks them up again.

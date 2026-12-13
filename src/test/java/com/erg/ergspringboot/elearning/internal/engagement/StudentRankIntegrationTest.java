@@ -154,6 +154,13 @@ class StudentRankIntegrationTest {
         assertThat(jdbc.queryForObject("select students from student_rank_replay where tenant_id = ? and name = ?", Integer.class,
                 TENANT, StudentRankJob.REPLAY)).isEqualTo(3);
         assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).isEmpty();
+        // The replay also opened the wallet of each student with a hand-in; the wallet replay covers every student and marks it.
+        assertThat(jdbc.queryForObject("select count(*) from student_wallet where tenant_id = ?", Integer.class, TENANT)).isGreaterThanOrEqualTo(3);
+        int students = jdbc.queryForObject("select count(*) from lms_students where tenant_id = ?", Integer.class, TENANT);
+        assertThat(job.replayWallets(TENANT, season)).isEqualTo(students);
+        assertThat(jdbc.queryForObject("select count(*) from student_wallet where tenant_id = ?", Integer.class, TENANT)).isEqualTo(students);
+        assertThat(jdbc.queryForObject("select students from student_rank_replay where tenant_id = ? and name = ?", Integer.class,
+                TENANT, StudentRankJob.WALLET_REPLAY)).isEqualTo(students);
 
         // Bình: three 4/10 on time (20 + 10 each) -> go 4 / 90; x4 MISSED -> 40; m5 MISSED stops at the go 4 floor.
         StudentRankResponse binh = reader.myRank(TENANT, "usr-s-b");
