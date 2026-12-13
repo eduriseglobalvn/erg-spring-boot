@@ -10,6 +10,8 @@ import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.Attempt;
 import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.lms.persistence.Student;
+import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -55,6 +57,14 @@ class LmsClassActivityIntegrationTest {
 
     @Test
     void handInsCarryTheirXpAndCoinsAndPreviewOrOtherClassesStayOut() {
+        EducationUnit school = new EducationUnit();
+        school.setId("school-act"); school.setTenantId(T); school.setName("Activity School"); school.setType("school");
+        entityManager.persist(school);
+        User teacher = new User();
+        teacher.setId("teacher-act"); teacher.setTenantId(T); teacher.setEmail("teacher-act@example.test"); teacher.setFullName("teacher-act");
+        teacher.setStatus("active"); teacher.setAccountType("teacher"); teacher.setMustChangePassword(false); teacher.setIsProfileCompleted(true);
+        teacher.setRecoveryEmailVerified(false);
+        entityManager.persist(teacher);
         classroom("class-act");
         classroom("class-other");
         student("st-a", "class-act", false);
