@@ -71,6 +71,18 @@ public class StudentWalletService {
         return read(tenantId, studentId);
     }
 
+    /** The job's hook: one student's wallet brought up to date without them opening it, so teachers see the real balance. */
+    @Transactional
+    public void sync(String tenantId, String studentId) {
+        append(tenantId, studentId);
+    }
+
+    /** Every student of the tenant (self-study-only students included, whom the rank facts miss). */
+    List<String> studentsOf(String tenantId) {
+        return jdbc.queryForList("select id from lms_students where tenant_id = :t",
+                new MapSqlParameterSource("t", tenantId), String.class);
+    }
+
     /** A wearable (WalletEngine.ITEMS, once) or the food (+fullness on the hatched PET, now). */
     @Transactional
     public StudentWalletResponse buy(String tenantId, String userId, String item) {
