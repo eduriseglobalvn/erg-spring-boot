@@ -2791,7 +2791,7 @@ rest:
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
 graphql:
-  mapped-method-count: 44
+  mapped-method-count: 45
   fields:
     - studentDashboard
     - learningResourceLibrary
@@ -2800,6 +2800,7 @@ graphql:
     - studentGroups
     - classWorkspace
     - classScoreBoard
+    - classActivity
     - myTeachingCalendar
     - myStudentCalendar
     - teachingCalendarWorkspace

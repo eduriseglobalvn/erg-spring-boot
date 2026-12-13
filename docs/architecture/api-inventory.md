@@ -10,7 +10,7 @@ explicitly inventoried.
 
 REST route count: `348`
 
-GraphQL mapped field count: `44`
+GraphQL mapped field count: `45`
 
 ## Route metadata contract
 
@@ -123,7 +123,7 @@ an owner and permission decision:
 
 ### `lms` / `calendar`
 
-`learningResourceLibrary`, `classWorkspace`, `classScoreBoard`, `teacherHomeworkWorkspace`,
+`learningResourceLibrary`, `classWorkspace`, `classScoreBoard`, `classActivity`, `teacherHomeworkWorkspace`,
 `assignmentProgressWorkspace`, `studentGroups`, `myTeachingCalendar`, `myStudentCalendar`,
 `previewTeachingSchedule`, `createTeachingSchedule`, `updateTeachingScheduleEvent`,
 `deleteTeachingScheduleEvent`, `deleteTeacherSchedule`, `publishTeachingScheduleBatch`,

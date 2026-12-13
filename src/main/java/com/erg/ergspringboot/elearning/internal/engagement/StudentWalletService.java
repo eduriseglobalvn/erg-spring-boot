@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,13 +32,12 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The student's coins and gems (V234, {@link WalletEngine}). Like the rank and PET ledgers the wallet ledger is final: each read
  * appends the hand-ins not written yet, from the rank's own facts ({@link StudentRankService#FACTS} for first hand-ins,
- * {@link StudentRankService#REDOS} for improving redos), so coins never disagree with the rank. Buying locks the wallet row.
+ * {@link StudentRankService#REDOS} for improving redos, {@link StudentRankService#PRACTICES} for self-study), so coins never
+ * disagree with the rank. Buying locks the wallet row.
  */
 @Service
 public class StudentWalletService {
 
-    /** 00:00 12/12/2026 in Asia/Ho_Chi_Minh: hand-ins before it earn nothing, so everyone starts at 0. */
-    static final Instant COIN_START = Instant.parse("2026-12-11T17:00:00Z");
     static final int RECENT = 20;
 
     private static final String ROW = "from student_wallet where tenant_id = :t and student_id = :s";
@@ -45,7 +45,8 @@ public class StudentWalletService {
     private final LmsStudentIdentityLookup identities;
     private final StudentPetService pets;
     private final NamedParameterJdbcTemplate jdbc;
-    private Instant coinStart = COIN_START;
+    // Coins count from the rank start (owner 13/12/2026: backfill the school year; was 12/12/2026).
+    private Instant coinStart = RankEngine.RANK_START;
 
     public StudentWalletService(LmsStudentIdentityLookup identities, StudentPetService pets, JdbcTemplate jdbc) {
         this.identities = identities;
@@ -58,8 +59,9 @@ public class StudentWalletService {
         this.coinStart = start;
     }
 
-    private record Earned(String kind, String assignmentId, String attemptId, Instant at, int correct, double score10, boolean late,
-                          boolean rushed) { }
+    /** best: what a retry is compared with (the assignment, or quiz|part of a self-study); retry: a REDO or a self-study retry. */
+    private record Earned(String kind, String assignmentId, String best, String attemptId, Instant at, int correct, double score10,
+                          boolean late, boolean rushed, boolean retry) { }
 
     /** The viewer's wallet, brought up to date first. */
     @Transactional
@@ -128,7 +130,7 @@ public class StudentWalletService {
         return read(tenantId, studentId);
     }
 
-    /** Appends the hand-ins and streak rewards from {@link #COIN_START} on that are not in the ledger yet; serialized by the row lock. */
+    /** Appends the season's hand-ins, self-study and streak rewards not in the ledger yet; serialized by the row lock. */
     void append(String tenantId, String studentId) {
         Season season = Season.at(Instant.now());
         pets.append(tenantId, studentId, season);
@@ -136,44 +138,50 @@ public class StudentWalletService {
         jdbc.update("insert into student_wallet (tenant_id, student_id) values (:t, :s) on conflict do nothing", key);
         jdbc.query("select 1 " + ROW + " for update", key, ResultSet::next);
 
+        Instant from = season.countedFrom().toInstant().isAfter(coinStart) ? season.countedFrom().toInstant() : coinStart;
         Set<String> written = new HashSet<>();
         Map<String, Integer> best = new HashMap<>();
         Map<LocalDate, Integer> perDay = new HashMap<>();
         jdbc.query("""
-                select id, kind, assignment_id, correct, coins_delta, day from student_wallet_ledger
-                where tenant_id = :t and student_id = :s and kind in ('EARN', 'REDO', 'STREAK')
+                select id, kind, assignment_id, correct, coins_delta, day, at from student_wallet_ledger
+                where tenant_id = :t and student_id = :s and kind in ('EARN', 'REDO', 'PRACTICE', 'STREAK')
                 """, key, rs -> {
             written.add(rs.getString("id"));
-            if ("STREAK".equals(rs.getString("kind"))) return;
-            best.merge(rs.getString("assignment_id"), rs.getInt("correct"), Math::max);
+            String kind = rs.getString("kind");
+            if ("STREAK".equals(kind)) return;
             perDay.merge(rs.getObject("day", LocalDate.class), rs.getInt("coins_delta"), Integer::sum);
+            // Rows from `from` on come back as events in time order (so a backfill sees the right baseline); older rows seed it.
+            // shortcut: a self-study retry of a part first done before `from` has no baseline and earns nothing.
+            if (!"PRACTICE".equals(kind) && instant(rs, "at").isBefore(from)) {
+                best.merge(rs.getString("assignment_id"), rs.getInt("correct"), Math::max);
+            }
         });
 
-        Instant from = season.countedFrom().toInstant().isAfter(coinStart) ? season.countedFrom().toInstant() : coinStart;
         MapSqlParameterSource params = StudentRankService.factParams(tenantId, studentId, OffsetDateTime.ofInstant(from, LeaderboardXp.ZONE),
                 season.end().toOffsetDateTime());
         List<Earned> events = new ArrayList<>(jdbc.query(StudentRankService.FACTS, params, (rs, n) -> earned(rs, null)));
         events.addAll(jdbc.query(StudentRankService.REDOS, params, (rs, n) -> earned(rs, rs.getString("attempt_id"))));
+        events.addAll(jdbc.query(StudentRankService.PRACTICES, params, (rs, n) -> practice(rs)));
         events.removeIf(e -> e == null || e.at().isBefore(from));
         events.sort(Comparator.comparing(Earned::at).thenComparing(Earned::kind));
-        Set<String> withDue = events.isEmpty() ? Set.of() : new HashSet<>(jdbc.queryForList(
+        List<String> assignmentIds = events.stream().map(Earned::assignmentId).filter(Objects::nonNull).distinct().toList();
+        Set<String> withDue = assignmentIds.isEmpty() ? Set.of() : new HashSet<>(jdbc.queryForList(
                 "select id from lms_assignments where tenant_id = :t and due_at is not null and id in (:ids)",
-                new MapSqlParameterSource("t", tenantId).addValue("ids", events.stream().map(Earned::assignmentId).distinct().toList()),
-                String.class));
+                new MapSqlParameterSource("t", tenantId).addValue("ids", assignmentIds), String.class));
 
         int coins = 0;
         int gems = 0;
         for (Earned e : events) {
             String id = StudentRankService.id(tenantId, studentId, "wallet", e.kind(), e.assignmentId(), e.attemptId());
+            Integer before = best.get(e.best());
+            best.merge(e.best(), e.correct(), Math::max);
             if (written.contains(id)) continue;
-            boolean redo = "REDO".equals(e.kind());
-            // A redo of an assignment first handed in before COIN_START has no baseline here and earns nothing.
-            if (redo && !best.containsKey(e.assignmentId())) continue;
+            // A retry whose first try is outside the season has no baseline and earns nothing.
+            if (e.retry() && before == null) continue;
             LocalDate day = PetEngine.day(e.at());
-            int raw = redo ? WalletEngine.redo(e.correct(), best.get(e.assignmentId()), e.rushed())
+            int raw = e.retry() ? WalletEngine.redo(e.correct(), before, e.rushed())
                     : WalletEngine.first(e.correct(), e.score10(), withDue.contains(e.assignmentId()) && !e.late(), e.rushed());
             int delta = WalletEngine.capped(raw, perDay.getOrDefault(day, 0));
-            best.merge(e.assignmentId(), e.correct(), Math::max);
             perDay.merge(day, delta, Integer::sum);
             coins += delta;
             insert(key, id, e.kind(), e.assignmentId(), e.attemptId(), e.correct(), delta, 0, day, e.at());
@@ -182,7 +190,7 @@ public class StudentWalletService {
         List<Object[]> streaks = jdbc.query("""
                 select id, streak, at from student_pet_ledger
                 where tenant_id = :t and student_id = :s and kind = 'STREAK' and streak in (:lengths) and at >= cast(:from as timestamptz)
-                """, new MapSqlParameterSource(key.getValues()).addValue("from", offset(coinStart))
+                """, new MapSqlParameterSource(key.getValues()).addValue("from", offset(from))
                 .addValue("lengths", lengths()), (rs, n) -> new Object[] {rs.getString("id"), rs.getInt("streak"), instant(rs, "at")});
         for (Object[] row : streaks) {
             String id = StudentRankService.id(tenantId, studentId, "wallet", "STREAK", (String) row[0]);
@@ -234,8 +242,21 @@ public class StudentWalletService {
         // Without graded answers (a hand-graded quiz) the score ratio of the question count stands in.
         int correct = answers > 0 ? (int) rs.getLong("correct_count") : (int) Math.floor(score10 / 10 * (total == null ? 0 : total) + 1e-9);
         boolean rushed = score10 < 8 && RankEngine.rushedTime(startedAt, at, limit == null ? null : limit.intValue(), total);
-        return new Earned(attemptId == null ? "EARN" : "REDO", rs.getString("assignment_id"), attemptId, at, correct, score10,
-                rs.getBoolean("late"), rushed);
+        String assignmentId = rs.getString("assignment_id");
+        return new Earned(attemptId == null ? "EARN" : "REDO", assignmentId, assignmentId, attemptId, at, correct, score10,
+                rs.getBoolean("late"), rushed, attemptId != null);
+    }
+
+    /** A self-study hand-in (PRACTICES rows carry the attempt id in assignment_id): a first hand-in without the early bonus. */
+    private static Earned practice(ResultSet rs) throws SQLException {
+        Instant at = instant(rs, "at");
+        int questions = rs.getInt("total_questions");
+        int total = questions > 0 ? questions : (int) rs.getLong("answer_count");
+        int correct = (int) rs.getLong("correct_count");
+        double score10 = total > 0 ? Math.min(10, 10.0 * correct / total) : 0;
+        boolean rushed = score10 < 8 && RankEngine.rushedTime(instant(rs, "started_at"), at, null, total);
+        return new Earned("PRACTICE", null, rs.getString("quiz_id") + "|" + rs.getInt("part"), rs.getString("assignment_id"), at,
+                correct, score10, false, rushed, rs.getBoolean("retry"));
     }
 
     private StudentWalletResponse read(String tenantId, String studentId) {
@@ -244,14 +265,16 @@ public class StudentWalletService {
                 rs -> rs.next() ? new Object[] {rs.getInt(1), rs.getInt(2), rs.getString(3)} : new Object[] {0, 0, null});
         Integer today = jdbc.queryForObject("""
                 select coalesce(sum(coins_delta), 0) from student_wallet_ledger
-                where tenant_id = :t and student_id = :s and kind in ('EARN', 'REDO') and day = :day
+                where tenant_id = :t and student_id = :s and kind in ('EARN', 'REDO', 'PRACTICE') and day = :day
                 """, new MapSqlParameterSource(key.getValues()).addValue("day", LocalDate.now(LeaderboardXp.ZONE)), Integer.class);
         List<String> owned = jdbc.queryForList("select item from student_pet_item where tenant_id = :t and student_id = :s order by bought_at, item",
                 key, String.class);
         List<WalletEventResponse> recent = jdbc.query("""
-                select l.id, l.kind, a.title, l.item, l.coins_delta, l.gems_delta, l.at
+                select l.id, l.kind, coalesce(a.title, q.title) as title, l.item, l.coins_delta, l.gems_delta, l.at
                 from student_wallet_ledger l
                 left join lms_assignments a on a.tenant_id = l.tenant_id and a.id = l.assignment_id
+                left join lms_attempts pa on pa.tenant_id = l.tenant_id and pa.id = l.attempt_id and l.kind = 'PRACTICE'
+                left join lms_quizzes q on q.tenant_id = pa.tenant_id and q.id = pa.quiz_id
                 where l.tenant_id = :t and l.student_id = :s
                 order by l.at desc, l.id desc limit %d
                 """.formatted(RECENT), key, (rs, n) -> new WalletEventResponse(rs.getString("id"), rs.getString("kind"), rs.getString("title"),

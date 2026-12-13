@@ -318,7 +318,6 @@ class StudentRankIntegrationTest {
 
     @Test
     void handInsEarnCoinsOnceAndTheShopSpendsThem() {
-        wallets.coinStart(NOW.minusDays(2).toInstant());
         // Bình: three on-time 4/10 hand-ins of 10 questions: 3 x (4 x 2 + 3 before the deadline).
         StudentWalletResponse wallet = wallets.myWallet(TENANT, "usr-s-b");
         assertThat(wallet).extracting(StudentWalletResponse::coins, StudentWalletResponse::gems, StudentWalletResponse::dailyCap)
@@ -352,6 +351,95 @@ class StudentRankIntegrationTest {
         assertThat(wallets.buy(TENANT, "usr-s-b", "food").coins()).isEqualTo(120);
         assertThat(jdbc.queryForObject("select fullness from student_pet where tenant_id = ? and student_id = 's-b'", Integer.class, TENANT))
                 .isEqualTo(75);
+    }
+
+    @Test
+    void movingTheCoinStartBackAddsOnlyTheOlderHandInsOnce() {
+        // The wallet as written with the old start: only x4 (late 8/10, then the 10/10 redo).
+        wallets.coinStart(NOW.minusMinutes(300).toInstant());
+        wallets.myWallet(TENANT, "usr-s-a");
+        List<Map<String, Object>> before = walletRows("s-a");
+        assertThat(before).extracting(row -> row.get("kind") + ":" + row.get("correct")).containsExactly("EARN:8", "REDO:10");
+
+        // Back to the rank start: p1..p3 are added; the x4 rows keep their ids and coins, nothing doubles.
+        wallets.coinStart(RankEngine.RANK_START);
+        StudentWalletResponse wallet = wallets.myWallet(TENANT, "usr-s-a");
+        List<Map<String, Object>> after = walletRows("s-a");
+        assertThat(after).extracting(row -> row.get("kind") + ":" + row.get("correct"))
+                .containsExactlyInAnyOrder("EARN:10", "EARN:10", "EARN:9", "EARN:8", "REDO:10");
+        assertThat(after).containsAll(before);
+        assertThat(after.stream().mapToInt(row -> ((Number) row.get("coins_delta")).intValue()).sum()).isEqualTo(wallet.coins());
+        assertThat(wallets.myWallet(TENANT, "usr-s-a").coins()).isEqualTo(wallet.coins());
+    }
+
+    @Test
+    void theDailyCapHoldsOnEachPastDay() {
+        assumeTrue(!NOW.minusDays(3).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()), "needs 3 days of season");
+        // Bình: four perfect early hand-ins three days ago (4 x 33, capped at 100 that day) plus today's 3 x 11.
+        for (int k = 1; k <= 4; k++) {
+            assignment("h" + k, NOW.plusDays(10));
+            attempt("s-b", "h" + k, 10, NOW.minusDays(3).plusMinutes(k));
+        }
+        entityManager.flush();
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(133);
+        assertThat(jdbc.queryForObject("""
+                select max(total) from (select sum(coins_delta) as total from student_wallet_ledger
+                where tenant_id = ? and student_id = 's-b' group by day) d
+                """, Integer.class, TENANT)).isEqualTo(100);
+    }
+
+    @Test
+    void selfStudyEarnsCoinsAndARetryOnlyTheAnswersAboveItsBest() {
+        practiceQuiz();
+        practice("s-b", 1, 6, NOW.minusHours(6)); // 6 x 2 = 12
+        practice("s-b", 1, 9, NOW.minusHours(5)); // a better retry: 3 more answers = 6
+        practice("s-b", 1, 8, NOW.minusHours(5).plusMinutes(10)); // not above the best: no row
+        practice("s-b", 2, 10, NOW.minusHours(4)); // another part, perfect: 20 + 10, no early bonus
+        entityManager.flush();
+
+        StudentWalletResponse wallet = wallets.myWallet(TENANT, "usr-s-b");
+        assertThat(jdbc.queryForList("""
+                select kind || ':' || correct || ':' || coins_delta from student_wallet_ledger
+                where tenant_id = ? and student_id = 's-b' and kind = 'PRACTICE' order by at
+                """, String.class, TENANT)).containsExactly("PRACTICE:6:12", "PRACTICE:9:6", "PRACTICE:10:30");
+        assertThat(wallet.coins()).isEqualTo(33 + 48);
+        assertThat(wallet.recent()).filteredOn(row -> row.kind().equals("PRACTICE")).allMatch(row -> "Tự ôn".equals(row.assignmentTitle()));
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(81);
+    }
+
+    private List<Map<String, Object>> walletRows(String studentId) {
+        return jdbc.queryForList("select id, kind, correct, coins_delta from student_wallet_ledger where tenant_id = ? and student_id = ? order by at",
+                TENANT, studentId);
+    }
+
+    private void practiceQuiz() {
+        jdbc.update("""
+                insert into lms_quizzes (id, created_at, updated_at, tenant_id, title, kind, settings, status)
+                values ('qz-self', now(), now(), ?, 'Tự ôn', 'practice', cast('{}' as jsonb), 'PUBLISHED')
+                """, TENANT);
+        jdbc.update("""
+                insert into quiz_versions (id, created_at, updated_at, quiz_id, tenant_id, version_label, version_number)
+                values ('qz-self-v1', now(), now(), 'qz-self', ?, 'v1', 1)
+                """, TENANT);
+        for (int i = 0; i < 10; i++) {
+            jdbc.update("""
+                    insert into quiz_version_questions (id, created_at, updated_at, quiz_version_id, tenant_id, runtime_question_id,
+                      kind, order_index, body, answer_key)
+                    values (?, now(), now(), 'qz-self-v1', ?, ?, 'single_choice', ?, cast('{}' as jsonb), cast('{}' as jsonb))
+                    """, "qz-self-q" + i, TENANT, "rq" + i, i);
+        }
+    }
+
+    /** A graded self-study hand-in (no assignment) of 10 questions with `correct` right answers. */
+    private void practice(String studentId, int part, int correct, OffsetDateTime submittedAt) {
+        String id = attempt(studentId, null, correct, submittedAt);
+        entityManager.flush();
+        jdbc.update("update lms_attempts set quiz_id = 'qz-self', quiz_version_id = 'qz-self-v1', policy_snapshot = cast(? as jsonb) where id = ?",
+                "{\"part\": " + part + "}", id);
+        for (int i = 0; i < 10; i++) {
+            jdbc.update("insert into attempt_answers (attempt_id, quiz_version_question_id, tenant_id, correct) values (?, ?, ?, ?)",
+                    id, "qz-self-q" + i, TENANT, i < correct);
+        }
     }
 
     private List<Map<String, Object>> ledger() {

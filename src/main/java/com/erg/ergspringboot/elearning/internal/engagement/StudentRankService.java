@@ -142,16 +142,17 @@ public class StudentRankService {
 
     /**
      * Same params as {@link #FACTS}. Kind PRACTICE (BUG-016): each graded self-practice hand-in (an attempt without assignment)
-     * from rankStart on, with its correct answers and question count; the ledger keeps the attempt id in assignment_id. A part done
-     * before (same quiz and part) counts only when its percent beats the best before it, as a retry (owner, 10/12/2026).
+     * from rankStart on, with its correct answers, question count, quiz and part; the ledger keeps the attempt id in assignment_id.
+     * A part done before (same quiz and part) counts only when its percent beats the best before it, as a retry (owner, 10/12/2026).
      */
     static final String PRACTICES = """
-            select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry,
+            select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry, p.quiz_id, p.part,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as correct_count,
                    (select count(*) from attempt_answers ans where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as answer_count
             from (
                 select a.tenant_id, a.student_id, a.id, a.submitted_at as at, a.started_at, a.total_questions, lower(a.status) as status,
+                       a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0) as part,
                        coalesce(a.percent, 0) as percent,
                        row_number() over w as n,
                        max(coalesce(a.percent, 0)) over (w rows between unbounded preceding and 1 preceding) as best_before
