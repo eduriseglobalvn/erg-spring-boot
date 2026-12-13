@@ -59,12 +59,12 @@ public class LmsClassActivityReader {
                                 and (p.id = a.student_id or p.auth_user_id = a.student_id))
             )
             select h.*,
-                   (select sum(lp.delta) from student_rank_lp_change lp
+                   (select sum(lp.delta)::int from student_rank_lp_change lp
                     where lp.tenant_id = :t and lp.student_id = h.student_id
                       and (lp.attempt_id = h.id
                            or (lp.kind = 'PRACTICE' and lp.assignment_id = h.id)
                            or (h.attempt_number = 1 and lp.kind = 'SUBMIT' and lp.attempt_id is null and lp.assignment_id = h.assignment_id))) as xp,
-                   (select sum(l.coins_delta) from student_wallet_ledger l
+                   (select sum(l.coins_delta)::int from student_wallet_ledger l
                     where l.tenant_id = :t and l.student_id = h.student_id
                       and (l.attempt_id = h.id
                            or (h.attempt_number = 1 and l.kind = 'EARN' and l.attempt_id is null and l.assignment_id = h.assignment_id))) as coins
