@@ -175,7 +175,8 @@ public class StudentRankReader {
 
     /**
      * "Tự ôn" (BUG-035): the system-bank quizzes of the learner's class curriculum, each cut into parts of at most 30 questions
-     * with the learner's best percent per part today (BUG-106: a part earns again each Vietnam day), plus the XP per correct answer of their tier, the 1000 XP daily cap and what
+     * with the learner's best percent per part today (BUG-106: a part earns again each Vietnam day), plus the XP
+     * per correct answer of their tier, the 1000 XP daily cap and what
      * they earned from self-practice today (Vietnam day).
      */
     @Transactional(readOnly = true)
