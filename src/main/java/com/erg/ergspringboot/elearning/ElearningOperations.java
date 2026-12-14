@@ -5,6 +5,10 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassRankStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.LeaderboardClassResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankEventResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankResetResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankSettingsResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankHistoryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentDiscussionCommentPageResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentDiscussionCommentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentDiscussionFeedResponse;
@@ -23,6 +27,7 @@ import com.erg.ergspringboot.elearning.api.ElearningCommands.ReplyCommand;
 import com.erg.ergspringboot.elearning.api.ElearningCommands.SetReactionCommand;
 import com.erg.ergspringboot.elearning.api.StudentDashboardReadScope;
 import com.erg.ergspringboot.elearning.internal.engagement.ClassLeaderboardService;
+import com.erg.ergspringboot.elearning.internal.engagement.RankSettingsService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentDiscussionModerationService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentEngagementService;
 import com.erg.ergspringboot.elearning.internal.readmodel.StudentDashboardReadService;
@@ -39,17 +44,20 @@ public class ElearningOperations {
     private final StudentEngagementService engagement;
     private final StudentDiscussionModerationService moderation;
     private final ClassLeaderboardService leaderboard;
+    private final RankSettingsService rankSettings;
 
     public ElearningOperations(
             StudentDashboardReadService dashboard,
             StudentEngagementService engagement,
             StudentDiscussionModerationService moderation,
-            ClassLeaderboardService leaderboard
+            ClassLeaderboardService leaderboard,
+            RankSettingsService rankSettings
     ) {
         this.dashboard = dashboard;
         this.engagement = engagement;
         this.moderation = moderation;
         this.leaderboard = leaderboard;
+        this.rankSettings = rankSettings;
     }
 
     public StudentDashboardResponse studentDashboard(DashboardReadQuery query) {
@@ -171,6 +179,31 @@ public class ElearningOperations {
 
     public LeaderboardClassResponse setClassLeaderboardEnabled(LeaderboardManager manager, String classId, boolean enabled) {
         return leaderboard.setEnabled(manager(manager), classId, enabled);
+    }
+
+    public StudentRankHistoryResponse studentRankHistory(LeaderboardManager manager, String classId, String studentId) {
+        return leaderboard.studentRankHistory(manager(manager), classId, studentId);
+    }
+
+    public RankSettingsResponse rankSettings(String tenantId) {
+        return rankSettings.settings(tenantId);
+    }
+
+    public RankResetResponse saveRankReset(String tenantId, String userId, String startsOn, String name, String announcement) {
+        return rankSettings.saveReset(tenantId, userId, startsOn, name, announcement);
+    }
+
+    public boolean deleteRankReset(String tenantId, String startsOn) {
+        return rankSettings.deleteReset(tenantId, startsOn);
+    }
+
+    public RankEventResponse saveRankEvent(String tenantId, String userId, String id, String title, String note, String startsAt,
+                                           String endsAt, Double multiplier) {
+        return rankSettings.saveEvent(tenantId, userId, id, title, note, startsAt, endsAt, multiplier);
+    }
+
+    public boolean deleteRankEvent(String tenantId, String id) {
+        return rankSettings.deleteEvent(tenantId, id);
     }
 
     private ClassLeaderboardService.Manager manager(LeaderboardManager manager) {

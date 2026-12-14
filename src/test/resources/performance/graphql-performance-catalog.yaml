@@ -496,6 +496,102 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.studentRankHistory
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.studentRankHistory
+    auth: tenant-user-class-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 12
+    row-budget: 6000
+    payload-budget-bytes: 262144
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.rankSettings
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.rankSettings
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 4
+    row-budget: 1000
+    payload-budget-bytes: 262144
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.saveRankReset
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.saveRankReset
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 6
+    row-budget: 10
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.deleteRankReset
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.deleteRankReset
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 6
+    row-budget: 10
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.saveRankEvent
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.saveRankEvent
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 6
+    row-budget: 10
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.deleteRankEvent
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.deleteRankEvent
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 6
+    row-budget: 10
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.tierTable
     owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.tierTable
     auth: tenant-and-permission

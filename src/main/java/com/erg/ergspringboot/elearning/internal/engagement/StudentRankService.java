@@ -3,6 +3,7 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Change;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Event;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Move;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Placement;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Result;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.State;
@@ -183,9 +184,11 @@ public class StudentRankService {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final StudentPetService pets;
+    private final RankSeasons seasons;
 
-    public StudentRankService(JdbcTemplate jdbc, StudentPetService pets) {
+    public StudentRankService(JdbcTemplate jdbc, StudentPetService pets, RankSeasons seasons) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.seasons = seasons;
         this.pets = pets;
     }
 
@@ -196,7 +199,7 @@ public class StudentRankService {
     @Transactional
     public void recompute(String tenantId, String studentId, Instant at) {
         pets.append(tenantId, studentId, Season.at(at));
-        append(tenantId, studentId, Season.at(at), true);
+        append(tenantId, studentId, seasons.at(tenantId, at), true);
     }
 
     private void append(String tenantId, String studentId, Season season, boolean catchUpPrevious) {
@@ -211,10 +214,15 @@ public class StudentRankService {
                 rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
         boolean created = jdbc.update("insert into student_rank (tenant_id, student_id, season_key) values (:t, :s, :k) on conflict do nothing",
                 key) == 1;
-        State start = created ? RankEngine.seasonStart(previous) : jdbc.query(
-                "select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining " + ROW + " for update", key,
+        // An admin reset (BUG-100) keeps the tier for the placement games; a school year without one drops a tier.
+        boolean placing = created && season.placement() && previous != null && previous.tier() != null;
+        Placement[] placement = {placing ? new Placement(RankEngine.PLACEMENT_GAMES, 0) : Placement.NONE};
+        State start = created ? RankEngine.seasonStart(previous, placing) : jdbc.query(
+                "select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining, placement_left, placement_wins "
+                        + ROW + " for update", key,
                 rs -> {
                     rs.next();
+                    placement[0] = new Placement(rs.getInt(8), rs.getInt(9));
                     return new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3), rs.getBoolean(4), rs.getInt(5),
                             rs.getInt(6), rs.getInt(7));
                 });
@@ -236,12 +244,13 @@ public class StudentRankService {
         });
         Map<String, Integer> earned = new java.util.HashMap<>();
         jdbc.query("""
-                select assignment_id, sum(delta) from student_rank_lp_change
+                select assignment_id, sum(case when reasons like 'PLACEMENT%' then 100000 else delta end) from student_rank_lp_change
                 where tenant_id = :t and student_id = :s and season_key = :k and kind in ('SUBMIT', 'REDO') group by 1
                 """, key, rs -> {
             earned.put(rs.getString(1), rs.getInt(2));
         });
-        Result result = RankEngine.run(start, missed, practiced, earned, events);
+        // A placement game earns no XP, so its redo earns none either (the 100000 above: never a gap to close).
+        Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId), missed, practiced, earned, events);
 
         List<SqlParameterSource> changeRows = new ArrayList<>();
         List<SqlParameterSource> moveRows = new ArrayList<>();
@@ -279,11 +288,13 @@ public class StudentRankService {
         State state = result.state();
         jdbc.update("""
                 update student_rank set tier_key = :tier, division = :division, lp = :lp, in_series = :series,
-                    series_wins = :wins, series_losses = :losses, shield_remaining = :shield, updated_at = now()
+                    series_wins = :wins, series_losses = :losses, shield_remaining = :shield, placement_left = :placementLeft,
+                    placement_wins = :placementWins, updated_at = now()
                 where tenant_id = :t and student_id = :s and season_key = :k
                 """, new MapSqlParameterSource(key.getValues()).addValue("tier", state.tier()).addValue("division", state.division())
                 .addValue("lp", state.lp()).addValue("series", state.series()).addValue("wins", state.seriesWins())
-                .addValue("losses", state.seriesLosses()).addValue("shield", state.shield()));
+                .addValue("losses", state.seriesLosses()).addValue("shield", state.shield())
+                .addValue("placementLeft", result.placement().left()).addValue("placementWins", result.placement().wins()));
         boolean newFrame = unlockFrames(key, created ? start : null, result, seasonStart);
         // The active frame follows the rank: a promotion to a tier never reached before drops the manual choice (the unlocked
         // frames stay); a replay re-reaching known tiers keeps it.

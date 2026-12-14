@@ -97,7 +97,7 @@ public class LmsClassActivityReader {
                 .addValue("states", LmsStatePolicy.completedAttemptStates())
                 .addValue("from", Timestamp.from(from)).addValue("to", Timestamp.from(to))
                 .addValue("limit", MAX_ROWS + 1)
-                .addValue("season", seasonKey(Instant.now()));
+                .addValue("season", seasonKey(tenantId, Instant.now()));
         List<ActivityRow> rows = jdbc.query(ROWS, params, (rs, n) -> row(rs));
         boolean truncated = rows.size() > MAX_ROWS;
         if (truncated) rows = rows.subList(0, MAX_ROWS);
@@ -129,6 +129,17 @@ public class LmsClassActivityReader {
             result.add(new ActivityStudent(s.id(), s.studentCode(), s.fullName(), c[0], c[1], s.seasonXp(), s.coins(), last.get(s.id())));
         }
         return result;
+    }
+
+    /** RankEngine.Season's key: the admin's latest reset this school year that has started ("2027-01-15"), else the year's. */
+    private String seasonKey(String tenantId, Instant at) {
+        String year = seasonKey(at);
+        LocalDate today = at.atZone(ZONE).toLocalDate();
+        LocalDate reset = jdbc.queryForObject("""
+                select max(starts_on) from student_rank_reset where tenant_id = :t and starts_on between :from and :today
+                """, new MapSqlParameterSource("t", tenantId).addValue("from", LocalDate.of(Integer.parseInt(year.substring(0, 4)), 9, 1))
+                .addValue("today", today), LocalDate.class);
+        return reset == null ? year : reset.toString();
     }
 
     /** Rank season key ("2026-2027"): the school year runs 1 Sep - 31 Aug, as RankEngine.Season counts it. */

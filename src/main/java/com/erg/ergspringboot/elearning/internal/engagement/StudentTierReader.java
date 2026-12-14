@@ -19,7 +19,6 @@ import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
@@ -196,7 +195,7 @@ public class StudentTierReader {
                 Map.of("t", tenantId, "s", studentId), rs -> rs.next() ? java.util.Collections.singletonMap("tier", rs.getString("tier_key")) : null);
         String selected = choice != null ? (String) choice.get("tier") : jdbc.query(
                 "select tier_key from student_rank where tenant_id = :t and student_id = :s and season_key = :k",
-                Map.of("t", tenantId, "s", studentId, "k", RankEngine.Season.at(Instant.now()).key()), rs -> rs.next() ? rs.getString(1) : null);
+                Map.of("t", tenantId, "s", studentId, "k", service.seasonKey(tenantId)), rs -> rs.next() ? rs.getString(1) : null);
         return new MyFramesResponse(selected, frames);
     }
 

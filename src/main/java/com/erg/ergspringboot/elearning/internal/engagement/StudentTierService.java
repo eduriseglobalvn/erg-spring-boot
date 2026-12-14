@@ -52,10 +52,12 @@ public class StudentTierService {
     private final NamedParameterJdbcTemplate jdbc;
 
     private final LmsReadCacheInvalidator caches;
+    private final RankSeasons seasons;
 
-    public StudentTierService(JdbcTemplate jdbc, LmsReadCacheInvalidator caches) {
+    public StudentTierService(JdbcTemplate jdbc, LmsReadCacheInvalidator caches, RankSeasons seasons) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.caches = caches;
+        this.seasons = seasons;
     }
 
     /** Students of one school and grade compete together (the school year is the week's). */
@@ -169,6 +171,11 @@ public class StudentTierService {
         return result;
     }
 
+    /** The tenant's current rank season (cut by the admin's resets). */
+    String seasonKey(String tenantId) {
+        return seasons.at(tenantId, java.time.Instant.now()).key();
+    }
+
     /** Rank tier (current season of student_rank) and frame to show beside each student on the board. */
     Map<String, Tier> tiersFor(String tenantId, Collection<String> studentIds) {
         Map<String, Tier> result = new HashMap<>();
@@ -178,7 +185,7 @@ public class StudentTierService {
         jdbc.query("""
                 select student_id, tier_key, division from student_rank
                 where tenant_id = :t and student_id in (:ids) and season_key = :season and tier_key is not null
-                """, Map.of("t", tenantId, "ids", studentIds, "season", RankEngine.Season.at(java.time.Instant.now()).key()), rs -> {
+                """, Map.of("t", tenantId, "ids", studentIds, "season", seasonKey(tenantId)), rs -> {
             current.put(rs.getString("student_id"), rs.getString("tier_key"));
             divisions.put(rs.getString("student_id"), (Integer) rs.getObject("division"));
         });
@@ -214,7 +221,7 @@ public class StudentTierService {
                                                      where s2.tenant_id = :t and s2.id in (:ids))
                 )
                 select student_id from seats where student_id in (:ids) and seat <= :seats
-                """, Map.of("t", tenantId, "ids", studentIds, "season", RankEngine.Season.at(java.time.Instant.now()).key(),
+                """, Map.of("t", tenantId, "ids", studentIds, "season", seasonKey(tenantId),
                 "top", RankEngine.TOP, "seats", RankEngine.CHALLENGER_SEATS), String.class));
     }
 
