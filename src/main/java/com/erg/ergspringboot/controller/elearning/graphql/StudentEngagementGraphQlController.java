@@ -131,6 +131,14 @@ public class StudentEngagementGraphQlController {
     }
 
     @MutationMapping
+    @ElearningDiscussionModerate
+    public StudentDiscussionReactionResponse setStudentDiscussionReactionAsTeacher(@Argument SetStudentDiscussionReactionInput input) {
+        DiscussionModerator teacher = moderator(input.tenantId());
+        return service.teacherSetReaction(teacher, new SetReactionCommand(teacher.tenantId(), teacher.userId(),
+                input.targetType(), input.targetId(), input.reaction()));
+    }
+
+    @MutationMapping
     @ElearningDiscussionWriteSelf
     public boolean followStudentDiscussion(@Argument FollowStudentDiscussionInput input) {
         ErgPrincipal principal = requirePrincipal("elearning.discussion.write_self");
@@ -488,60 +496,6 @@ public class StudentEngagementGraphQlController {
                 Boolean.TRUE.equals(input.enabled()));
     }
 
-    /** BUG-099: every LP change and promotion of one student of a class the manager may open. */
-    @SchemaMapping(typeName = "ElearningQuery", field = "studentRankHistory")
-    @ElearningLeaderboardManage
-    public StudentRankHistoryResponse studentRankHistory(@Argument StudentRankHistoryInput input) {
-        return service.studentRankHistory(manager(input.tenantId()), input.classId(), input.studentId());
-    }
-
-    /** BUG-100: any leaderboard manager reads the resets and events; only a tenant-wide admin changes them. */
-    @SchemaMapping(typeName = "ElearningQuery", field = "rankSettings")
-    @ElearningLeaderboardManage
-    public RankSettingsResponse rankSettings(@Argument String tenantId) {
-        return service.rankSettings(manager(tenantId).tenantId());
-    }
-
-    @MutationMapping
-    @ElearningLeaderboardManage
-    public RankResetResponse saveRankReset(@Argument RankResetInput input) {
-        LeaderboardManager admin = rankAdmin(input.tenantId());
-        return service.saveRankReset(admin.tenantId(), admin.userId(), input.startsOn(), input.name(), input.announcement());
-    }
-
-    @MutationMapping
-    @ElearningLeaderboardManage
-    public boolean deleteRankReset(@Argument String tenantId, @Argument String startsOn) {
-        return service.deleteRankReset(rankAdmin(tenantId).tenantId(), startsOn);
-    }
-
-    @MutationMapping
-    @ElearningLeaderboardManage
-    public RankEventResponse saveRankEvent(@Argument RankEventInput input) {
-        LeaderboardManager admin = rankAdmin(input.tenantId());
-        return service.saveRankEvent(admin.tenantId(), admin.userId(), input.id(), input.title(), input.note(), input.startsAt(),
-                input.endsAt(), input.multiplier());
-    }
-
-    @MutationMapping
-    @ElearningLeaderboardManage
-    public boolean deleteRankEvent(@Argument String tenantId, @Argument String id) {
-        return service.deleteRankEvent(rankAdmin(tenantId).tenantId(), id);
-    }
-
-    @MutationMapping
-    @ElearningLeaderboardManage
-    public RankSettingsResponse setRankPause(@Argument String tenantId, @Argument String scope, @Argument boolean paused) {
-        LeaderboardManager admin = rankAdmin(tenantId);
-        return service.setRankPause(admin.tenantId(), admin.userId(), scope, paused);
-    }
-
-    private LeaderboardManager rankAdmin(String requestedTenantId) {
-        LeaderboardManager admin = manager(requestedTenantId);
-        if (!admin.tenantWide()) throw new ForbiddenException("Changing rank resets and events requires a tenant-wide admin.");
-        return admin;
-    }
-
     private DiscussionModerator moderator(String requestedTenantId) {
         return scope(requestedTenantId, "elearning.discussion.moderate");
     }
@@ -592,8 +546,4 @@ public class StudentEngagementGraphQlController {
     public record ClassLeaderboardInput(String tenantId, String classId, String period) { }
     public record SetMyLeaderboardHiddenInput(String tenantId, Boolean hidden) { }
     public record SetClassLeaderboardEnabledInput(String tenantId, String classId, Boolean enabled) { }
-    public record StudentRankHistoryInput(String tenantId, String classId, String studentId) { }
-    public record RankResetInput(String tenantId, String startsOn, String name, String announcement) { }
-    public record RankEventInput(String tenantId, String id, String title, String note, String startsAt, String endsAt,
-                                 Double multiplier) { }
 }

@@ -235,8 +235,9 @@ class RankEngineTest {
     @Test
     void aRedoEarnsNinetyPercentOfTheGapAboveWhatTheAssignmentEarnedBUG105() {
         // 7/10 fast and on time: 35 + 0 (speed needs 80%) + 10 = 45; a perfect redo would be 50 + 15 + 10 = 75 alone.
-        Event first = Event.submit("a1", at(0), 7, 0.7, Duration.ofMinutes(1), Duration.ofMinutes(20), false, false);
-        Event redo = Event.submit("a1", at(1), 10, 1.0, Duration.ZERO, Duration.ofMinutes(20), false, false).asRetry("x2");
+        Instant after = RankEngine.REDO_GAP_START;
+        Event first = Event.submit("a1", after, 7, 0.7, Duration.ofMinutes(1), Duration.ofMinutes(20), false, false);
+        Event redo = Event.submit("a1", after.plusSeconds(3600), 10, 1.0, Duration.ZERO, Duration.ofMinutes(20), false, false).asRetry("x2");
         Result result = RankEngine.run(RankEngine.fresh(), List.of(first, redo));
         int total = result.changes().stream().mapToInt(Change::delta).sum();
         assertThat(result.changes().get(1).delta()).isEqualTo(RankEngine.retryXp(75 - result.changes().get(0).delta()));
@@ -395,6 +396,15 @@ class RankEngineTest {
         assertThat(result.changes().getFirst().reasons()).containsExactly(
                 new Reason("ACCURACY", 25), new Reason("ON_TIME", 10), new Reason("EVENT_BONUS", 35));
         assertThat(result.state().lp()).isEqualTo(70);
+    }
+
+    @Test
+    void aRedoBeforeTheGapRuleWentLiveKeepsTheOldRuleSoNobodyLosesARank() {
+        // 70 already earned; a perfect redo (75) before 20:45 14/12/2026 still earns 90% of the whole hand-in, 68, not 5.
+        Event redo = Event.submit("a1", RankEngine.REDO_GAP_START.minusSeconds(60), 10, 1.0, Duration.ZERO, Duration.ofMinutes(20),
+                false, false).asRetry("x2");
+        Result result = RankEngine.run(RankEngine.fresh(), Set.of(), Map.of(), Map.of("a1", 70), List.of(redo));
+        assertThat(result.changes()).singleElement().extracting(Change::delta).isEqualTo(RankEngine.retryXp(75));
     }
 
     private static Event submit(String assignmentId, int hour, double score10) {

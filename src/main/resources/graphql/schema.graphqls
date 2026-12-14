@@ -1279,6 +1279,7 @@ type Mutation {
   "Teacher/admin: replies in a student discussion thread of a class they moderate (same two-level rule as a student reply)"
   replyStudentDiscussionAsTeacher(input: ReplyStudentDiscussionInput!): StudentDiscussionComment!
   setStudentDiscussionReaction(input: SetStudentDiscussionReactionInput!): StudentDiscussionReactionPayload!
+  setStudentDiscussionReactionAsTeacher(input: SetStudentDiscussionReactionInput!): StudentDiscussionReactionPayload!
   markStudentAnnouncementRead(input: MarkStudentAnnouncementReadInput!): StudentAnnouncementReadPayload!
   setStudentDiscussionHidden(input: SetStudentDiscussionHiddenInput!): StudentDiscussionModerationPayload!
   deleteStudentDiscussionItem(input: DeleteStudentDiscussionItemInput!): StudentDiscussionModerationPayload!

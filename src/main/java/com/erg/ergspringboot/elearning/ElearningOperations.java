@@ -123,6 +123,13 @@ public class ElearningOperations {
                 command.tenantId(), command.actorUserId(), command.targetType(), command.targetId(), command.reaction()));
     }
 
+    /** A teacher or admin hearts a post or comment in a class they moderate. */
+    public StudentDiscussionReactionResponse teacherSetReaction(DiscussionModerator moderator, SetReactionCommand command) {
+        String classId = moderation.requireTargetClass(moderator(moderator), command.targetType(), command.targetId());
+        return engagement.reactInClass(new StudentEngagementService.SetReactionCommand(
+                moderator.tenantId(), moderator.userId(), command.targetType(), command.targetId().trim(), command.reaction()), classId);
+    }
+
     public java.util.List<StudentDiscussionModerationClassResponse> discussionModerationClasses(DiscussionModerator moderator) {
         return moderation.classes(moderator(moderator));
     }

@@ -28,10 +28,12 @@ public class StudentRankJob {
 
     static final String JOB_NAME = "student-rank-lp";
     /**
+     * xp-v7: the redo gap rule only for redos after it went live, and one RULES change per student for what the rule change moved
+     * (StudentRankService.reconcile). A rule change bumps this marker; it never deletes ledger rows again, so every change is logged.
      * xp-v6: V236 emptied the ledger for the 14/12/2026 rules (a redo earns only the gap to a perfect first try, self-study counts
      * again each Vietnam day) and reset the unhatched eggs to the unit rules; the replay rebuilds both. (xp-v5: V227.)
      */
-    static final String REPLAY = "xp-v6";
+    static final String REPLAY = "xp-v7";
     /** wallet-v1: owner 13/12/2026, coins backfilled from 1/9 for every student, not only those who open the shop. */
     static final String WALLET_REPLAY = "wallet-v1";
     /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
@@ -101,7 +103,7 @@ public class StudentRankJob {
                 pending = ranks.pending(tenantId, season, now, SWEEP_DAYS);
             }
             for (String studentId : pending) {
-                if (recompute(tenantId, studentId, now)) done++;
+                if (recompute(tenantId, studentId, now, false)) done++;
             }
         }
         if (done > 0) log.info("STUDENT_RANK_SWEEP replayedTenants={} students={}", unreplayed.size(), done);
@@ -122,7 +124,7 @@ public class StudentRankJob {
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
             List<String> students = ranks.studentsOf(tenantId, season);
             for (String studentId : students) {
-                if (recompute(tenantId, studentId, now)) done++;
+                if (recompute(tenantId, studentId, now, true)) done++;
                 else failed++;
             }
             // Without the marker the next sweep replays the tenant again; the appends already made are skipped.
@@ -152,9 +154,10 @@ public class StudentRankJob {
         return done;
     }
 
-    private boolean recompute(String tenantId, String studentId, Instant now) {
+    private boolean recompute(String tenantId, String studentId, Instant now, boolean reconcile) {
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
             ranks.recompute(tenantId, studentId, now);
+            if (reconcile) ranks.reconcile(tenantId, studentId, now, REPLAY);
             wallets.sync(tenantId, studentId);
             return true;
         } catch (RuntimeException error) {
