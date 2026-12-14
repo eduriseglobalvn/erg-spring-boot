@@ -175,7 +175,7 @@ public class StudentRankReader {
 
     /**
      * "Tự ôn" (BUG-035): the system-bank quizzes of the learner's class curriculum, each cut into parts of at most 30 questions
-     * with the learner's best percent per part, plus the XP per correct answer of their tier, the 1000 XP daily cap and what
+     * with the learner's best percent per part today (BUG-106: a part earns again each Vietnam day), plus the XP per correct answer of their tier, the 1000 XP daily cap and what
      * they earned from self-practice today (Vietnam day).
      */
     @Transactional(readOnly = true)
@@ -203,6 +203,7 @@ public class StudentRankReader {
                 select quiz_id, coalesce(cast(policy_snapshot ->> 'part' as integer), 0) as part, max(percent) as best
                 from lms_attempts
                 where tenant_id = :t and student_id = :s and assignment_id is null and quiz_id in (:ids) and submitted_at is not null
+                  and cast(submitted_at at time zone 'Asia/Ho_Chi_Minh' as date) = cast(now() at time zone 'Asia/Ho_Chi_Minh' as date)
                 group by 1, 2
                 """, params, (ResultSet rs) -> {
             best.computeIfAbsent(rs.getString("quiz_id"), k -> new HashMap<>()).put(rs.getInt("part"), rs.getDouble("best"));
@@ -264,28 +265,31 @@ public class StudentRankReader {
 
     /**
      * XP the next hand-in of the assignment can still earn, by RankEngine's rules (the player shows it before the hand-in):
-     * a first hand-in in full, a retry 90% of it and only when it beats the best score ({@code counts} = first hand-in).
+     * a first hand-in in full, a retry 90% of the gap above the XP the assignment already earned this season ({@code counts} = first hand-in).
      */
     @Transactional(readOnly = true)
     public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
-        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId);
-        record Facts(OffsetDateTime dueAt, Integer limit, boolean handedIn) { }
+        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId)
+                .addValue("k", Season.at(Instant.now()).key());
+        record Facts(OffsetDateTime dueAt, Integer limit, boolean handedIn, int earned) { }
         Facts facts = jdbc.query("""
                 select a.due_at, a.max_duration_minutes,
                        exists (select 1 from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
-                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as handed_in
+                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as handed_in,
+                       (select coalesce(sum(c.delta), 0) from student_rank_lp_change c where c.tenant_id = a.tenant_id and c.student_id = :s
+                               and c.season_key = :k and c.assignment_id = a.id and c.kind in ('SUBMIT', 'REDO')) as earned
                 from lms_assignments a where a.tenant_id = :t and a.id = :a
                 """, params, rs -> rs.next() ? new Facts(rs.getObject("due_at", OffsetDateTime.class),
-                (Integer) rs.getObject("max_duration_minutes"), rs.getBoolean("handed_in")) : null);
+                (Integer) rs.getObject("max_duration_minutes"), rs.getBoolean("handed_in"), rs.getInt("earned")) : null);
         if (facts == null) throw new ResourceNotFoundException("Assignment was not found.");
         boolean late = facts.dueAt() != null && Instant.now().isAfter(facts.dueAt().toInstant());
         int deadlineXp = late ? RankEngine.LATE : RankEngine.ON_TIME;
+        int full = RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + deadlineXp;
         return new AssignmentXpPreviewResponse(!facts.handedIn(), RankEngine.ACCURACY_XP, RankEngine.SPEED_XP,
                 (int) Math.round(RankEngine.SPEED_MIN_ACCURACY * 100), facts.limit(), (int) RankEngine.EXPECTED_PER_QUESTION.toSeconds(),
                 deadlineXp, facts.dueAt() == null ? null : facts.dueAt().atZoneSameInstant(LeaderboardXp.ZONE).toOffsetDateTime().toString(),
-                facts.handedIn() ? RankEngine.retryXp(RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + deadlineXp)
-                        : RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + deadlineXp);
+                facts.handedIn() ? RankEngine.retryXp(full - facts.earned()) : full);
     }
 
     /** The viewer's ledger rows of one assignment this season (SUBMIT, MISSED, REDO), newest first: the result screen's XP breakdown. */
@@ -357,9 +361,12 @@ public class StudentRankReader {
     }
 
     private static final String CHANGES = """
-            select c.id, c.delta, c.reasons, c.assignment_id, a.title, c.at, c.lp_after, c.tier_key, c.division
+            select c.id, c.delta, c.reasons, c.assignment_id, coalesce(a.title, pq.title) as title, c.at, c.lp_after, c.tier_key, c.division
             from student_rank_lp_change c
             left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
+            -- A PRACTICE row keeps the attempt id in assignment_id: its title is the quiz's.
+            left join lms_attempts pa on c.kind = 'PRACTICE' and pa.tenant_id = c.tenant_id and pa.id = c.assignment_id
+            left join lms_quizzes pq on pq.tenant_id = pa.tenant_id and pq.id = pa.quiz_id
             where c.tenant_id = :t and c.student_id = :s and c.season_key = :k
             """;
 

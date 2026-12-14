@@ -18,6 +18,7 @@ import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -25,6 +26,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,6 +45,17 @@ public class StudentPetService {
     static final int STREAK_STRIP_DAYS = 7;
 
     private static final String ROW = "from student_pet where tenant_id = :t and student_id = :s";
+    private static final Random DRAW = new SecureRandom();
+
+    /** The first hand-in (assignment, redo or self-study) of each Vietnam day in [from, to): the egg's DAY events (BUG-096). */
+    private static final String HAND_IN_DAYS = """
+            select min(a.submitted_at) as at from lms_attempts a
+            where a.tenant_id = :tenantId and a.student_id = :studentId
+              and a.submitted_at >= greatest(cast(:from as timestamptz), cast(:rankStart as timestamptz))
+              and a.submitted_at < cast(:to as timestamptz)
+              and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0
+            group by cast(a.submitted_at at time zone 'Asia/Ho_Chi_Minh' as date)
+            """;
 
     /**
      * Local days in [from, to] on which the student had open work: an assignment of theirs with a due date, open by the day's end,
@@ -95,10 +108,17 @@ public class StudentPetService {
         State start = stored.state();
         Set<String> written = new HashSet<>(jdbc.query("select assignment_id || '|' || kind from student_pet_ledger "
                 + "where tenant_id = :t and student_id = :s and assignment_id is not null", key, (rs, n) -> rs.getString(1)));
-        List<Event> events = jdbc.query(StudentRankService.FACTS, StudentRankService.factParams(tenantId, studentId,
-                        season.start().toOffsetDateTime(), season.end().toOffsetDateTime()), (rs, n) -> event(rs)).stream()
+        MapSqlParameterSource facts = StudentRankService.factParams(tenantId, studentId, season.start().toOffsetDateTime(),
+                season.end().toOffsetDateTime());
+        List<Event> events = new ArrayList<>(jdbc.query(StudentRankService.FACTS, facts, (rs, n) -> event(rs)).stream()
                 .filter(e -> !written.contains(e.assignmentId() + "|" + e.kind()) && !written.contains(e.assignmentId() + "|SUBMIT"))
-                .toList();
+                .toList());
+        if (!start.hatched()) {
+            Set<LocalDate> writtenDays = new HashSet<>(jdbc.queryForList("select cast(at at time zone 'Asia/Ho_Chi_Minh' as date) "
+                    + "from student_pet_ledger where tenant_id = :t and student_id = :s and kind = 'DAY'", key, LocalDate.class));
+            jdbc.query(HAND_IN_DAYS, facts, (rs, n) -> Event.day(instant(rs, "at"))).stream()
+                    .filter(e -> !writtenDays.contains(PetEngine.day(e.at()))).forEach(events::add);
+        }
         LocalDate yesterday = LocalDate.now(LeaderboardXp.ZONE).minusDays(1);
         // A hatched PET without a settled day (written before V219 or by hand) starts counting today.
         LocalDate hungerDay = stored.hungerDay() == null ? yesterday : stored.hungerDay();
@@ -165,19 +185,28 @@ public class StudentPetService {
         return read(tenantId, studentId);
     }
 
-    /** Once after the hatch, or again after V232 cleared a species without a 3D counterpart (the name then stays unless a new one comes). */
+    /**
+     * Once after the hatch, or again after V232 cleared a species without a 3D counterpart (the name then stays unless a new one comes).
+     * BUG-097: the first pick (no PET has left yet) is free among {@link PetEngine#STARTER}; any later egg ignores {@code species} and
+     * is drawn here.
+     */
     @Transactional
     public StudentPetResponse choose(String tenantId, String userId, String species, String name) {
         String studentId = requireStudent(tenantId, userId);
-        if (species == null || !PetEngine.SPECIES.contains(species)) throw new BadRequestException("Unknown PET species.");
         String trimmed = name == null || name.isBlank() ? null : name.strip();
         if (trimmed != null && trimmed.length() > NAME_MAX) throw new BadRequestException("The PET name is too long.");
-        int updated = jdbc.update("""
+        MapSqlParameterSource key = key(tenantId, studentId);
+        Boolean firstPick = jdbc.query("select left_at is null " + ROW + " and hatched_at is not null and species is null for update", key,
+                rs -> rs.next() ? rs.getBoolean(1) : null);
+        if (firstPick == null) throw new ConflictException("The PET is not hatched yet or was already chosen.");
+        if (firstPick && (species == null || !PetEngine.STARTER.contains(species))) {
+            throw new BadRequestException("The first PET is one of the starter species.");
+        }
+        jdbc.update("""
                 update student_pet set species = :species, name = coalesce(cast(:name as varchar), name), updated_at = now()
-                where tenant_id = :t and student_id = :s and hatched_at is not null and species is null
-                """,
-                new MapSqlParameterSource(key(tenantId, studentId).getValues()).addValue("species", species).addValue("name", trimmed));
-        if (updated == 0) throw new ConflictException("The PET is not hatched yet or was already chosen.");
+                where tenant_id = :t and student_id = :s
+                """, new MapSqlParameterSource(key.getValues()).addValue("species", firstPick ? species : PetEngine.draw(DRAW))
+                .addValue("name", trimmed));
         return read(tenantId, studentId);
     }
 
@@ -221,11 +250,12 @@ public class StudentPetService {
                     state.growth(), stage, PetEngine.STAGE_FROM.get(stage - 1),
                     stage < PetEngine.STAGE_FROM.size() ? PetEngine.STAGE_FROM.get(stage) : null, PetEngine.bonusPct(state), state.seeds(),
                     state.hatched() ? state.fullness() : 0, state.sad(), null, List.of(), state.streak(),
-                    state.streakDay() == null ? null : List.of(state.streakDay().toString()), rs.getInt("hungry_days"), left);
+                    state.streakDay() == null ? null : List.of(state.streakDay().toString()), rs.getInt("hungry_days"), left,
+                    PetEngine.HATCH_UNITS, rs.getString("species") == null && leftAt == null);
         });
         if (pet == null) {
             return new StudentPetResponse(0, false, null, null, null, 0, 1, 0, PetEngine.STAGE_FROM.get(1), 0, 0, 0, false, null, List.of(), 0,
-                    List.of(), 0, null);
+                    List.of(), 0, null, PetEngine.HATCH_UNITS, true);
         }
         // The streak shown now: broken once a day with open work went by without a hand-in.
         int streak = 0;
@@ -261,7 +291,7 @@ public class StudentPetService {
                 text(instant(rs, "at")), (Integer) rs.getObject("streak")));
         return new StudentPetResponse(pet.warmth(), pet.hatched(), pet.hatchedAt(), pet.species(), pet.name(), pet.growth(), pet.stage(),
                 pet.stageFrom(), pet.nextStageAt(), pet.bonusPct(), pet.seeds(), pet.fullness(), pet.sad(), stats, recent, streak, streakDays,
-                pet.hungryDays(), pet.leftPet());
+                pet.hungryDays(), pet.leftPet(), pet.hatchWarmth(), pet.firstPick());
     }
 
     private Set<LocalDate> openDays(MapSqlParameterSource key, LocalDate from, LocalDate to) {
@@ -293,8 +323,9 @@ public class StudentPetService {
         boolean streak = "STREAK".equals(event.kind());
         String t = (String) key.getValue("t");
         String s = (String) key.getValue("s");
-        // A streak row has no assignment: one per student and local day.
+        // A streak or DAY row has no assignment: one per student and local day.
         String id = streak ? StudentRankService.id(t, s, "pet", "streak", PetEngine.day(event.at()).toString())
+                : "DAY".equals(event.kind()) ? StudentRankService.id(t, s, "pet", "day", PetEngine.day(event.at()).toString())
                 : StudentRankService.id(t, s, "pet", event.assignmentId(), event.kind());
         return new MapSqlParameterSource(key.getValues()).addValue("id", id)
                 .addValue("assignment", event.assignmentId()).addValue("kind", event.kind()).addValue("score", submit ? event.score10() : null)

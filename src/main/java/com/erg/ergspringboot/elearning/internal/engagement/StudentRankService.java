@@ -145,7 +145,16 @@ public class StudentRankService {
      * from rankStart on, with its correct answers, question count, quiz and part; the ledger keeps the attempt id in assignment_id.
      * A part done before (same quiz and part) counts only when its percent beats the best before it, as a retry (owner, 10/12/2026).
      */
-    static final String PRACTICES = """
+    /**
+     * Self-study for the rank: per Vietnam day (BUG-106) the first run of a part counts again and a retry that day must beat
+     * that day's best.
+     */
+    static final String PRACTICES = practices(", (a.submitted_at at time zone 'Asia/Ho_Chi_Minh')::date");
+    /** Self-study for the wallet: the all-time best of a part, as before BUG-106, so the day split adds no coins. */
+    static final String WALLET_PRACTICES = practices("");
+
+    private static String practices(String dayPartition) {
+        return """
             select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry, p.quiz_id, p.part,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as correct_count,
@@ -161,13 +170,14 @@ public class StudentRankService {
                   and (cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))
                   and a.submitted_at < cast(:to as timestamptz)
                   and lower(a.status) in (:states) and coalesce(a.submitted_count, 0) > 0
-                window w as (partition by a.student_id, a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0)
+                window w as (partition by a.student_id, a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0)%s
                              order by a.submitted_at, a.id)
             ) p
             where p.status not in ('needs_review', 'review_required')
               and p.at >= greatest(cast(:from as timestamptz), cast(:rankStart as timestamptz))
               and (p.n = 1 or p.percent > p.best_before)
-            """;
+            """.formatted(dayPartition);
+    }
 
     private static final String ROW ="from student_rank where tenant_id = :t and student_id = :s and season_key = :k";
 
@@ -224,7 +234,14 @@ public class StudentRankService {
                 """, key, rs -> {
             practiced.put(rs.getObject(1, LocalDate.class), rs.getInt(2));
         });
-        Result result = RankEngine.run(start, missed, practiced, events);
+        Map<String, Integer> earned = new java.util.HashMap<>();
+        jdbc.query("""
+                select assignment_id, sum(delta) from student_rank_lp_change
+                where tenant_id = :t and student_id = :s and season_key = :k and kind in ('SUBMIT', 'REDO') group by 1
+                """, key, rs -> {
+            earned.put(rs.getString(1), rs.getInt(2));
+        });
+        Result result = RankEngine.run(start, missed, practiced, earned, events);
 
         List<SqlParameterSource> changeRows = new ArrayList<>();
         List<SqlParameterSource> moveRows = new ArrayList<>();
