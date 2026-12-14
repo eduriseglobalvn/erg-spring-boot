@@ -52,7 +52,7 @@ final class RankEngine {
      * BUG-105 went live at 20:45 14/12/2026 (Vietnam time). A redo before then keeps the old rule (90% of the whole hand-in): a rule
      * change does not reach back, so nobody loses a rank they already had (owner, 14/12/2026: "Giữ hạng cũ mùa này").
      */
-    static final Instant REDO_GAP_START = Instant.parse("2026-12-14T13:45:00Z");
+    static Instant REDO_GAP_START = Instant.parse("2026-12-14T13:45:00Z"); // not final: tests whose redo is "3 hours ago" move it back
 
     static final int LATE = -20;
     static final int RUSHED = -10;

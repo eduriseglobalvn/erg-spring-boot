@@ -103,7 +103,13 @@ class StudentRankIntegrationTest {
 
     @Test
     void handInsLateRedoAndMissedWriteTheLedgerAndTheMoves() {
-        ranks.recompute(TENANT, "s-a", Instant.now());
+        Instant cutoff = RankEngine.REDO_GAP_START;
+        RankEngine.REDO_GAP_START = Instant.EPOCH; // the redo below is 3 hours ago: judge it by the current rule whatever the clock says
+        try {
+            ranks.recompute(TENANT, "s-a", Instant.now());
+        } finally {
+            RankEngine.REDO_GAP_START = cutoff;
+        }
         StudentRankResponse rank = reader.myRank(TENANT, "usr-s-a");
 
         // From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 +60, p2 +60 -> go 3 / 20, p3 +55 -> 75;
