@@ -265,18 +265,62 @@ public class StudentRankService {
             moveRows.add(moveRow(key, id(changeIds.get(move.changeIndex()), "move"), move.kind(), move.fromKey(), move.fromDivision(),
                     move.toKey(), move.toDivision(), move.at()));
         }
-        jdbc.batchUpdate("""
-                insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after,
-                    tier_key, division, at, attempt_id)
-                values (:id, :t, :s, :k, :assignment, :kind, :delta, :reasons, :lp, :tier, :division, cast(:at as timestamptz),
-                    cast(:attempt as varchar))
-                """, changeRows.toArray(SqlParameterSource[]::new));
-        jdbc.batchUpdate("""
-                insert into student_rank_move (id, tenant_id, student_id, season_key, kind, from_key, from_division, to_key, to_division, at)
-                values (:id, :t, :s, :k, :kind, :fromKey, :fromDivision, :toKey, :toDivision, cast(:at as timestamptz))
-                """, moveRows.toArray(SqlParameterSource[]::new));
+        jdbc.batchUpdate(INSERT_CHANGE, changeRows.toArray(SqlParameterSource[]::new));
+        jdbc.batchUpdate(INSERT_MOVE, moveRows.toArray(SqlParameterSource[]::new));
+        saveState(key, result.state());
+        boolean newFrame = unlockFrames(key, created ? start : null, result, seasonStart);
+        // The active frame follows the rank: a promotion to a tier never reached before drops the manual choice (the unlocked
+        // frames stay); a replay re-reaching known tiers keeps it.
+        if (newFrame && result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()))) {
+            jdbc.update("delete from student_frame_choice where tenant_id = :t and student_id = :s", key);
+        }
+    }
 
-        State state = result.state();
+    /**
+     * After a rule change (a new replay marker) the ledger is never wiped: one RULES change carries the difference between a fresh
+     * fold of the season under today's rules and the ledger, and the rank becomes that fold's, so every adjustment shows in the XP
+     * history (owner, 14/12/2026: "có reset gì cũng phải có log"). Once per student and marker; nothing when they agree.
+     */
+    @Transactional
+    public void reconcile(String tenantId, String studentId, Instant at, String marker) {
+        Season season = Season.at(at);
+        MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
+        MapSqlParameterSource previousKey = new MapSqlParameterSource(key.getValues()).addValue("k", season.previous().key());
+        State current = jdbc.query("select tier_key, division, lp " + ROW + " for update", key,
+                rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
+        if (current == null) return;
+        State previous = jdbc.query("select tier_key, division, lp " + ROW, previousKey,
+                rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
+        Result fold = RankEngine.run(RankEngine.seasonStart(previous), events(tenantId, studentId, season));
+        Integer ledger = jdbc.queryForObject("select coalesce(sum(delta), 0) from student_rank_lp_change "
+                + "where tenant_id = :t and student_id = :s and season_key = :k", key, Integer.class);
+        int diff = fold.changes().stream().mapToInt(Change::delta).sum() - (ledger == null ? 0 : ledger);
+        if (diff == 0) return;
+        State state = fold.state();
+        String id = id(tenantId, studentId, season.key(), marker, "RULES");
+        if (jdbc.update(INSERT_CHANGE + " on conflict do nothing", changeRow(key, id, null, "RULES", diff, "RULES:" + diff, state.lp(),
+                state.tier(), state.division(), at)) == 0) return;
+        int from = RankEngine.position(current.tier(), current.division());
+        int to = RankEngine.position(state.tier(), state.division());
+        if (from != to) {
+            jdbc.update(INSERT_MOVE, moveRow(key, id(id, "move"), to > from ? "PROMOTED" : "DEMOTED", current.tier(), current.division(),
+                    state.tier(), state.division(), at));
+        }
+        saveState(key, state);
+    }
+
+    private static final String INSERT_CHANGE = """
+            insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after,
+                tier_key, division, at, attempt_id)
+            values (:id, :t, :s, :k, :assignment, :kind, :delta, :reasons, :lp, :tier, :division, cast(:at as timestamptz),
+                cast(:attempt as varchar))
+            """;
+    private static final String INSERT_MOVE = """
+            insert into student_rank_move (id, tenant_id, student_id, season_key, kind, from_key, from_division, to_key, to_division, at)
+            values (:id, :t, :s, :k, :kind, :fromKey, :fromDivision, :toKey, :toDivision, cast(:at as timestamptz))
+            """;
+
+    private void saveState(MapSqlParameterSource key, State state) {
         jdbc.update("""
                 update student_rank set tier_key = :tier, division = :division, lp = :lp, in_series = :series,
                     series_wins = :wins, series_losses = :losses, shield_remaining = :shield, updated_at = now()
@@ -284,12 +328,6 @@ public class StudentRankService {
                 """, new MapSqlParameterSource(key.getValues()).addValue("tier", state.tier()).addValue("division", state.division())
                 .addValue("lp", state.lp()).addValue("series", state.series()).addValue("wins", state.seriesWins())
                 .addValue("losses", state.seriesLosses()).addValue("shield", state.shield()));
-        boolean newFrame = unlockFrames(key, created ? start : null, result, seasonStart);
-        // The active frame follows the rank: a promotion to a tier never reached before drops the manual choice (the unlocked
-        // frames stay); a replay re-reaching known tiers keeps it.
-        if (newFrame && result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()))) {
-            jdbc.update("delete from student_frame_choice where tenant_id = :t and student_id = :s", key);
-        }
     }
 
     /**
