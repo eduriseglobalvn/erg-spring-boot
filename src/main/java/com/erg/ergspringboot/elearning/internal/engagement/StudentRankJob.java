@@ -42,12 +42,14 @@ public class StudentRankJob {
 
     private final StudentRankService ranks;
     private final StudentWalletService wallets;
+    private final RankSeasons seasons;
     private final ClusterJobLock jobLock;
     private final boolean enabled;
 
-    public StudentRankJob(StudentRankService ranks, StudentWalletService wallets, ObjectProvider<ClusterJobLock> jobLock,
-            @Value("${erg.elearning.rank.enabled:true}") boolean enabled) {
+    public StudentRankJob(StudentRankService ranks, StudentWalletService wallets, RankSeasons seasons,
+            ObjectProvider<ClusterJobLock> jobLock, @Value("${erg.elearning.rank.enabled:true}") boolean enabled) {
         this.ranks = ranks;
+        this.seasons = seasons;
         this.wallets = wallets;
         this.jobLock = jobLock.getIfAvailable();
         this.enabled = enabled;
@@ -83,7 +85,6 @@ public class StudentRankJob {
     /** Replays the tenants without the marker, then appends the pending students of each tenant. Returns the students done. */
     int runOnce() {
         Instant now = Instant.now();
-        Season season = Season.at(now);
         List<String> unreplayed;
         List<String> walletless;
         List<String> tenants;
@@ -93,10 +94,11 @@ public class StudentRankJob {
             tenants = ranks.tenants();
         }
         int done = 0;
-        for (String tenantId : unreplayed) done += replay(tenantId, season, now);
-        for (String tenantId : walletless) replayWallets(tenantId, season);
+        for (String tenantId : unreplayed) done += replay(tenantId, seasonOf(tenantId, now), now);
+        for (String tenantId : walletless) replayWallets(tenantId, Season.at(now));
         for (String tenantId : tenants) {
             List<String> pending;
+            Season season = seasonOf(tenantId, now);
             try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
                 pending = ranks.pending(tenantId, season, now, SWEEP_DAYS);
             }
@@ -104,8 +106,15 @@ public class StudentRankJob {
                 if (recompute(tenantId, studentId, now, false)) done++;
             }
         }
-        if (done > 0) log.info("STUDENT_RANK_SWEEP season={} replayedTenants={} students={}", season.key(), unreplayed.size(), done);
+        if (done > 0) log.info("STUDENT_RANK_SWEEP replayedTenants={} students={}", unreplayed.size(), done);
         return done;
+    }
+
+    /** The tenant's season now: the admin's resets cut the school year (BUG-100). */
+    private Season seasonOf(String tenantId, Instant now) {
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
+            return seasons.at(tenantId, now);
+        }
     }
 
     /** Appends every student of the tenant with a fact this season; the marker is set only when all of them succeeded. */

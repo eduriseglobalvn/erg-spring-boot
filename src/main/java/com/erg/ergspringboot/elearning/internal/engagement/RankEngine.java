@@ -124,18 +124,50 @@ final class RankEngine {
     /** kind PROMOTED or DEMOTED; {@code changeIndex}: the change that caused it (-1: the season reset). */
     record Move(String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, Instant at, int changeIndex) { }
 
-    record Result(State state, List<Change> changes, List<Move> moves, Set<String> tiersReached) { }
+    /** {@code left}: placement games still to play after a rank reset (0: none); {@code wins} so far. */
+    record Placement(int left, int wins) {
+        static final Placement NONE = new Placement(0, 0);
+    }
 
-    /** A season is the school year, {@code [1 Sep, 1 Sep)} in Vietnam time (owner, 08/12/2026; the COURSE board). */
-    record Season(String key, String label, ZonedDateTime start, ZonedDateTime end) {
+    /** An admin's rank event: positive XP in {@code [from, to)} is multiplied by {@code multiplier} (1: an announcement only). */
+    record Boost(Instant from, Instant to, double multiplier) { }
+
+    record Result(State state, List<Change> changes, List<Move> moves, Set<String> tiersReached, Placement placement) { }
+
+    /**
+     * A season is the school year, {@code [1 Sep, 1 Sep)} in Vietnam time (owner, 08/12/2026; the COURSE board), cut by the admin's
+     * rank resets (BUG-100: one each học kỳ, 00:00 Vietnam time of the day): a season that starts at a reset is keyed by that day and
+     * opens with {@link #PLACEMENT_GAMES} placement games ({@code placement}).
+     */
+    record Season(String key, String label, ZonedDateTime start, ZonedDateTime end, boolean placement, List<LocalDate> resets) {
         static Season at(Instant at) {
+            return at(at, List.of());
+        }
+
+        static Season at(Instant at, List<LocalDate> resets) {
             LeaderboardXp.Window window = LeaderboardXp.window(LeaderboardXp.Period.COURSE, at.atZone(LeaderboardXp.ZONE));
+            ZonedDateTime start = window.start();
+            ZonedDateTime end = window.end();
+            LocalDate reset = null;
+            for (LocalDate day : resets) {
+                ZonedDateTime from = day.atStartOfDay(LeaderboardXp.ZONE);
+                if (from.toInstant().isAfter(at)) {
+                    if (from.isBefore(end)) end = from;
+                } else if (!from.isBefore(start)) {
+                    start = from;
+                    reset = day;
+                }
+            }
             int yearStart = window.start().getYear();
-            return new Season(yearStart + "-" + (yearStart + 1), "Mùa " + yearStart + "–" + (yearStart + 1), window.start(), window.end());
+            if (reset == null) {
+                return new Season(yearStart + "-" + (yearStart + 1), "Mùa " + yearStart + "–" + (yearStart + 1), start, end, false, resets);
+            }
+            return new Season(reset.toString(), "Mùa từ " + reset.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+                    start, end, true, resets);
         }
 
         Season previous() {
-            return at(start.minusDays(1).toInstant());
+            return at(start.toInstant().minusSeconds(1), resets);
         }
 
         LocalDate startsOn() {
@@ -162,7 +194,13 @@ final class RankEngine {
 
     /** Soft reset into a new season: one tier down, division 4, 0 XP (go stays go 4); no previous season starts fresh. */
     static State seasonStart(State previous) {
+        return seasonStart(previous, false);
+    }
+
+    /** {@code placement} (an admin reset): the same tier and division with 0 XP until the placement games settle it. */
+    static State seasonStart(State previous, boolean placement) {
         if (previous == null || previous.tier() == null) return fresh();
+        if (placement) return State.of(previous.tier(), previous.division(), 0);
         int index = LADDER.indexOf(previous.tier());
         return State.of(LADDER.get(Math.max(0, index - 1)), 4, 0);
     }
@@ -220,6 +258,16 @@ final class RankEngine {
      */
     static Result run(State start, Set<String> missedBefore, Map<LocalDate, Integer> practicedBefore, Map<String, Integer> earnedBefore,
             List<Event> events) {
+        return run(start, Placement.NONE, List.of(), missedBefore, practicedBefore, earnedBefore, events);
+    }
+
+    /**
+     * {@code placement}: placement games left after a rank reset; while any are left nothing earns XP and every game (a first
+     * hand-in or a missed deadline) is won or lost, the last one settles the tier (see {@link #placed}). {@code boosts}: the admin's
+     * events.
+     */
+    static Result run(State start, Placement placement, List<Boost> boosts, Set<String> missedBefore,
+            Map<LocalDate, Integer> practicedBefore, Map<String, Integer> earnedBefore, List<Event> events) {
         List<Event> ordered = new ArrayList<>(events.stream().filter(e -> !e.at().isBefore(RANK_START)
                 && !("MISSED".equals(e.kind()) && e.at().isBefore(PENALTY_START))).toList());
         ordered.sort((a, b) -> a.at().compareTo(b.at()) != 0 ? a.at().compareTo(b.at())
@@ -236,7 +284,22 @@ final class RankEngine {
         for (Event event : ordered) {
             State before = state;
             List<Reason> reasons = new ArrayList<>();
-            state = apply(state, event, missed, practiced, earned, reasons);
+            if (placement.left() > 0) {
+                boolean wasMissed = missed.contains(event.assignmentId());
+                if ("MISSED".equals(event.kind())) missed.add(event.assignmentId());
+                boolean game = !"REDO".equals(event.kind()) && !"PRACTICE".equals(event.kind()) && !wasMissed;
+                boolean won = "SUBMIT".equals(event.kind()) && event.accuracy() >= PLACEMENT_WIN_ACCURACY;
+                reasons.add(new Reason(!game ? "PLACEMENT" : won ? "PLACEMENT_WIN" : "PLACEMENT_LOSS", 0));
+                if (game) {
+                    placement = new Placement(placement.left() - 1, placement.wins() + (won ? 1 : 0));
+                    if (placement.left() == 0) {
+                        state = placed(state, placement.wins());
+                        reasons.add(new Reason("PLACEMENT_DONE", 0));
+                    }
+                }
+            } else {
+                state = apply(state, event, missed, practiced, earned, multiplier(boosts, event.at()), reasons);
+            }
             int delta = reasons.stream().mapToInt(Reason::delta).sum();
             changes.add(new Change(event.assignmentId(), event.kind(), event.at(), delta, List.copyOf(reasons), state.lp(), state.tier(),
                     state.division(), event.attemptId()));
@@ -247,7 +310,24 @@ final class RankEngine {
                         event.at(), changes.size() - 1));
             }
         }
-        return new Result(state, changes, moves, reached);
+        return new Result(state, changes, moves, reached, placement);
+    }
+
+    static final int PLACEMENT_GAMES = 5;
+    /** A placement game is won with at least 80% of the answers right (owner, 14/12/2026). */
+    static final double PLACEMENT_WIN_ACCURACY = 0.8;
+
+    /** After the placement games (owner, 14/12/2026): 5 wins one tier up, 4 the same, 2-3 one tier down, 0-1 two tiers down. */
+    static State placed(State base, int wins) {
+        int shift = wins >= 5 ? 1 : wins == 4 ? 0 : wins >= 2 ? -1 : -2;
+        if (shift == 0) return State.of(base.tier(), base.division(), 0);
+        String tier = LADDER.get(Math.max(0, Math.min(LADDER.size() - 1, LADDER.indexOf(base.tier()) + shift)));
+        return State.of(tier, TOP.equals(tier) ? null : 4, 0);
+    }
+
+    /** The biggest multiplier of the events running at {@code at}, else 1. */
+    static double multiplier(List<Boost> boosts, Instant at) {
+        return boosts.stream().filter(b -> !at.isBefore(b.from()) && at.isBefore(b.to())).mapToDouble(Boost::multiplier).max().orElse(1);
     }
 
     /** One event; appends its reasons (they sum to the XP delta). */
@@ -257,6 +337,12 @@ final class RankEngine {
 
     static State apply(State state, Event event, Set<String> missed, Map<LocalDate, Integer> practiced, Map<String, Integer> earned,
             List<Reason> reasons) {
+        return apply(state, event, missed, practiced, earned, 1, reasons);
+    }
+
+    /** {@code multiplier}: of an admin event; the extra positive XP is an EVENT_BONUS reason. */
+    static State apply(State state, Event event, Set<String> missed, Map<LocalDate, Integer> practiced, Map<String, Integer> earned,
+            double multiplier, List<Reason> reasons) {
         boolean wasMissed = missed.contains(event.assignmentId());
         switch (event.kind()) {
             case "PRACTICE" -> {
@@ -285,6 +371,9 @@ final class RankEngine {
                 if (gain > 0 && bonus > 0) reasons.add(new Reason("PET_BONUS", bonus));
             }
         }
+        int gained = reasons.stream().mapToInt(Reason::delta).sum();
+        int boost = (int) Math.round(gained * (multiplier - 1));
+        if (gained > 0 && boost > 0) reasons.add(new Reason("EVENT_BONUS", boost));
         int delta = reasons.stream().mapToInt(Reason::delta).sum();
         if ("SUBMIT".equals(event.kind()) || "REDO".equals(event.kind())) earned.merge(event.assignmentId(), delta, Integer::sum);
         // A series game: a first hand-in or a missed deadline; a redo or a hand-in after its MISSED is not a new game.

@@ -138,7 +138,8 @@ public final class StudentEngagementResponses {
                                                 boolean challenger) {
     }
 
-    public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled) {
+    /** grade: the class's khối (null when unset), for the teacher's grade filter (BUG-099). */
+    public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled, String grade) {
     }
 
     /** Dates are ISO yyyy-MM-dd strings (the schema has no Date scalar). */
@@ -198,12 +199,26 @@ public final class StudentEngagementResponses {
     public record StudentRankResponse(String tierKey, Integer division, int lp, boolean inSeries, int seriesWins, int seriesLosses,
                                       int seriesGamesLeft, boolean challenger, Integer gradeRank,
                                       int gradeSize, int shieldRemaining, RankSeasonResponse season, List<RankLpChangeResponse> recentChanges,
-                                      RankMoveResponse pendingMove) {
-        /** Placement was dropped in rank v2; kept for clients built before it. */
-        @Deprecated
-        public int placementRemaining() {
-            return 0;
-        }
+                                      RankMoveResponse pendingMove, int placementRemaining, int placementWins,
+                                      RankResetResponse nextReset, List<RankEventResponse> events, boolean paused) {
+    }
+
+    /** A rank reset set by the admin (BUG-100): a new season starts on startsOn (yyyy-MM-dd, Vietnam day) with 5 placement games. */
+    public record RankResetResponse(String startsOn, String name, String announcement) {
+    }
+
+    /** An admin's rank event: XP gains between startsAt and endsAt are multiplied (1 = announcement only). */
+    public record RankEventResponse(String id, String title, String note, String startsAt, String endsAt, double multiplier) {
+    }
+
+    /** rankPaused, petPaused: the admin's switch is on now (exam weeks); nothing is earned or lost while on. */
+    public record RankSettingsResponse(List<RankResetResponse> resets, List<RankEventResponse> events, boolean rankPaused, boolean petPaused) {
+    }
+
+    /** A student's whole rank ledger (every season, newest first) for their teacher (BUG-099). */
+    public record StudentRankHistoryResponse(String studentId, String name, String tierKey, Integer division, int lp, int placementRemaining,
+                                             int placementWins, RankSeasonResponse season, List<RankLpChangeResponse> changes,
+                                             List<RankMoveResponse> moves) {
     }
 
     /** hidden: a student who hid their name, shown to others without name, id, frame, school or class. */
@@ -257,7 +272,7 @@ public final class StudentEngagementResponses {
     public record StudentPetResponse(int warmth, boolean hatched, String hatchedAt, String species, String name, int growth, int stage,
                                      int stageFrom, Integer nextStageAt, int bonusPct, int seeds, int fullness, boolean sad,
                                      PetHatchStatsResponse hatchStats, List<PetEventResponse> recent, int streak, List<String> streakDays,
-                                     int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick) {
+                                     int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick, boolean paused) {
     }
 
     /** days: from the hatch to the leaving day. */

@@ -7,7 +7,10 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankMoveResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankEventResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankResetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankSeasonResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankHistoryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeCatalogResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticePartResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticeQuizResponse;
@@ -22,6 +25,7 @@ import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -81,17 +85,19 @@ public class StudentRankReader {
     private final LmsStudentIdentityLookup identities;
     private final NamedParameterJdbcTemplate jdbc;
     private final LmsAssignmentAccessPolicy assignments;
+    private final RankSeasons seasons;
 
-    public StudentRankReader(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, LmsAssignmentAccessPolicy assignments) {
+    public StudentRankReader(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, LmsAssignmentAccessPolicy assignments, RankSeasons seasons) {
         this.identities = identities;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.assignments = assignments;
+        this.seasons = seasons;
     }
 
     @Transactional(readOnly = true)
     public StudentRankResponse myRank(String tenantId, String userId) {
         StudentIdentity student = requireStudent(tenantId, userId);
-        Season season = Season.at(Instant.now());
+        Season season = seasons.at(tenantId, Instant.now());
         MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("k", season.key());
         State state = currentState(key, season);
         Integer gradeRank = null;
@@ -109,9 +115,11 @@ public class StudentRankReader {
             }
         }
         boolean challenger = RankEngine.TOP.equals(state.tier()) && seat != null && seat <= RankEngine.CHALLENGER_SEATS;
+        int[] placement = placement(key, season);
         return new StudentRankResponse(state.tier(), state.division(), state.lp(), state.series(), state.seriesWins(),
                 state.seriesLosses(), state.seriesGamesLeft(), challenger, gradeRank, gradeSize, state.shield(), season(season),
-                recentChanges(key), pendingMove(key));
+                recentChanges(key), pendingMove(key), placement[0], placement[1], nextReset(tenantId), events(tenantId, true),
+                seasons.pausedNow(tenantId, RankSeasons.RANK));
     }
 
     /**
@@ -126,7 +134,7 @@ public class StudentRankReader {
         String board = "CLASS".equals(scope) ? CLASS_BOARD : "SYSTEM".equals(scope) ? SYSTEM_BOARD : BOARD;
         int size = Math.max(1, Math.min(MAX_BOARD, limit == null ? 50 : limit));
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId())
-                .addValue("k", Season.at(Instant.now()).key()).addValue("school", cohort.schoolId()).addValue("grade", cohort.grade())
+                .addValue("k", seasons.at(tenantId, Instant.now()).key()).addValue("school", cohort.schoolId()).addValue("grade", cohort.grade())
                 .addValue("limit", size);
         // (rank, student id) is the seat order within one school, and a stable order across schools.
         List<RankBoardEntryResponse> entries = new ArrayList<>(jdbc.query(board + """
@@ -148,7 +156,7 @@ public class StudentRankReader {
         if (cohort == null) return List.of();
         int size = Math.max(1, Math.min(MAX_BOARD, limit == null ? 50 : limit));
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId())
-                .addValue("k", Season.at(Instant.now()).key()).addValue("grade", cohort.grade()).addValue("limit", size);
+                .addValue("k", seasons.at(tenantId, Instant.now()).key()).addValue("grade", cohort.grade()).addValue("limit", size);
         // Hidden Cao thủ stay on the board as anonymous rows ("Bạn ẩn tên"); a hidden viewer still sees only themself.
         List<RankBoardEntryResponse> entries = new ArrayList<>(jdbc.query(MASTER_BOARD + """
                 select * from board
@@ -182,7 +190,7 @@ public class StudentRankReader {
     @Transactional(readOnly = true)
     public SelfPracticeCatalogResponse selfPracticeCatalog(String tenantId, String userId) {
         StudentIdentity student = requireStudent(tenantId, userId);
-        Season season = Season.at(Instant.now());
+        Season season = seasons.at(tenantId, Instant.now());
         MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("k", season.key());
         State state = currentState(key, season);
         Integer earned = jdbc.queryForObject("""
@@ -261,7 +269,62 @@ public class StudentRankReader {
                 select tier_key, division, lp from student_rank where tenant_id = :t and student_id = :s and season_key = :p
                 """, new MapSqlParameterSource(key.getValues()).addValue("p", season.previous().key()),
                 rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
-        return RankEngine.seasonStart(previous);
+        return RankEngine.seasonStart(previous, season.placement() && previous != null && previous.tier() != null);
+    }
+
+    /** Placement games left and won this season; before the sweep writes the row, a season that starts at a reset owes all of them. */
+    private int[] placement(MapSqlParameterSource key, Season season) {
+        int[] stored = jdbc.query("select placement_left, placement_wins from student_rank where tenant_id = :t and student_id = :s and season_key = :k",
+                key, rs -> rs.next() ? new int[] {rs.getInt(1), rs.getInt(2)} : null);
+        if (stored != null) return stored;
+        if (!season.placement()) return new int[2];
+        String previousTier = jdbc.query("select tier_key from student_rank where tenant_id = :t and student_id = :s and season_key = :p",
+                new MapSqlParameterSource(key.getValues()).addValue("p", season.previous().key()), rs -> rs.next() ? rs.getString(1) : null);
+        return previousTier == null ? new int[2] : new int[] {RankEngine.PLACEMENT_GAMES, 0};
+    }
+
+    /** The next reset after today (Vietnam day), for the students' notice. */
+    private RankResetResponse nextReset(String tenantId) {
+        return jdbc.query("""
+                select starts_on, name, announcement from student_rank_reset
+                where tenant_id = :t and starts_on > cast(now() at time zone 'Asia/Ho_Chi_Minh' as date)
+                order by starts_on limit 1
+                """, Map.of("t", tenantId), rs -> rs.next() ? reset(rs, 0) : null);
+    }
+
+    /** {@code current}: only events not over yet (running or upcoming), soonest first; otherwise every event, newest first. */
+    List<RankEventResponse> events(String tenantId, boolean current) {
+        return jdbc.query("select * from student_rank_event where tenant_id = :t" + (current ? " and ends_at > now() order by starts_at, id"
+                : " order by starts_at desc, id"), Map.of("t", tenantId), StudentRankReader::event);
+    }
+
+    List<RankResetResponse> resets(String tenantId) {
+        return jdbc.query("select starts_on, name, announcement from student_rank_reset where tenant_id = :t order by starts_on desc",
+                Map.of("t", tenantId), StudentRankReader::reset);
+    }
+
+    static RankResetResponse reset(ResultSet rs, int row) throws SQLException {
+        return new RankResetResponse(rs.getObject("starts_on", LocalDate.class).toString(), rs.getString("name"), rs.getString("announcement"));
+    }
+
+    static RankEventResponse event(ResultSet rs, int row) throws SQLException {
+        return new RankEventResponse(rs.getString("id"), rs.getString("title"), rs.getString("note"), time(rs, "starts_at"), time(rs, "ends_at"),
+                rs.getDouble("multiplier"));
+    }
+
+    /** BUG-099: the student's ledger of every season and every tier move, newest first (the caller checked the teacher's scope). */
+    @Transactional(readOnly = true)
+    public StudentRankHistoryResponse history(String tenantId, String studentId, String name) {
+        Season season = seasons.at(tenantId, Instant.now());
+        MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
+        State state = currentState(key, season);
+        int[] placement = placement(key, season);
+        List<RankLpChangeResponse> changes = jdbc.query(ALL_CHANGES + "order by c.at desc, c.id desc limit " + HISTORY_LIMIT, key,
+                StudentRankReader::change);
+        List<RankMoveResponse> moves = jdbc.query("select * from student_rank_move where tenant_id = :t and student_id = :s order by at desc, id desc limit "
+                + HISTORY_LIMIT, key, (rs, n) -> move(rs));
+        return new StudentRankHistoryResponse(studentId, name, state.tier(), state.division(), state.lp(), placement[0], placement[1],
+                season(season), changes, moves);
     }
 
     /**
@@ -272,7 +335,7 @@ public class StudentRankReader {
     public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId)
-                .addValue("k", Season.at(Instant.now()).key());
+                .addValue("k", seasons.at(tenantId, Instant.now()).key());
         record Facts(OffsetDateTime dueAt, Integer limit, boolean handedIn, int earned) { }
         Facts facts = jdbc.query("""
                 select a.due_at, a.max_duration_minutes,
@@ -298,7 +361,8 @@ public class StudentRankReader {
     public List<RankLpChangeResponse> assignmentRankChanges(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
         return jdbc.query(CHANGES + "and c.assignment_id = :a order by c.at desc, c.id desc", new MapSqlParameterSource("t", tenantId)
-                .addValue("s", student.studentId()).addValue("k", Season.at(Instant.now()).key()).addValue("a", assignmentId), StudentRankReader::change);
+                .addValue("s", student.studentId()).addValue("k", seasons.at(tenantId, Instant.now()).key()).addValue("a", assignmentId),
+                StudentRankReader::change);
     }
 
     /**
@@ -308,7 +372,7 @@ public class StudentRankReader {
     @Transactional(readOnly = true)
     public List<ClassRankStudentResponse> classRanks(String tenantId, String classId, Map<String, String> namesById) {
         if (namesById.isEmpty()) return List.of();
-        Season season = Season.at(Instant.now());
+        Season season = seasons.at(tenantId, Instant.now());
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", "").addValue("k", season.key())
                 .addValue("ids", namesById.keySet())
                 .addValue("since", season.start().toOffsetDateTime()); // owner, 08/12/2026: the stats count the whole season, not the week
@@ -361,15 +425,19 @@ public class StudentRankReader {
         return result;
     }
 
-    private static final String CHANGES = """
+    /** A school year of hand-ins, self-study and missed work stays far below this. */
+    static final int HISTORY_LIMIT = 3000;
+
+    private static final String ALL_CHANGES = """
             select c.id, c.delta, c.reasons, c.assignment_id, coalesce(a.title, pq.title) as title, c.at, c.lp_after, c.tier_key, c.division
             from student_rank_lp_change c
             left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
             -- A PRACTICE row keeps the attempt id in assignment_id: its title is the quiz's.
             left join lms_attempts pa on c.kind = 'PRACTICE' and pa.tenant_id = c.tenant_id and pa.id = c.assignment_id
             left join lms_quizzes pq on pq.tenant_id = pa.tenant_id and pq.id = pa.quiz_id
-            where c.tenant_id = :t and c.student_id = :s and c.season_key = :k
+            where c.tenant_id = :t and c.student_id = :s
             """;
+    private static final String CHANGES = ALL_CHANGES + "and c.season_key = :k\n";
 
     private List<RankLpChangeResponse> recentChanges(MapSqlParameterSource key) {
         return jdbc.query(CHANGES + "order by c.at desc, c.id desc limit " + RECENT_CHANGES, key, StudentRankReader::change);
@@ -390,8 +458,12 @@ public class StudentRankReader {
                   and m.at > coalesce((select r.moves_seen_until from student_rank r
                                        where r.tenant_id = :t and r.student_id = :s and r.season_key = :k), '-infinity'::timestamptz)
                 order by m.at desc, m.id desc limit 1
-                """, key, rs -> rs.next() ? new RankMoveResponse(rs.getString("id"), rs.getString("kind"), rs.getString("from_key"),
-                (Integer) rs.getObject("from_division"), rs.getString("to_key"), (Integer) rs.getObject("to_division"), time(rs, "at")) : null);
+                """, key, rs -> rs.next() ? move(rs) : null);
+    }
+
+    private static RankMoveResponse move(ResultSet rs) throws SQLException {
+        return new RankMoveResponse(rs.getString("id"), rs.getString("kind"), rs.getString("from_key"),
+                (Integer) rs.getObject("from_division"), rs.getString("to_key"), (Integer) rs.getObject("to_division"), time(rs, "at"));
     }
 
     /** {@code row}: position in the result, so an anonymous row gets a key unique within the board. */

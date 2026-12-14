@@ -82,10 +82,12 @@ public class StudentPetService {
 
     private final LmsStudentIdentityLookup identities;
     private final NamedParameterJdbcTemplate jdbc;
+    private final RankSeasons seasons;
 
     public StudentPetService(LmsStudentIdentityLookup identities, JdbcTemplate jdbc) {
         this.identities = identities;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.seasons = new RankSeasons(jdbc);
     }
 
     private record Stored(State state, LocalDate hungerDay, int hungryDays, String species, String name) { }
@@ -119,6 +121,9 @@ public class StudentPetService {
             jdbc.query(HAND_IN_DAYS, facts, (rs, n) -> Event.day(instant(rs, "at"))).stream()
                     .filter(e -> !writtenDays.contains(PetEngine.day(e.at()))).forEach(events::add);
         }
+        // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
+        List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
+        events.removeIf(e -> RankSeasons.paused(pauses, e.at()));
         LocalDate yesterday = LocalDate.now(LeaderboardXp.ZONE).minusDays(1);
         // A hatched PET without a settled day (written before V219 or by hand) starts counting today.
         LocalDate hungerDay = stored.hungerDay() == null ? yesterday : stored.hungerDay();
@@ -127,7 +132,9 @@ public class StudentPetService {
         LocalDate from = start.hatched() ? hungerDay.plusDays(1) : null;
         for (Event e : events) from = min(from, PetEngine.day(e.at()));
         if (!events.isEmpty() && start.streakDay() != null) from = min(from, start.streakDay().plusDays(1));
-        Set<LocalDate> open = from == null || from.isAfter(yesterday) ? Set.of() : openDays(key, from, yesterday);
+        Set<LocalDate> open = from == null || from.isAfter(yesterday) ? new HashSet<>() : openDays(key, from, yesterday);
+        open.removeIf(d -> RankSeasons.touches(pauses, d.atStartOfDay(LeaderboardXp.ZONE).toInstant(),
+                d.plusDays(1).atStartOfDay(LeaderboardXp.ZONE).toInstant()));
 
         Result result = PetEngine.run(start, events, open);
         State state = result.state();
@@ -219,6 +226,7 @@ public class StudentPetService {
         int[] pet = jdbc.query("select fullness, seeds " + ROW + " and hatched_at is not null for update", key,
                 rs -> rs.next() ? new int[] {rs.getInt(1), rs.getInt(2)} : null);
         if (pet == null) throw new ConflictException("The PET is not hatched yet.");
+        if (seasons.pausedNow(tenantId, RankSeasons.PET)) throw new ConflictException("The PET is paused.");
         if (pet[1] < 1) throw new ConflictException("No seeds left.");
         if (pet[0] >= 100) throw new ConflictException("The PET is full.");
         jdbc.update("""
@@ -251,11 +259,11 @@ public class StudentPetService {
                     stage < PetEngine.STAGE_FROM.size() ? PetEngine.STAGE_FROM.get(stage) : null, PetEngine.bonusPct(state), state.seeds(),
                     state.hatched() ? state.fullness() : 0, state.sad(), null, List.of(), state.streak(),
                     state.streakDay() == null ? null : List.of(state.streakDay().toString()), rs.getInt("hungry_days"), left,
-                    PetEngine.HATCH_UNITS, rs.getString("species") == null && leftAt == null);
+                    PetEngine.HATCH_UNITS, rs.getString("species") == null && leftAt == null, false);
         });
         if (pet == null) {
             return new StudentPetResponse(0, false, null, null, null, 0, 1, 0, PetEngine.STAGE_FROM.get(1), 0, 0, 0, false, null, List.of(), 0,
-                    List.of(), 0, null, PetEngine.HATCH_UNITS, true);
+                    List.of(), 0, null, PetEngine.HATCH_UNITS, true, seasons.pausedNow(tenantId, RankSeasons.PET));
         }
         // The streak shown now: broken once a day with open work went by without a hand-in.
         int streak = 0;
@@ -291,7 +299,8 @@ public class StudentPetService {
                 text(instant(rs, "at")), (Integer) rs.getObject("streak")));
         return new StudentPetResponse(pet.warmth(), pet.hatched(), pet.hatchedAt(), pet.species(), pet.name(), pet.growth(), pet.stage(),
                 pet.stageFrom(), pet.nextStageAt(), pet.bonusPct(), pet.seeds(), pet.fullness(), pet.sad(), stats, recent, streak, streakDays,
-                pet.hungryDays(), pet.leftPet(), pet.hatchWarmth(), pet.firstPick());
+                pet.hungryDays(), pet.leftPet(), pet.hatchWarmth(), pet.firstPick(),
+                seasons.pausedNow(tenantId, RankSeasons.PET));
     }
 
     private Set<LocalDate> openDays(MapSqlParameterSource key, LocalDate from, LocalDate to) {

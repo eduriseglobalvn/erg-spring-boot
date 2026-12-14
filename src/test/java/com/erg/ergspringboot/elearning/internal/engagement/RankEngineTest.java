@@ -337,6 +337,68 @@ class RankEngineTest {
     }
 
     @Test
+    void placementGamesSettleTheTierAfterAReset() {
+        assertThat(RankEngine.placed(State.of("bac", 2, 0), 5)).isEqualTo(State.of("vang", 4, 0));
+        assertThat(RankEngine.placed(State.of("bac", 2, 0), 4)).isEqualTo(State.of("bac", 2, 0));
+        assertThat(RankEngine.placed(State.of("bac", 2, 0), 3)).isEqualTo(State.of("dong", 4, 0));
+        assertThat(RankEngine.placed(State.of("bac", 2, 0), 2)).isEqualTo(State.of("dong", 4, 0));
+        assertThat(RankEngine.placed(State.of("bac", 2, 0), 1)).isEqualTo(State.of("sat", 4, 0));
+        assertThat(RankEngine.placed(State.of("go", 4, 0), 0)).isEqualTo(State.of("go", 4, 0));
+        assertThat(RankEngine.placed(State.of("kc", 1, 0), 5)).isEqualTo(State.of("ct", null, 0));
+        assertThat(RankEngine.seasonStart(State.of("bac", 2, 77), true)).isEqualTo(State.of("bac", 2, 0));
+
+        List<Event> games = new ArrayList<>();
+        for (int i = 0; i < 5; i++) games.add(submit("p" + i, i, i == 4 ? 5 : 9)); // 4 wins (>= 80%), 1 loss
+        Result result = RankEngine.run(State.of("bac", 2, 0), new RankEngine.Placement(5, 0), List.of(), Set.of(), Map.of(), Map.of(),
+                games);
+        assertThat(result.changes()).allSatisfy(change -> assertThat(change.delta()).isZero());
+        assertThat(result.changes().getFirst().reasons()).containsExactly(new Reason("PLACEMENT_WIN", 0));
+        assertThat(result.changes().getLast().reasons()).containsExactly(new Reason("PLACEMENT_LOSS", 0), new Reason("PLACEMENT_DONE", 0));
+        assertThat(result.state()).isEqualTo(State.of("bac", 2, 0));
+        assertThat(result.placement()).isEqualTo(new RankEngine.Placement(0, 4));
+        assertThat(result.moves()).isEmpty();
+
+        // A drop after placement is never silent: the settling game carries PLACEMENT_DONE and a DEMOTED move points at it.
+        List<Event> lost = new ArrayList<>();
+        for (int i = 0; i < 5; i++) lost.add(submit("q" + i, i, 3));
+        Result dropped = RankEngine.run(State.of("bac", 2, 0), new RankEngine.Placement(5, 0), List.of(), Set.of(), Map.of(), Map.of(), lost);
+        assertThat(dropped.state()).isEqualTo(State.of("sat", 4, 0));
+        assertThat(dropped.moves()).singleElement().satisfies(move -> {
+            assertThat(move.kind()).isEqualTo("DEMOTED");
+            assertThat(move.changeIndex()).isEqualTo(4);
+        });
+    }
+
+    @Test
+    void anAdminResetStartsASeasonKeyedByItsDay() {
+        LocalDate reset = LocalDate.of(2027, 1, 20);
+        Season before = Season.at(Instant.parse("2027-01-10T03:00:00Z"), List.of(reset));
+        assertThat(before.key()).isEqualTo("2026-2027");
+        assertThat(before.placement()).isFalse();
+        assertThat(before.endsOn()).isEqualTo(LocalDate.of(2027, 1, 19));
+
+        Season after = Season.at(Instant.parse("2027-02-01T03:00:00Z"), List.of(reset));
+        assertThat(after.key()).isEqualTo("2027-01-20");
+        assertThat(after.label()).isEqualTo("Mùa từ 20/01/2027");
+        assertThat(after.placement()).isTrue();
+        assertThat(after.startsOn()).isEqualTo(reset);
+        assertThat(after.previous().key()).isEqualTo("2026-2027");
+    }
+
+    @Test
+    void anEventMultipliesTheXpGained() {
+        RankEngine.Boost boost = new RankEngine.Boost(at(-1), at(1), 2);
+        assertThat(RankEngine.multiplier(List.of(boost), at(0))).isEqualTo(2);
+        assertThat(RankEngine.multiplier(List.of(boost), at(1))).isEqualTo(1);
+
+        Result result = RankEngine.run(State.of("bac", 2, 0), RankEngine.Placement.NONE, List.of(boost), Set.of(), Map.of(), Map.of(),
+                List.of(submit("a1", 0, 5)));
+        assertThat(result.changes().getFirst().reasons()).containsExactly(
+                new Reason("ACCURACY", 25), new Reason("ON_TIME", 10), new Reason("EVENT_BONUS", 35));
+        assertThat(result.state().lp()).isEqualTo(70);
+    }
+
+    @Test
     void aRedoBeforeTheGapRuleWentLiveKeepsTheOldRuleSoNobodyLosesARank() {
         // 70 already earned; a perfect redo (75) before 20:45 14/12/2026 still earns 90% of the whole hand-in, 68, not 5.
         Event redo = Event.submit("a1", RankEngine.REDO_GAP_START.minusSeconds(60), 10, 1.0, Duration.ZERO, Duration.ofMinutes(20),

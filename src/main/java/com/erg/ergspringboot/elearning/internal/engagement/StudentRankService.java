@@ -3,6 +3,7 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Change;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Event;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Move;
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Placement;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Result;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.State;
@@ -46,7 +47,9 @@ public class StudentRankService {
     static final String FACTS = """
             select a.tenant_id, a.student_id, a.assignment_id, 'SUBMIT' as kind, a.submitted_at as at, a.started_at, a.score,
                    a.max_score, a.percent, a.total_questions,
-                   (asg.due_at is not null and a.submitted_at > asg.due_at) as late,
+                   (asg.due_at is not null and a.submitted_at > asg.due_at
+                       and not exists (select 1 from engagement_pause p where p.tenant_id = asg.tenant_id and p.scope = 'RANK'
+                       and asg.due_at >= p.starts_at and (p.ends_at is null or asg.due_at < p.ends_at))) as late,
                    asg.max_duration_minutes, coalesce(asg.start_at, asg.created_at) as opened_at,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as correct_count,
@@ -110,7 +113,9 @@ public class StudentRankService {
      */
     static final String REDOS = """
             select h.tenant_id, h.student_id, h.assignment_id, h.id as attempt_id, 'REDO' as kind, h.at, h.started_at, h.score,
-                   h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at) as late, h.max_duration_minutes,
+                   h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at
+                       and not exists (select 1 from engagement_pause p where p.tenant_id = h.tenant_id and p.scope = 'RANK'
+                       and h.due_at >= p.starts_at and (p.ends_at is null or h.due_at < p.ends_at))) as late, h.max_duration_minutes,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as correct_count,
                    (select count(*) from attempt_answers ans where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as answer_count
@@ -183,9 +188,11 @@ public class StudentRankService {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final StudentPetService pets;
+    private final RankSeasons seasons;
 
-    public StudentRankService(JdbcTemplate jdbc, StudentPetService pets) {
+    public StudentRankService(JdbcTemplate jdbc, StudentPetService pets, RankSeasons seasons) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.seasons = seasons;
         this.pets = pets;
     }
 
@@ -196,7 +203,7 @@ public class StudentRankService {
     @Transactional
     public void recompute(String tenantId, String studentId, Instant at) {
         pets.append(tenantId, studentId, Season.at(at));
-        append(tenantId, studentId, Season.at(at), true);
+        append(tenantId, studentId, seasons.at(tenantId, at), true);
     }
 
     private void append(String tenantId, String studentId, Season season, boolean catchUpPrevious) {
@@ -211,10 +218,15 @@ public class StudentRankService {
                 rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
         boolean created = jdbc.update("insert into student_rank (tenant_id, student_id, season_key) values (:t, :s, :k) on conflict do nothing",
                 key) == 1;
-        State start = created ? RankEngine.seasonStart(previous) : jdbc.query(
-                "select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining " + ROW + " for update", key,
+        // An admin reset (BUG-100) keeps the tier for the placement games; a school year without one drops a tier.
+        boolean placing = created && season.placement() && previous != null && previous.tier() != null;
+        Placement[] placement = {placing ? new Placement(RankEngine.PLACEMENT_GAMES, 0) : Placement.NONE};
+        State start = created ? RankEngine.seasonStart(previous, placing) : jdbc.query(
+                "select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining, placement_left, placement_wins "
+                        + ROW + " for update", key,
                 rs -> {
                     rs.next();
+                    placement[0] = new Placement(rs.getInt(8), rs.getInt(9));
                     return new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3), rs.getBoolean(4), rs.getInt(5),
                             rs.getInt(6), rs.getInt(7));
                 });
@@ -236,19 +248,22 @@ public class StudentRankService {
         });
         Map<String, Integer> earned = new java.util.HashMap<>();
         jdbc.query("""
-                select assignment_id, sum(delta) from student_rank_lp_change
+                select assignment_id, sum(case when reasons like 'PLACEMENT%' then 100000 else delta end) from student_rank_lp_change
                 where tenant_id = :t and student_id = :s and season_key = :k and kind in ('SUBMIT', 'REDO') group by 1
                 """, key, rs -> {
             earned.put(rs.getString(1), rs.getInt(2));
         });
-        Result result = RankEngine.run(start, missed, practiced, earned, events);
+        // A placement game earns no XP, so its redo earns none either (the 100000 above: never a gap to close).
+        Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId), missed, practiced, earned, events);
 
         List<SqlParameterSource> changeRows = new ArrayList<>();
         List<SqlParameterSource> moveRows = new ArrayList<>();
         Instant seasonStart = season.start().toInstant();
         if (created && previous != null && previous.tier() != null) {
             String id = id(tenantId, studentId, season.key(), null, "SEASON_RESET");
-            changeRows.add(changeRow(key, id, null, "SEASON_RESET", 0, "SEASON_RESET:0", 0, start.tier(), start.division(), seasonStart));
+            // Never a silent change (owner, 14/12/2026): the reset row takes away the XP the student had, and a tier drop has its move.
+            int lost = -Math.max(0, previous.lp());
+            changeRows.add(changeRow(key, id, null, "SEASON_RESET", lost, "SEASON_RESET:" + lost, 0, start.tier(), start.division(), seasonStart));
             if (RankEngine.position(previous.tier(), previous.division()) != RankEngine.position(start.tier(), start.division())) {
                 moveRows.add(moveRow(key, id(id, "move"), "DEMOTED", previous.tier(), previous.division(), start.tier(), start.division(), seasonStart));
             }
@@ -267,7 +282,7 @@ public class StudentRankService {
         }
         jdbc.batchUpdate(INSERT_CHANGE, changeRows.toArray(SqlParameterSource[]::new));
         jdbc.batchUpdate(INSERT_MOVE, moveRows.toArray(SqlParameterSource[]::new));
-        saveState(key, result.state());
+        saveState(key, result.state(), result.placement());
         boolean newFrame = unlockFrames(key, created ? start : null, result, seasonStart);
         // The active frame follows the rank: a promotion to a tier never reached before drops the manual choice (the unlocked
         // frames stay); a replay re-reaching known tiers keeps it.
@@ -283,7 +298,7 @@ public class StudentRankService {
      */
     @Transactional
     public void reconcile(String tenantId, String studentId, Instant at, String marker) {
-        Season season = Season.at(at);
+        Season season = seasons.at(tenantId, at);
         MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
         MapSqlParameterSource previousKey = new MapSqlParameterSource(key.getValues()).addValue("k", season.previous().key());
         State current = jdbc.query("select tier_key, division, lp " + ROW + " for update", key,
@@ -291,9 +306,13 @@ public class StudentRankService {
         if (current == null) return;
         State previous = jdbc.query("select tier_key, division, lp " + ROW, previousKey,
                 rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
-        Result fold = RankEngine.run(RankEngine.seasonStart(previous), events(tenantId, studentId, season));
+        boolean placing = season.placement() && previous != null && previous.tier() != null;
+        Result fold = RankEngine.run(RankEngine.seasonStart(previous, placing),
+                placing ? new Placement(RankEngine.PLACEMENT_GAMES, 0) : Placement.NONE, seasons.boosts(tenantId), Set.of(), Map.of(),
+                Map.of(), events(tenantId, studentId, season));
+        // The reset row is the old season's XP taken away, not part of the fold.
         Integer ledger = jdbc.queryForObject("select coalesce(sum(delta), 0) from student_rank_lp_change "
-                + "where tenant_id = :t and student_id = :s and season_key = :k", key, Integer.class);
+                + "where tenant_id = :t and student_id = :s and season_key = :k and kind <> 'SEASON_RESET'", key, Integer.class);
         int diff = fold.changes().stream().mapToInt(Change::delta).sum() - (ledger == null ? 0 : ledger);
         if (diff == 0) return;
         State state = fold.state();
@@ -306,7 +325,7 @@ public class StudentRankService {
             jdbc.update(INSERT_MOVE, moveRow(key, id(id, "move"), to > from ? "PROMOTED" : "DEMOTED", current.tier(), current.division(),
                     state.tier(), state.division(), at));
         }
-        saveState(key, state);
+        saveState(key, state, fold.placement());
     }
 
     private static final String INSERT_CHANGE = """
@@ -320,14 +339,16 @@ public class StudentRankService {
             values (:id, :t, :s, :k, :kind, :fromKey, :fromDivision, :toKey, :toDivision, cast(:at as timestamptz))
             """;
 
-    private void saveState(MapSqlParameterSource key, State state) {
+    private void saveState(MapSqlParameterSource key, State state, Placement placement) {
         jdbc.update("""
                 update student_rank set tier_key = :tier, division = :division, lp = :lp, in_series = :series,
-                    series_wins = :wins, series_losses = :losses, shield_remaining = :shield, updated_at = now()
+                    series_wins = :wins, series_losses = :losses, shield_remaining = :shield, placement_left = :placementLeft,
+                    placement_wins = :placementWins, updated_at = now()
                 where tenant_id = :t and student_id = :s and season_key = :k
                 """, new MapSqlParameterSource(key.getValues()).addValue("tier", state.tier()).addValue("division", state.division())
                 .addValue("lp", state.lp()).addValue("series", state.series()).addValue("wins", state.seriesWins())
-                .addValue("losses", state.seriesLosses()).addValue("shield", state.shield()));
+                .addValue("losses", state.seriesLosses()).addValue("shield", state.shield())
+                .addValue("placementLeft", placement.left()).addValue("placementWins", placement.wins()));
     }
 
     /**
@@ -340,19 +361,22 @@ public class StudentRankService {
         return jdbc.queryForList("""
                 select distinct f.student_id from (""" + FACTS + """
                 ) f
-                where not exists (select 1 from student_rank_lp_change c
+                where """ + notPaused("f") + """
+                  and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = f.tenant_id and c.student_id = f.student_id and c.season_key = :k
                                     and c.assignment_id = f.assignment_id and c.kind in (f.kind, 'SUBMIT'))
                 union
                 select r.student_id from (""" + REDOS + """
                 ) r
-                where not exists (select 1 from student_rank_lp_change c
+                where """ + notPaused("r") + """
+                  and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = r.tenant_id and c.student_id = r.student_id and c.season_key = :k
                                     and c.assignment_id = r.assignment_id and c.kind = 'REDO' and c.attempt_id = r.attempt_id)
                 union
                 select x.student_id from (""" + PRACTICES + """
                 ) x
-                where not exists (select 1 from student_rank_lp_change c
+                where """ + notPaused("x") + """
+                  and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = x.tenant_id and c.student_id = x.student_id and c.season_key = :k
                                     and c.assignment_id = x.assignment_id and c.kind = 'PRACTICE')
                 union
@@ -361,6 +385,12 @@ public class StudentRankService {
                   and not exists (select 1 from student_rank c where c.tenant_id = p.tenant_id and c.student_id = p.student_id and c.season_key = :k)
                 """, factParams(tenantId, null, OffsetDateTime.ofInstant(from, LeaderboardXp.ZONE), season.end().toOffsetDateTime())
                 .addValue("k", season.key()).addValue("prev", season.previous().key()), String.class);
+    }
+
+    /** A fact of {@code alias} outside every RANK pause: paused facts are never written, so the sweep must not list them each run. */
+    private static String notPaused(String alias) {
+        return "not exists (select 1 from engagement_pause pz where pz.tenant_id = " + alias + ".tenant_id and pz.scope = 'RANK' and "
+                + alias + ".at >= pz.starts_at and (pz.ends_at is null or " + alias + ".at < pz.ends_at))";
     }
 
     /** Every student of the tenant with a fact in {@code season} or a ranked row in the previous one: the replay set. */
@@ -418,6 +448,10 @@ public class StudentRankService {
             return Event.practice(rs.getString("assignment_id"), at, rs.getInt("correct_count"), total,
                     started == null ? null : java.time.Duration.between(started.toInstant(), at), rs.getBoolean("retry"));
         }));
+        // An admin pause (exam weeks): nothing in it counts, now or after it ends; a MISSED counts by its deadline, 15 minutes before.
+        List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
+        events.removeIf(e -> RankSeasons.paused(pauses, e.at())
+                || "MISSED".equals(e.kind()) && RankSeasons.paused(pauses, e.at().minus(java.time.Duration.ofMinutes(15))));
         return events;
     }
 
