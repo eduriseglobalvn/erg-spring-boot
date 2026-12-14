@@ -513,7 +513,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.studentRankHistory
-    owner: com.erg.ergspringboot.controller.elearning.graphql.RankSettingsGraphQlController.studentRankHistory
+    owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.studentRankHistory
     auth: tenant-user-class-permission
     classification: persistent-read
     risk: bounded-read
@@ -529,7 +529,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.rankSettings
-    owner: com.erg.ergspringboot.controller.elearning.graphql.RankSettingsGraphQlController.rankSettings
+    owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.rankSettings
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
@@ -545,7 +545,7 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.saveRankReset
-    owner: com.erg.ergspringboot.controller.elearning.graphql.RankSettingsGraphQlController.saveRankReset
+    owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.saveRankReset
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -561,7 +561,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.deleteRankReset
-    owner: com.erg.ergspringboot.controller.elearning.graphql.RankSettingsGraphQlController.deleteRankReset
+    owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.deleteRankReset
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -577,7 +577,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.saveRankEvent
-    owner: com.erg.ergspringboot.controller.elearning.graphql.RankSettingsGraphQlController.saveRankEvent
+    owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.saveRankEvent
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -593,7 +593,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.deleteRankEvent
-    owner: com.erg.ergspringboot.controller.elearning.graphql.RankSettingsGraphQlController.deleteRankEvent
+    owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.deleteRankEvent
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -609,7 +609,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.setRankPause
-    owner: com.erg.ergspringboot.controller.elearning.graphql.RankSettingsGraphQlController.setRankPause
+    owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.setRankPause
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
