@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.controller.elearning.graphql;
+package com.erg.ergspringboot.elearning.internal.engagement;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankEventResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankResetResponse;
