@@ -389,7 +389,8 @@ public class StudentRankService {
 
     /** A fact of {@code alias} outside every RANK pause: paused facts are never written, so the sweep must not list them each run. */
     private static String notPaused(String alias) {
-        return "not exists (select 1 from engagement_pause pz where pz.tenant_id = " + alias + ".tenant_id and pz.scope = 'RANK' and "
+        // leading space: a text block drops the trailing blank after "where"
+        return " not exists (select 1 from engagement_pause pz where pz.tenant_id = " + alias + ".tenant_id and pz.scope = 'RANK' and "
                 + alias + ".at >= pz.starts_at and (pz.ends_at is null or " + alias + ".at < pz.ends_at))";
     }
 
