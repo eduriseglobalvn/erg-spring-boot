@@ -281,6 +281,21 @@ class LmsAttemptOwnershipAndGradingTest {
     }
 
     @Test
+    void submissionWhoseAnswersAllMissTheVersionIsHeldForReviewInsteadOfScoredZero() {
+        Attempt attempt = attempt("usr-1");
+        attempt.setQuizVersionId("ver-1");
+        when(fixture.attempts.findByTenantIdAndId("erg", "att-1")).thenReturn(Optional.of(attempt));
+        when(fixture.assignments.findByTenantIdAndId("erg", "asg-1")).thenReturn(Optional.of(assignment()));
+        when(fixture.grading.runtimeQuestionIds("ver-1")).thenReturn(Set.of("q1"));
+
+        useCase.submit("att-1", submit(Map.of("other-1", "A", "other-2", "B")), learner("usr-1"));
+
+        verify(fixture.grading, never()).gradeSubmission(any(), any(), any(), any(), any());
+        assertThat(attempt.getStatus()).isEqualTo(LmsStatePolicy.manualReviewAttemptState());
+        assertThat(attempt.getAnswers()).containsOnlyKeys("other-1", "other-2");
+    }
+
+    @Test
     void aTestHandInHidesTheScoreFromTheLearnerUntilTheWindowEnds() {
         Attempt attempt = attempt("usr-1");
         attempt.setQuizVersionId("ver-1");

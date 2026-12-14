@@ -396,9 +396,18 @@ public class LmsAttemptUseCase {
         Map<String, AttemptAnswer> answers = new LinkedHashMap<>();
         Set<String> allowed = questionIds;
         submittedAnswers.forEach((qid, value) -> { if (allowed.contains(qid)) answers.put(qid, value); });
-        attempt.setAnswers(answers); attempt.setSubmittedAt(submitted); attempt.setUpdatedAt(now());
+        long nonEmpty = submittedAnswers.values().stream().filter(v -> v != null && v.getAnswer() != null).count();
+        long kept = answers.values().stream().filter(v -> v != null && v.getAnswer() != null).count();
+        if (kept < nonEmpty) {
+            log.warn("EXAM_ATTEMPT_ANSWERS_DROPPED attemptId={} quizId={} versionId={} submitted={} kept={} dropped={}",
+                    attempt.getId(), attempt.getQuizId(), attempt.getQuizVersionId(), nonEmpty, kept, nonEmpty - kept);
+        }
+        // BUG-101: every answer keyed to unknown question ids means a package/version mismatch, not a 0 score.
+        boolean allDropped = versioned && nonEmpty > 0 && kept == 0;
+        attempt.setAnswers(allDropped ? new LinkedHashMap<>(submittedAnswers) : answers);
+        attempt.setSubmittedAt(submitted); attempt.setUpdatedAt(now());
         attempt.setLastActiveAt(attempt.getUpdatedAt()); attempt.setLate(late);
-        Optional<QuizAttemptGradingService.GradedAttempt> graded = versioned
+        Optional<QuizAttemptGradingService.GradedAttempt> graded = versioned && !allDropped
                 ? grading.gradeSubmission(tenant, attempt.getId(), attempt.getQuizVersionId(), raw(answers), questionIds)
                 : Optional.empty();
         Score score;
@@ -408,13 +417,14 @@ public class LmsAttemptUseCase {
             attempt.setStatus(result.needsManualGrade() ? LmsStatePolicy.manualReviewAttemptState() : LmsStatePolicy.submittedAttemptState());
             attempt.setTotalQuestions(result.totalQuestions());
         } else {
-            log.warn("EXAM_ATTEMPT_UNGRADED attemptId={} quizId={} reason=no_published_version", attempt.getId(), attempt.getQuizId());
+            log.warn("EXAM_ATTEMPT_UNGRADED attemptId={} quizId={} reason={}", attempt.getId(), attempt.getQuizId(),
+                    allDropped ? "all_answers_dropped" : "no_published_version");
             score = new Score(0, Math.max(0, questionIds.size()), 0, false);
             attempt.setStatus(LmsStatePolicy.manualReviewAttemptState());
             attempt.setTotalQuestions(questionIds.size());
         }
         attempt.setScore(score.score()); attempt.setMaxScore(score.max()); attempt.setPercent(score.percent());
-        attempt.setPassed(score.passed()); attempt.setSubmittedCount(answers.size());
+        attempt.setPassed(score.passed()); attempt.setSubmittedCount(allDropped ? submittedAnswers.size() : answers.size());
         return score;
     }
 
