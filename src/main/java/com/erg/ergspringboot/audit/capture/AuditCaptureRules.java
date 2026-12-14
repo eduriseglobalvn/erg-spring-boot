@@ -49,7 +49,7 @@ public final class AuditCaptureRules {
     public static final Set<String> SELF_SERVICE_MUTATIONS = Set.of(
             "createStudentDiscussion", "replyStudentDiscussion", "followStudentDiscussion",
             "askTeacherAboutQuestion", "sendQuestionThreadMessage", "markStudentQuestionThreadRead",
-            "setStudentDiscussionReaction", "markStudentAnnouncementRead");
+            "setStudentDiscussionReaction", "setStudentDiscussionReactionAsTeacher", "markStudentAnnouncementRead");
 
     /** Lesson log (V154 lesson_log_audit) and schedule slot changes (ScheduleSlotChangeAudit) have their own trail. */
     public static final Set<String> ALREADY_AUDITED_MUTATIONS = Set.of(
