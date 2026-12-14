@@ -8013,6 +8013,10 @@
             "format": "double",
             "type": "number"
           },
+          "resultsAvailableAt": {
+            "format": "date-time",
+            "type": "string"
+          },
           "score": {
             "format": "double",
             "type": "number"
@@ -13415,6 +13419,10 @@
               "$ref": "#/components/schemas/QuestionOutcome"
             },
             "type": "object"
+          },
+          "resultsAvailableAt": {
+            "format": "date-time",
+            "type": "string"
           },
           "score": {
             "format": "double",
@@ -18898,6 +18906,10 @@
               "$ref": "#/components/schemas/AttemptResponse"
             },
             "type": "array"
+          },
+          "resultsAvailableAt": {
+            "format": "date-time",
+            "type": "string"
           }
         },
         "type": "object"
