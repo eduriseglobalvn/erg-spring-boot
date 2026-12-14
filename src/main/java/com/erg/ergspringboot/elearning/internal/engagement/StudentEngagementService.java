@@ -196,6 +196,15 @@ public class StudentEngagementService {
         if (!TARGET_TYPES.contains(type)) throw new BadRequestException("targetType must be POST or COMMENT.");
         if (!REACTIONS.contains(reaction)) throw new BadRequestException("Unsupported discussion reaction.");
         requireTargetInClass(command.tenantId(), type, command.targetId(), student.academicClassId());
+        return reactInClass(command, student.academicClassId());
+    }
+
+    /** Toggles the actor's reaction on a target already checked to be in classId (student or moderator). */
+    @Transactional
+    public StudentDiscussionReactionResponse reactInClass(SetReactionCommand command, String classId) {
+        String type = upper(command.targetType());
+        String reaction = lower(command.reaction());
+        if (!REACTIONS.contains(reaction)) throw new BadRequestException("Unsupported discussion reaction.");
         String current = jdbc.query("""
                 select reaction from student_discussion_reactions
                 where tenant_id = ? and target_type = ? and target_id = ? and user_id = ?
@@ -216,7 +225,7 @@ public class StudentEngagementService {
                     """, IdGenerator.newId(), command.tenantId(), type, command.targetId(), command.actorUserId(), reaction, now, now);
             current = reaction;
         }
-        feeds.evictClass(command.tenantId(), student.academicClassId());
+        feeds.evictClass(command.tenantId(), classId);
         return new StudentDiscussionReactionResponse(type, command.targetId(), current,
                 reader.reactionCounts(command.tenantId(), type, command.targetId()));
     }

@@ -79,6 +79,12 @@ public class StudentDiscussionModerationService {
                 Math.max(1, Math.min(50, size)), true);
     }
 
+    /** The class of a post or comment the moderator may moderate. */
+    @Transactional(readOnly = true)
+    public String requireTargetClass(Moderator moderator, String targetType, String targetId) {
+        return requireTarget(moderator, targetType, targetId).classId();
+    }
+
     /** The class of a post the moderator may moderate (a teacher reply goes there); outside the scope it is forbidden. */
     @Transactional(readOnly = true)
     public String requirePostClass(Moderator moderator, String postId) {

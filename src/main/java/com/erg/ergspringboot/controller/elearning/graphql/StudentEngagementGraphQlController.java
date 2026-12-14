@@ -127,6 +127,14 @@ public class StudentEngagementGraphQlController {
     }
 
     @MutationMapping
+    @ElearningDiscussionModerate
+    public StudentDiscussionReactionResponse setStudentDiscussionReactionAsTeacher(@Argument SetStudentDiscussionReactionInput input) {
+        DiscussionModerator teacher = moderator(input.tenantId());
+        return service.teacherSetReaction(teacher, new SetReactionCommand(teacher.tenantId(), teacher.userId(),
+                input.targetType(), input.targetId(), input.reaction()));
+    }
+
+    @MutationMapping
     @ElearningDiscussionWriteSelf
     public boolean followStudentDiscussion(@Argument FollowStudentDiscussionInput input) {
         ErgPrincipal principal = requirePrincipal("elearning.discussion.write_self");

@@ -65,6 +65,23 @@ class DiscussionFeedCacheEvictionTest {
     }
 
     @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aModeratorHeartsAnItemOfTheirClassAsThemselvesAndEvictsThatClass() {
+        when(jdbc.query(anyString(), any(ResultSetExtractor.class), eq("t1"), anyString())).thenReturn("class-1");
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq("t1"), eq("class-1"))).thenReturn(1);
+
+        String classId = moderation.requireTargetClass(admin, "COMMENT", "c-1");
+        var result = students.reactInClass(new SetReactionCommand("t1", "admin", "COMMENT", "c-1", "love"), classId);
+
+        org.assertj.core.api.Assertions.assertThat(result.viewerReaction()).isEqualTo("love");
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("insert into student_discussion_reactions"),
+                anyString(), eq("t1"), eq("COMMENT"), eq("c-1"), eq("admin"), eq("love"), any(), any());
+        verify(feeds).evictClass("t1", "class-1");
+        assertThatThrownBy(() -> students.reactInClass(new SetReactionCommand("t1", "admin", "COMMENT", "c-1", "boom"), classId))
+                .isInstanceOf(com.erg.ergspringboot.exception.BadRequestException.class);
+    }
+
+    @Test
     void everyStudentWriterEvictsTheStudentsClass() {
         when(identities.byAuthUser("t1", "u1")).thenReturn(new StudentIdentity("s1", "u1", "class-1", "school-1", "An", "ENROLLED"));
         when(jdbc.queryForObject(anyString(), eq(Integer.class), eq("t1"), eq("post-1"), eq("class-1"))).thenReturn(1);
