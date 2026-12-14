@@ -39,7 +39,8 @@ final class StudentDashboardAssignmentQuery {
                     from AttemptAnswerRow ans where ans.tenantId = handedIn.tenantId and ans.attemptId = handedIn.id),
                 (select max(best.percent) from Attempt best
                     where best.tenantId = assignment.tenantId and best.assignmentId = assignment.id
-                      and best.studentId = :studentId and lower(best.status) in :completedStates)
+                      and best.studentId = :studentId and lower(best.status) in :completedStates),
+                assignment.startAt
             )
             from Assignment assignment
             left join Quiz quiz

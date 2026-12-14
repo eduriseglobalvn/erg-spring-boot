@@ -12,6 +12,8 @@ import com.erg.ergspringboot.lms.persistence.AssignmentRepository;
 import com.erg.ergspringboot.lms.persistence.Attempt;
 import com.erg.ergspringboot.platform.security.AuthenticatedTenant;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
+import com.erg.ergspringboot.lms.LmsResultRelease;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -42,13 +44,16 @@ public class LmsLatestSubmittedAttemptUseCase {
         String learnerKey = identity.exists() ? identity.studentId() : authUserId;
         Attempt attempt = attempts.findLatestSubmitted(tenant, assignmentId, learnerKey).orElse(null);
         if (attempt == null) return null;
+        Assignment assignment = assignments.findByTenantIdAndId(tenant, assignmentId).orElse(null);
+        // Always the caller's own attempt: a "Kiểm tra" keeps score and key hidden until the class window ends (BUG-098).
+        OffsetDateTime hold = LmsResultRelease.heldUntil(LmsResultRelease.releaseAt(assignment), OffsetDateTime.now());
 
         Map<String, Object> answers = new LinkedHashMap<>();
         if (attempt.getAnswers() != null) attempt.getAnswers().forEach((id, value) -> answers.put(id, value == null ? null : value.getAnswer()));
 
         // attempt_answers is keyed by quiz_version_question_id; the player/answers use the runtime question id.
         Map<String, QuestionOutcome> results = new LinkedHashMap<>();
-        if (attempt.getQuizVersionId() != null && !attempt.getQuizVersionId().isBlank()) {
+        if (hold == null && attempt.getQuizVersionId() != null && !attempt.getQuizVersionId().isBlank()) {
             // A published version is immutable: its question ids come from the grading service's version cache.
             Map<String, String> runtimeIds = grading.runtimeIdsByVersionQuestionId(attempt.getQuizVersionId());
             for (AttemptAnswerRow row : answerRows.findByAttemptId(attempt.getId())) {
@@ -60,12 +65,13 @@ public class LmsLatestSubmittedAttemptUseCase {
             }
         }
         // Same rule as starting an attempt, so the review screen can hide «Làm lại» (BUG-A-058).
-        Integer limit = assignments.findByTenantIdAndId(tenant, assignmentId).map(Assignment::effectiveAttemptLimit).orElse(null);
+        Integer limit = assignment == null ? null : assignment.effectiveAttemptLimit();
         boolean exhausted = attempts.limitReached(tenant, assignmentId, attempt.getQuizId(), learnerKey, limit);
         return new LatestSubmittedAttemptResponse(attempt.getId(), attempt.getAssignmentId(), attempt.getQuizId(),
-                attempt.getQuizVersionId(), attempt.getPackageHash(), attempt.getStatus(), attempt.getScore(),
-                attempt.getMaxScore(), attempt.getPercent(), attempt.getPassed(), attempt.getStartedAt(),
-                attempt.getSubmittedAt(), answers, results, exhausted);
+                attempt.getQuizVersionId(), attempt.getPackageHash(), attempt.getStatus(),
+                hold == null ? attempt.getScore() : null, hold == null ? attempt.getMaxScore() : null,
+                hold == null ? attempt.getPercent() : null, hold == null ? attempt.getPassed() : null,
+                attempt.getStartedAt(), attempt.getSubmittedAt(), answers, results, exhausted, hold);
     }
 
     private static double num(java.math.BigDecimal value) { return value == null ? 0 : value.doubleValue(); }

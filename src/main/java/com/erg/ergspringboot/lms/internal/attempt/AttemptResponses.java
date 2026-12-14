@@ -3,6 +3,7 @@ package com.erg.ergspringboot.lms.internal.attempt;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.AttemptPolicySnapshotResponse;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.AttemptResponse;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.AttemptSubmitResponse;
+import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.lms.persistence.Attempt;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
@@ -36,6 +37,16 @@ final class AttemptResponses {
         return new AttemptResponse(r.id(), r.assignmentId(), r.quizId(), r.studentId(), r.packageId(), r.packageHash(),
                 r.status(), r.answers(), r.score(), r.maxScore(), r.percent(), r.passed(), r.startedAt(), r.submittedAt(),
                 r.updatedAt(), r.policySnapshot().withDeadlineAt(deadline));
+    }
+
+    /** A learner response while the test result is held back until {@code until} (BUG-098); null leaves it as is. */
+    static AttemptSubmitResponse held(AttemptSubmitResponse r, OffsetDateTime until) {
+        return until == null ? r : new AttemptSubmitResponse(null, null, null, null, until);
+    }
+
+    static AttemptResponse held(AttemptResponse r, OffsetDateTime until) {
+        if (until == null || !LmsStatePolicy.attemptIsCompleted(r.status())) return r;
+        return r.withoutScore();
     }
 
     private static double value(Double value) {

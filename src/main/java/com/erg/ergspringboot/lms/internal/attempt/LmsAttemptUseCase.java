@@ -8,6 +8,7 @@ import com.erg.ergspringboot.exception.*;
 import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy;
 import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy.AssignedQuiz;
 import com.erg.ergspringboot.lms.LmsReadCacheInvalidator;
+import com.erg.ergspringboot.lms.LmsResultRelease;
 import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.lms.QuizStartInfo;
 import com.erg.ergspringboot.lms.SelfPracticeParts;
@@ -135,7 +136,7 @@ public class LmsAttemptUseCase {
         attempts.lockStart(tenant, request.assignmentId(), request.quizId(), persistedStudent);
         if (key != null) {
             Optional<Attempt> existing = attempts.findByStartIdempotencyKey(tenant, request.assignmentId(), request.quizId(), persistedStudent, key);
-            if (existing.isPresent()) return AttemptResponses.of(existing.get());
+            if (existing.isPresent()) return AttemptResponses.held(AttemptResponses.of(existing.get()), heldUntil(assignment));
         }
         Optional<Attempt> inProgress = attempts.findInProgress(tenant, request.assignmentId(), request.quizId(), persistedStudent);
         LmsSyncOperationService.Receipt receipt = reserve(tenant, persistedStudent, key, "quiz.attempt.start",
@@ -153,7 +154,7 @@ public class LmsAttemptUseCase {
                 effects.evictReads(tenant, closed, assignment, studentId);
                 AttemptResponse result = AttemptResponses.of(closed);
                 complete(receipt, result, version(closed));
-                return result;
+                return AttemptResponses.held(result, heldUntil(assignment));
             }
             inProgress = Optional.empty();
         }
@@ -233,10 +234,15 @@ public class LmsAttemptUseCase {
     @Transactional(value = "postgresTransactionManager", readOnly = true)
     public AttemptSyncResponse sync(String id, AttemptSyncRequest request, UserAccessContext access) {
         Attempt attempt = mutable(id, access, false).attempt();
-        if (request != null && !Objects.equals(attempt.getPackageHash(), request.packageHash())) {
-            return new AttemptSyncResponse("conflict", AttemptResponses.of(attempt), List.of("package_hash"));
+        AttemptResponse view = AttemptResponses.of(attempt);
+        // Only a handed-in attempt has a score to hide; the assignment is not loaded for the common in-progress sync.
+        if (LmsStatePolicy.attemptIsCompleted(attempt.getStatus())) {
+            view = AttemptResponses.held(view, heldUntil(assignmentOf(tenant(access.tenantId()), attempt)));
         }
-        return new AttemptSyncResponse(attempt.getStatus(), AttemptResponses.of(attempt), List.of());
+        if (request != null && !Objects.equals(attempt.getPackageHash(), request.packageHash())) {
+            return new AttemptSyncResponse("conflict", view, List.of("package_hash"));
+        }
+        return new AttemptSyncResponse(attempt.getStatus(), view, List.of());
     }
 
     /** Autosave can win the {@code @Version} race with the hand-in: retry once in a fresh transaction. */
@@ -254,19 +260,20 @@ public class LmsAttemptUseCase {
         String tenant = tenant(access.tenantId());
         Owned owned = mutable(id, access, true); // submit always reads the assignment fresh: deadlines decide late/closed
         Attempt attempt = owned.attempt();
+        OffsetDateTime hold = heldUntil(owned.assignment());
         if (request != null && request.packageHash() != null && !Objects.equals(attempt.getPackageHash(), request.packageHash())) throw new BadRequestException("package_hash conflict");
         String submitKey = blank(request == null ? null : request.idempotencyKey());
         LmsSyncOperationService.Receipt receipt = reserve(tenant, access.userId(), submitKey,
                 "quiz.attempt.submit", id, request, version(attempt));
-        if (receipt != null && receipt.replayed()) return sync.result(receipt, AttemptSubmitResponse.class);
+        if (receipt != null && receipt.replayed()) return AttemptResponses.held(sync.result(receipt, AttemptSubmitResponse.class), hold);
         if (submitKey != null && submitKey.equals(blank(attempt.getSubmitIdempotencyKey()))) {
             complete(receipt, AttemptResponses.submit(attempt), version(attempt));
-            return AttemptResponses.submit(attempt);
+            return AttemptResponses.held(AttemptResponses.submit(attempt), hold);
         }
         if (!LmsStatePolicy.attemptIsEditable(attempt.getStatus())) {
             AttemptSubmitResponse result = AttemptResponses.submit(attempt);
             complete(receipt, result, version(attempt));
-            return result;
+            return AttemptResponses.held(result, hold);
         }
         if (submitKey != null && blank(attempt.getSubmitIdempotencyKey()) != null) {
             throw new ConflictException("attempt submission is already in progress");
@@ -288,7 +295,7 @@ public class LmsAttemptUseCase {
         if (sample != null) sample.stop(meterRegistry.timer("erg.lms.attempt.submit", "result", score.passed() ? "passed" : "failed"));
         AttemptSubmitResponse result = new AttemptSubmitResponse(score.score(), score.max(), score.percent(), score.passed());
         complete(receipt, result, version(saved));
-        return result;
+        return AttemptResponses.held(result, hold);
     }
 
     /** Offline import: builds, server-grades and stores the finished attempt (server clock is authoritative). */
@@ -347,6 +354,11 @@ public class LmsAttemptUseCase {
     }
 
     private record Owned(Attempt attempt, Assignment assignment) { }
+
+    /** A "Kiểm tra" score stays hidden from the learner until the class test window ends (BUG-098); reviewers see it. */
+    private OffsetDateTime heldUntil(Assignment assignment) {
+        return policy.isReviewer() ? null : LmsResultRelease.heldUntil(LmsResultRelease.releaseAt(assignment), now());
+    }
     record Score(double score, double max, double percent, boolean passed) { }
 
     /**
@@ -384,9 +396,18 @@ public class LmsAttemptUseCase {
         Map<String, AttemptAnswer> answers = new LinkedHashMap<>();
         Set<String> allowed = questionIds;
         submittedAnswers.forEach((qid, value) -> { if (allowed.contains(qid)) answers.put(qid, value); });
-        attempt.setAnswers(answers); attempt.setSubmittedAt(submitted); attempt.setUpdatedAt(now());
+        long nonEmpty = submittedAnswers.values().stream().filter(v -> v != null && v.getAnswer() != null).count();
+        long kept = answers.values().stream().filter(v -> v != null && v.getAnswer() != null).count();
+        if (kept < nonEmpty) {
+            log.warn("EXAM_ATTEMPT_ANSWERS_DROPPED attemptId={} quizId={} versionId={} submitted={} kept={} dropped={}",
+                    attempt.getId(), attempt.getQuizId(), attempt.getQuizVersionId(), nonEmpty, kept, nonEmpty - kept);
+        }
+        // BUG-101: every answer keyed to unknown question ids means a package/version mismatch, not a 0 score.
+        boolean allDropped = versioned && nonEmpty > 0 && kept == 0;
+        attempt.setAnswers(allDropped ? new LinkedHashMap<>(submittedAnswers) : answers);
+        attempt.setSubmittedAt(submitted); attempt.setUpdatedAt(now());
         attempt.setLastActiveAt(attempt.getUpdatedAt()); attempt.setLate(late);
-        Optional<QuizAttemptGradingService.GradedAttempt> graded = versioned
+        Optional<QuizAttemptGradingService.GradedAttempt> graded = versioned && !allDropped
                 ? grading.gradeSubmission(tenant, attempt.getId(), attempt.getQuizVersionId(), raw(answers), questionIds)
                 : Optional.empty();
         Score score;
@@ -396,13 +417,14 @@ public class LmsAttemptUseCase {
             attempt.setStatus(result.needsManualGrade() ? LmsStatePolicy.manualReviewAttemptState() : LmsStatePolicy.submittedAttemptState());
             attempt.setTotalQuestions(result.totalQuestions());
         } else {
-            log.warn("EXAM_ATTEMPT_UNGRADED attemptId={} quizId={} reason=no_published_version", attempt.getId(), attempt.getQuizId());
+            log.warn("EXAM_ATTEMPT_UNGRADED attemptId={} quizId={} reason={}", attempt.getId(), attempt.getQuizId(),
+                    allDropped ? "all_answers_dropped" : "no_published_version");
             score = new Score(0, Math.max(0, questionIds.size()), 0, false);
             attempt.setStatus(LmsStatePolicy.manualReviewAttemptState());
             attempt.setTotalQuestions(questionIds.size());
         }
         attempt.setScore(score.score()); attempt.setMaxScore(score.max()); attempt.setPercent(score.percent());
-        attempt.setPassed(score.passed()); attempt.setSubmittedCount(answers.size());
+        attempt.setPassed(score.passed()); attempt.setSubmittedCount(allDropped ? submittedAnswers.size() : answers.size());
         return score;
     }
 

@@ -38,7 +38,9 @@ public record StudentDashboardAssignmentProjection(
         /** Correct answers on the latest handed-in attempt; null when it has no graded answer rows. */
         Long handedInCorrectCount,
         /** Best handed-in percent of this student for the assignment: the score that counts. */
-        Double bestPercent
+        Double bestPercent,
+        /** Assignment open time: with the duration it ends a "Kiểm tra" window that has no due date (BUG-098). */
+        OffsetDateTime startAt
 ) {
     public StudentDashboardAssignmentProjection(String assignmentId, String academicClassId, String quizId, String subjectId,
             String subjectName, String title, OffsetDateTime dueAt, String status, OffsetDateTime assignmentUpdatedAt,
@@ -47,7 +49,7 @@ public record StudentDashboardAssignmentProjection(
             Double handedInPercent, OffsetDateTime handedInAt) {
         this(assignmentId, academicClassId, quizId, subjectId, subjectName, title, dueAt, status, assignmentUpdatedAt,
                 latestAttemptId, latestAttemptStatus, latestAttemptPercent, latestAttemptSubmittedAt, latestAttemptUpdatedAt,
-                handedInPercent, handedInAt, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                handedInPercent, handedInAt, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public StudentDashboardAssignmentProjection(String assignmentId, String academicClassId, String quizId, String subjectId,

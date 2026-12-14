@@ -15,7 +15,7 @@ class StudentDashboardCardsAssignmentTest {
                                                                    OffsetDateTime handedInAt, Boolean late, String kind) {
         return new StudentDashboardAssignmentProjection("a1", "c1", "q1", "math", "Toán", "Bài 1", dueAt, "active", NOW.minusDays(3),
                 "t1", latestStatus, 50D, handedInAt, NOW.minusDays(1), handedInPercent, handedInAt,
-                15, "Cô Lan", kind, 20, 2L, 72.5, 100D, 22, late, 12, 20, 18L, 90D);
+                15, "Cô Lan", kind, 20, 2L, 72.5, 100D, 22, late, 12, 20, 18L, 90D, null);
     }
 
     @Test
@@ -40,8 +40,10 @@ class StudentDashboardCardsAssignmentTest {
     void handedInKeepsRawScoreOnTimeMarginAndNoMoreXp() {
         OffsetDateTime due = NOW.plusDays(4);
         StudentDashboardAssignmentCardResponse card = StudentDashboardCards.toAssignmentCard(
-                projection(due, "submitted", 72.5, NOW.minusHours(1), false, "test"), NOW);
+                // Read after the test window: a Kiểm tra score is only shown then (BUG-098).
+                projection(due, "submitted", 72.5, NOW.minusHours(1), false, "test"), due.plusMinutes(2));
         assertThat(card.kind()).isEqualTo("TEST");
+        assertThat(card.resultsAvailableAt()).isNull();
         assertThat(card.answeredCount()).isNull();
         assertThat(card.score()).isEqualTo(72.5);
         assertThat(card.maxScore()).isEqualTo(100D);
@@ -50,6 +52,25 @@ class StudentDashboardCardsAssignmentTest {
         assertThat(card.onTime()).isTrue();
         assertThat(card.minutesBeforeDue()).isEqualTo(4 * 24 * 60 + 60);
         assertThat(card.xpReward()).isZero();
+    }
+
+    @Test
+    void testScoreIsHiddenUntilTheClassWindowEnds() {
+        OffsetDateTime due = NOW.plusHours(2);
+        StudentDashboardAssignmentCardResponse card = StudentDashboardCards.toAssignmentCard(
+                projection(due, "submitted", 72.5, NOW.minusHours(1), false, "test"), NOW);
+        assertThat(card.resultsAvailableAt()).isEqualTo(due.plusSeconds(90));
+        assertThat(card.score()).isNull();
+        assertThat(card.maxScore()).isNull();
+        assertThat(card.correctCount()).isNull();
+        assertThat(card.scorePercent()).isNull();
+        assertThat(card.bestScorePercent()).isNull();
+        assertThat(card.submittedAt()).isNotNull();
+
+        StudentDashboardAssignmentCardResponse practice = StudentDashboardCards.toAssignmentCard(
+                projection(due, "submitted", 72.5, NOW.minusHours(1), false, "train"), NOW);
+        assertThat(practice.resultsAvailableAt()).isNull();
+        assertThat(practice.score()).isEqualTo(72.5);
     }
 
     @Test

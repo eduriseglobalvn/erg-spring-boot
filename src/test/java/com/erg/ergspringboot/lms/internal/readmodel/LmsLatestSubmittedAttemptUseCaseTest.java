@@ -32,6 +32,7 @@ class LmsLatestSubmittedAttemptUseCaseTest {
     private QuizAttemptGradingService grading;
     private LmsLatestSubmittedAttemptUseCase useCase;
     private UserAccessContext access;
+    private com.erg.ergspringboot.lms.persistence.AssignmentRepository assignments;
 
     @BeforeEach
     void setUp() {
@@ -46,7 +47,7 @@ class LmsLatestSubmittedAttemptUseCaseTest {
         grading = mock(QuizAttemptGradingService.class);
         useCase = new LmsLatestSubmittedAttemptUseCase(new LmsAttemptService(repository),
                 new LmsStudentIdentityLookup(students), rows, grading,
-                mock(com.erg.ergspringboot.lms.persistence.AssignmentRepository.class));
+                assignments = mock(com.erg.ergspringboot.lms.persistence.AssignmentRepository.class));
     }
 
     @Test
@@ -104,6 +105,29 @@ class LmsLatestSubmittedAttemptUseCaseTest {
         assertThat(LatestSubmittedAttemptResponse.class.getRecordComponents())
                 .extracting(java.lang.reflect.RecordComponent::getName)
                 .doesNotContain("answerKey", "policySnapshot");
+    }
+
+    @Test
+    void testResultIsHeldUntilTheClassWindowEnds() {
+        when(repository.findLatestByStatuses(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(Pageable.class)))
+                .thenReturn(List.of(attempt("att-1", "graded")));
+        com.erg.ergspringboot.lms.persistence.Assignment test = new com.erg.ergspringboot.lms.persistence.Assignment();
+        test.setKind("testing");
+        OffsetDateTime due = OffsetDateTime.now().plusHours(1);
+        test.setDueAt(due);
+        when(assignments.findByTenantIdAndId("t1", "a1")).thenReturn(Optional.of(test));
+
+        LatestSubmittedAttemptResponse result = useCase.latestSubmitted("a1", "user-1", access);
+
+        assertThat(result.resultsAvailableAt()).isEqualTo(due.plusSeconds(90));
+        assertThat(result.score()).isNull();
+        assertThat(result.maxScore()).isNull();
+        assertThat(result.percent()).isNull();
+        assertThat(result.passed()).isNull();
+        assertThat(result.results()).isEmpty();
+        assertThat(result.answers()).containsEntry("q-1", "B");
+        org.mockito.Mockito.verifyNoInteractions(rows);
     }
 
     private static Attempt attempt(String id, String status) {
