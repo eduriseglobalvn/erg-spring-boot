@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The student's coins and gems (V234, {@link WalletEngine}). Like the rank and PET ledgers the wallet ledger is final: each read
  * appends the hand-ins not written yet, from the rank's own facts ({@link StudentRankService#FACTS} for first hand-ins,
- * {@link StudentRankService#REDOS} for improving redos, {@link StudentRankService#PRACTICES} for self-study), so coins never
+ * {@link StudentRankService#REDOS} for improving redos, {@link StudentRankService#WALLET_PRACTICES} for self-study), so coins never
  * disagree with the rank. Buying locks the wallet row.
  */
 @Service
@@ -173,7 +173,7 @@ public class StudentWalletService {
                 season.end().toOffsetDateTime());
         List<Earned> events = new ArrayList<>(jdbc.query(StudentRankService.FACTS, params, (rs, n) -> earned(rs, null)));
         events.addAll(jdbc.query(StudentRankService.REDOS, params, (rs, n) -> earned(rs, rs.getString("attempt_id"))));
-        events.addAll(jdbc.query(StudentRankService.PRACTICES, params, (rs, n) -> practice(rs)));
+        events.addAll(jdbc.query(StudentRankService.WALLET_PRACTICES, params, (rs, n) -> practice(rs)));
         events.removeIf(e -> e == null || e.at().isBefore(from));
         events.sort(Comparator.comparing(Earned::at).thenComparing(Earned::kind));
         List<String> assignmentIds = events.stream().map(Earned::assignmentId).filter(Objects::nonNull).distinct().toList();

@@ -13,6 +13,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +33,7 @@ class PetEngineTest {
     }
 
     private static State hatched(int growth, boolean sad, int fullness) {
-        return new State(PetEngine.HATCH, T0, growth, 0, sad, fullness, 0, null);
+        return new State(PetEngine.HATCH_UNITS, T0, growth, 0, sad, fullness, 0, null);
     }
 
     @Test
@@ -75,15 +77,15 @@ class PetEngineTest {
 
     @Test
     void anEggAlreadyPastHatchHatchesOnTheNextHandInWhateverItsScore() {
-        Result result = PetEngine.run(egg(PetEngine.HATCH + 15), List.of(Event.submit("h", at(1), 3, false, false)), Set.of());
+        Result result = PetEngine.run(egg(PetEngine.HATCH_UNITS + 15), List.of(Event.submit("h", at(1), 3, false, false)), Set.of());
         assertThat(result.rows().get(0).warmthDelta()).isZero();
         assertThat(result.state().hatchedAt()).isEqualTo(at(1));
-        assertThat(result.state().warmth()).isEqualTo(PetEngine.HATCH + 15);
+        assertThat(result.state().warmth()).isEqualTo(PetEngine.HATCH_UNITS + 15);
     }
 
     @Test
     void theHatchingHandInHatchesThenHandInsGrowByTwiceTheirScoreWithTheStageBonus() {
-        Result result = PetEngine.run(egg(PetEngine.HATCH - 1), List.of(
+        Result result = PetEngine.run(egg(PetEngine.HATCH_UNITS - 1), List.of(
                 Event.submit("h", at(1), 10, false, false),
                 Event.submit("g", at(2), 10, false, true),
                 Event.submit("k", at(26), 7.25, false, false)), Set.of());
@@ -94,7 +96,7 @@ class PetEngineTest {
         assertThat(result.state().growth()).isEqualTo(35);
         assertThat(result.state().hatchedAt()).isEqualTo(at(1));
         assertThat(result.state().fullness()).isEqualTo(100);
-        assertThat(result.state().warmth()).isEqualTo(PetEngine.HATCH);
+        assertThat(result.state().warmth()).isEqualTo(PetEngine.HATCH_UNITS);
     }
 
     @Test
@@ -109,6 +111,44 @@ class PetEngineTest {
         assertThat(result.state().sad()).isFalse();
         assertThat(result.state().fullness()).isEqualTo(80);
         assertThat(PetEngine.run(pet, List.of(Event.missed("m", at(1))), Set.of()).state().sad()).isTrue();
+    }
+
+    @Test
+    void aDayWithAHandInFillsAStepAndEveryThirdStreakDayAnotherUpToFiftyBUG096() {
+        Result result = PetEngine.run(egg(0), List.of(
+                Event.day(at(0)), Event.submit("a", at(0), 9, false, false),
+                Event.day(at(24)), Event.submit("b", at(24), 5, false, false),
+                Event.day(at(48)), Event.submit("c", at(48), 5, false, false)), Set.of());
+        // DAY before SUBMIT on ties (null assignment first); the third day's STREAK row (streak 3) adds a step.
+        assertThat(result.rows()).extracting(r -> r.event().kind())
+                .containsExactly("DAY", "SUBMIT", "DAY", "SUBMIT", "STREAK", "DAY", "SUBMIT", "STREAK");
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(5, 1, 5, 0, 0, 5, 0, 5);
+        assertThat(result.state().warmth()).isEqualTo(21);
+
+        Result capped = PetEngine.run(egg(PetEngine.HATCH_UNITS - 2), List.of(Event.day(at(0)), Event.day(at(24))), Set.of());
+        assertThat(capped.rows()).singleElement().extracting(Row::warmthDelta).isEqualTo(2);
+        assertThat(capped.state().hatchedAt()).isEqualTo(at(0));
+        assertThat(capped.state().warmth()).isEqualTo(PetEngine.HATCH_UNITS);
+    }
+
+    @Test
+    void theDrawIsCFiftyFiveBThirtyATwelveSThreeAndStartersAreTheATier() {
+        assertThat(PetEngine.TIERS.get("A")).containsExactlyInAnyOrderElementsOf(PetEngine.STARTER);
+        Map<String, String> tierOf = new java.util.HashMap<>();
+        PetEngine.TIERS.forEach((tier, species) -> species.forEach(s -> tierOf.put(s, tier)));
+        Map<String, Integer> counts = new java.util.HashMap<>();
+        Random random = new Random(42);
+        int n = 100_000;
+        for (int i = 0; i < n; i++) {
+            String species = PetEngine.draw(random);
+            assertThat(PetEngine.SPECIES).contains(species);
+            counts.merge(tierOf.get(species), 1, Integer::sum);
+        }
+        assertThat(counts.get("C") / (double) n).isCloseTo(0.55, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(counts.get("B") / (double) n).isCloseTo(0.30, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(counts.get("A") / (double) n).isCloseTo(0.12, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(counts.get("S") / (double) n).isCloseTo(0.03, org.assertj.core.data.Offset.offset(0.005));
+        assertThat(PetEngine.draw(new Random(7))).isEqualTo(PetEngine.draw(new Random(7)));
     }
 
     @Test

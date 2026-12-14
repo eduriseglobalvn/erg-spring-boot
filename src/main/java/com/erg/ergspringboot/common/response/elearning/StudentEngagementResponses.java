@@ -257,7 +257,7 @@ public final class StudentEngagementResponses {
     public record StudentPetResponse(int warmth, boolean hatched, String hatchedAt, String species, String name, int growth, int stage,
                                      int stageFrom, Integer nextStageAt, int bonusPct, int seeds, int fullness, boolean sad,
                                      PetHatchStatsResponse hatchStats, List<PetEventResponse> recent, int streak, List<String> streakDays,
-                                     int hungryDays, PetLeftResponse leftPet) {
+                                     int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick) {
     }
 
     /** days: from the hatch to the leaving day. */

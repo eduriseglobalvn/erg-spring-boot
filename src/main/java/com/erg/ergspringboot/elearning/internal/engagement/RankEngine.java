@@ -196,19 +196,25 @@ final class RankEngine {
     }
 
     static Result run(State start, List<Event> events) {
-        return run(start, Set.of(), Map.of(), events);
+        return run(start, Set.of(), Map.of(), Map.of(), events);
     }
 
     static Result run(State start, Set<String> missedBefore, List<Event> events) {
-        return run(start, missedBefore, Map.of(), events);
+        return run(start, missedBefore, Map.of(), Map.of(), events);
+    }
+
+    static Result run(State start, Set<String> missedBefore, Map<LocalDate, Integer> practicedBefore, List<Event> events) {
+        return run(start, missedBefore, practicedBefore, Map.of(), events);
     }
 
     /**
      * Folds new events (sorted here by time; those before {@link #RANK_START}, and MISSED before {@link #PENALTY_START}, are
      * dropped) from {@code start}; {@code missedBefore}: assignments already MISSED in the ledger; {@code practicedBefore}: the
-     * self-practice XP already in the ledger per Vietnam day, for the daily cap.
+     * self-practice XP already in the ledger per Vietnam day, for the daily cap; {@code earnedBefore}: the SUBMIT + REDO XP already in
+     * the ledger per assignment, so a redo only earns the gap.
      */
-    static Result run(State start, Set<String> missedBefore, Map<LocalDate, Integer> practicedBefore, List<Event> events) {
+    static Result run(State start, Set<String> missedBefore, Map<LocalDate, Integer> practicedBefore, Map<String, Integer> earnedBefore,
+            List<Event> events) {
         List<Event> ordered = new ArrayList<>(events.stream().filter(e -> !e.at().isBefore(RANK_START)
                 && !("MISSED".equals(e.kind()) && e.at().isBefore(PENALTY_START))).toList());
         ordered.sort((a, b) -> a.at().compareTo(b.at()) != 0 ? a.at().compareTo(b.at())
@@ -221,10 +227,11 @@ final class RankEngine {
         reached.add(state.tier());
         Set<String> missed = new HashSet<>(missedBefore);
         Map<LocalDate, Integer> practiced = new HashMap<>(practicedBefore);
+        Map<String, Integer> earned = new HashMap<>(earnedBefore);
         for (Event event : ordered) {
             State before = state;
             List<Reason> reasons = new ArrayList<>();
-            state = apply(state, event, missed, practiced, reasons);
+            state = apply(state, event, missed, practiced, earned, reasons);
             int delta = reasons.stream().mapToInt(Reason::delta).sum();
             changes.add(new Change(event.assignmentId(), event.kind(), event.at(), delta, List.copyOf(reasons), state.lp(), state.tier(),
                     state.division(), event.attemptId()));
@@ -240,13 +247,18 @@ final class RankEngine {
 
     /** One event; appends its reasons (they sum to the XP delta). */
     static State apply(State state, Event event, Set<String> missed, Map<LocalDate, Integer> practiced, List<Reason> reasons) {
+        return apply(state, event, missed, practiced, new HashMap<>(), reasons);
+    }
+
+    static State apply(State state, Event event, Set<String> missed, Map<LocalDate, Integer> practiced, Map<String, Integer> earned,
+            List<Reason> reasons) {
         boolean wasMissed = missed.contains(event.assignmentId());
         switch (event.kind()) {
             case "PRACTICE" -> {
                 LocalDate day = event.at().atZone(LeaderboardXp.ZONE).toLocalDate();
-                int earned = practiced.getOrDefault(day, 0);
-                int xp = Math.min(practiceXp(event), Math.max(0, PRACTICE_DAILY_CAP - earned));
-                practiced.put(day, earned + xp);
+                int today = practiced.getOrDefault(day, 0);
+                int xp = Math.min(practiceXp(event), Math.max(0, PRACTICE_DAILY_CAP - today));
+                practiced.put(day, today + xp);
                 reasons.add(new Reason("PRACTICE", xp));
             }
             case "MISSED" -> {
@@ -256,8 +268,9 @@ final class RankEngine {
             case "REDO" -> {
                 handInReasons(event, wasMissed, reasons);
                 int gain = reasons.stream().mapToInt(Reason::delta).sum();
-                // The 10% cut (and a retry never takes XP away): the reasons still sum to the delta.
-                reasons.add(new Reason("REDO", retryXp(gain) - gain));
+                // BUG-105: a redo earns 90% of the gap above what the assignment already earned, so the total never passes a perfect
+                // first try (and a retry never takes XP away); the reasons still sum to the delta.
+                reasons.add(new Reason("REDO", retryXp(gain - earned.getOrDefault(event.assignmentId(), 0)) - gain));
             }
             default -> {
                 handInReasons(event, wasMissed, reasons);
@@ -267,6 +280,7 @@ final class RankEngine {
             }
         }
         int delta = reasons.stream().mapToInt(Reason::delta).sum();
+        if ("SUBMIT".equals(event.kind()) || "REDO".equals(event.kind())) earned.merge(event.assignmentId(), delta, Integer::sum);
         // A series game: a first hand-in or a missed deadline; a redo or a hand-in after its MISSED is not a new game.
         boolean game = !"REDO".equals(event.kind()) && !"PRACTICE".equals(event.kind()) && !wasMissed;
         boolean won = "SUBMIT".equals(event.kind()) && event.score10() >= SERIES_WIN_SCORE;

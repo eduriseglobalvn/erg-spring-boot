@@ -218,13 +218,13 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void theEggOnlyFillsFromGoodHandInsAndAHatchedPetAddsItsBonusToTheRank() {
-        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (no step at 4/10, 2 seeds each, one streak day),
-        // then x4 and m5 MISSED (nothing on an egg).
+    void theEggFillsInUnitsAndAHatchedPetAddsItsBonusToTheRank() {
+        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (no unit at 4/10, 2 seeds each, one streak day,
+        // one DAY row of +5 units), then x4 and m5 MISSED (nothing on an egg).
         StudentPetResponse egg = pets.myPet(TENANT, "usr-s-b");
-        assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds, StudentPetResponse::streak)
-                .containsExactly(0, false, 6, 1);
-        assertThat(egg.recent()).hasSize(5);
+        assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds, StudentPetResponse::streak,
+                StudentPetResponse::hatchWarmth, StudentPetResponse::firstPick).containsExactly(5, false, 6, 1, PetEngine.HATCH_UNITS, true);
+        assertThat(egg.recent()).hasSize(6);
         assertThat(egg.streakDays()).hasSize(1);
 
         // An's PET hatched long ago. b8 (10/10, on time, early): +50 ACCURACY +10 ON_TIME and 3% of it at stage 1.
@@ -242,22 +242,27 @@ class StudentRankIntegrationTest {
                 StudentPetResponse::fullness).containsExactly(1, true, 0, 12, 80);
         assertThat(pet.growth()).isEqualTo(94);
 
+        // BUG-097: the first pick is one of the four starters.
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "robot", null)).hasMessageContaining("species");
-        assertThat(pets.choose(TENANT, "usr-s-a", "cu", "  Cú ").name()).isEqualTo("Cú");
-        // A retired key of the flat set is no longer a species.
-        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "owl", null)).hasMessageContaining("species");
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "cu", null)).hasMessageContaining("species");
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", null, null)).hasMessageContaining("species");
+        assertThat(pets.choose(TENANT, "usr-s-a", "hotrang", "  Cú ")).extracting(StudentPetResponse::species, StudentPetResponse::name,
+                StudentPetResponse::firstPick).containsExactly("hotrang", "Cú", false);
         assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-a", "meo", null)).hasMessageContaining("already");
-        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "meo", null)).hasMessageContaining("not hatched");
+        assertThatThrownBy(() -> pets.choose(TENANT, "usr-s-b", "hotrang", null)).hasMessageContaining("not hatched");
         // A species cleared by V232: choosing again keeps the name.
         jdbc.update("update student_pet set species = null where tenant_id = ? and student_id = 's-a'", TENANT);
-        // Any of the 18 can be chosen, the rare ones too.
-        assertThat(pets.choose(TENANT, "usr-s-a", "kylan", null)).extracting(StudentPetResponse::species, StudentPetResponse::name)
-                .containsExactly("kylan", "Cú");
+        assertThat(pets.choose(TENANT, "usr-s-a", "sutu", null)).extracting(StudentPetResponse::species, StudentPetResponse::name)
+                .containsExactly("sutu", "Cú");
         // A seed: +25% up to 100, no growth.
         StudentPetResponse fed = pets.feed(TENANT, "usr-s-a");
         assertThat(fed).extracting(StudentPetResponse::fullness, StudentPetResponse::seeds, StudentPetResponse::growth)
                 .containsExactly(100, 11, pet.growth());
         assertThat(fed.recent().getFirst().kind()).isEqualTo("FEED");
+
+        // After a PET left, the next egg's species is drawn on the server; the client's species is ignored.
+        jdbc.update("update student_pet set species = null, left_at = now() where tenant_id = ? and student_id = 's-a'", TENANT);
+        assertThat(pets.choose(TENANT, "usr-s-a", "kylan", null).species()).isIn(PetEngine.SPECIES);
     }
 
     private List<String> kinds(String studentId, String assignmentId) {
