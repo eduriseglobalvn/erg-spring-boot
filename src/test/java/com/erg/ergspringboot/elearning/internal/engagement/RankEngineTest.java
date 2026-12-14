@@ -352,9 +352,20 @@ class RankEngineTest {
                 games);
         assertThat(result.changes()).allSatisfy(change -> assertThat(change.delta()).isZero());
         assertThat(result.changes().getFirst().reasons()).containsExactly(new Reason("PLACEMENT_WIN", 0));
-        assertThat(result.changes().getLast().reasons()).containsExactly(new Reason("PLACEMENT_LOSS", 0));
+        assertThat(result.changes().getLast().reasons()).containsExactly(new Reason("PLACEMENT_LOSS", 0), new Reason("PLACEMENT_DONE", 0));
         assertThat(result.state()).isEqualTo(State.of("bac", 2, 0));
         assertThat(result.placement()).isEqualTo(new RankEngine.Placement(0, 4));
+        assertThat(result.moves()).isEmpty();
+
+        // A drop after placement is never silent: the settling game carries PLACEMENT_DONE and a DEMOTED move points at it.
+        List<Event> lost = new ArrayList<>();
+        for (int i = 0; i < 5; i++) lost.add(submit("q" + i, i, 3));
+        Result dropped = RankEngine.run(State.of("bac", 2, 0), new RankEngine.Placement(5, 0), List.of(), Set.of(), Map.of(), Map.of(), lost);
+        assertThat(dropped.state()).isEqualTo(State.of("sat", 4, 0));
+        assertThat(dropped.moves()).singleElement().satisfies(move -> {
+            assertThat(move.kind()).isEqualTo("DEMOTED");
+            assertThat(move.changeIndex()).isEqualTo(4);
+        });
     }
 
     @Test

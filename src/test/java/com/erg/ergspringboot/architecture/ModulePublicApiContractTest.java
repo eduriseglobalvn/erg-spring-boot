@@ -98,7 +98,8 @@ class ModulePublicApiContractTest {
                 com.erg.ergspringboot.elearning.internal.readmodel.StudentDashboardReadService.class,
                 com.erg.ergspringboot.elearning.internal.engagement.StudentEngagementService.class,
                 com.erg.ergspringboot.elearning.internal.engagement.StudentDiscussionModerationService.class,
-                com.erg.ergspringboot.elearning.internal.engagement.ClassLeaderboardService.class))
+                com.erg.ergspringboot.elearning.internal.engagement.ClassLeaderboardService.class,
+                com.erg.ergspringboot.elearning.internal.engagement.RankSettingsService.class))
                 .isNotNull();
 
         assertThat(Files.exists(Path.of(

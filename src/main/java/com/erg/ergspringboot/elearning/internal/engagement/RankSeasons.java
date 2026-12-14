@@ -30,6 +30,37 @@ public class RankSeasons {
                 (rs, n) -> rs.getObject(1, LocalDate.class));
     }
 
+    /** An admin pause of rank or PET (exam weeks): what happens in [from, to) earns and costs nothing; {@code to} null = still paused. */
+    public record Pause(Instant from, Instant to) {
+        boolean covers(Instant at) {
+            return at != null && !at.isBefore(from) && (to == null || at.isBefore(to));
+        }
+    }
+
+    public static final String RANK = "RANK";
+    public static final String PET = "PET";
+
+    public List<Pause> pauses(String tenantId, String scope) {
+        return jdbc.query("select starts_at, ends_at from engagement_pause where tenant_id = :t and scope = :s order by starts_at",
+                Map.of("t", tenantId, "s", scope), (rs, n) -> {
+                    OffsetDateTime to = rs.getObject(2, OffsetDateTime.class);
+                    return new Pause(rs.getObject(1, OffsetDateTime.class).toInstant(), to == null ? null : to.toInstant());
+                });
+    }
+
+    static boolean paused(List<Pause> pauses, Instant at) {
+        return pauses.stream().anyMatch(p -> p.covers(at));
+    }
+
+    /** Whether any pause overlaps [from, to): a day the pause touches costs no PET hunger. */
+    static boolean touches(List<Pause> pauses, Instant from, Instant to) {
+        return pauses.stream().anyMatch(p -> p.from().isBefore(to) && (p.to() == null || p.to().isAfter(from)));
+    }
+
+    public boolean pausedNow(String tenantId, String scope) {
+        return paused(pauses(tenantId, scope), Instant.now());
+    }
+
     List<Boost> boosts(String tenantId) {
         return jdbc.query("select starts_at, ends_at, multiplier from student_rank_event where tenant_id = :t and multiplier > 1",
                 Map.of("t", tenantId), (rs, n) -> new Boost(rs.getObject(1, OffsetDateTime.class).toInstant(),

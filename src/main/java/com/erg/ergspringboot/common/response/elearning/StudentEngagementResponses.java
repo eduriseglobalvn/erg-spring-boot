@@ -200,7 +200,7 @@ public final class StudentEngagementResponses {
                                       int seriesGamesLeft, boolean challenger, Integer gradeRank,
                                       int gradeSize, int shieldRemaining, RankSeasonResponse season, List<RankLpChangeResponse> recentChanges,
                                       RankMoveResponse pendingMove, int placementRemaining, int placementWins,
-                                      RankResetResponse nextReset, List<RankEventResponse> events) {
+                                      RankResetResponse nextReset, List<RankEventResponse> events, boolean paused) {
     }
 
     /** A rank reset set by the admin (BUG-100): a new season starts on startsOn (yyyy-MM-dd, Vietnam day) with 5 placement games. */
@@ -211,7 +211,8 @@ public final class StudentEngagementResponses {
     public record RankEventResponse(String id, String title, String note, String startsAt, String endsAt, double multiplier) {
     }
 
-    public record RankSettingsResponse(List<RankResetResponse> resets, List<RankEventResponse> events) {
+    /** rankPaused, petPaused: the admin's switch is on now (exam weeks); nothing is earned or lost while on. */
+    public record RankSettingsResponse(List<RankResetResponse> resets, List<RankEventResponse> events, boolean rankPaused, boolean petPaused) {
     }
 
     /** A student's whole rank ledger (every season, newest first) for their teacher (BUG-099). */
@@ -271,7 +272,7 @@ public final class StudentEngagementResponses {
     public record StudentPetResponse(int warmth, boolean hatched, String hatchedAt, String species, String name, int growth, int stage,
                                      int stageFrom, Integer nextStageAt, int bonusPct, int seeds, int fullness, boolean sad,
                                      PetHatchStatsResponse hatchStats, List<PetEventResponse> recent, int streak, List<String> streakDays,
-                                     int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick) {
+                                     int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick, boolean paused) {
     }
 
     /** days: from the hatch to the leaving day. */

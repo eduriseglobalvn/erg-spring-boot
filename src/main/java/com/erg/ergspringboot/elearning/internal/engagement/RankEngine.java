@@ -287,7 +287,10 @@ final class RankEngine {
                 reasons.add(new Reason(!game ? "PLACEMENT" : won ? "PLACEMENT_WIN" : "PLACEMENT_LOSS", 0));
                 if (game) {
                     placement = new Placement(placement.left() - 1, placement.wins() + (won ? 1 : 0));
-                    if (placement.left() == 0) state = placed(state, placement.wins());
+                    if (placement.left() == 0) {
+                        state = placed(state, placement.wins());
+                        reasons.add(new Reason("PLACEMENT_DONE", 0));
+                    }
                 }
             } else {
                 state = apply(state, event, missed, practiced, earned, multiplier(boosts, event.at()), reasons);

@@ -206,6 +206,10 @@ public class ElearningOperations {
         return rankSettings.deleteEvent(tenantId, id);
     }
 
+    public RankSettingsResponse setRankPause(String tenantId, String userId, String scope, boolean paused) {
+        return rankSettings.setPause(tenantId, userId, scope, paused);
+    }
+
     private ClassLeaderboardService.Manager manager(LeaderboardManager manager) {
         return new ClassLeaderboardService.Manager(manager.tenantId(), manager.userId(), manager.tenantWide());
     }

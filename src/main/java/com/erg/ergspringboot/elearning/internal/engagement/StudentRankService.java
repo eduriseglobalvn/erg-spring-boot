@@ -47,7 +47,9 @@ public class StudentRankService {
     static final String FACTS = """
             select a.tenant_id, a.student_id, a.assignment_id, 'SUBMIT' as kind, a.submitted_at as at, a.started_at, a.score,
                    a.max_score, a.percent, a.total_questions,
-                   (asg.due_at is not null and a.submitted_at > asg.due_at) as late,
+                   (asg.due_at is not null and a.submitted_at > asg.due_at
+                       and not exists (select 1 from engagement_pause p where p.tenant_id = asg.tenant_id and p.scope = 'RANK'
+                       and asg.due_at >= p.starts_at and (p.ends_at is null or asg.due_at < p.ends_at))) as late,
                    asg.max_duration_minutes, coalesce(asg.start_at, asg.created_at) as opened_at,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as correct_count,
@@ -111,7 +113,9 @@ public class StudentRankService {
      */
     static final String REDOS = """
             select h.tenant_id, h.student_id, h.assignment_id, h.id as attempt_id, 'REDO' as kind, h.at, h.started_at, h.score,
-                   h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at) as late, h.max_duration_minutes,
+                   h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at
+                       and not exists (select 1 from engagement_pause p where p.tenant_id = h.tenant_id and p.scope = 'RANK'
+                       and h.due_at >= p.starts_at and (p.ends_at is null or h.due_at < p.ends_at))) as late, h.max_duration_minutes,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as correct_count,
                    (select count(*) from attempt_answers ans where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as answer_count
@@ -257,7 +261,9 @@ public class StudentRankService {
         Instant seasonStart = season.start().toInstant();
         if (created && previous != null && previous.tier() != null) {
             String id = id(tenantId, studentId, season.key(), null, "SEASON_RESET");
-            changeRows.add(changeRow(key, id, null, "SEASON_RESET", 0, "SEASON_RESET:0", 0, start.tier(), start.division(), seasonStart));
+            // Never a silent change (owner, 14/12/2026): the reset row takes away the XP the student had, and a tier drop has its move.
+            int lost = -Math.max(0, previous.lp());
+            changeRows.add(changeRow(key, id, null, "SEASON_RESET", lost, "SEASON_RESET:" + lost, 0, start.tier(), start.division(), seasonStart));
             if (RankEngine.position(previous.tier(), previous.division()) != RankEngine.position(start.tier(), start.division())) {
                 moveRows.add(moveRow(key, id(id, "move"), "DEMOTED", previous.tier(), previous.division(), start.tier(), start.division(), seasonStart));
             }
@@ -313,19 +319,22 @@ public class StudentRankService {
         return jdbc.queryForList("""
                 select distinct f.student_id from (""" + FACTS + """
                 ) f
-                where not exists (select 1 from student_rank_lp_change c
+                where """ + notPaused("f") + """
+                  and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = f.tenant_id and c.student_id = f.student_id and c.season_key = :k
                                     and c.assignment_id = f.assignment_id and c.kind in (f.kind, 'SUBMIT'))
                 union
                 select r.student_id from (""" + REDOS + """
                 ) r
-                where not exists (select 1 from student_rank_lp_change c
+                where """ + notPaused("r") + """
+                  and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = r.tenant_id and c.student_id = r.student_id and c.season_key = :k
                                     and c.assignment_id = r.assignment_id and c.kind = 'REDO' and c.attempt_id = r.attempt_id)
                 union
                 select x.student_id from (""" + PRACTICES + """
                 ) x
-                where not exists (select 1 from student_rank_lp_change c
+                where """ + notPaused("x") + """
+                  and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = x.tenant_id and c.student_id = x.student_id and c.season_key = :k
                                     and c.assignment_id = x.assignment_id and c.kind = 'PRACTICE')
                 union
@@ -334,6 +343,12 @@ public class StudentRankService {
                   and not exists (select 1 from student_rank c where c.tenant_id = p.tenant_id and c.student_id = p.student_id and c.season_key = :k)
                 """, factParams(tenantId, null, OffsetDateTime.ofInstant(from, LeaderboardXp.ZONE), season.end().toOffsetDateTime())
                 .addValue("k", season.key()).addValue("prev", season.previous().key()), String.class);
+    }
+
+    /** A fact of {@code alias} outside every RANK pause: paused facts are never written, so the sweep must not list them each run. */
+    private static String notPaused(String alias) {
+        return "not exists (select 1 from engagement_pause pz where pz.tenant_id = " + alias + ".tenant_id and pz.scope = 'RANK' and "
+                + alias + ".at >= pz.starts_at and (pz.ends_at is null or " + alias + ".at < pz.ends_at))";
     }
 
     /** Every student of the tenant with a fact in {@code season} or a ranked row in the previous one: the replay set. */
@@ -391,6 +406,10 @@ public class StudentRankService {
             return Event.practice(rs.getString("assignment_id"), at, rs.getInt("correct_count"), total,
                     started == null ? null : java.time.Duration.between(started.toInstant(), at), rs.getBoolean("retry"));
         }));
+        // An admin pause (exam weeks): nothing in it counts, now or after it ends; a MISSED counts by its deadline, 15 minutes before.
+        List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
+        events.removeIf(e -> RankSeasons.paused(pauses, e.at())
+                || "MISSED".equals(e.kind()) && RankSeasons.paused(pauses, e.at().minus(java.time.Duration.ofMinutes(15))));
         return events;
     }
 

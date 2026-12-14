@@ -153,7 +153,8 @@ public class ClassLeaderboardService {
         record Found(LeaderboardClassResponse target, Integer selfState, boolean selfPreview) { }
         Found found = jdbc.query(STUDENT_TARGET, Map.of("tenantId", tenantId, "classId", id, "studentId", student.studentId()),
                 rs -> rs.next() ? new Found(new LeaderboardClassResponse(rs.getString("id"), rs.getString("name"),
-                        rs.getBoolean("leaderboard_enabled"), rs.getString("grade")), (Integer) rs.getObject("self_state"), rs.getBoolean("self_preview")) : null);
+                        rs.getBoolean("leaderboard_enabled"), rs.getString("grade")),
+                        (Integer) rs.getObject("self_state"), rs.getBoolean("self_preview")) : null);
         if (found == null) throw new ResourceNotFoundException("Class was not found.");
         if (found.selfState() == null) throw new ForbiddenException("The class is outside the authenticated student's enrollment scope.");
         LeaderboardClassResponse target = found.target();

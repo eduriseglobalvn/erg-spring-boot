@@ -529,6 +529,13 @@ public class StudentEngagementGraphQlController {
         return service.deleteRankEvent(rankAdmin(tenantId).tenantId(), id);
     }
 
+    @MutationMapping
+    @ElearningLeaderboardManage
+    public RankSettingsResponse setRankPause(@Argument String tenantId, @Argument String scope, @Argument boolean paused) {
+        LeaderboardManager admin = rankAdmin(tenantId);
+        return service.setRankPause(admin.tenantId(), admin.userId(), scope, paused);
+    }
+
     private LeaderboardManager rankAdmin(String requestedTenantId) {
         LeaderboardManager admin = manager(requestedTenantId);
         if (!admin.tenantWide()) throw new ForbiddenException("Changing rank resets and events requires a tenant-wide admin.");

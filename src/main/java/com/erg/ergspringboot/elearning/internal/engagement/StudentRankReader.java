@@ -118,7 +118,8 @@ public class StudentRankReader {
         int[] placement = placement(key, season);
         return new StudentRankResponse(state.tier(), state.division(), state.lp(), state.series(), state.seriesWins(),
                 state.seriesLosses(), state.seriesGamesLeft(), challenger, gradeRank, gradeSize, state.shield(), season(season),
-                recentChanges(key), pendingMove(key), placement[0], placement[1], nextReset(tenantId), events(tenantId, true));
+                recentChanges(key), pendingMove(key), placement[0], placement[1], nextReset(tenantId), events(tenantId, true),
+                seasons.pausedNow(tenantId, RankSeasons.RANK));
     }
 
     /**
@@ -360,7 +361,8 @@ public class StudentRankReader {
     public List<RankLpChangeResponse> assignmentRankChanges(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
         return jdbc.query(CHANGES + "and c.assignment_id = :a order by c.at desc, c.id desc", new MapSqlParameterSource("t", tenantId)
-                .addValue("s", student.studentId()).addValue("k", seasons.at(tenantId, Instant.now()).key()).addValue("a", assignmentId), StudentRankReader::change);
+                .addValue("s", student.studentId()).addValue("k", seasons.at(tenantId, Instant.now()).key()).addValue("a", assignmentId),
+                StudentRankReader::change);
     }
 
     /**

@@ -25,15 +25,37 @@ public class RankSettingsService {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final StudentRankReader reader;
+    private final RankSeasons seasons;
 
-    public RankSettingsService(JdbcTemplate jdbc, StudentRankReader reader) {
+    public RankSettingsService(JdbcTemplate jdbc, StudentRankReader reader, RankSeasons seasons) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.reader = reader;
+        this.seasons = seasons;
     }
 
     @Transactional(readOnly = true)
     public RankSettingsResponse settings(String tenantId) {
-        return new RankSettingsResponse(reader.resets(tenantId), reader.events(tenantId, false));
+        return new RankSettingsResponse(reader.resets(tenantId), reader.events(tenantId, false), seasons.pausedNow(tenantId, RankSeasons.RANK),
+                seasons.pausedNow(tenantId, RankSeasons.PET));
+    }
+
+    /**
+     * Turns the RANK or PET pause on (a window from now) or off (closes the open window). What happens inside a window earns and costs
+     * nothing, and turning it off charges nothing back: the facts of the window are skipped for good.
+     */
+    @Transactional
+    public RankSettingsResponse setPause(String tenantId, String userId, String scope, boolean paused) {
+        if (!RankSeasons.RANK.equals(scope) && !RankSeasons.PET.equals(scope)) throw new BadRequestException("scope must be RANK or PET.");
+        MapSqlParameterSource p = params(tenantId).addValue("scope", scope);
+        if (paused) {
+            jdbc.update("""
+                    insert into engagement_pause (tenant_id, scope, starts_at, created_by) values (:t, :scope, now(), :by)
+                    on conflict do nothing
+                    """, p.addValue("by", userId));
+        } else {
+            jdbc.update("update engagement_pause set ends_at = now() where tenant_id = :t and scope = :scope and ends_at is null", p);
+        }
+        return settings(tenantId);
     }
 
     /** Creates or edits a reset; only a day after today, so no season that already started is cut again. */
