@@ -158,7 +158,9 @@ public final class StudentDashboardResponses {
             /** The latest attempt is handed in (LmsStatePolicy.completedAttemptStates()); clients never list states. */
             boolean handedIn,
             /** Best handed-in attempt, 0-100 (the score that counts); scorePercent is the latest. */
-            Double bestScorePercent
+            Double bestScorePercent,
+            /** Set while a "Kiểm tra" result is held back (BUG-098): every score field above is null until then. */
+            OffsetDateTime resultsAvailableAt
     ) {
     }
 

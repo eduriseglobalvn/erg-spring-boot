@@ -8,6 +8,7 @@ import com.erg.ergspringboot.lms.internal.core.LmsStudentService;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.*;
 import com.erg.ergspringboot.lms.persistence.*;
 import com.erg.ergspringboot.lcms.persistence.quiz.bank.*;
+import com.erg.ergspringboot.lms.LmsResultRelease;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.platform.security.AuthenticatedTenant;
 import java.util.*;
@@ -62,7 +63,15 @@ public class LmsStudentReadModelUseCase {
         List<String> assignmentIds = filtered.stream().map(Assignment::getId).toList();
         Map<String, List<AttemptResponse>> recent = attempts.findTop3ByAssignmentsAndStudent(tenant, assignmentIds, learnerKey).stream()
                 .map(this::attemptSummary).collect(java.util.stream.Collectors.groupingBy(AttemptResponse::assignmentId));
-        List<StudentScoreItem> result = filtered.stream().map(a -> { List<AttemptResponse> items = recent.getOrDefault(a.getId(), List.of()); double best = items.stream().mapToDouble(AttemptResponse::score).max().orElse(0); return new StudentScoreItem(assignment(a), best, items); }).toList();
+        java.time.OffsetDateTime now = java.time.OffsetDateTime.now();
+        List<StudentScoreItem> result = filtered.stream().map(a -> {
+            List<AttemptResponse> items = recent.getOrDefault(a.getId(), List.of());
+            // A "Kiểm tra" score stays hidden from the learner until the class test window ends (BUG-098).
+            java.time.OffsetDateTime hold = LmsResultRelease.heldUntil(LmsResultRelease.releaseAt(a), now);
+            if (hold != null) return new StudentScoreItem(assignment(a), null, items.stream().map(AttemptResponse::withoutScore).toList(), hold);
+            double best = items.stream().mapToDouble(AttemptResponse::score).max().orElse(0);
+            return new StudentScoreItem(assignment(a), best, items, null);
+        }).toList();
         return new StudentScoreListResponse(result, source.getNumber(), source.getSize(), source.getTotalElements(), source.getTotalPages(), source.hasNext());
     }
 

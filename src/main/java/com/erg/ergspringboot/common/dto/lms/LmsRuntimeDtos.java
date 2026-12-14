@@ -210,15 +210,22 @@ public final class LmsRuntimeDtos {
             String packageHash,
             String status,
             Map<String, AttemptAnswer> answers,
-            double score,
-            double maxScore,
-            double percent,
-            boolean passed,
+            /** Null while a test result is held back from the learner (LmsResultRelease, BUG-098). */
+            Double score,
+            Double maxScore,
+            Double percent,
+            Boolean passed,
             OffsetDateTime startedAt,
             OffsetDateTime submittedAt,
             OffsetDateTime updatedAt,
             AttemptPolicySnapshotResponse policySnapshot
     ) {
+        /** The same attempt with its score fields null: a test result held back from the learner (BUG-098). */
+        public AttemptResponse withoutScore() {
+            return new AttemptResponse(id, assignmentId, quizId, studentId, packageId, packageHash, status, answers,
+                    null, null, null, null, startedAt, submittedAt, updatedAt, policySnapshot);
+        }
+
         /** Source-compatible constructor for list/read-model callers that have no snapshot column. */
         public AttemptResponse(
                 String id,
@@ -319,7 +326,15 @@ public final class LmsRuntimeDtos {
         }
     }
 
-    public record AttemptSubmitResponse(double score, double maxScore, double percent, boolean passed) {
+    /**
+     * Score fields are null and {@code resultsAvailableAt} is set while a "Kiểm tra" result is held back from the
+     * learner until the class test window ends (BUG-098); afterwards the scores are filled and it is null.
+     */
+    public record AttemptSubmitResponse(Double score, Double maxScore, Double percent, Boolean passed,
+            OffsetDateTime resultsAvailableAt) {
+        public AttemptSubmitResponse(double score, double maxScore, double percent, boolean passed) {
+            this(score, maxScore, percent, passed, null);
+        }
     }
 
     /** A learner's own latest handed-in attempt; {@code answers} and {@code results} share the runtime question id keys. Never carries the answer key. */
@@ -327,7 +342,9 @@ public final class LmsRuntimeDtos {
             String attemptId, String assignmentId, String quizId, String quizVersionId, String packageHash,
             String status, Double score, Double maxScore, Double percent, Boolean passed,
             OffsetDateTime startedAt, OffsetDateTime submittedAt,
-            Map<String, Object> answers, Map<String, QuestionOutcome> results, boolean attemptsExhausted
+            Map<String, Object> answers, Map<String, QuestionOutcome> results, boolean attemptsExhausted,
+            /** Set while the result is held back (BUG-098): score fields are null and {@code results} is empty until then. */
+            OffsetDateTime resultsAvailableAt
     ) {
     }
 
@@ -391,8 +408,10 @@ public final class LmsRuntimeDtos {
 
     public record StudentScoreItem(
             AssignmentResponse assignment,
-            double bestScore,
-            List<AttemptResponse> recentAttemptsTop3
+            /** Null while a test result is held back until {@code resultsAvailableAt} (BUG-098). */
+            Double bestScore,
+            List<AttemptResponse> recentAttemptsTop3,
+            OffsetDateTime resultsAvailableAt
     ) {
     }
 

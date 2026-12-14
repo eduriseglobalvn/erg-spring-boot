@@ -9,6 +9,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardNextActionResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardProfileResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardScoreSummaryResponse;
+import com.erg.ergspringboot.lms.LmsResultRelease;
 import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.users.persistence.DashboardUserFallbackRepository.UserFallback;
 import com.erg.ergspringboot.lms.persistence.Assignment;
@@ -45,7 +46,9 @@ final class StudentDashboardCards {
 
     static StudentDashboardCourseCardResponse toCourseCard(List<StudentDashboardAssignmentProjection> assignments) {
         StudentDashboardAssignmentProjection first = assignments.getFirst();
+        OffsetDateTime now = OffsetDateTime.now();
         int progressPercent = (int) Math.round(assignments.stream()
+                .filter(p -> resultsHeldUntil(p, now) == null)
                 .map(StudentDashboardAssignmentProjection::latestAttemptPercent)
                 .filter(percent -> percent != null && percent >= 0)
                 .mapToDouble(Double::doubleValue)
@@ -78,13 +81,16 @@ final class StudentDashboardCards {
         boolean latestHandedIn = LmsStatePolicy.attemptIsCompleted(p.latestAttemptStatus());
         boolean open = p.latestAttemptStatus() != null && !latestHandedIn;
         Boolean onTime = !handedIn ? null : !Boolean.TRUE.equals(p.handedInLate()) && (dueAt == null || !p.handedInAt().isAfter(dueAt));
+        // A "Kiểm tra" score stays hidden from the learner until the class test window ends (BUG-098).
+        OffsetDateTime hold = resultsHeldUntil(p, now);
+        boolean shown = hold == null;
         return new StudentDashboardAssignmentCardResponse(
                 p.assignmentId(),
                 p.quizId(),
                 first(p.title(), p.subjectName(), p.subjectId(), "Untitled assignment"),
                 assignmentStatus(p),
                 dueAt,
-                p.handedInPercent(),
+                shown ? p.handedInPercent() : null,
                 p.handedInAt(),
                 p.subjectName(),
                 p.teacherName(),
@@ -92,9 +98,9 @@ final class StudentDashboardCards {
                 p.maxDurationMinutes() != null && p.maxDurationMinutes() > 0 ? p.maxDurationMinutes() : null,
                 Assignment.KIND_TESTING.equals(Assignment.kindOf(p.kind())) ? "TEST" : "PRACTICE",
                 open ? p.latestAnsweredCount() : null,
-                p.handedInScore(),
-                p.handedInMaxScore(),
-                handedIn && p.handedInCorrectCount() != null ? p.handedInCorrectCount().intValue() : null,
+                shown ? p.handedInScore() : null,
+                shown ? p.handedInMaxScore() : null,
+                shown && handedIn && p.handedInCorrectCount() != null ? p.handedInCorrectCount().intValue() : null,
                 p.handedInTotalQuestions(),
                 p.attemptCount() == null ? 0 : p.attemptCount().intValue(),
                 onTime,
@@ -103,8 +109,14 @@ final class StudentDashboardCards {
                 null, // there is no late-submission window policy; an attempt in progress gets the server grace only
                 pastDue,
                 latestHandedIn,
-                p.bestPercent()
+                shown ? p.bestPercent() : null,
+                hold
         );
+    }
+
+    /** When a "Kiểm tra" score becomes visible to the learner, while that is still ahead (BUG-098); else null. */
+    static OffsetDateTime resultsHeldUntil(StudentDashboardAssignmentProjection p, OffsetDateTime now) {
+        return LmsResultRelease.heldUntil(LmsResultRelease.releaseAt(p.kind(), p.startAt(), p.dueAt(), p.maxDurationMinutes()), now);
     }
 
     static StudentDashboardNextActionResponse toNextAction(StudentDashboardAssignmentProjection projection) {

@@ -281,6 +281,29 @@ class LmsAttemptOwnershipAndGradingTest {
     }
 
     @Test
+    void aTestHandInHidesTheScoreFromTheLearnerUntilTheWindowEnds() {
+        Attempt attempt = attempt("usr-1");
+        attempt.setQuizVersionId("ver-1");
+        Assignment assignment = assignment();
+        assignment.setKind("testing");
+        assignment.setDueAt(NOW.plusHours(1));
+        when(fixture.attempts.findByTenantIdAndId("erg", "att-1")).thenReturn(Optional.of(attempt));
+        when(fixture.assignments.findByTenantIdAndId("erg", "asg-1")).thenReturn(Optional.of(assignment));
+        when(fixture.grading.runtimeQuestionIds("ver-1")).thenReturn(Set.of("q1"));
+        when(fixture.grading.gradeSubmission(eq("erg"), eq("att-1"), eq("ver-1"), any(), any()))
+                .thenReturn(Optional.of(new GradedAttempt(BigDecimal.ONE, BigDecimal.ONE, 100, true, false, 1, 1)));
+
+        var result = useCase.submit("att-1", submit(Map.of("q1", "A")), learner("usr-1"));
+
+        assertThat(result.score()).isNull();
+        assertThat(result.maxScore()).isNull();
+        assertThat(result.percent()).isNull();
+        assertThat(result.passed()).isNull();
+        assertThat(result.resultsAvailableAt()).isEqualTo(NOW.plusHours(1).plusSeconds(90));
+        assertThat(attempt.getScore()).isEqualTo(1.0); // graded and stored as usual
+    }
+
+    @Test
     void aProjectionFailureNeverFailsTheSubmission() {
         Attempt attempt = attempt("usr-1");
         when(fixture.attempts.findByTenantIdAndId("erg", "att-1")).thenReturn(Optional.of(attempt));
