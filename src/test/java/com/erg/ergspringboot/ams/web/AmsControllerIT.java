@@ -308,6 +308,96 @@ class AmsControllerIT extends AdminITBase {
                 jdbc.queryForObject("select serial from ams_assets where tenant_id = ? and seat_no = 2", String.class, T));
     }
 
+    private List<String> printBlank(int count) throws Exception {
+        String body = mvc.perform(as(post(BASE + "/labels/blank").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"count\":" + count + "}"), STAFF)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.tokens");
+    }
+
+    private String fromLabelBody(String serial, String accessories) throws Exception {
+        return "{\"categoryId\":\"%s\",\"model\":\"HP ProDesk 400 G9\",\"serial\":\"%s\",\"schoolId\":\"%s\",\"roomId\":\"%s\",\"seatNo\":7,\"accessories\":%s}"
+                .formatted(categoryId("PC"), serial, school, room, accessories);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions createFromLabel(String token, String body, String perms) throws Exception {
+        return mvc.perform(as(post(BASE + "/labels/" + token + "/asset").contentType(MediaType.APPLICATION_JSON).content(body), perms));
+    }
+
+    private void expectLookup(String token, String state) throws Exception {
+        mvc.perform(as(get(BASE + "/labels/" + token), STAFF)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value(state));
+    }
+
+    @Test
+    void blankLabelsPrintRequestedCount() throws Exception {
+        String body = mvc.perform(as(post(BASE + "/labels/blank").contentType(MediaType.APPLICATION_JSON).content("{\"count\":3}"), STAFF))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.batchCode").isNotEmpty())
+                .andExpect(jsonPath("$.data.tokens", hasSize(3))).andReturn().getResponse().getContentAsString();
+        List<String> tokens = JsonPath.read(body, "$.data.tokens");
+        org.junit.jupiter.api.Assertions.assertEquals(3, tokens.stream().distinct().count());
+        for (String bad : new String[] {"0", "501"}) {
+            mvc.perform(as(post(BASE + "/labels/blank").contentType(MediaType.APPLICATION_JSON).content("{\"count\":" + bad + "}"), STAFF))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void lookupReportsBlankLinkedUnknown() throws Exception {
+        String token = printBlank(1).get(0);
+        expectLookup(token, "blank");
+        String lotId = JsonPath.read(createLot("0002001", 1), "$.data.id");
+        String asset = mvc.perform(as(get(BASE + "/assets/" + assetIdsOfLot(lotId).get(0)), STAFF))
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(as(get(BASE + "/labels/" + JsonPath.<String>read(asset, "$.data.qrToken")), STAFF))
+                .andExpect(jsonPath("$.data.state").value("linked"))
+                .andExpect(jsonPath("$.data.assetCode").value(JsonPath.<String>read(asset, "$.data.code")));
+        expectLookup("khong-ton-tai-0123456789", "unknown");
+    }
+
+    @Test
+    void createAssetFromBlankLabel() throws Exception {
+        String token = printBlank(1).get(0);
+        createFromLabel(token, fromLabelBody("SN-L1", "[{\"kind\":\"monitor\",\"serial\":\"MON-1\"},{\"kind\":\"mouse\"}]"), STAFF)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.qrToken").value(token))
+                .andExpect(jsonPath("$.data.labelState").value("paired")).andExpect(jsonPath("$.data.cost").value(nullValue()))
+                .andExpect(jsonPath("$.data.status").value("deployed")).andExpect(jsonPath("$.data.ownership").value("unassigned"))
+                .andExpect(jsonPath("$.data.accessories", hasSize(2)));
+        expectLookup(token, "linked");
+    }
+
+    @Test
+    void secondCreateOnSameLabelConflicts() throws Exception {
+        String token = printBlank(1).get(0);
+        createFromLabel(token, fromLabelBody("SN-L2", "[]"), STAFF).andExpect(status().isOk());
+        createFromLabel(token, fromLabelBody("SN-L3", "[]").replace("\"seatNo\":7", "\"seatNo\":8"), STAFF)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.errors").value("AMS_LABEL_LINKED"));
+    }
+
+    @Test
+    void duplicateSerialLeavesLabelBlank() throws Exception {
+        String first = printBlank(1).get(0);
+        createFromLabel(first, fromLabelBody("SN-DUP", "[]"), STAFF).andExpect(status().isOk());
+        String second = printBlank(1).get(0);
+        createFromLabel(second, fromLabelBody("sn-dup", "[]").replace("\"seatNo\":7", "\"seatNo\":9"), STAFF)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.errors").value("AMS_SERIAL_DUPLICATE"));
+        expectLookup(second, "blank");
+    }
+
+    @Test
+    void publicPageHidesBlankLabel() throws Exception {
+        mvc.perform(get(BASE + "/public/qr/" + printBlank(1).get(0))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void staffCanCreateButNotDelete() throws Exception {
+        String token = printBlank(1).get(0);
+        String body = createFromLabel(token, fromLabelBody("SN-L4", "[]"), STAFF).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(as(delete(BASE + "/assets/" + JsonPath.<String>read(body, "$.data.id")), STAFF))
+                .andExpect(status().isForbidden());
+    }
+
     private String onboardBody(String rowsFormat, String categoryId) {
         String rows = rowsFormat.replace("%s", categoryId);
         return "{\"schoolId\":\"%s\",\"roomId\":\"%s\",\"handoverDate\":\"2026-11-01\",\"rows\":%s}".formatted(school, room, rows);
