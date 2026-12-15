@@ -49,6 +49,7 @@ public class LmsOperationalOperations {
     public StudentDevicesResponse studentDevices(UserAccessContext access, String classId, String studentId) { return credentials.devices(access, classId, studentId); }
     public StudentDevicesResponse removeStudentDevice(UserAccessContext access, String classId, String studentId, String deviceId, String requestId, String ip, String userAgent) { return credentials.removeDevice(access, classId, studentId, deviceId, requestId, ip, userAgent); }
     public StudentDevicesResponse approveStudentDevice(UserAccessContext access, String classId, String studentId, String deviceId, String requestId, String ip, String userAgent) { return credentials.approveDevice(access, classId, studentId, deviceId, requestId, ip, userAgent); }
+    public StudentLoginLockResponse disableStudentLogin(UserAccessContext access, String classId, String studentId, String requestId, String ip, String userAgent) { return credentials.disable(access, classId, studentId, requestId, ip, userAgent); }
     public StudentLoginLockResponse unlockStudentLogin(UserAccessContext access, String classId, String studentId, String requestId, String ip, String userAgent) { return credentials.unlock(access, classId, studentId, requestId, ip, userAgent); }
 
     public SchoolClassTeachers classTeachers(String schoolId, UserAccessContext access) { return classTeachers.read(schoolId, access); }

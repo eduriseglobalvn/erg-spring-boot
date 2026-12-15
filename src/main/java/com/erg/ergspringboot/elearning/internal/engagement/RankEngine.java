@@ -48,11 +48,6 @@ final class RankEngine {
     static final int ON_TIME = 10;
     /** A retry ("làm lại") earns this share of what the same hand-in would earn as the first one (owner, 10/12/2026). */
     static final double RETRY_RATE = 0.9;
-    /**
-     * BUG-105 went live at 20:45 14/12/2026 (Vietnam time). A redo before then keeps the old rule (90% of the whole hand-in): a rule
-     * change does not reach back, so nobody loses a rank they already had (owner, 14/12/2026: "Giữ hạng cũ mùa này").
-     */
-    static Instant REDO_GAP_START = Instant.parse("2026-12-14T13:45:00Z"); // not final: tests whose redo is "3 hours ago" move it back
 
     static final int LATE = -20;
     static final int RUSHED = -10;
@@ -359,10 +354,9 @@ final class RankEngine {
             case "REDO" -> {
                 handInReasons(event, wasMissed, reasons);
                 int gain = reasons.stream().mapToInt(Reason::delta).sum();
-                // BUG-105: a redo earns 90% of the gap above what the assignment already earned, so the total never passes a perfect
-                // first try (and a retry never takes XP away); the reasons still sum to the delta.
-                int base = event.at().isBefore(REDO_GAP_START) ? gain : gain - earned.getOrDefault(event.assignmentId(), 0);
-                reasons.add(new Reason("REDO", retryXp(base) - gain));
+                // Owner 15/12/2026: a redo that beats the best earns 90% of the whole hand-in again (the BUG-105 gap rule felt too stingy).
+                // shortcut: the per-assignment `earned` map is still threaded through but no longer read here; drop it when next touched.
+                reasons.add(new Reason("REDO", retryXp(gain) - gain));
             }
             default -> {
                 handInReasons(event, wasMissed, reasons);

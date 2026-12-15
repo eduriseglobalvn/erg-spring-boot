@@ -4,6 +4,7 @@ import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.Student
 import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentDeviceResponse;
 import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentDevicesResponse;
 import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.StudentLoginLockResponse;
+import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lms.persistence.Classroom;
@@ -106,28 +107,62 @@ public class StudentCredentialResetService {
     public StudentLoginLockResponse lockStatus(UserAccessContext access, String classId, String studentId) {
         StudentLogin target = studentLogin(access, classId, studentId);
         Optional<OffsetDateTime> until = lockedUntil(target.user(), OffsetDateTime.now(ZoneOffset.UTC));
-        return new StudentLoginLockResponse(studentId, until.isPresent(), until.orElse(null));
+        return new StudentLoginLockResponse(studentId, until.isPresent(), until.orElse(null), disabled(target));
     }
 
     /**
-     * Lifts the temporary lockout without touching the password or sessions: the reset marker ends the lockout
+     * The teacher's "Khoá tài khoản" (BUG-112): the login is turned off until unlocked, and every open session ends.
+     * Uses status INACTIVE, which sign-in already refuses.
+     */
+    @Transactional
+    public StudentLoginLockResponse disable(UserAccessContext access, String classId, String studentId,
+            String requestId, String ipAddress, String userAgent) {
+        StudentLogin target = studentLogin(access, classId, studentId);
+        if (LmsOperationalCommandService.PENDING_APPROVAL.equals(target.student().getStatus())) {
+            throw new BadRequestException("This student is still waiting for approval.");
+        }
+        User user = target.user();
+        String tenantId = access.tenantId();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        user.setStatus("INACTIVE");
+        users.save(user);
+        List<AuthSession> active = sessions.findByUserIdAndTenantIdAndRevokedAtIsNull(user.getId(), tenantId);
+        active.forEach(session -> { session.setRevokedAt(now); session.setRevokedReason("status_changed_inactive"); });
+        if (!active.isEmpty()) sessions.saveAll(active);
+        audit(access, user, "STUDENT_LOGIN_DISABLED", "Student login turned off by the teacher", requestId, ipAddress,
+                userAgent, Map.of("classId", classId, "studentId", studentId, "revokedSessions", active.size()), now);
+        return new StudentLoginLockResponse(studentId, false, null, true);
+    }
+
+    /** Turned off by a teacher; an INACTIVE login waiting for approval is not the teacher's lock. */
+    private static boolean disabled(StudentLogin target) {
+        return "INACTIVE".equalsIgnoreCase(target.user().getStatus())
+                && !LmsOperationalCommandService.PENDING_APPROVAL.equals(target.student().getStatus());
+    }
+
+    /**
+     * Lifts the temporary lockout, and the teacher's "Khoá tài khoản", without touching the password or sessions: the reset marker ends the lockout
      * scan, so the student can sign in again with the password they already have.
      */
     @Transactional
     public StudentLoginLockResponse unlock(UserAccessContext access, String classId, String studentId,
             String requestId, String ipAddress, String userAgent) {
-        User user = studentLogin(access, classId, studentId).user();
+        StudentLogin target = studentLogin(access, classId, studentId);
+        User user = target.user();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         Optional<OffsetDateTime> wasLockedUntil = lockedUntil(user, now);
         loginAttempts.recordCredentialReset(user.getTenantId(), user.getId(), now);
+        boolean wasDisabled = disabled(target);
+        if (wasDisabled) { user.setStatus("ACTIVE"); users.save(user); }
         Map<String, Object> metadata = new java.util.LinkedHashMap<>();
         metadata.put("classId", classId);
         metadata.put("studentId", studentId);
         metadata.put("wasLocked", wasLockedUntil.isPresent());
+        metadata.put("wasDisabled", wasDisabled);
         wasLockedUntil.ifPresent(until -> metadata.put("lockedUntil", until.toString()));
         audit(access, user, "STUDENT_LOGIN_UNLOCKED", "Student login lockout lifted", requestId, ipAddress, userAgent,
                 metadata, now);
-        return new StudentLoginLockResponse(studentId, false, null);
+        return new StudentLoginLockResponse(studentId, false, null, false);
     }
 
     /** The student's signed-in devices and the ones waiting for approval past the device limit (BUG-056). */

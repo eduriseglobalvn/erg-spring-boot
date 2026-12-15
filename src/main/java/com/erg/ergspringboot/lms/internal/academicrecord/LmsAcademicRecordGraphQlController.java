@@ -86,6 +86,17 @@ public class LmsAcademicRecordGraphQlController {
                 input.remark(), input.expectedVersion());
     }
 
+    @SchemaMapping(typeName = "Mutation", field = "upsertGradebookStudentNote")
+    public GradebookStudentNoteResponse upsertGradebookStudentNote(@Argument UpsertGradebookStudentNoteInput input) {
+        ErgPrincipal principal = principal("lms.grade.write", "lms.manage", "*");
+        String tenantId = access.verifiedTenantId(principal, input.tenantId());
+        assertClassScope(principal, tenantId, input.classId());
+        records.assertStudentInClass(tenantId, input.classId(), input.studentId());
+        return records.upsertGradebookStudentNote(tenantId, principal.userId(), input.classId(), input.subjectId(),
+                input.studentId(), input.classification(), input.classificationComment(),
+                input.bonusScore() == null ? null : java.math.BigDecimal.valueOf(input.bonusScore()));
+    }
+
     /** The school comes from the class row, never from the client's {@code schoolId}. */
     private void assertClassScope(ErgPrincipal principal, String tenantId, String classId) {
         access.assertClassScope(principal, classId, records.schoolOfClass(tenantId, classId));
@@ -102,6 +113,8 @@ public class LmsAcademicRecordGraphQlController {
     public record GradebookWorkspaceInput(String tenantId, String classId, String schoolId, String subjectId) { }
     public record UpsertClassStudentRemarkInput(String tenantId, String classId, String studentId, String remark,
                                                 Integer expectedVersion) { }
+    public record UpsertGradebookStudentNoteInput(String tenantId, String classId, String subjectId, String studentId,
+                                                  String classification, String classificationComment, Double bonusScore) { }
     public record DeleteGradebookScoreInput(String tenantId, String classId, String studentId, String subjectId,
                                             String columnId) { }
     public record UpsertAttendanceInput(String tenantId, String classId, String schoolId, String studentId,

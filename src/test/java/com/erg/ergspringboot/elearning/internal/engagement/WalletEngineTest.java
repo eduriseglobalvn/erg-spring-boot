@@ -15,10 +15,10 @@ class WalletEngineTest {
     }
 
     @Test
-    void aRedoEarnsOnlyTheCorrectAnswersAboveTheBestBefore() {
-        assertThat(WalletEngine.redo(9, 7, false)).isEqualTo(4);
-        assertThat(WalletEngine.redo(6, 7, false)).isZero();
-        assertThat(WalletEngine.redo(9, 7, true)).isZero();
+    void aRedoThatBeatsTheBestEarnsNinetyPercentOfAFirstHandIn() {
+        assertThat(WalletEngine.redo(9, 7, 9, false, false)).isEqualTo(21); // 0.9 * (18 + 5)
+        assertThat(WalletEngine.redo(7, 7, 7, false, false)).isZero();
+        assertThat(WalletEngine.redo(9, 7, 9, false, true)).isZero();
     }
 
     @Test

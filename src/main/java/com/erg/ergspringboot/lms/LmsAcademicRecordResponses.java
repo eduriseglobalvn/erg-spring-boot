@@ -32,8 +32,13 @@ public final class LmsAcademicRecordResponses {
             String classId,
             String subjectId,
             List<GradebookColumnResponse> columns,
-            List<GradebookScoreResponse> scores
+            List<GradebookScoreResponse> scores,
+            List<GradebookStudentNoteResponse> notes
     ) { }
+
+    /** Teacher's manual classification (A..E, with its comment) and bonus points of one student in one subject. */
+    public record GradebookStudentNoteResponse(String studentId, String classification, String classificationComment,
+                                               java.math.BigDecimal bonusScore, int version, OffsetDateTime updatedAt) { }
 
     public record GradebookColumnResponse(
             String id,

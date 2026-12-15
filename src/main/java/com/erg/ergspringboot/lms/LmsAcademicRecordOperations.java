@@ -28,6 +28,11 @@ public interface LmsAcademicRecordOperations {
     StudentRemarkResponse upsertStudentRemark(String tenantId, String actorUserId, String classId, String studentId,
                                               String remark, Integer expectedVersion);
 
+    /** Saves the student's classification and bonus for the subject; a classification needs a comment. Last write wins. */
+    GradebookStudentNoteResponse upsertGradebookStudentNote(String tenantId, String actorUserId, String classId, String subjectId,
+                                                            String studentId, String classification,
+                                                            String classificationComment, BigDecimal bonusScore);
+
     record AttendanceMark(String studentId, String status) { }
 
     record AttendanceCommand(String tenantId, String actorUserId, String classId, String studentId,

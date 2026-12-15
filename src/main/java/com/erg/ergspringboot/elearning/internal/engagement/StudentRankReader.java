@@ -329,23 +329,20 @@ public class StudentRankReader {
 
     /**
      * XP the next hand-in of the assignment can still earn, by RankEngine's rules (the player shows it before the hand-in):
-     * a first hand-in in full, a retry 90% of the gap above the XP the assignment already earned this season ({@code counts} = first hand-in).
+     * a first hand-in in full, a retry that beats the best 90% of it ({@code counts} = first hand-in).
      */
     @Transactional(readOnly = true)
     public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
-        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId)
-                .addValue("k", seasons.at(tenantId, Instant.now()).key());
-        record Facts(OffsetDateTime dueAt, Integer limit, boolean handedIn, int earned) { }
+        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId);
+        record Facts(OffsetDateTime dueAt, Integer limit, boolean handedIn) { }
         Facts facts = jdbc.query("""
                 select a.due_at, a.max_duration_minutes,
                        exists (select 1 from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
-                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as handed_in,
-                       (select coalesce(sum(c.delta), 0) from student_rank_lp_change c where c.tenant_id = a.tenant_id and c.student_id = :s
-                               and c.season_key = :k and c.assignment_id = a.id and c.kind in ('SUBMIT', 'REDO')) as earned
+                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as handed_in
                 from lms_assignments a where a.tenant_id = :t and a.id = :a
                 """, params, rs -> rs.next() ? new Facts(rs.getObject("due_at", OffsetDateTime.class),
-                (Integer) rs.getObject("max_duration_minutes"), rs.getBoolean("handed_in"), rs.getInt("earned")) : null);
+                (Integer) rs.getObject("max_duration_minutes"), rs.getBoolean("handed_in")) : null);
         if (facts == null) throw new ResourceNotFoundException("Assignment was not found.");
         boolean late = facts.dueAt() != null && Instant.now().isAfter(facts.dueAt().toInstant());
         int deadlineXp = late ? RankEngine.LATE : RankEngine.ON_TIME;
@@ -353,7 +350,7 @@ public class StudentRankReader {
         return new AssignmentXpPreviewResponse(!facts.handedIn(), RankEngine.ACCURACY_XP, RankEngine.SPEED_XP,
                 (int) Math.round(RankEngine.SPEED_MIN_ACCURACY * 100), facts.limit(), (int) RankEngine.EXPECTED_PER_QUESTION.toSeconds(),
                 deadlineXp, facts.dueAt() == null ? null : facts.dueAt().atZoneSameInstant(LeaderboardXp.ZONE).toOffsetDateTime().toString(),
-                facts.handedIn() ? RankEngine.retryXp(full - facts.earned()) : full);
+                facts.handedIn() ? RankEngine.retryXp(full) : full);
     }
 
     /** The viewer's ledger rows of one assignment this season (SUBMIT, MISSED, REDO), newest first: the result screen's XP breakdown. */
