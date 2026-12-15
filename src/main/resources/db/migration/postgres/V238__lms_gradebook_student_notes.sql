@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS lms_gradebook_student_notes (
     PRIMARY KEY (tenant_id, class_id, subject_id, student_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_lms_gradebook_student_notes_sheet
+    ON lms_gradebook_student_notes (tenant_id, class_id, subject_id);
+
 ALTER TABLE lms_gradebook_student_notes ENABLE ROW LEVEL SECURITY;
 CREATE POLICY lms_gradebook_student_notes_tenant_isolation ON lms_gradebook_student_notes
     USING ((select current_setting('app.maintenance_mode', true)) = 'true'
