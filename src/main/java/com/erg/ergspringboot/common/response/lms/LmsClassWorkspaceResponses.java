@@ -65,7 +65,9 @@ public final class LmsClassWorkspaceResponses {
             Integer completedAssignmentCount,
             // The assignment of the student's newest attempt in this class; null when they have none.
             String currentAssignmentTitle,
-            String currentAttemptStatus
+            String currentAttemptStatus,
+            // The teacher's "Khoá tài khoản" (BUG-112) is on.
+            boolean loginDisabled
     ) {
     }
 

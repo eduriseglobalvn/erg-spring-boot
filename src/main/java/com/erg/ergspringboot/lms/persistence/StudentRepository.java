@@ -142,7 +142,10 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                               and (latestAssignment.academicClassId = :academicClassId
                                    or latest.classId = :academicClassId)
                             order by latest.startedAt desc nulls last, latest.id desc
-                            limit 1)
+                            limit 1),
+                        (case when upper(student.status) <> 'PENDING_APPROVAL' and exists (
+                            select 1 from User login where login.id = student.authUserId
+                              and upper(login.status) = 'INACTIVE') then true else false end)
                     )
                     from Student student
                     where student.tenantId = :tenantId
