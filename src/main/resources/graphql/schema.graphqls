@@ -623,6 +623,8 @@ type StudentRosterItem {
   currentAssignmentTitle: String
   "Status of that newest attempt (in_progress, submitted, graded, ...)"
   currentAttemptStatus: String
+  "The teacher turned this student's login off (Khoá tài khoản)"
+  loginDisabled: Boolean!
 }
 
 type AssignmentSummaryPage {
