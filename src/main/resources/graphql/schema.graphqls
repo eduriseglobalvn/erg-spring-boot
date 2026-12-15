@@ -1272,6 +1272,7 @@ type Mutation {
   deleteGradebookScore(input: DeleteGradebookScoreInput!): Boolean!
   "Saves the teacher's remark on a student of the class (blank clears it); expectedVersion 0 = no remark yet"
   upsertClassStudentRemark(input: UpsertClassStudentRemarkInput!): ClassStudentRemark!
+  upsertGradebookStudentNote(input: UpsertGradebookStudentNoteInput!): GradebookStudentNote!
   createStudentDiscussion(input: CreateStudentDiscussionInput!): StudentDiscussionPost!
   replyStudentDiscussion(input: ReplyStudentDiscussionInput!): StudentDiscussionComment!
   "Teacher/admin: opens a thread for the students of a class they moderate"
@@ -1354,7 +1355,10 @@ input UpsertGradebookScoreInput { tenantId: String, classId: String!, schoolId: 
 
 type AttendanceWorkspace { tenantId: String!, classId: String!, subjectId: String!, from: String!, to: String!, records: [AttendanceRecord!]! }
 type AttendanceRecord { id: String!, studentId: String!, subjectId: String!, attendanceDate: String!, lessonIndex: Int!, status: String!, version: Int!, updatedAt: String! }
-type GradebookWorkspace { tenantId: String!, classId: String!, subjectId: String!, columns: [GradebookColumn!]!, scores: [GradebookScore!]! }
+type GradebookWorkspace { tenantId: String!, classId: String!, subjectId: String!, columns: [GradebookColumn!]!, scores: [GradebookScore!]!, notes: [GradebookStudentNote!]! }
+"""classification A..E (null clears it, a comment is then required); bonusScore is the +/- column."""
+type GradebookStudentNote { studentId: String!, classification: String, classificationComment: String, bonusScore: Float, version: Int!, updatedAt: String! }
+input UpsertGradebookStudentNoteInput { tenantId: String, classId: String!, subjectId: String!, studentId: String!, classification: String, classificationComment: String, bonusScore: Float }
 type GradebookColumn { id: String!, label: String!, maxScore: Float!, kind: String!, position: Int!, version: Int!, updatedAt: String! }
 type GradebookScore { studentId: String!, columnId: String!, score: Float!, maxScore: Float!, version: Int!, updatedAt: String! }
 input UpsertClassStudentRemarkInput { tenantId: String, classId: String!, studentId: String!, remark: String!, expectedVersion: Int }

@@ -151,14 +151,14 @@ public class StudentWalletService {
         jdbc.query("select 1 " + ROW + " for update", key, ResultSet::next);
 
         Instant from = season.countedFrom().toInstant().isAfter(coinStart) ? season.countedFrom().toInstant() : coinStart;
-        Set<String> written = new HashSet<>();
+        Map<String, Integer> written = new HashMap<>();
         Map<String, Integer> best = new HashMap<>();
         Map<LocalDate, Integer> perDay = new HashMap<>();
         jdbc.query("""
                 select id, kind, assignment_id, correct, coins_delta, day, at from student_wallet_ledger
                 where tenant_id = :t and student_id = :s and kind in ('EARN', 'REDO', 'PRACTICE', 'STREAK')
                 """, key, rs -> {
-            written.add(rs.getString("id"));
+            written.merge(rs.getString("id"), rs.getInt("coins_delta"), Integer::sum);
             String kind = rs.getString("kind");
             if ("STREAK".equals(kind)) return;
             perDay.merge(rs.getObject("day", LocalDate.class), rs.getInt("coins_delta"), Integer::sum);
@@ -187,12 +187,20 @@ public class StudentWalletService {
             String id = StudentRankService.id(tenantId, studentId, "wallet", e.kind(), e.assignmentId(), e.attemptId());
             Integer before = best.get(e.best());
             best.merge(e.best(), e.correct(), Math::max);
-            if (written.contains(id)) continue;
+            Integer old = written.get(id);
+            if (old != null && !e.retry()) continue;
             // A retry whose first try is outside the season has no baseline and earns nothing.
             if (e.retry() && before == null) continue;
             LocalDate day = PetEngine.day(e.at());
-            int raw = e.retry() ? WalletEngine.redo(e.correct(), before, e.rushed())
-                    : WalletEngine.first(e.correct(), e.score10(), withDue.contains(e.assignmentId()) && !e.late(), e.rushed());
+            boolean beforeDue = withDue.contains(e.assignmentId()) && !e.late();
+            int raw = e.retry() ? WalletEngine.redo(e.correct(), before, e.score10(), beforeDue, e.rushed())
+                    : WalletEngine.first(e.correct(), e.score10(), beforeDue, e.rushed());
+            if (old != null) {
+                // Owner 15/12/2026: a retry written under the old per-answer rule gets the rest of its 90% as one top-up row.
+                id = StudentRankService.id(tenantId, studentId, "wallet", "REDO90", e.assignmentId(), e.attemptId());
+                if (written.containsKey(id) || raw <= old) continue;
+                raw -= old;
+            }
             int delta = WalletEngine.capped(raw, perDay.getOrDefault(day, 0));
             perDay.merge(day, delta, Integer::sum);
             coins += delta;
@@ -206,7 +214,7 @@ public class StudentWalletService {
                 .addValue("lengths", lengths()), (rs, n) -> new Object[] {rs.getString("id"), rs.getInt("streak"), instant(rs, "at")});
         for (Object[] row : streaks) {
             String id = StudentRankService.id(tenantId, studentId, "wallet", "STREAK", (String) row[0]);
-            if (written.contains(id)) continue;
+            if (written.containsKey(id)) continue;
             int addCoins = WalletEngine.STREAK_COINS.getOrDefault((Integer) row[1], 0);
             int addGems = WalletEngine.STREAK_GEMS.getOrDefault((Integer) row[1], 0);
             coins += addCoins;

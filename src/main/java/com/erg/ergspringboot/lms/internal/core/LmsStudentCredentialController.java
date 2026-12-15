@@ -52,7 +52,23 @@ public class LmsStudentCredentialController {
                 com.erg.ergspringboot.platform.web.RequestCorrelation.current(request));
     }
 
-    /** Lifts the temporary lockout; the password and sessions stay as they are. */
+    /** Turns the student's login off until unlocked and signs out every device (BUG-112). */
+    @PostMapping("/api/v1/lms/classes/{classId}/students/{studentId}/login-disable")
+    @LmsStudentCredentialReset
+    public ApiResponse<StudentLoginLockResponse> disable(
+            @PathVariable String classId,
+            @PathVariable String studentId,
+            HttpServletRequest request
+    ) {
+        StudentLoginLockResponse data = operations.disableStudentLogin(
+                UserAccessContext.from(request), classId, studentId,
+                com.erg.ergspringboot.platform.web.RequestCorrelation.current(request),
+                request.getRemoteAddr(), request.getHeader("User-Agent"));
+        return ApiResponse.success(200, "Student login disabled", data, request.getRequestURI(),
+                com.erg.ergspringboot.platform.web.RequestCorrelation.current(request));
+    }
+
+    /** Lifts the temporary lockout and the teacher's lock; the password and sessions stay as they are. */
     @PostMapping("/api/v1/lms/classes/{classId}/students/{studentId}/unlock")
     @LmsStudentCredentialReset
     public ApiResponse<StudentLoginLockResponse> unlock(

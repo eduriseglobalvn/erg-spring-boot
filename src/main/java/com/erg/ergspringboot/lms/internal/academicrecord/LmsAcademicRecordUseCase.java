@@ -102,7 +102,46 @@ public class LmsAcademicRecordUseCase implements LmsAcademicRecordOperations {
                 rs.getString("student_id"), rs.getString("column_id"), rs.getBigDecimal("score"),
                 rs.getBigDecimal("max_score"), rs.getInt("version"), rs.getObject("updated_at", OffsetDateTime.class)
         ), tenantId, classId, subjectId);
-        return new GradebookWorkspaceResponse(tenantId, classId, subjectId, columns, scores);
+        List<GradebookStudentNoteResponse> notes = jdbc.query("select " + NOTE_COLUMNS + """
+                 from lms_gradebook_student_notes where tenant_id = ? and class_id = ? and subject_id = ?
+                order by student_id
+                """, (rs, row) -> note(rs), tenantId, classId, subjectId);
+        return new GradebookWorkspaceResponse(tenantId, classId, subjectId, columns, scores, notes);
+    }
+
+    private static final String NOTE_COLUMNS = "student_id, classification, classification_comment, bonus_score, version, updated_at";
+    private static final java.util.Set<String> CLASSIFICATIONS = java.util.Set.of("A", "B", "C", "D", "E");
+
+    @Override
+    @Transactional
+    public GradebookStudentNoteResponse upsertGradebookStudentNote(String tenantId, String actorUserId, String classId,
+                                                                   String subjectId, String studentId, String classification,
+                                                                   String classificationComment, BigDecimal bonusScore) {
+        String grade = classification == null || classification.isBlank() ? null : classification.trim().toUpperCase();
+        if (grade != null && !CLASSIFICATIONS.contains(grade)) throw new BadRequestException("classification must be A..E.");
+        String comment = classificationComment == null ? null : classificationComment.trim();
+        if (comment != null && comment.isEmpty()) comment = null;
+        if (grade != null && comment == null) throw new BadRequestException("classificationComment is required with a classification.");
+        if (comment != null && comment.length() > MAX_REMARK) throw new BadRequestException("classificationComment exceeds " + MAX_REMARK + " characters.");
+        if (bonusScore != null && bonusScore.abs().compareTo(BigDecimal.TEN) > 0) throw new BadRequestException("bonusScore must be within -10..10.");
+        OffsetDateTime now = serverTime();
+        return jdbc.queryForObject("""
+                insert into lms_gradebook_student_notes (tenant_id, class_id, subject_id, student_id, classification,
+                    classification_comment, bonus_score, version, updated_by, created_at, updated_at)
+                values (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+                on conflict (tenant_id, class_id, subject_id, student_id) do update
+                  set classification = excluded.classification, classification_comment = excluded.classification_comment,
+                      bonus_score = excluded.bonus_score, version = lms_gradebook_student_notes.version + 1,
+                      updated_by = excluded.updated_by, updated_at = excluded.updated_at
+                returning\s""" + NOTE_COLUMNS,
+                (rs, row) -> note(rs), tenantId, required(classId, "classId", 36), required(subjectId, "subjectId", 100),
+                required(studentId, "studentId", 36), grade, comment, bonusScore, actorUserId, now, now);
+    }
+
+    private static GradebookStudentNoteResponse note(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new GradebookStudentNoteResponse(rs.getString("student_id"), rs.getString("classification"),
+                rs.getString("classification_comment"), rs.getBigDecimal("bonus_score"), rs.getInt("version"),
+                rs.getObject("updated_at", OffsetDateTime.class));
     }
 
     @Override

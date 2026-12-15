@@ -28,14 +28,17 @@ public class StudentRankJob {
 
     static final String JOB_NAME = "student-rank-lp";
     /**
+     * xp-v8: owner 15/12/2026, a redo that beats the best earns 90% of the whole hand-in again (the gap rule dropped); one RULES
+     * change per student, like xp-v7.
      * xp-v7: the redo gap rule only for redos after it went live, and one RULES change per student for what the rule change moved
      * (StudentRankService.reconcile). A rule change bumps this marker; it never deletes ledger rows again, so every change is logged.
      * xp-v6: V236 emptied the ledger for the 14/12/2026 rules (a redo earns only the gap to a perfect first try, self-study counts
      * again each Vietnam day) and reset the unhatched eggs to the unit rules; the replay rebuilds both. (xp-v5: V227.)
      */
-    static final String REPLAY = "xp-v7";
-    /** wallet-v1: owner 13/12/2026, coins backfilled from 1/9 for every student, not only those who open the shop. */
-    static final String WALLET_REPLAY = "wallet-v1";
+    static final String REPLAY = "xp-v8";
+    /** wallet-v2: owner 15/12/2026, retries written under the per-answer rule topped up to 90% of a first hand-in.
+     * wallet-v1: owner 13/12/2026, coins backfilled from 1/9 for every student, not only those who open the shop. */
+    static final String WALLET_REPLAY = "wallet-v2";
     /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
     static final int SWEEP_DAYS = 7;
     private static final Logger log = LoggerFactory.getLogger(StudentRankJob.class);

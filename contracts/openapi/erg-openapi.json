@@ -18768,6 +18768,9 @@
       },
       "StudentLoginLockResponse": {
         "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
           "locked": {
             "type": "boolean"
           },
@@ -30717,6 +30720,44 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseStudentDevicesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-student-credential-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/classes/{classId}/students/{studentId}/login-disable": {
+      "post": {
+        "operationId": "disable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "classId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseStudentLoginLockResponse"
                 }
               }
             },
