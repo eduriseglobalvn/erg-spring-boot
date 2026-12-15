@@ -425,10 +425,10 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void selfStudyEarnsCoinsAndARetryOnlyTheAnswersAboveItsBest() {
+    void selfStudyEarnsCoinsAndABetterRetryNinetyPercent() {
         practiceQuiz();
         practice("s-b", 1, 6, NOW.minusHours(6)); // 6 x 2 = 12
-        practice("s-b", 1, 9, NOW.minusHours(5)); // a better retry: 3 more answers = 6
+        practice("s-b", 1, 9, NOW.minusHours(5)); // a better retry: 90% of (9 x 2 + 5) = 21
         practice("s-b", 1, 8, NOW.minusHours(5).plusMinutes(10)); // not above the best: no row
         practice("s-b", 2, 10, NOW.minusHours(4)); // another part, perfect: 20 + 10, no early bonus
         entityManager.flush();
@@ -437,10 +437,10 @@ class StudentRankIntegrationTest {
         assertThat(jdbc.queryForList("""
                 select kind || ':' || correct || ':' || coins_delta from student_wallet_ledger
                 where tenant_id = ? and student_id = 's-b' and kind = 'PRACTICE' order by at
-                """, String.class, TENANT)).containsExactly("PRACTICE:6:12", "PRACTICE:9:6", "PRACTICE:10:30");
-        assertThat(wallet.coins()).isEqualTo(33 + 48);
+                """, String.class, TENANT)).containsExactly("PRACTICE:6:12", "PRACTICE:9:21", "PRACTICE:10:30");
+        assertThat(wallet.coins()).isEqualTo(33 + 63);
         assertThat(wallet.recent()).filteredOn(row -> row.kind().equals("PRACTICE")).allMatch(row -> "Tự ôn".equals(row.assignmentTitle()));
-        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(81);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(96);
     }
 
     private List<Map<String, Object>> walletRows(String studentId) {
