@@ -214,12 +214,12 @@ public class StudentWalletService {
                 .addValue("lengths", lengths()), (rs, n) -> new Object[] {rs.getString("id"), rs.getInt("streak"), instant(rs, "at")});
         for (Object[] row : streaks) {
             String id = StudentRankService.id(tenantId, studentId, "wallet", "STREAK", (String) row[0]);
-            if (written.containsKey(id)) continue;
+            Instant at = (Instant) row[2];
+            if (written.containsKey(id) || at.isBefore(WalletEngine.STREAK_COINS_FROM) && !WalletEngine.STREAK_GEMS.containsKey((Integer) row[1])) continue;
             int addCoins = WalletEngine.STREAK_COINS.getOrDefault((Integer) row[1], 0);
             int addGems = WalletEngine.STREAK_GEMS.getOrDefault((Integer) row[1], 0);
             coins += addCoins;
             gems += addGems;
-            Instant at = (Instant) row[2];
             insert(key, id, "STREAK", null, null, (Integer) row[1], addCoins, addGems, PetEngine.day(at), at);
         }
         if (coins != 0 || gems != 0) {

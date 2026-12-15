@@ -52,15 +52,15 @@ class PetEngineTest {
     }
 
     @Test
-    void theFirstHandInOfTheNextDayKeepsTheStreakWhichGivesNothing() {
+    void theFirstHandInOfTheNextDayKeepsTheStreakAndTheSecondDayGivesAStep() {
         Result result = PetEngine.run(egg(0), List.of(
                 Event.submit("a", at(0), 9, false, false),
                 Event.submit("b", at(24), 9, false, false),
                 Event.submit("c", at(25), 9, false, false)), Set.of());
         assertThat(result.rows()).extracting(r -> r.event().kind()).containsExactly("SUBMIT", "SUBMIT", "STREAK", "SUBMIT");
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1, 0, 1);
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1, 5, 1);
         assertThat(result.rows().get(2).streak()).isEqualTo(2);
-        assertThat(result.state()).extracting(State::warmth, State::streak, State::streakDay).containsExactly(3, 2, D0.plusDays(1));
+        assertThat(result.state()).extracting(State::warmth, State::streak, State::streakDay).containsExactly(8, 2, D0.plusDays(1));
     }
 
     @Test
@@ -114,15 +114,15 @@ class PetEngineTest {
     }
 
     @Test
-    void aDayWithAHandInFillsAStepAndEveryThirdStreakDayAnotherUpToFiftyBUG096() {
+    void aDayWithAHandInFillsAStepAndEverySecondStreakDayAnotherUpToFiftyBUG096() {
         Result result = PetEngine.run(egg(0), List.of(
                 Event.day(at(0)), Event.submit("a", at(0), 9, false, false),
                 Event.day(at(24)), Event.submit("b", at(24), 5, false, false),
                 Event.day(at(48)), Event.submit("c", at(48), 5, false, false)), Set.of());
-        // DAY before SUBMIT on ties (null assignment first); the third day's STREAK row (streak 3) adds a step.
+        // DAY before SUBMIT on ties (null assignment first); the second day's STREAK row (streak 2) adds a step, the third's not.
         assertThat(result.rows()).extracting(r -> r.event().kind())
                 .containsExactly("DAY", "SUBMIT", "DAY", "SUBMIT", "STREAK", "DAY", "SUBMIT", "STREAK");
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(5, 1, 5, 0, 0, 5, 0, 5);
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(5, 1, 5, 0, 5, 5, 0, 0);
         assertThat(result.state().warmth()).isEqualTo(21);
 
         Result capped = PetEngine.run(egg(PetEngine.HATCH_UNITS - 2), List.of(Event.day(at(0)), Event.day(at(24))), Set.of());

@@ -139,7 +139,7 @@ final class PetEngine {
                     kept ? state.streak() + 1 : 1, day);
             if (!kept) continue;
             Event streak = new Event(null, "STREAK", event.at(), 0, false, false);
-            Row streakRow = new Row(streak, state.streak() % 3 == 0 ? eggUnits(state, UNITS_PER_NAC) : 0, 0, 0, 0, state.streak());
+            Row streakRow = new Row(streak, state.streak() % 2 == 0 ? eggUnits(state, UNITS_PER_NAC) : 0, 0, 0, 0, state.streak());
             rows.add(streakRow);
             state = next(state, streakRow);
         }

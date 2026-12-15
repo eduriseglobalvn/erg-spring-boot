@@ -269,7 +269,11 @@ public class StudentPetService {
         int streak = 0;
         if (pet.streakDays() != null) {
             LocalDate last = LocalDate.parse(pet.streakDays().getFirst());
-            Set<LocalDate> open = last.isBefore(today.minusDays(1)) ? openDays(key, last.plusDays(1), today.minusDays(1)) : Set.of();
+            Set<LocalDate> open = last.isBefore(today.minusDays(1)) ? openDays(key, last.plusDays(1), today.minusDays(1)) : new HashSet<>();
+            // Days in a PET pause never break the streak, as in append().
+            List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
+            open.removeIf(d -> RankSeasons.touches(pauses, d.atStartOfDay(LeaderboardXp.ZONE).toInstant(),
+                    d.plusDays(1).atStartOfDay(LeaderboardXp.ZONE).toInstant()));
             streak = last.equals(today) || PetEngine.keepsStreak(last, today, open) ? pet.streak() : 0;
         }
         List<String> streakDays = jdbc.queryForList("""
