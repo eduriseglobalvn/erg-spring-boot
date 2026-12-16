@@ -122,9 +122,9 @@ class StudentRankIntegrationTest {
         assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 100),
                 new RankLpReasonResponse("LATE", -40), new RankLpReasonResponse("REDO", -12));
         assertThat(rank.recentChanges().get(1).delta()).isEqualTo(48);
-        // What the numbers came from, for the student's own check.
+        // What the numbers came from, for the student's own check (these hand-ins have no answer rows to count).
         assertThat(rank.recentChanges().get(1)).extracting("kind", "run", "correctCount", "questionCount", "retryPct", "tierPct")
-                .containsExactly("REDO", 2, 10, 10, 80, 100);
+                .containsExactly("REDO", 2, null, null, 80, 100);
         assertThat(rank.recentChanges().get(2).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 80), new RankLpReasonResponse("LATE", -40));
         assertThat(rank.recentChanges().get(2).delta()).isEqualTo(40);
         assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 100), new RankLpReasonResponse("ON_TIME", 20));
@@ -174,8 +174,10 @@ class StudentRankIntegrationTest {
 
     @Test
     void aRetryBelowTheBestIsListedWithZeroXp() {
-        attempt("s-a", "p1", 6, NOW.minusHours(1));
+        practiceQuiz();
+        String worse = attempt("s-a", "p1", 6, NOW.minusHours(1));
         entityManager.flush();
+        answers(worse, 6);
         ranks.recompute(TENANT, "s-a", Instant.now());
         assertThat(reader.myRank(TENANT, "usr-s-a").recentChanges()).filteredOn(change -> change.delta() == 0).singleElement()
                 .satisfies(change -> {
@@ -496,9 +498,14 @@ class StudentRankIntegrationTest {
         entityManager.flush();
         jdbc.update("update lms_attempts set quiz_id = 'qz-self', quiz_version_id = 'qz-self-v1', policy_snapshot = cast(? as jsonb) where id = ?",
                 "{\"part\": " + part + "}", id);
+        answers(id, correct);
+    }
+
+    /** 10 answers of {@link #practiceQuiz}, {@code correct} of them right. */
+    private void answers(String attemptId, int correct) {
         for (int i = 0; i < 10; i++) {
             jdbc.update("insert into attempt_answers (attempt_id, quiz_version_question_id, tenant_id, correct) values (?, ?, ?, ?)",
-                    id, "qz-self-q" + i, TENANT, i < correct);
+                    attemptId, "qz-self-q" + i, TENANT, i < correct);
         }
     }
 
