@@ -3,6 +3,8 @@ package com.erg.ergspringboot.lms.internal.game;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.erg.ergspringboot.lcms.quiz.publish.QuestionKindDescriptor;
+import com.erg.ergspringboot.lcms.quiz.publish.QuestionKindRegistry;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Conn;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
@@ -217,6 +219,33 @@ class ClimbRoomTest {
     }
 
     @Test
+    void teamsStayPlayableForEveryClassSize() {
+        for (int present = 1; present <= 30; present++) {
+            connect("s" + present);
+            for (int size : new int[] {3, 4, 5}) {
+                settings("TEAM", size);
+                assertThat(teamSizes().values()).allSatisfy(n -> assertThat(n).isBetween(room.players.size() > 1 ? 2L : 1L, size + 1L));
+            }
+        }
+    }
+
+    @Test
+    void aWrongAnswerKeepsTheKeyToItselfWhenTheTeacherHidesIt() {
+        room.rules = new Rules(false, false, true, false, true, "LESSON");
+        connect("s0");
+        start();
+        send("s0", "round.request", Map.of("kind", "START"));
+        now += 400;
+        send("s0", "answer", Map.of("questionId", "q0", "answer", Map.of("choiceId", "b")));
+        assertThat(wires.get("s0").last("answer.result").toString()).doesNotContain("correctChoiceId");
+        // Back on the explanation after a reload: the question is there again, still without its key.
+        connect("s0");
+        JsonNode state = wires.get("s0").last("room.state");
+        assertThat(state.path("question").path("question").path("id").asString("")).isEqualTo("q0");
+        assertThat(state.toString()).doesNotContain("correctChoiceId");
+    }
+
+    @Test
     void teamsHaveTheSizeTheTeacherChose() {
         String[] users = new String[25];
         for (int i = 0; i < 25; i++) users[i] = "s" + i;
@@ -301,6 +330,19 @@ class ClimbRoomTest {
         assertThat(copy.players.get("s0").team).isEqualTo(1);
         assertThat(copy.players.get("s0").score).isEqualTo(12);
         assertThat(copy.players.get("s0").round.marks).containsExactly(true);
+    }
+
+    @Test
+    void theClimbPlaysEveryKindThatIsGradedAndTheHackOnlyKnownOnes() throws Exception {
+        List<String> graded = QuestionKindRegistry.all().stream().filter(QuestionKindDescriptor::autoGradable)
+                .map(QuestionKindDescriptor::runtimeKind).toList();
+        assertThat(graded).allMatch(GameDefinition.of("CLIMB")::plays);
+        assertThat(graded).containsAll(GameDefinition.of("HACK").questionKinds());
+        assertThat(GameDefinition.of("HACK").plays("judgement_matrix")).isFalse();
+        // The trial server shows one of each, under the names published quizzes use.
+        try (var in = getClass().getResourceAsStream("/games/sample-questions.json")) {
+            assertThat(mapper.readTree(in).valueStream().map(q -> q.path("kind").asString(""))).containsExactlyInAnyOrderElementsOf(graded);
+        }
     }
 
     @Test

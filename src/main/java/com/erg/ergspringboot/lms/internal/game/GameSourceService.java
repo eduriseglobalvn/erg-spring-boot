@@ -34,7 +34,9 @@ public class GameSourceService {
         this.jdbc = jdbc;
     }
 
-    public List<SourceItem> sources(UserAccessContext access, String classId) {
+    /** {@code gameType} counts only the kinds that game shows; without it every kind that can be graded. */
+    public List<SourceItem> sources(UserAccessContext access, String classId, String gameType) {
+        GameDefinition game = GameDefinition.of(gameType);
         // Without classId (exercise bank "last game" column) the class fields are null.
         boolean hasClass = classId != null && !classId.isBlank();
         if (hasClass) requireClass(access, classId);
@@ -99,8 +101,8 @@ public class GameSourceService {
             int skipped = 0;
             for (Row r : group) {
                 total += r.count();
-                if (!r.playable()) {
-                    filtered.put(r.kind(), r.count());
+                if (!r.playable() || (game != null && !game.plays(r.kind()))) {
+                    filtered.merge(r.kind(), r.count(), Integer::sum);
                     skipped += r.count();
                 } else {
                     playable.put(r.kind(), r.count());

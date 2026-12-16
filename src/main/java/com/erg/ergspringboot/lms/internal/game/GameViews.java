@@ -247,6 +247,14 @@ final class GameViews {
         return data;
     }
 
+    /** The board as one connection sees it: a player also gets their own line, the host has none. */
+    static Map<String, Object> leaderboard(Room room, Player p, List<Map<String, Object>> top) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("top", top);
+        if (p != null) data.put("me", Map.of("rank", rank(room, p), "total", p.total()));
+        return data;
+    }
+
     /** Full snapshot for a socket: what {@code resume} and a fresh connection receive. */
     static Map<String, Object> state(Room room, Conn conn, long now) {
         Map<String, Object> state = new LinkedHashMap<>();
@@ -280,7 +288,7 @@ final class GameViews {
             state.put("loot", Map.of("pickedSlot", p.pickedSlot, "slots", slots));
         }
         if (room.rules.showLeaderboard() || conn.host()) {
-            state.put("leaderboard", Map.of("top", top(room, conn.host() ? HOST_TOP : STUDENT_TOP)));
+            state.put("leaderboard", leaderboard(room, p, top(room, conn.host() ? HOST_TOP : STUDENT_TOP)));
         }
         if (room.status == Status.LOBBY || room.status == Status.COUNTDOWN) state.put("lobby", lobby(room, conn.host()));
         if (room.status == Status.COUNTDOWN) state.put("countdownStartsAt", room.countdownEndsAt);

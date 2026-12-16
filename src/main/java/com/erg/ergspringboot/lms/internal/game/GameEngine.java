@@ -188,8 +188,10 @@ public final class GameEngine {
         }
         if (room.groupSize == 0) return;
         Collections.shuffle(present, random);
-        // Pairs: an odd one makes a trio. Bigger groups: the number of groups that comes closest to the wanted size.
-        int groups = room.groupSize == 2 ? present.size() / 2 : Math.round((float) present.size() / room.groupSize);
+        // Pairs: an odd one makes a trio. Bigger groups: as close to the wanted size as
+        // the class allows, and never more than one over it.
+        int groups = room.groupSize == 2 ? present.size() / 2 : Math.max(Math.round((float) present.size() / room.groupSize),
+                Math.ceilDiv(present.size(), room.groupSize + 1));
         for (int i = 0; i < present.size(); i++) present.get(i).team = i % Math.max(1, groups) + 1;
     }
 

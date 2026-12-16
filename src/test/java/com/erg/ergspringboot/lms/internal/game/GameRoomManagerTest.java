@@ -238,6 +238,7 @@ class GameRoomManagerTest {
         assertThat(students.get(0).last("leaderboard").path("top")).hasSize(5);
         assertThat(host.last("room.state").path("leaderboard").path("top")).hasSize(8);
         assertThat(students.get(0).last("room.state").path("leaderboard").path("top")).hasSize(5);
+        assertThat(students.get(0).last("room.state").path("leaderboard").path("me").path("rank").asInt()).isPositive();
     }
 
     @Test

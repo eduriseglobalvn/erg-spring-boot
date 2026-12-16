@@ -421,10 +421,7 @@ public class GameRoomManager {
         for (Conn c : room.connections.values()) {
             Player p = room.players.get(c.userId());
             if (!c.host() && (!room.rules.showLeaderboard() || p == null)) continue;
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("top", c.host() ? hostTop : studentTop);
-            if (p != null) data.put("me", Map.of("rank", GameViews.rank(room, p), "total", p.total()));
-            send(room, c, "leaderboard", data);
+            send(room, c, "leaderboard", GameViews.leaderboard(room, p, c.host() ? hostTop : studentTop));
         }
     }
 

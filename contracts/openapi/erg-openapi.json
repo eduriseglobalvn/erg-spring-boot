@@ -17171,6 +17171,9 @@
           "id": {
             "type": "string"
           },
+          "mode": {
+            "type": "string"
+          },
           "playerCount": {
             "format": "int32",
             "type": "integer"
@@ -18481,6 +18484,13 @@
           },
           "lastGame": {
             "$ref": "#/components/schemas/LastGame"
+          },
+          "playableByKind": {
+            "additionalProperties": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "object"
           },
           "playableCount": {
             "format": "int32",
@@ -31028,6 +31038,14 @@
           {
             "in": "query",
             "name": "classId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "gameType",
             "required": false,
             "schema": {
               "type": "string"
