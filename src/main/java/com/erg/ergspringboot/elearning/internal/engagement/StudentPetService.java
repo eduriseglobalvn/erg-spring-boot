@@ -102,7 +102,8 @@ public class StudentPetService {
         jdbc.update("insert into student_pet (tenant_id, student_id) values (:t, :s) on conflict do nothing", key);
         Stored stored = jdbc.query("select * " + ROW + " for update", key, rs -> {
             rs.next();
-            return new Stored(new State(rs.getInt("warmth"), PetEngine.need(rs.getString("egg_rarity")), instant(rs, "hatched_at"), rs.getInt("growth"), rs.getInt("seeds"),
+            return new Stored(new State(rs.getInt("warmth"), PetEngine.need(rs.getString("egg_rarity")), instant(rs, "hatched_at"),
+                    rs.getInt("growth"), rs.getInt("seeds"),
                     rs.getBoolean("sad"), rs.getInt("fullness"), rs.getInt("streak"), rs.getObject("streak_day", LocalDate.class)),
                     rs.getObject("hunger_day", LocalDate.class), rs.getInt("hungry_days"), rs.getString("species"), rs.getString("name"));
         });
@@ -373,7 +374,8 @@ public class StudentPetService {
         int weeklyDaysLeft = 8 - today.getDayOfWeek().getValue();
         StudentPetResponse pet = jdbc.query("select * " + ROW, key, rs -> {
             if (!rs.next()) return null;
-            State state = new State(rs.getInt("warmth"), PetEngine.need(rs.getString("egg_rarity")), instant(rs, "hatched_at"), rs.getInt("growth"), rs.getInt("seeds"), rs.getBoolean("sad"),
+            State state = new State(rs.getInt("warmth"), PetEngine.need(rs.getString("egg_rarity")), instant(rs, "hatched_at"),
+                    rs.getInt("growth"), rs.getInt("seeds"), rs.getBoolean("sad"),
                     rs.getInt("fullness"), rs.getInt("streak"), rs.getObject("streak_day", LocalDate.class));
             int stage = PetEngine.stage(state.growth());
             Instant leftAt = instant(rs, "left_at");
