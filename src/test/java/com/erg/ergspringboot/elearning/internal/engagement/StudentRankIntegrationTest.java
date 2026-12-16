@@ -417,10 +417,16 @@ class StudentRankIntegrationTest {
             attempt("s-b", "h" + k, 10, NOW.minusDays(3).plusMinutes(k));
         }
         entityManager.flush();
-        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(133);
+        // Streak coins (every 2nd day from 16/12/2026) depend on the run date and sit outside the daily cap.
+        int coins = wallets.myWallet(TENANT, "usr-s-b").coins(); // writes the ledger rows read below
+        Integer streakCoins = jdbc.queryForObject("""
+                select coalesce(sum(coins_delta), 0) from student_wallet_ledger
+                where tenant_id = ? and student_id = 's-b' and kind = 'STREAK'
+                """, Integer.class, TENANT);
+        assertThat(coins - streakCoins).isEqualTo(133);
         assertThat(jdbc.queryForObject("""
                 select max(total) from (select sum(coins_delta) as total from student_wallet_ledger
-                where tenant_id = ? and student_id = 's-b' group by day) d
+                where tenant_id = ? and student_id = 's-b' and kind <> 'STREAK' group by day) d
                 """, Integer.class, TENANT)).isEqualTo(100);
     }
 
