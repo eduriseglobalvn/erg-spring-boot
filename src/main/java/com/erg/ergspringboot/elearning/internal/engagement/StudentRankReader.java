@@ -327,6 +327,12 @@ public class StudentRankReader {
                 season(season), changes, moves);
     }
 
+    /** The signed-in student's own {@link #history}: every XP row, so they can check each one. */
+    @Transactional(readOnly = true)
+    public StudentRankHistoryResponse myHistory(String tenantId, String userId) {
+        return history(tenantId, requireStudent(tenantId, userId).studentId(), null);
+    }
+
     /**
      * XP the next hand-in of the assignment can still earn, by RankEngine's rules (the player shows it before the hand-in):
      * a first hand-in in full, a retry that beats the best its share of it ({@code counts} = first hand-in), times the tier's percent.

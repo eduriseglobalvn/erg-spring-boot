@@ -135,6 +135,8 @@ class StudentRankIntegrationTest {
         assertThat(jdbc.queryForList("select tier_key from student_frame where tenant_id = ? and student_id = 's-a' order by tier_key", String.class, TENANT))
                 .containsExactly("go");
 
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).usingRecursiveComparison().isEqualTo(rank.recentChanges());
+
         // Seen once; a recompute keeps the ids, so the move stays seen. Written LP is final: archiving m5 changes nothing.
         assertThat(reader.acknowledgeMove(TENANT, "usr-s-a", rank.pendingMove().id())).isTrue();
         assertThat(reader.acknowledgeMove(TENANT, "usr-s-b", rank.pendingMove().id())).isFalse();

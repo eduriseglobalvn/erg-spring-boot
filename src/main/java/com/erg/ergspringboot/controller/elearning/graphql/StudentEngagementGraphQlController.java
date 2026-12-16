@@ -26,6 +26,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankHistoryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
 import com.erg.ergspringboot.elearning.ElearningOperations;
@@ -311,6 +312,13 @@ public class StudentEngagementGraphQlController {
     public StudentRankResponse myRank(@Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
         return tiers.myRank(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "myRankHistory")
+    @ElearningDashboardRead
+    public StudentRankHistoryResponse myRankHistory(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.myRankHistory(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
     }
 
     @SchemaMapping(typeName = "ElearningQuery", field = "gradeRankBoard")
