@@ -37,7 +37,7 @@ final class RankEngine {
     /** Percent of the base XP a hand-in earns at each tier (owner, 16/12/2026): higher tiers earn more and need still more. */
     static final Map<String, Integer> TIER_PCT = Map.of("go", 100, "sat", 110, "dong", 120, "bac", 135, "vang", 150, "bk", 175, "kc", 200, "ct", 200);
     /** The rules of 16/12/2026 count for hand-ins from here on (owner: "chỉ từ nay về sau"); V239 moved the XP bars to the new divisions. */
-    static final Instant V2_START = LocalDate.of(2026, 12, 17).atStartOfDay(LeaderboardXp.ZONE).toInstant();
+    static final Instant V2_START = LocalDate.of(2026, 12, 15).atStartOfDay(LeaderboardXp.ZONE).toInstant();
 
     /** XP numbers of one rule set; {@code tiered}: the {@link #TIER_PCT} multiplier and the 80% / 70% retry steps. */
     record Rules(int accuracy, int speed, int onTime, int late, int rushed, int missed, boolean tiered) {
