@@ -18,6 +18,8 @@ type ElearningQuery {
   studentRankHistory(input: StudentRankHistoryInput!): StudentRankHistory!
   "The admin's rank resets and events (BUG-100); any leaderboard manager may read them"
   rankSettings(tenantId: String): RankSettings!
+  "Hỏi hệ thống: the viewer's own tickets, or (mine: false, support staff only) every ticket; the 100 latest"
+  supportTickets(mine: Boolean = true, tenantId: String): [SupportTicket!]!
   "Tier of the authenticated student; dates are yyyy-MM-dd strings"
   myTier(tenantId: String): MyTier!
   "LP rank of the student in the current season (semester)"

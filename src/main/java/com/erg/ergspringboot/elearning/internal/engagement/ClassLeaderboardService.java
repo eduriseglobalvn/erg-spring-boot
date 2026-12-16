@@ -215,12 +215,18 @@ public class ClassLeaderboardService {
     /** BUG-099: every XP gain, loss and tier move of one member of a class the manager may see. */
     @Transactional(readOnly = true)
     public StudentRankHistoryResponse studentRankHistory(Manager manager, String classId, String studentId) {
+        Member member = requireMember(manager, classId, studentId);
+        return ranks.history(manager.tenantId(), member.studentId(), member.fullName());
+    }
+
+    /** The member of a class the manager may open; {@code studentId} null checks the class only and returns null. */
+    Member requireMember(Manager manager, String classId, String studentId) {
         LeaderboardClassResponse target = requireClass(manager, classId);
-        Member member = jdbc.query(MEMBERS, Map.of("tenantId", manager.tenantId(), "classIds", List.of(target.id()), "selfId", ""), (rs, row) ->
+        if (studentId == null) return null;
+        return jdbc.query(MEMBERS, Map.of("tenantId", manager.tenantId(), "classIds", List.of(target.id()), "selfId", ""), (rs, row) ->
                 new Member(rs.getString("id"), rs.getString("full_name"), rs.getString("auth_user_id"), rs.getBoolean("leaderboard_hidden")))
                 .stream().filter(m -> m.studentId().equals(studentId)).findFirst()
                 .orElseThrow(() -> new ForbiddenException("The student is not a member of the class."));
-        return ranks.history(manager.tenantId(), member.studentId(), member.fullName());
     }
 
     @Transactional

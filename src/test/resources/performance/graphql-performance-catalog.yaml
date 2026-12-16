@@ -560,6 +560,22 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.supportTickets
+    owner: com.erg.ergspringboot.elearning.internal.engagement.SupportTicketGraphQlController.supportTickets
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 4
+    row-budget: 2000
+    payload-budget-bytes: 262144
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.saveRankReset
     owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.saveRankReset
     auth: tenant-and-permission
@@ -567,6 +583,54 @@ fields:
     risk: bounded-write
     statement-budget: 6
     row-budget: 10
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.createSupportTicket
+    owner: com.erg.ergspringboot.elearning.internal.engagement.SupportTicketGraphQlController.createSupportTicket
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 14
+    row-budget: 300
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.replySupportTicket
+    owner: com.erg.ergspringboot.elearning.internal.engagement.SupportTicketGraphQlController.replySupportTicket
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 12
+    row-budget: 300
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.setSupportTicketDone
+    owner: com.erg.ergspringboot.elearning.internal.engagement.SupportTicketGraphQlController.setSupportTicketDone
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 10
+    row-budget: 300
     payload-budget-bytes: 262144
     selection-scenario: bounded-mutation-input
     latency-budget-ms: 500
