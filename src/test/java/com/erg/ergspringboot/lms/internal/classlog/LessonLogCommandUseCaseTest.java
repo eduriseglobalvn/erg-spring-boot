@@ -74,6 +74,17 @@ class LessonLogCommandUseCaseTest {
     }
 
     @Test
+    void aLessonThatHasNotBegunCannotBeWritten() {
+        given(new Row(slot, null, new LessonLogPeriod("e1", DAY, 1, "6A6", "6A6", "s1", "Tin", null, 10, 10, null, List.of(),
+                null, "PENDING", false, false, 0, null)));
+
+        assertThat(codeOf(() -> useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, null, "x", null))).isEqualTo("PERIOD_NOT_HAPPENED");
+        assertThat(codeOf(() -> useCase.saveAttendanceAndLog("tn", "t1", "e1", "2026-11-09", 1, List.of(), 8, null, "x", null)))
+                .isEqualTo("PERIOD_NOT_HAPPENED");
+        verify(entries, never()).saveAndFlush(any());
+    }
+
+    @Test
     void aStaleExpectedVersionIsRefused() {
         given(row(null, 10, 10, 3, null));
 

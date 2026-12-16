@@ -19,7 +19,7 @@ public class LessonLogException extends ApiException {
     }
 
     public static LessonLogException periodNotHappened() {
-        return new LessonLogException(HttpStatus.CONFLICT, "PERIOD_NOT_HAPPENED", "No period of this week has taken place yet.");
+        return new LessonLogException(HttpStatus.CONFLICT, "PERIOD_NOT_HAPPENED", "This period has not started yet.");
     }
 
     public static LessonLogException notTeacherOfPeriod() {

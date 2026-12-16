@@ -201,10 +201,11 @@ class LessonLogIT extends TeachingScheduleITBase {
     }
 
     @Test
-    void aPeriodThatHasNotBegunTakesALogButNoAttendance() {
+    void aPeriodThatHasNotBegunTakesNeitherLogNorAttendance() {
         setUp();
 
-        assertThat(commands.update(tenant, teacher, friday, "2026-11-13", 1, 8, null, "x", null).comment()).isEqualTo("x");
+        assertThat(codeOf(() -> commands.update(tenant, teacher, friday, "2026-11-13", 1, 8, null, "x", null)))
+                .isEqualTo("PERIOD_NOT_HAPPENED");
         assertThat(codeOf(() -> commands.saveAttendanceAndLog(tenant, teacher, friday, "2026-11-13", 1,
                 List.of(new AttendanceMark("student-1", "ABSENT")), 8, null, "x", null)))
                 .isEqualTo("PERIOD_NOT_HAPPENED");
