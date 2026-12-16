@@ -21,6 +21,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -84,7 +86,9 @@ public class LessonLogQueryUseCase {
         List<LessonLogReader.Row> rows = reader.rows(tenantId,
                 schedule.teacherSlots(tenantId, teacherUserId, monday, monday.plusDays(6)), clock.instant());
         String schoolId = rows.isEmpty() ? null : rows.get(0).slot().schoolId();
-        return reader.week(monday, LessonLogReader.weekNo(reader.yearStart(tenantId, schoolId, monday), monday), rows, session, status);
+        Set<String> schools = rows.stream().map(r -> r.slot().schoolId()).filter(Objects::nonNull).collect(Collectors.toSet());
+        return reader.week(monday, LessonLogReader.weekNo(reader.yearStart(tenantId, schoolId, monday), monday), rows, session, status,
+                reader.daysOff(tenantId, schools, monday, monday.plusDays(6)));
     }
 
     /** The class's whole week, whoever teaches it; the caller has checked the class scope. */
@@ -93,7 +97,9 @@ public class LessonLogQueryUseCase {
         LocalDate monday = monday(weekStart);
         List<LessonLogReader.Row> rows = reader.rows(tenantId,
                 schedule.classSlots(tenantId, classId, monday, monday.plusDays(6)), clock.instant());
-        return reader.week(monday, weekNo(tenantId, schoolOf(tenantId, classId), weekStart), rows, null, null);
+        String schoolId = schoolOf(tenantId, classId);
+        return reader.week(monday, weekNo(tenantId, schoolId, weekStart), rows, null, null,
+                reader.daysOff(tenantId, schoolId == null ? Set.of() : Set.of(schoolId), monday, monday.plusDays(6)));
     }
 
     /** The class's periods of the school year holding {@code date}, of one subject when {@code subjectId} is set; the caller has checked the class scope. */

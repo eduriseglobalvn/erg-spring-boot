@@ -122,7 +122,7 @@ public class TimesheetService {
     int standardDays(String tenantId, String schoolId, YearMonth month) {
         List<TkShift> shifts = context.shiftsOf(tenantId, schoolId);
         return (int) month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1))
-                .filter(d -> WorkContextResolver.shiftOn(shifts, d).isPresent()).count();
+                .filter(d -> WorkContextResolver.standardShiftOn(shifts, d).isPresent()).count();
     }
 
     static String code(TkDay day) {
