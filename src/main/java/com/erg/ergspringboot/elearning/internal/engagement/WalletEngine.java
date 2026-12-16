@@ -1,5 +1,7 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Map;
 
 /**
@@ -18,7 +20,9 @@ final class WalletEngine {
     static final int EARLY = 3;
     static final int DAILY_CAP = 100;
     /** Streak length -> coins; -> gems. Given each time a streak reaches the length. */
-    static final Map<Integer, Integer> STREAK_COINS = Map.of(3, 10);
+    static final Map<Integer, Integer> STREAK_COINS = Map.of(2, 10);
+    /** Owner 16/12/2026: the coin streak moved from 3 days to 2; a streak row before this keeps the old rule (paid already). */
+    static final Instant STREAK_COINS_FROM = OffsetDateTime.parse("2026-12-16T00:00:00+07:00").toInstant();
     static final Map<Integer, Integer> STREAK_GEMS = Map.of(7, 1);
     /** The one food on sale: FOOD_COINS for PetEngine.FEED_FULLNESS, like a seed. shortcut: one item until the owner prices the others. */
     static final String FOOD = "food";
