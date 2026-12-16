@@ -329,28 +329,33 @@ public class StudentRankReader {
 
     /**
      * XP the next hand-in of the assignment can still earn, by RankEngine's rules (the player shows it before the hand-in):
-     * a first hand-in in full, a retry that beats the best 90% of it ({@code counts} = first hand-in).
+     * a first hand-in in full, a retry that beats the best its share of it ({@code counts} = first hand-in), times the tier's percent.
      */
     @Transactional(readOnly = true)
     public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId);
-        record Facts(OffsetDateTime dueAt, Integer limit, boolean handedIn) { }
+        record Facts(OffsetDateTime dueAt, Integer limit, int handIns) { }
         Facts facts = jdbc.query("""
                 select a.due_at, a.max_duration_minutes,
-                       exists (select 1 from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
-                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as handed_in
+                       (select count(*) from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
+                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as hand_ins
                 from lms_assignments a where a.tenant_id = :t and a.id = :a
                 """, params, rs -> rs.next() ? new Facts(rs.getObject("due_at", OffsetDateTime.class),
-                (Integer) rs.getObject("max_duration_minutes"), rs.getBoolean("handed_in")) : null);
+                (Integer) rs.getObject("max_duration_minutes"), rs.getInt("hand_ins")) : null);
         if (facts == null) throw new ResourceNotFoundException("Assignment was not found.");
         boolean late = facts.dueAt() != null && Instant.now().isAfter(facts.dueAt().toInstant());
-        int deadlineXp = late ? RankEngine.LATE : RankEngine.ON_TIME;
-        int full = RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + deadlineXp;
-        return new AssignmentXpPreviewResponse(!facts.handedIn(), RankEngine.ACCURACY_XP, RankEngine.SPEED_XP,
+        RankEngine.Rules rules = RankEngine.Rules.at(Instant.now());
+        int deadlineXp = late ? rules.late() : rules.onTime();
+        int run = facts.handIns() + 1;
+        Season season = seasons.at(tenantId, Instant.now());
+        int tierPct = rules.tierPct(currentState(params.addValue("k", season.key()), season).tier());
+        int gained = RankEngine.retryXp(rules, rules.accuracy() + rules.speed() + (run > 1 || !late ? deadlineXp : 0), run);
+        int max = (int) Math.round(gained * tierPct / 100.0) + (run == 1 && late ? deadlineXp : 0);
+        return new AssignmentXpPreviewResponse(run == 1, rules.accuracy(), rules.speed(),
                 (int) Math.round(RankEngine.SPEED_MIN_ACCURACY * 100), facts.limit(), (int) RankEngine.EXPECTED_PER_QUESTION.toSeconds(),
                 deadlineXp, facts.dueAt() == null ? null : facts.dueAt().atZoneSameInstant(LeaderboardXp.ZONE).toOffsetDateTime().toString(),
-                facts.handedIn() ? RankEngine.retryXp(full) : full);
+                max, rules.retryPct(run), tierPct);
     }
 
     /** The viewer's ledger rows of one assignment this season (SUBMIT, MISSED, REDO), newest first: the result screen's XP breakdown. */
@@ -426,7 +431,8 @@ public class StudentRankReader {
     static final int HISTORY_LIMIT = 3000;
 
     private static final String ALL_CHANGES = """
-            select c.id, c.delta, c.reasons, c.assignment_id, coalesce(a.title, pq.title) as title, c.at, c.lp_after, c.tier_key, c.division
+            select c.id, c.delta, c.reasons, c.assignment_id, coalesce(a.title, pq.title) as title, c.at, c.lp_after, c.tier_key, c.division,
+                   c.kind, c.from_tier, c.run_no, c.correct_count, c.question_count
             from student_rank_lp_change c
             left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
             -- A PRACTICE row keeps the attempt id in assignment_id: its title is the quiz's.
@@ -441,10 +447,14 @@ public class StudentRankReader {
     }
 
     private static RankLpChangeResponse change(ResultSet rs, int row) throws SQLException {
+        RankEngine.Rules rules = RankEngine.Rules.at(rs.getObject("at", OffsetDateTime.class).toInstant());
+        Integer run = (Integer) rs.getObject("run_no");
+        String fromTier = rs.getString("from_tier");
         return new RankLpChangeResponse(rs.getString("id"), rs.getInt("delta"),
                 RankEngine.parseReasons(rs.getString("reasons")).stream().map(r -> new RankLpReasonResponse(r.reason(), r.delta())).toList(),
                 rs.getString("assignment_id"), rs.getString("title"), time(rs, "at"), rs.getInt("lp_after"), rs.getString("tier_key"),
-                (Integer) rs.getObject("division"));
+                (Integer) rs.getObject("division"), rs.getString("kind"), run, (Integer) rs.getObject("correct_count"),
+                (Integer) rs.getObject("question_count"), run == null ? null : rules.retryPct(run), fromTier == null ? null : rules.tierPct(fromTier));
     }
 
     /** The newest move of the season after the last acknowledged one. */
