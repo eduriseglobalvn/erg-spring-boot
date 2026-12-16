@@ -204,7 +204,25 @@ class LessonLogReader {
         return new LocalDate[] {start, end};
     }
 
-    LessonLogWeek week(LocalDate weekStart, int weekNo, List<Row> rows, String session, String status) {
+    /** Days off of the tenant and of {@code schoolIds} between the two days; a school's own day wins over the tenant-wide one. */
+    Map<LocalDate, LessonLogDtos.DayOff> daysOff(String tenantId, Collection<String> schoolIds, LocalDate from, LocalDate to) {
+        List<Object> args = new ArrayList<>(List.of(tenantId, from, to));
+        String schools = "";
+        if (!schoolIds.isEmpty()) {
+            schools = " or school_id in (" + String.join(",", Collections.nCopies(schoolIds.size(), "?")) + ")";
+            args.addAll(schoolIds);
+        }
+        Map<LocalDate, LessonLogDtos.DayOff> result = new HashMap<>();
+        jdbc.query("select holiday_date, name, teaching_action from tk_holidays where tenant_id = ?"
+                        + " and holiday_date between ? and ? and (school_id is null" + schools + ")"
+                        + " order by holiday_date, school_id nulls first",
+                rs -> { result.put(rs.getObject(1, LocalDate.class),
+                        new LessonLogDtos.DayOff(rs.getString(2), rs.getString(3))); }, args.toArray());
+        return result;
+    }
+
+    LessonLogWeek week(LocalDate weekStart, int weekNo, List<Row> rows, String session, String status,
+                       Map<LocalDate, LessonLogDtos.DayOff> daysOff) {
         List<LessonLogPeriod> all = rows.stream().map(Row::period).toList();
         Map<LocalDate, String> sessions = new HashMap<>();
         rows.forEach(r -> sessions.putIfAbsent(r.slot().date(), r.slot().session()));
@@ -213,11 +231,13 @@ class LessonLogReader {
             LocalDate date = weekStart.plusDays(d);
             boolean hasAny = all.stream().anyMatch(p -> p.date().equals(date));
             boolean weekend = date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY;
-            if (weekend && !hasAny) continue;
+            if (weekend && !hasAny && !daysOff.containsKey(date)) continue;
             List<LessonLogPeriod> periods = all.stream().filter(p -> p.date().equals(date))
                     .filter(p -> session == null || session.equalsIgnoreCase(sessions.get(date)))
                     .filter(p -> status == null || status.equals(p.status())).toList();
-            days.add(new LessonLogDay(date, sessions.get(date), periods));
+            LessonLogDtos.DayOff off = daysOff.get(date);
+            days.add(new LessonLogDay(date, sessions.get(date), periods,
+                    off == null ? null : off.name(), off == null ? null : off.teachingAction()));
         }
         return new LessonLogWeek(weekStart, weekStart.plusDays(6), weekNo,
                 days, stats(all), lagChip(all));

@@ -14,7 +14,10 @@ public final class LessonLogDtos {
     /** Every period of one class in one school year, for the attendance totals of a term or the year. */
     public record LessonLogClassYear(LocalDate from, LocalDate to, List<LessonLogPeriod> periods) {}
 
-    public record LessonLogDay(LocalDate date, String session, List<LessonLogPeriod> periods) {}
+    /** {@code holiday} is the day off set by the admin (null on a school day); {@code holidayAction} is KEEP or CANCEL. */
+    public record LessonLogDay(LocalDate date, String session, List<LessonLogPeriod> periods, String holiday, String holidayAction) {}
+
+    record DayOff(String name, String teachingAction) {}
 
     public record LessonLogPeriod(String eventId, LocalDate date, int periodNo, String classId, String className,
                                   String subjectId, String subjectName, String teacherName, int ppctPeriod, int actualPeriod, String lessonTitle,

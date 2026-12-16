@@ -53,10 +53,12 @@ public class WorkContextResolver {
     private final TkRequestRepository requests;
     private final SaturdayModeResolver saturdays;
     private final SchoolSetupCache setups;
+    private final TeacherPeriodReader periods;
 
     WorkContextResolver(UserAccessScopeRepository scopes, UserRoleAssignmentRepository assignments, TkShiftRepository shifts, TkSiteRepository sites,
             TkRemoteRuleRepository remoteRules, TkPeriodLockRepository locks,
-            TkRequestRepository requests, SaturdayModeResolver saturdays, SchoolSetupCache setups) {
+            TkRequestRepository requests, SaturdayModeResolver saturdays, SchoolSetupCache setups,
+            TeacherPeriodReader periods) {
         this.scopes = scopes;
         this.assignments = assignments;
         this.shifts = shifts;
@@ -66,6 +68,7 @@ public class WorkContextResolver {
         this.requests = requests;
         this.saturdays = saturdays;
         this.setups = setups;
+        this.periods = periods;
     }
 
     /**
@@ -86,7 +89,9 @@ public class WorkContextResolver {
                 return Optional.of(school);
             }
         }
-        return Optional.empty();
+        // teachers provisioned with a tenant-wide role only: the school they teach at in the timetable
+        return Optional.ofNullable(teachingSchools(tenantId, List.of(userId),
+                school -> setups.get(tenantId, school).configured()).get(userId));
     }
 
     /** {@link #schoolOf} for many people in a few queries (daily close); people without a school are left out. */
@@ -107,7 +112,26 @@ public class WorkContextResolver {
                 schools.putIfAbsent(assignment.getUserId(), assignment.getScopeId());
             }
         }
+        List<String> missing = userIds.stream().filter(user -> !schools.containsKey(user)).distinct().toList();
+        if (!missing.isEmpty()) teachingSchools(tenantId, missing, configured::contains).forEach(schools::putIfAbsent);
         return schools;
+    }
+
+    /**
+     * For people with no school-level scope: the configured school where they hold the most published periods in the
+     * two months around today. Empty for a person who teaches nowhere, or when the calendar read failed.
+     */
+    private Map<String, String> teachingSchools(String tenantId, Collection<String> userIds,
+            java.util.function.Predicate<String> configured) {
+        LocalDate today = LocalDate.now(ZONE);
+        Map<String, String> result = new HashMap<>();
+        periods.readMany(tenantId, userIds, today.minusDays(31), today.plusDays(31)).orElse(Map.of())
+                .forEach((user, list) -> list.stream().map(com.erg.ergspringboot.calendar.TeacherPeriod::schoolId)
+                        .filter(school -> school != null && configured.test(school))
+                        .collect(java.util.stream.Collectors.groupingBy(school -> school, java.util.stream.Collectors.counting()))
+                        .entrySet().stream().max(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey(Comparator.reverseOrder())))
+                        .ifPresent(best -> result.put(user, best.getKey())));
+        return result;
     }
 
     public Optional<TkShift> shiftFor(String tenantId, String schoolId, LocalDate date) {
@@ -130,9 +154,24 @@ public class WorkContextResolver {
                 && Arrays.asList(shift.getWeekdays()).contains(weekday)).findFirst();
     }
 
+    /**
+     * The shift that sets the month's standard workload (công chuẩn) on {@code date}: as {@link #shiftOn}, but a shift
+     * created during a month already counts from that month's 1st, so the first month is not cut short.
+     */
+    public static Optional<TkShift> standardShiftOn(List<TkShift> schoolShifts, LocalDate date) {
+        int weekday = date.getDayOfWeek().getValue();
+        LocalDate monthEnd = date.withDayOfMonth(date.lengthOfMonth());
+        return schoolShifts.stream().filter(shift -> inEffect(shift, date, monthEnd)
+                && Arrays.asList(shift.getWeekdays()).contains(weekday)).findFirst();
+    }
+
     static boolean inEffect(TkShift shift, LocalDate date) {
+        return inEffect(shift, date, date);
+    }
+
+    private static boolean inEffect(TkShift shift, LocalDate date, LocalDate createdBy) {
         boolean started = shift.getCreatedAt() == null
-                || !shift.getCreatedAt().atZoneSameInstant(ZONE).toLocalDate().isAfter(date);
+                || !shift.getCreatedAt().atZoneSameInstant(ZONE).toLocalDate().isAfter(createdBy);
         boolean retired = shift.getDeactivatedAt() != null
                 && !date.isBefore(LocalDate.ofInstant(shift.getDeactivatedAt(), ZONE));
         return started && !retired;

@@ -168,7 +168,7 @@ public class SelfViewService {
         List<TkShift> schoolShifts = context.shiftsOf(tenantId, schoolId);
         BigDecimal total = BigDecimal.ZERO;
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
-            Optional<TkShift> shift = WorkContextResolver.shiftOn(schoolShifts, d);
+            Optional<TkShift> shift = WorkContextResolver.standardShiftOn(schoolShifts, d);
             if (shift.isPresent()) total = total.add(shift.get().getWorkUnits());
         }
         return total;
