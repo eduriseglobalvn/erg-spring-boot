@@ -117,7 +117,7 @@ public class SupportTicketService {
         return require(actor, ticket.id());
     }
 
-    /** The class must be one the teacher may open, the student its member and the assignment given to that class. */
+    /** The class must be one the teacher may open, the student its member and the assignment given to that class or that student. */
     private void requireContext(Actor actor, String classId, String studentId, String assignmentId) {
         if (classId == null) {
             if (studentId != null || assignmentId != null) throw new BadRequestException("classId is required with a student or an assignment.");
@@ -126,8 +126,11 @@ public class SupportTicketService {
         classes.requireMember(new ClassLeaderboardService.Manager(actor.tenantId(), actor.userId(), actor.tenantWide()), classId, studentId);
         if (assignmentId == null) return;
         Integer found = jdbc.queryForObject("""
-                select count(*) from lms_assignments where tenant_id = :tenantId and id = :assignmentId and academic_class_id = :classId
-                """, params(actor).addValue("assignmentId", assignmentId).addValue("classId", classId), Integer.class);
+                select count(*) from lms_assignments a where a.tenant_id = :tenantId and a.id = :assignmentId
+                  -- a student who changed class keeps the XP of the old class's assignments
+                  and (a.academic_class_id = :classId or exists (select 1 from student_rank_lp_change c
+                       where c.tenant_id = a.tenant_id and c.assignment_id = a.id and c.student_id = :studentId))
+                """, params(actor).addValue("assignmentId", assignmentId).addValue("classId", classId).addValue("studentId", studentId), Integer.class);
         if (found == null || found == 0) throw new BadRequestException("The assignment does not belong to the class.");
     }
 
