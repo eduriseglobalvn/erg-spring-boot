@@ -19,11 +19,12 @@ public final class LessonLogDtos {
 
     record DayOff(String name, String teachingAction) {}
 
+    /** {@code started}: the lesson (the first period of its block) has begun, so the log can be written. */
     public record LessonLogPeriod(String eventId, LocalDate date, int periodNo, String classId, String className,
                                   String subjectId, String subjectName, String teacherName, int ppctPeriod, int actualPeriod, String lessonTitle,
                                   List<LessonLogAbsentee> absentees, String comment, String status, boolean late,
                                   boolean happened, int version, Integer curriculumPeriodCount,
-                                  List<Integer> extraPeriods, boolean backfilled) {
+                                  List<Integer> extraPeriods, boolean backfilled, boolean started) {
 
         /** Before a period could cover several lessons: one lesson, entered on time. */
         public LessonLogPeriod(String eventId, LocalDate date, int periodNo, String classId, String className,
@@ -31,7 +32,7 @@ public final class LessonLogDtos {
                                List<LessonLogAbsentee> absentees, String comment, String status, boolean late,
                                boolean happened, int version, Integer curriculumPeriodCount) {
             this(eventId, date, periodNo, classId, className, subjectId, subjectName, teacherName, ppctPeriod, actualPeriod, lessonTitle,
-                    absentees, comment, status, late, happened, version, curriculumPeriodCount, List.of(), false);
+                    absentees, comment, status, late, happened, version, curriculumPeriodCount, List.of(), false, happened);
         }
 
         /** The furthest KCT period this period reached (several lessons may be taught in one period). */

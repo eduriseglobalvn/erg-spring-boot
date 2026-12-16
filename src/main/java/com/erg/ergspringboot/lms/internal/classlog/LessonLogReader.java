@@ -110,7 +110,7 @@ class LessonLogReader {
                         entry == null ? null : entry.getComment(), entry == null ? "PENDING" : entry.getStatus(),
                         entry != null && entry.isLate(), happened(slot, periodNo, now),
                         entry == null ? 0 : entry.getVersion().intValue(), kctSize, extra,
-                        backfilled.contains(slot.eventId()))));
+                        backfilled.contains(slot.eventId()), started(slot, slot.periodStart(), now))));
             }
         }
         result.sort(Comparator.comparing((Row r) -> r.period().date()).thenComparingInt(r -> r.period().periodNo())
@@ -145,7 +145,8 @@ class LessonLogReader {
         return new LessonLogPeriod(p.eventId(), p.date(), p.periodNo(), p.classId(), p.className(), p.subjectId(), p.subjectName(),
                 p.teacherName(), p.ppctPeriod(), entry.getActualPeriod(), title, absent,
                 entry.getComment(), entry.getStatus(), entry.isLate(), p.happened(),
-                entry.getVersion() == null ? 0 : entry.getVersion().intValue(), p.curriculumPeriodCount(), extra, p.backfilled());
+                entry.getVersion() == null ? 0 : entry.getVersion().intValue(), p.curriculumPeriodCount(), extra, p.backfilled(),
+                p.started());
     }
 
     /** "11,12" to [11, 12]; null or blank is no further lesson. */
