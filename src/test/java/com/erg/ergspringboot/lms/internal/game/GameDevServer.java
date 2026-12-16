@@ -23,10 +23,10 @@ import java.util.UUID;
 import org.mockito.Mockito;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebServerAutoConfiguration;
 import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,12 +42,13 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Trial server for game screens: the real engine, room manager and {@code /ws} hub with one room that opens again
- * when it is over, and no database, Redis or login. Never part of the application: it lives in the test sources.
+ * when it is over, and no database, Redis or login. Never part of the application: it lives in the test sources, and
+ * {@code @TestConfiguration} keeps the component scan of integration tests away from it.
  *
  * <p>Room {@code trial-<TYPE>~<name>}, e.g. {@code /student/games/trial-CLIMB~An} and {@code /teacher/games/trial-CLIMB~host}:
  * the name {@code host} is the teacher, any other name a student.
  */
-@Configuration
+@TestConfiguration
 @EnableWebMvc
 @EnableWebSocket
 @ImportAutoConfiguration({TomcatServletWebServerAutoConfiguration.class, DispatcherServletAutoConfiguration.class})

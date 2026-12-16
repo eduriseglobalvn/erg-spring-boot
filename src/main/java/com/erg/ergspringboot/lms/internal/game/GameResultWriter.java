@@ -121,7 +121,8 @@ public class GameResultWriter {
                 order by r.created_at desc limit ?
                 """, (rs, n) -> new RoomRow(rs.getString("id"), rs.getString("game_type"), rs.getString("join_code"),
                         rs.getString("status"), rs.getString("class_id"), rs.getString("quiz_version_id"),
-                        rs.getString("quiz_title"), rs.getInt("duration_minutes"), rs.getInt("question_count"), rs.getString("rules_json"), rs.getString("mode"),
+                        rs.getString("quiz_title"), rs.getInt("duration_minutes"), rs.getInt("question_count"),
+                        rs.getString("rules_json"), rs.getString("mode"),
                         rs.getTimestamp("created_at").getTime(),
                         rs.getTimestamp("started_at") == null ? 0 : rs.getTimestamp("started_at").getTime(),
                         rs.getTimestamp("ended_at") == null ? 0 : rs.getTimestamp("ended_at").getTime(),
