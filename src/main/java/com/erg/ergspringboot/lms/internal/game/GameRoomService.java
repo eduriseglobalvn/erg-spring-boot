@@ -97,9 +97,8 @@ public class GameRoomService {
     // ---- create ---------------------------------------------------------------------------------------------
 
     public RoomSummary create(UserAccessContext access, CreateGameRoomRequest request) {
-        if (request == null || !GameModel.GAME_TYPE_HACK.equals(request.gameType())) {
-            throw new BadRequestException("gameType must be HACK");
-        }
+        GameDefinition game = request == null ? null : GameDefinition.of(request.gameType());
+        if (game == null) throw new BadRequestException("Unknown gameType");
         int minutes = request.durationMinutes() == null ? 0 : request.durationMinutes();
         if (minutes < 5 || minutes > 30) throw new BadRequestException("durationMinutes must be between 5 and 30");
         if (request.quizVersionId() == null || request.quizVersionId().isBlank()) {
@@ -119,6 +118,8 @@ public class GameRoomService {
         Room room = new Room();
         room.id = UUID.randomUUID().toString();
         room.tenantId = access.tenantId();
+        room.gameType = game.type();
+        if (game.options() != null) game.options().forEach((name, allowed) -> room.options.put(name, allowed.get(0)));
         room.quizId = version.getQuizId();
         room.quizVersionId = version.getId();
         room.questionSet = questionSet;
@@ -131,6 +132,7 @@ public class GameRoomService {
         room.rules = rules(request.rules());
         room.createdAt = System.currentTimeMillis();
         room.questions = loadQuestions(access.tenantId(), version);
+        room.questions.removeIf(q -> !game.plays(q.kind));
         if (room.questions.isEmpty()) throw new BadRequestException("The quiz has no playable questions");
         if (questionSet.equals("CLASS_WRONG")) {
             Set<String> wrong = new java.util.HashSet<>(jdbc.queryForList("""
@@ -281,7 +283,7 @@ public class GameRoomService {
         for (var row : rows) {
             byId.computeIfAbsent(row.id(), id -> new RoomSummary(row.id(), row.gameType(), row.code(), row.status(),
                     row.classId(), classNames.get(row.classId()), row.quizId(), row.quizVersionId(), row.quizTitle(),
-                    row.questionSet(), row.durationMinutes(), parseRules(row.rulesJson()), row.playerCount(),
+                    row.questionSet(), row.durationMinutes(), parseRules(row.rulesJson()), row.mode(), row.playerCount(),
                     row.questionCount(), row.accuracy(), iso(row.createdAt()), iso(row.startedAt()),
                     iso(row.endedAt())));
         }
@@ -307,7 +309,7 @@ public class GameRoomService {
             wrong += s[1];
         }
         return new RoomSummary(room.id, room.gameType, room.code, room.status.name(), room.classId, room.className,
-                room.quizId, room.quizVersionId, room.quizTitle, room.questionSet, room.durationMinutes, room.rules,
+                room.quizId, room.quizVersionId, room.quizTitle, room.questionSet, room.durationMinutes, room.rules, room.mode,
                 room.players.size(), room.questions.size(), answered == 0 ? null : (double) (answered - wrong) / answered,
                 iso(room.createdAt), iso(room.startedAt), iso(room.endedAt));
     }

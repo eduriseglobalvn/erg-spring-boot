@@ -20,12 +20,13 @@ public final class GameDtos {
 
     public record RoomSummary(String id, String gameType, String code, String status, String classId, String className,
                               String quizId, String quizVersionId, String quizTitle, String questionSet,
-                              int durationMinutes, Rules rules, int playerCount, int questionCount, Double accuracy,
+                              int durationMinutes, Rules rules, String mode, int playerCount, int questionCount, Double accuracy,
                               String createdAt, String startedAt, String endedAt) { }
 
     public record SourceItem(String quizVersionId, String quizId, String title, int versionNumber, String publishedAt,
                              int questionCount, int playableCount, int filteredCount,
-                             Map<String, Integer> filteredByKind, Integer classSize, Integer classWrongCount,
+                             Map<String, Integer> filteredByKind, Map<String, Integer> playableByKind,
+                             Integer classSize, Integer classWrongCount,
                              LastGame lastGame) { }
 
     /** Latest ended room of the caller for a quiz (any version). */

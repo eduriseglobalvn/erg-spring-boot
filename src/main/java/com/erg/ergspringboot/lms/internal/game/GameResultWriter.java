@@ -72,22 +72,22 @@ public class GameResultWriter {
             jdbc.update("""
                     insert into game_room (id, tenant_id, game_type, join_code, quiz_version_id, class_id, host_user_id,
                         status, duration_minutes, question_count, rules_json, created_at, started_at, ended_at,
-                        question_set)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
+                        question_set, mode)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?)
                     on conflict (id) do nothing
                     """,
                     room.id, room.tenantId, room.gameType, room.code, room.quizVersionId, room.classId,
                     room.hostUserId, room.status == Status.CANCELLED ? "CANCELLED" : "ENDED", room.durationMinutes,
                     room.questions.size(), mapper.writeValueAsString(room.rules), ts(room.createdAt),
                     room.startedAt == 0 ? null : ts(room.startedAt), ts(room.endedAt),
-                    room.questionSet);
+                    room.questionSet, room.mode);
             List<Player> ranked = GameViews.ranking(room);
             List<Object[]> players = new ArrayList<>();
             List<Object[]> answers = new ArrayList<>();
             for (int i = 0; i < ranked.size(); i++) {
                 Player p = ranked.get(i);
                 players.add(new Object[] {room.id, p.userId, p.displayName, p.stars, p.coins, i + 1, p.correct,
-                        p.answered, p.longestStreak});
+                        p.answered, p.longestStreak, p.total(), p.team == 0 ? null : p.team});
                 for (AnswerRecord a : p.log) {
                     answers.add(new Object[] {room.id, p.userId, a.questionId(), a.attemptNo(), "play", a.correct(),
                             a.answeredMs()});
@@ -95,8 +95,8 @@ public class GameResultWriter {
             }
             jdbc.batchUpdate("""
                     insert into game_player (room_id, user_id, display_name, stars, coins, rank, correct_count,
-                        answered_count, longest_streak)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing
+                        answered_count, longest_streak, score, team_no)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing
                     """, players);
             jdbc.batchUpdate("""
                     insert into game_answer (room_id, user_id, question_id, attempt_no, context, correct, answered_ms)
@@ -110,7 +110,7 @@ public class GameResultWriter {
         return jdbc.query("""
                 select r.id, r.game_type, r.join_code, r.status, r.class_id, r.quiz_version_id, r.question_set,
                        v.quiz_id, q.title as quiz_title, r.duration_minutes,
-                       r.question_count, r.rules_json::text as rules_json, r.created_at, r.started_at, r.ended_at,
+                       r.question_count, r.rules_json::text as rules_json, r.mode, r.created_at, r.started_at, r.ended_at,
                        (select count(*) from game_player p where p.room_id = r.id) as player_count,
                        (select (count(*) filter (where a.correct))::float8 / nullif(count(*), 0)
                           from game_answer a where a.room_id = r.id and a.context = 'play') as accuracy
@@ -121,7 +121,7 @@ public class GameResultWriter {
                 order by r.created_at desc limit ?
                 """, (rs, n) -> new RoomRow(rs.getString("id"), rs.getString("game_type"), rs.getString("join_code"),
                         rs.getString("status"), rs.getString("class_id"), rs.getString("quiz_version_id"),
-                        rs.getString("quiz_title"), rs.getInt("duration_minutes"), rs.getInt("question_count"), rs.getString("rules_json"),
+                        rs.getString("quiz_title"), rs.getInt("duration_minutes"), rs.getInt("question_count"), rs.getString("rules_json"), rs.getString("mode"),
                         rs.getTimestamp("created_at").getTime(),
                         rs.getTimestamp("started_at") == null ? 0 : rs.getTimestamp("started_at").getTime(),
                         rs.getTimestamp("ended_at") == null ? 0 : rs.getTimestamp("ended_at").getTime(),
@@ -131,7 +131,7 @@ public class GameResultWriter {
 
     /** One persisted room as read back for the history list. */
     public record RoomRow(String id, String gameType, String code, String status, String classId, String quizVersionId,
-                          String quizTitle, int durationMinutes, int questionCount, String rulesJson, long createdAt, long startedAt,
+                          String quizTitle, int durationMinutes, int questionCount, String rulesJson, String mode, long createdAt, long startedAt,
                           long endedAt, int playerCount, String quizId, String questionSet,
                           Double accuracy) { }
 

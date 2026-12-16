@@ -20,7 +20,7 @@ public final class GameModel {
 
     public enum Status { LOBBY, COUNTDOWN, RUNNING, PAUSED, ENDING, ENDED, CANCELLED }
 
-    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, LOOT_PICK, LOOT_RESULT, DONE_WAITING, ENDED }
+    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, LOOT_PICK, LOOT_RESULT, DONE_WAITING, PLAYING, ENDED }
 
     public record Rules(boolean allowHack, boolean emergencyPatch, boolean showLeaderboard, boolean showSolution,
                         boolean allowLateJoin, String questionOrder) { }
@@ -36,6 +36,16 @@ public final class GameModel {
     public record Out(Conn conn, String json) { }
 
     public record AnswerRecord(String questionId, int attemptNo, boolean correct, int answeredMs) { }
+
+    /** A set of questions the client asked for; stays on the player, closed, until the next one opens. */
+    public static class Round {
+        /** Counts the rounds of this player, so a client that lost messages can tell an old round from a new one. */
+        public int no;
+        public String kind;
+        public int total;
+        public List<Boolean> marks = new ArrayList<>();
+        public boolean open;
+    }
 
     /** A playable question: {@code payload} is what clients get; answer key and solutions never leave the server early. */
     public static class Question {
@@ -71,9 +81,23 @@ public final class GameModel {
         public long questionShownAt;
         public Map<String, Object> lastResult;
         public List<AnswerRecord> log = new ArrayList<>();
+        public Round round;
+        /** Progress as the client reports it: now, and the best so far, which is the score. */
+        public int value;
+        public int score;
+        public int stage;
+        /** Shown to the host as reported: lives left and what the player is doing. */
+        public int lives;
+        public String activity = "";
+        public double progressBudget;
+        public long progressAt;
+        /** Group number from 1; 0 without a group. */
+        public int team;
+        public transient long relayWindow;
+        public transient int relayed;
 
         public int total() {
-            return stars + coins;
+            return stars + coins + score;
         }
     }
 
@@ -92,6 +116,12 @@ public final class GameModel {
         public String hostUserId;
         public Status status = Status.LOBBY;
         public Rules rules;
+        public String mode = GameDefinition.SOLO;
+        /** Players per group; 0 when everybody plays alone. */
+        public int groupSize;
+        public Map<String, String> options = new LinkedHashMap<>();
+        /** The host arranged the groups by hand: newcomers are added, nobody is moved any more. */
+        public boolean teamsFixed;
         public int durationMinutes;
         public long createdAt;
         public long startedAt;
@@ -99,6 +129,9 @@ public final class GameModel {
         public long countdownEndsAt;
         public long endsAt;
         public long pausedRemainingMs;
+        public long pausedAt;
+        /** Zero of the clock that moves things in the game: the start, pushed back by every pause. */
+        public long clockZero;
         public long seq;
         public List<Question> questions = new ArrayList<>();
         /** userId to display name of the class at creation time; only these users may join. */
@@ -115,11 +148,18 @@ public final class GameModel {
         public transient boolean lobbyDirty;
         public transient boolean boardDirty;
         public transient boolean stateDirty;
+        public transient boolean playersDirty;
+        public transient boolean teamsDirty;
+        public transient long lastPlayersAt;
         public transient long lastBoardAt;
         public transient long lastStatsAt;
         public transient long lastFeedAt;
         public transient long lastSnapshotAt;
         public transient boolean persisted;
+
+        public GameDefinition definition() {
+            return GameDefinition.of(gameType);
+        }
 
         public boolean open() {
             return status != Status.ENDED && status != Status.CANCELLED;

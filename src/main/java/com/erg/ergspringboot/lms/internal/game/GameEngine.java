@@ -7,6 +7,7 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Loot;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
+import com.erg.ergspringboot.lms.internal.game.GameModel.Round;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Screen;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
 import java.math.BigDecimal;
@@ -15,10 +16,11 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.random.RandomGenerator;
 
 /**
- * Pure rules of the HACK game (batch 1). No I/O, no clock, no DB: every method gets {@code now} and mutates the
+ * Rules of every game; which of them apply comes from its {@link GameDefinition}. No I/O, no clock, no DB: every method gets {@code now} and mutates the
  * room it is given. The caller serialises access per room (the room lock).
  */
 public final class GameEngine {
@@ -44,7 +46,12 @@ public final class GameEngine {
     }
 
     private static final int ANSWER_INTERVAL_MS = 1000;
+    /** Inside a round the client's feedback sets the pace. */
+    private static final int ROUND_ANSWER_INTERVAL_MS = 300;
     private static final int MAX_FEED = 40;
+    private static final int MAX_RELAY_PER_SECOND = 20;
+    static final int MIN_MINUTES = 5;
+    static final int MAX_MINUTES = 30;
 
     private final GameBalance balance;
     private final Grader grader;
@@ -94,6 +101,7 @@ public final class GameEngine {
         if (room.status == Status.COUNTDOWN && now >= room.countdownEndsAt) {
             room.status = Status.RUNNING;
             room.startedAt = room.countdownEndsAt;
+            room.clockZero = room.countdownEndsAt;
             room.endsAt = room.countdownEndsAt + room.durationMinutes * 60_000L;
             room.players.values().forEach(p -> beginPlayer(room, p, now));
             room.stateDirty = true;
@@ -110,6 +118,7 @@ public final class GameEngine {
     public void pause(Room room, long now) {
         if (room.status != Status.RUNNING) throw new GameException("BAD_STATE", "The game is not running");
         room.pausedRemainingMs = Math.max(0, room.endsAt - now);
+        room.pausedAt = now;
         room.status = Status.PAUSED;
         room.stateDirty = true;
     }
@@ -118,8 +127,111 @@ public final class GameEngine {
         if (room.status != Status.PAUSED) throw new GameException("BAD_STATE", "The game is not paused");
         room.endsAt = now + room.pausedRemainingMs;
         room.pausedRemainingMs = 0;
+        room.clockZero += now - room.pausedAt;
         room.status = Status.RUNNING;
         room.stateDirty = true;
+    }
+
+    // ---- the host's choices --------------------------------------------------------------------------------
+
+    /** Mode, group size, length and options; open until the host starts the game. */
+    public void settings(Room room, String mode, int groupSize, int minutes, Map<String, String> options) {
+        requireLobby(room);
+        GameDefinition game = room.definition();
+        if (!game.modes().containsKey(mode)) throw new GameException("BAD_SETTINGS", "Unknown mode");
+        if (minutes < MIN_MINUTES || minutes > MAX_MINUTES) throw new GameException("BAD_SETTINGS", "Bad duration");
+        Map<String, String> chosen = new LinkedHashMap<>();
+        if (game.options() != null) {
+            game.options().forEach((name, allowed) -> {
+                String value = options.getOrDefault(name, allowed.get(0));
+                if (!allowed.contains(value)) throw new GameException("BAD_SETTINGS", "Unknown value of " + name);
+                chosen.put(name, value);
+            });
+        }
+        List<Integer> sizes = game.sizes(mode);
+        int size = sizes.isEmpty() ? 0 : sizes.contains(groupSize) ? groupSize : sizes.get(0);
+        boolean regroup = !mode.equals(room.mode) || size != room.groupSize;
+        room.mode = mode;
+        room.groupSize = size;
+        room.durationMinutes = minutes;
+        room.options = chosen;
+        if (regroup) shuffleTeams(room);
+        room.stateDirty = true;
+    }
+
+    /** One minute more or less while the game runs. */
+    public void addMinutes(Room room, int minutes, long now) {
+        if (Math.abs(minutes) != 1) throw new GameException("BAD_SETTINGS", "One minute at a time");
+        long change = minutes * 60_000L;
+        long most = MAX_MINUTES * 60_000L;
+        if (room.status == Status.RUNNING) {
+            room.endsAt = now + Math.clamp(room.endsAt - now + change, 0, most);
+        } else if (room.status == Status.PAUSED) {
+            room.pausedRemainingMs = Math.clamp(room.pausedRemainingMs + change, 0, most);
+        } else {
+            throw new GameException("BAD_STATE", "The game is not running");
+        }
+        room.stateDirty = true;
+    }
+
+    // ---- groups --------------------------------------------------------------------------------------------
+
+    /** Draws all groups again from the players who are connected, as equal as possible; nobody is left alone. */
+    public void shuffleTeams(Room room) {
+        requireLobby(room);
+        room.teamsFixed = false;
+        room.teamsDirty = true;
+        List<Player> present = new ArrayList<>();
+        for (Player p : room.players.values()) {
+            p.team = 0;
+            if (room.connections.containsKey(p.userId)) present.add(p);
+        }
+        if (room.groupSize == 0) return;
+        Collections.shuffle(present, random);
+        // Pairs: an odd one makes a trio. Bigger groups: the number of groups that comes closest to the wanted size.
+        int groups = room.groupSize == 2 ? present.size() / 2 : Math.round((float) present.size() / room.groupSize);
+        for (int i = 0; i < present.size(); i++) present.get(i).team = i % Math.max(1, groups) + 1;
+    }
+
+    /** Somebody came or left. In the lobby the groups are drawn again, unless the host already arranged them. */
+    public void presenceChanged(Room room) {
+        room.teamsDirty = true;
+        room.playersDirty = true;
+        if (room.groupSize == 0 || !room.open()) return;
+        if (room.status == Status.LOBBY && !room.teamsFixed) {
+            shuffleTeams(room);
+            return;
+        }
+        for (Player p : room.players.values()) {
+            if (p.team == 0 && room.connections.containsKey(p.userId)) p.team = smallestTeam(room);
+        }
+    }
+
+    public void moveToTeam(Room room, String playerId, int team) {
+        requireLobby(room);
+        Player player = room.players.get(playerId);
+        boolean known = team > 0 && room.players.values().stream().anyMatch(p -> p.team == team);
+        if (player == null || !known) throw new GameException("BAD_TEAM", "No such player or group");
+        player.team = team;
+        room.teamsFixed = true;
+        room.teamsDirty = true;
+        room.stateDirty = true;
+    }
+
+    private static int smallestTeam(Room room) {
+        Map<Integer, Integer> sizes = new TreeMap<>();
+        for (Player p : room.players.values()) if (p.team > 0) sizes.merge(p.team, 1, Integer::sum);
+        return sizes.entrySet().stream().min(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(1);
+    }
+
+    /** May this message be passed on to the player's group? Clients send a few a second; the rest is dropped. */
+    public boolean relay(Room room, Player player, long now) {
+        if (room.status != Status.RUNNING || player.team == 0) return false;
+        if (now - player.relayWindow >= 1000) {
+            player.relayWindow = now;
+            player.relayed = 0;
+        }
+        return ++player.relayed <= MAX_RELAY_PER_SECOND;
     }
 
     /** Host ends the game early: ENDING now, {@link #finish} computes the result. */
@@ -159,7 +271,13 @@ public final class GameEngine {
         for (int i = 0; i < room.questions.size(); i++) order.add(i);
         if ("RANDOM".equals(room.rules.questionOrder())) Collections.shuffle(order, random);
         player.queue = order;
-        showNext(room, player, now);
+        GameDefinition game = room.definition();
+        if (game.progress() != null) {
+            player.progressBudget = game.progress().burst();
+            player.progressAt = now;
+        }
+        if (game.rounds() == null) showNext(room, player, now);
+        else player.screen = Screen.PLAYING;
     }
 
     private void showNext(Room room, Player player, long now) {
@@ -176,6 +294,49 @@ public final class GameEngine {
         player.pickedSlot = -1;
     }
 
+    /** The client reports where its player is. Only the best counts, and it cannot grow faster than the game allows. */
+    public void progress(Room room, Player player, int value, int stage, int lives, String activity, long now) {
+        GameDefinition.Progress limits = room.definition().progress();
+        if (limits == null) throw new GameException("UNKNOWN_TYPE", "This game has no progress");
+        if (room.status != Status.RUNNING) return;
+        double earned = (now - player.progressAt) * limits.perSecond() / 1000;
+        player.progressBudget = Math.min(limits.burst(), player.progressBudget + earned);
+        player.progressAt = now;
+        player.value = Math.clamp(value, 0, player.score + (int) player.progressBudget);
+        if (player.value > player.score) {
+            player.progressBudget -= player.value - player.score;
+            player.score = player.value;
+            room.boardDirty = true;
+        }
+        player.stage = Math.clamp(stage, 0, 999);
+        player.lives = Math.clamp(lives, 0, 9);
+        player.activity = activity.length() > 16 ? "" : activity;
+        room.playersDirty = true;
+        room.stateDirty = true;
+    }
+
+    /** Opens a set of questions. Asking again while one is open changes nothing: the first reply may have got lost. */
+    public void openRound(Room room, Player player, String kind, long now) {
+        requireRunning(room, now);
+        Map<String, Integer> rounds = room.definition().rounds();
+        Integer total = rounds == null ? null : rounds.get(kind);
+        if (total == null) throw new GameException("BAD_ROUND", "This game has no such round");
+        if (inRound(player)) return;
+        Round round = new Round();
+        round.no = player.round == null ? 1 : player.round.no + 1;
+        round.kind = kind;
+        round.total = total;
+        round.open = true;
+        player.round = round;
+        showNext(room, player, now);
+        room.playersDirty = true;
+        room.stateDirty = true;
+    }
+
+    private static boolean inRound(Player player) {
+        return player.round != null && player.round.open;
+    }
+
     /** Grades an answer and returns the {@code answer.result} payload. */
     public Map<String, Object> answer(Room room, Player player, String questionId, Object raw, long now) {
         requireRunning(room, now);
@@ -183,7 +344,8 @@ public final class GameEngine {
                 || !room.questions.get(player.current).id.equals(questionId)) {
             throw new GameException("NOT_CURRENT_QUESTION", "This is not your current question");
         }
-        if (now - player.lastAnswerAt < ANSWER_INTERVAL_MS) throw new GameException("RATE_LIMITED", "Too many answers");
+        boolean inRound = inRound(player);
+        if (now - player.lastAnswerAt < (inRound ? ROUND_ANSWER_INTERVAL_MS : ANSWER_INTERVAL_MS)) throw new GameException("RATE_LIMITED", "Too many answers");
         player.lastAnswerAt = now;
         Question q = room.questions.get(player.current);
         GradeResult graded = grader.grade(q.kind, raw, q.answerKey, q.points);
@@ -198,9 +360,15 @@ public final class GameEngine {
         if (correct) {
             player.streak++;
             player.longestStreak = Math.max(player.longestStreak, player.streak);
+            player.correct++;
+        }
+        if (correct && inRound) {
+            // Rounds go on as long as the game does: an answered question returns at the end of the queue.
+            player.queue.add(player.current);
+            player.screen = Screen.EXPLAIN;
+        } else if (correct) {
             stars = balance.getBaseStars() + balance.getStreakStars() * Math.min(player.streak, balance.getStreakCap());
             player.stars += stars;
-            player.correct++;
             boolean firewallOn = player.streak >= balance.getFirewallStreak();
             if (firewallOn && !player.firewall) feed(room, now, player.displayName + " bật tường lửa", "firewall");
             player.firewall = firewallOn;
@@ -216,16 +384,19 @@ public final class GameEngine {
             requeue = balance.getRequeueAfter();
             player.screen = Screen.EXPLAIN;
         }
+        if (inRound) player.round.marks.add(correct);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("questionId", q.id);
         result.put("correct", correct);
-        result.put("correctAnswer", q.answerKey);
+        result.put("correctAnswer", correct || room.rules.showSolution() ? q.answerKey : null);
         result.put("solution", room.rules.showSolution() ? solution(q, correct) : "");
         result.put("starsGained", stars);
         result.put("me", GameViews.playerState(room, player));
         if (requeue != null) result.put("requeueAfter", requeue);
+        if (inRound) result.put("round", GameViews.round(player.round));
         player.lastResult = result;
         room.boardDirty = true;
+        room.playersDirty = true;
         room.stateDirty = true;
         return result;
     }
@@ -259,7 +430,14 @@ public final class GameEngine {
         if (player.screen != Screen.EXPLAIN && player.screen != Screen.LOOT_RESULT && player.screen != Screen.DONE_WAITING) {
             return false;
         }
-        showNext(room, player, now);
+        if (inRound(player) && player.round.marks.size() >= player.round.total) {
+            player.round.open = false;
+            player.current = -1;
+            player.screen = Screen.PLAYING;
+            room.playersDirty = true;
+        } else {
+            showNext(room, player, now);
+        }
         room.stateDirty = true;
         return true;
     }
@@ -279,6 +457,10 @@ public final class GameEngine {
             if (roll < 0) return new Loot(kind, balance.coinsOf(kind));
         }
         return new Loot("SCRAP", balance.coinsOf("SCRAP"));
+    }
+
+    private static void requireLobby(Room room) {
+        if (room.status != Status.LOBBY) throw new GameException("BAD_STATE", "The game already started");
     }
 
     private void requireRunning(Room room, long now) {

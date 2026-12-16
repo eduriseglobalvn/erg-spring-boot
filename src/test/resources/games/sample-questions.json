@@ -1,0 +1,463 @@
+[
+ {
+  "kind": "single_choice",
+  "title": "Thiết bị nào sau đây dùng để lưu trữ dữ liệu lâu dài?",
+  "body": {
+   "choices": [
+    {
+     "id": "c1",
+     "label": "RAM"
+    },
+    {
+     "id": "c2",
+     "label": "Ổ cứng"
+    },
+    {
+     "id": "c3",
+     "label": "CPU"
+    },
+    {
+     "id": "c4",
+     "label": "Màn hình"
+    }
+   ]
+  },
+  "key": {
+   "correctChoiceId": "c2"
+  },
+  "solution": ""
+ },
+ {
+  "kind": "true_false",
+  "title": "RAM là bộ nhớ tạm thời: dữ liệu trong RAM mất đi khi tắt máy.",
+  "body": {
+   "choices": [
+    {
+     "id": "c1",
+     "label": "Đúng"
+    },
+    {
+     "id": "c2",
+     "label": "Sai"
+    }
+   ]
+  },
+  "key": {
+   "correctChoiceId": "c1"
+  },
+  "solution": ""
+ },
+ {
+  "kind": "multiple_response",
+  "title": "Những phần mở rộng nào sau đây là của tệp hình ảnh?",
+  "body": {
+   "choices": [
+    {
+     "id": "c1",
+     "label": ".png"
+    },
+    {
+     "id": "c2",
+     "label": ".docx"
+    },
+    {
+     "id": "c3",
+     "label": ".jpg"
+    },
+    {
+     "id": "c4",
+     "label": ".mp3"
+    },
+    {
+     "id": "c5",
+     "label": ".gif"
+    }
+   ]
+  },
+  "key": {
+   "correctChoiceIds": [
+    "c1",
+    "c3",
+    "c5"
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "short_answer",
+  "title": "Phần mềm nào của Microsoft dùng để soạn thảo văn bản?",
+  "body": {
+   "textBlanks": [
+    {
+     "id": "b1",
+     "label": ""
+    }
+   ]
+  },
+  "key": {
+   "correctAnswers": [
+    "Word",
+    "Microsoft Word"
+   ],
+   "blanks": [
+    {
+     "id": "b1",
+     "answers": [
+      "Word",
+      "Microsoft Word"
+     ]
+    }
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "numeric",
+  "title": "1 GB bằng bao nhiêu MB?",
+  "body": {},
+  "key": {
+   "value": 1024,
+   "tolerance": 0
+  },
+  "solution": "1 GB = 1 024 MB, vì máy tính đếm theo luỹ thừa của 2."
+ },
+ {
+  "kind": "sequence",
+  "title": "Sắp xếp các bước nén một thư mục thành tệp .zip.",
+  "body": {
+   "sequenceItems": [
+    {
+     "id": "s3",
+     "label": "Chọn Compressed (zipped) folder"
+    },
+    {
+     "id": "s1",
+     "label": "Nhấp chuột phải vào thư mục"
+    },
+    {
+     "id": "s2",
+     "label": "Chọn Send to"
+    }
+   ]
+  },
+  "key": {
+   "order": [
+    "s1",
+    "s2",
+    "s3"
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "matching",
+  "title": "Nối mỗi phần mở rộng với ứng dụng dùng để mở nó.",
+  "body": {
+   "matching": [
+    {
+     "id": "p1",
+     "prompt": ".docx"
+    },
+    {
+     "id": "p2",
+     "prompt": ".xlsx"
+    },
+    {
+     "id": "p3",
+     "prompt": ".pptx"
+    }
+   ],
+   "matchingResponses": [
+    {
+     "id": "r2",
+     "response": "Microsoft Excel"
+    },
+    {
+     "id": "r3",
+     "response": "Microsoft PowerPoint"
+    },
+    {
+     "id": "r1",
+     "response": "Microsoft Word"
+    }
+   ]
+  },
+  "key": {
+   "pairs": [
+    {
+     "promptId": "p1",
+     "responseId": "r1"
+    },
+    {
+     "promptId": "p2",
+     "responseId": "r2"
+    },
+    {
+     "promptId": "p3",
+     "responseId": "r3"
+    }
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "fill_blank",
+  "title": "Hoàn thành đoạn mô tả sau.",
+  "body": {
+   "textBlanks": [
+    {
+     "id": "f1",
+     "label": "",
+     "prefix": "Đơn vị nhỏ nhất để lưu thông tin là",
+     "suffix": "."
+    },
+    {
+     "id": "f2",
+     "label": "",
+     "prefix": "Tám đơn vị đó hợp thành một",
+     "suffix": "."
+    }
+   ]
+  },
+  "key": {
+   "blanks": [
+    {
+     "id": "f1",
+     "answers": [
+      "bit"
+     ]
+    },
+    {
+     "id": "f2",
+     "answers": [
+      "byte"
+     ]
+    }
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "inline_choice",
+  "title": "Chọn từ đúng cho mỗi chỗ trong đoạn sau.",
+  "body": {
+   "inlineBlanks": [
+    {
+     "id": "i1",
+     "statement": "RAM là bộ nhớ",
+     "options": [
+      "tạm thời",
+      "lâu dài"
+     ],
+     "suffix": ",",
+     "selectPosition": "after"
+    },
+    {
+     "id": "i2",
+     "statement": "còn ổ cứng là bộ nhớ",
+     "options": [
+      "tạm thời",
+      "lâu dài"
+     ],
+     "suffix": ".",
+     "selectPosition": "after"
+    }
+   ]
+  },
+  "key": {
+   "blanks": [
+    {
+     "id": "i1",
+     "answers": [
+      "tạm thời"
+     ]
+    },
+    {
+     "id": "i2",
+     "answers": [
+      "lâu dài"
+     ]
+    }
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "select_from_lists",
+  "title": "Phân loại từng thiết bị sau.",
+  "body": {
+   "inlineBlanks": [
+    {
+     "id": "l1",
+     "statement": "Bàn phím",
+     "options": [
+      "Thiết bị vào",
+      "Thiết bị ra",
+      "Lưu trữ"
+     ]
+    },
+    {
+     "id": "l2",
+     "statement": "Màn hình",
+     "options": [
+      "Thiết bị vào",
+      "Thiết bị ra",
+      "Lưu trữ"
+     ]
+    },
+    {
+     "id": "l3",
+     "statement": "Thẻ nhớ",
+     "options": [
+      "Thiết bị vào",
+      "Thiết bị ra",
+      "Lưu trữ"
+     ]
+    }
+   ]
+  },
+  "key": {
+   "blanks": [
+    {
+     "id": "l1",
+     "answers": [
+      "Thiết bị vào"
+     ]
+    },
+    {
+     "id": "l2",
+     "answers": [
+      "Thiết bị ra"
+     ]
+    },
+    {
+     "id": "l3",
+     "answers": [
+      "Lưu trữ"
+     ]
+    }
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "drag_words",
+  "title": "Đặt đúng tổ hợp phím vào từng chỗ trống.",
+  "body": {
+   "wordBank": [
+    {
+     "id": "w3",
+     "label": "Ctrl + Z"
+    },
+    {
+     "id": "w2",
+     "label": "Ctrl + V"
+    },
+    {
+     "id": "w1",
+     "label": "Ctrl + S"
+    }
+   ],
+   "wordSlots": [
+    {
+     "id": "ws1",
+     "label": "Để lưu tệp ta nhấn",
+     "suffix": ","
+    },
+    {
+     "id": "ws2",
+     "label": "để dán nhấn",
+     "suffix": "."
+    }
+   ]
+  },
+  "key": {
+   "blanks": [
+    {
+     "id": "ws1",
+     "answers": [
+      "w1"
+     ]
+    },
+    {
+     "id": "ws2",
+     "answers": [
+      "w2"
+     ]
+    }
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "drag_drop",
+  "title": "Xếp mỗi thiết bị vào đúng nhóm.",
+  "body": {
+   "dropTargets": [
+    {
+     "id": "in",
+     "label": "Thiết bị vào"
+    },
+    {
+     "id": "out",
+     "label": "Thiết bị ra"
+    }
+   ],
+   "dragDropItems": [
+    {
+     "id": "d1",
+     "label": "Chuột"
+    },
+    {
+     "id": "d2",
+     "label": "Máy in"
+    },
+    {
+     "id": "d3",
+     "label": "Bàn phím"
+    }
+   ]
+  },
+  "key": {
+   "targets": [
+    {
+     "itemId": "d1",
+     "targetId": "in"
+    },
+    {
+     "itemId": "d2",
+     "targetId": "out"
+    },
+    {
+     "itemId": "d3",
+     "targetId": "in"
+    }
+   ]
+  },
+  "solution": ""
+ },
+ {
+  "kind": "hotspot",
+  "title": "Chạm vào nút dùng để đổi tên tệp đang chọn.",
+  "body": {
+   "hotspotImage": {
+    "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22256%22%3E%3Crect%20width%3D%22640%22%20height%3D%22256%22%20fill%3D%22gainsboro%22%2F%3E%3Crect%20width%3D%22640%22%20height%3D%2240%22%20fill%3D%22darkslategray%22%2F%3E%3Crect%20x%3D%22330%22%20y%3D%2260%22%20width%3D%2290%22%20height%3D%2240%22%20fill%3D%22white%22%20stroke%3D%22gray%22%2F%3E%3Ctext%20x%3D%22345%22%20y%3D%2286%22%20font-size%3D%2216%22%3ERename%3C%2Ftext%3E%3Crect%20x%3D%22210%22%20y%3D%2260%22%20width%3D%2290%22%20height%3D%2240%22%20fill%3D%22white%22%20stroke%3D%22gray%22%2F%3E%3Ctext%20x%3D%22230%22%20y%3D%2286%22%20font-size%3D%2216%22%3ECopy%3C%2Ftext%3E%3C%2Fsvg%3E",
+    "width": 640,
+    "height": 256
+   }
+  },
+  "key": {
+   "regions": [
+    {
+     "id": "h1",
+     "shape": "rect",
+     "x": 330,
+     "y": 60,
+     "width": 90,
+     "height": 40
+    }
+   ]
+  },
+  "solution": ""
+ }
+]
