@@ -3,6 +3,7 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -11,23 +12,23 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * The student PET, pure (owner's rules 11/12/2026, egg units BUG-096 14/12/2026). The egg fills in units: an assignment's first
- * hand-in scoring above {@link #GOOD_ABOVE} +1, each Vietnam day with any hand-in (assignment or self-study, a DAY row)
- * +{@link #UNITS_PER_NAC}, and each streak length that is a multiple of 3 another +{@link #UNITS_PER_NAC}; a MISSED changes nothing
- * on the egg. At {@link #HATCH_UNITS} units it hatches; then each hand-in grows the PET by its score x 2 EXP through six stages,
- * each with an LP bonus on positive SUBMIT deltas. The streak counts assignment hand-in days (STREAK rows). A MISSED makes the hatched
- * PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops that much at the end of
- * each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after {@link #LEAVE_AFTER_DAYS}
- * such days at 0 the PET leaves (StudentPetService). Seeds come from on-time hand-ins and feed the PET, without growth.
+ * The student PET, pure (owner's rules 11/12/2026; eggs by the "Trứng PET" design board, 16/12/2026). An egg has an element and a
+ * rarity and fills with correct answers: those of an assignment's first hand-in or of a self-study part's first run (PRACTICE), up
+ * to {@link #need}; a MISSED changes nothing on the egg. Full, it hatches; then each hand-in grows the PET by its score x 2 EXP
+ * through six stages, each with an LP bonus on positive SUBMIT deltas. The streak counts assignment hand-in days (STREAK rows). A
+ * MISSED makes the hatched PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops
+ * that much at the end of each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after
+ * {@link #LEAVE_AFTER_DAYS} such days at 0 the PET leaves (StudentPetService). Seeds come from on-time hand-ins and feed the PET,
+ * without growth.
  */
 final class PetEngine {
 
-    /** Units of a common egg's bar; rarer eggs get longer bars once the egg shop exists. */
-    static final int HATCH_UNITS = 50;
-    /** One step ("nấc") of the bar: a day with a hand-in, or a streak reaching a multiple of 3. */
-    static final int UNITS_PER_NAC = 5;
-    /** A hand-in fills a step only above this score out of 10 ("trên 80%"). */
-    static final double GOOD_ABOVE = 8;
+    /** Correct answers an egg needs, by rarity: C Thường, B Hiếm, A Sử thi, S Huyền thoại. */
+    private static final Map<String, Integer> NEED = Map.of("C", 30, "B", 45, "A", 60, "S", 100);
+    /** The first egg has no rarity: it needs a common egg's answers and ends in a free pick among {@link #STARTER}. */
+    static final int STARTER_NEED = 30;
+    /** Eggs a student holds at once, the current unhatched one included. */
+    static final int EGG_SLOTS = 3;
     static final List<Integer> STAGE_FROM = List.of(0, 200, 600, 1400, 2800, 5000);
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
     /** The 18 species of the 3D set (V232 maps the old 20), by tier like the FE's pet-model. */
@@ -37,36 +38,51 @@ final class PetEngine {
             "A", List.of("hotrang", "ronglua", "daibang", "sutu"),
             "S", List.of("phuonghoang", "thanhlong", "cuuvi", "kylan", "bachho", "langbang"));
     static final Set<String> SPECIES = Set.copyOf(TIERS.values().stream().flatMap(List::stream).toList());
-    /** BUG-097: the first pick is free among these; every later egg is drawn ({@link #draw}). */
+    /** The element of each species; an element and rarity without a species has no egg. */
+    static final Map<String, String> ELEMENTS = Map.ofEntries(
+            Map.entry("cu", "gio"), Map.entry("tho", "gio"), Map.entry("meo", "dat"), Map.entry("shiba", "lua"),
+            Map.entry("soi", "gio"), Map.entry("huou", "dat"), Map.entry("gautrucdo", "lua"), Map.entry("caotuyet", "nuoc"),
+            Map.entry("daibang", "gio"), Map.entry("ronglua", "lua"), Map.entry("sutu", "lua"), Map.entry("hotrang", "sam"),
+            Map.entry("phuonghoang", "lua"), Map.entry("cuuvi", "lua"), Map.entry("thanhlong", "nuoc"), Map.entry("langbang", "nuoc"),
+            Map.entry("bachho", "sam"), Map.entry("kylan", "anhsang"));
+    /** BUG-097: the first pick is free among these; every later egg is drawn ({@link #hatch}). */
     static final Set<String> STARTER = Set.of("hotrang", "ronglua", "daibang", "sutu");
-    /** Draw weights in percent, C 55 / B 30 / A 12 / S 3. */
-    private static final List<Map.Entry<String, Integer>> DRAW = List.of(Map.entry("C", 55), Map.entry("B", 30), Map.entry("A", 12),
-            Map.entry("S", 3));
+    /** Rarity odds of a random egg in percent, shown to the student: C 60 / B 28 / A 10 / S 2. */
+    private static final List<Map.Entry<String, Integer>> ODDS = List.of(Map.entry("C", 60), Map.entry("B", 28), Map.entry("A", 10),
+            Map.entry("S", 2));
+    /** The weekly egg is a B egg whose element changes each Monday, in this order. */
+    private static final List<String> WEEKLY = List.of("lua", "nuoc", "gio", "dat");
+    private static final LocalDate WEEKLY_FROM = LocalDate.of(2026, 1, 5);
     static final Duration EARLY_WITHIN = Duration.ofHours(24);
     static final int FEED_FULLNESS = 25;
     static final int HUNGER_PER_DAY = 20;
     static final int HUNGRY_BELOW = 30;
     static final int LEAVE_AFTER_DAYS = 3;
 
-    /** streakDay: the local day of the last hand-in that counted for the streak. */
-    record State(int warmth, Instant hatchedAt, int growth, int seeds, boolean sad, int fullness, int streak, LocalDate streakDay) {
+    record Egg(String element, String rarity) { }
+
+    /** need: correct answers the egg hatches at. streakDay: the local day of the last hand-in that counted for the streak. */
+    record State(int warmth, int need, Instant hatchedAt, int growth, int seeds, boolean sad, int fullness, int streak, LocalDate streakDay) {
         boolean hatched() {
             return hatchedAt != null;
         }
     }
 
-    /** kind SUBMIT (score10, late, early), MISSED, DAY (the day's first hand-in of any kind, no assignment), or STREAK (made by {@link #run}). */
-    record Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean early) {
-        static Event day(Instant firstHandIn) {
-            return new Event(null, "DAY", firstHandIn, 0, false, false);
-        }
-
+    /**
+     * kind SUBMIT (score10, late, early, correct answers), PRACTICE (self-study, correct; its assignmentId is the attempt id), MISSED,
+     * or STREAK (made by {@link #run}).
+     */
+    record Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean early, int correct) {
         static Event missed(String assignmentId, Instant at) {
-            return new Event(assignmentId, "MISSED", at, 0, false, false);
+            return new Event(assignmentId, "MISSED", at, 0, false, false, 0);
         }
 
-        static Event submit(String assignmentId, Instant at, double score10, boolean late, boolean early) {
-            return new Event(assignmentId, "SUBMIT", at, score10, late, early && !late);
+        static Event practice(String attemptId, Instant at, int correct) {
+            return new Event(attemptId, "PRACTICE", at, 0, false, false, correct);
+        }
+
+        static Event submit(String assignmentId, Instant at, double score10, boolean late, boolean early, int correct) {
+            return new Event(assignmentId, "SUBMIT", at, score10, late, early && !late, correct);
         }
     }
 
@@ -81,7 +97,12 @@ final class PetEngine {
     }
 
     static State fresh() {
-        return new State(0, null, 0, 0, false, 100, 0, null);
+        return new State(0, STARTER_NEED, null, 0, 0, false, 100, 0, null);
+    }
+
+    /** Correct answers an egg of {@code rarity} needs; null is the first egg. */
+    static int need(String rarity) {
+        return rarity == null ? STARTER_NEED : NEED.get(rarity);
     }
 
     /** 1 to 6. */
@@ -127,19 +148,17 @@ final class PetEngine {
         State state = start;
         List<Row> rows = new ArrayList<>();
         for (Event event : ordered) {
-            // A day only fills an egg: after the hatch it leaves no row.
-            if ("DAY".equals(event.kind()) && state.hatched()) continue;
             Row row = apply(state, event);
             rows.add(row);
             state = next(state, row);
             LocalDate day = day(event.at());
             if (!"SUBMIT".equals(event.kind()) || state.streakDay() != null && !day.isAfter(state.streakDay())) continue;
             boolean kept = keepsStreak(state.streakDay(), day, openDays);
-            state = new State(state.warmth(), state.hatchedAt(), state.growth(), state.seeds(), state.sad(), state.fullness(),
+            state = new State(state.warmth(), state.need(), state.hatchedAt(), state.growth(), state.seeds(), state.sad(), state.fullness(),
                     kept ? state.streak() + 1 : 1, day);
             if (!kept) continue;
-            Event streak = new Event(null, "STREAK", event.at(), 0, false, false);
-            Row streakRow = new Row(streak, state.streak() % 2 == 0 ? eggUnits(state, UNITS_PER_NAC) : 0, 0, 0, 0, state.streak());
+            Event streak = new Event(null, "STREAK", event.at(), 0, false, false, 0);
+            Row streakRow = new Row(streak, 0, 0, 0, 0, state.streak());
             rows.add(streakRow);
             state = next(state, streakRow);
         }
@@ -150,10 +169,10 @@ final class PetEngine {
         Event event = row.event();
         boolean missed = "MISSED".equals(event.kind());
         int warmth = state.warmth() + row.warmthDelta();
-        Instant hatchedAt = state.hatched() ? state.hatchedAt() : warmth >= HATCH_UNITS ? event.at() : null;
+        Instant hatchedAt = state.hatched() ? state.hatchedAt() : warmth >= state.need() ? event.at() : null;
         boolean sad = state.hatched() && (missed || state.sad() && !"SUBMIT".equals(event.kind()));
         int fullness = !state.hatched() ? 100 : missed ? Math.max(0, state.fullness() - HUNGER_PER_DAY) : state.fullness();
-        return new State(warmth, hatchedAt, state.growth() + row.growthDelta(), state.seeds() + row.seedsDelta(), sad, fullness,
+        return new State(warmth, state.need(), hatchedAt, state.growth() + row.growthDelta(), state.seeds() + row.seedsDelta(), sad, fullness,
                 state.streak(), state.streakDay());
     }
 
@@ -167,27 +186,37 @@ final class PetEngine {
         boolean submit = "SUBMIT".equals(event.kind());
         boolean good = submit && event.score10() >= 8;
         int seeds = submit && !event.late() ? 1 + (good ? 1 : 0) + (event.early() ? 1 : 0) : 0;
-        if ("DAY".equals(event.kind())) return new Row(event, eggUnits(state, UNITS_PER_NAC), 0, 0, 0, 0);
-        if (!submit) return new Row(event, 0, 0, 0, 0, 0);
-        if (!state.hatched()) return new Row(event, event.score10() > GOOD_ABOVE ? eggUnits(state, 1) : 0, 0, seeds, 0, 0);
+        int answers = state.hatched() ? 0 : Math.max(0, Math.min(event.correct(), state.need() - state.warmth()));
+        if (!submit) return new Row(event, answers, 0, 0, 0, 0);
+        if (!state.hatched()) return new Row(event, answers, 0, seeds, 0, 0);
         return new Row(event, 0, exp(event.score10()), seeds, bonusPct(state), 0);
     }
 
-    /** Units an unhatched egg gains, never past {@link #HATCH_UNITS}; none once hatched. */
-    private static int eggUnits(State state, int units) {
-        return state.hatched() ? 0 : Math.max(0, Math.min(units, HATCH_UNITS - state.warmth()));
+    /** A random egg: its rarity by {@link #ODDS}. */
+    static Egg randomEgg(Random random) {
+        int roll = random.nextInt(100);
+        for (Map.Entry<String, Integer> tier : ODDS) {
+            roll -= tier.getValue();
+            if (roll < 0) return egg(tier.getKey(), random);
+        }
+        throw new IllegalStateException("Odds must sum to 100.");
     }
 
-    /** BUG-097: a drawn species, C 55% / B 30% / A 12% / S 3%, uniform within the tier. */
-    static String draw(Random random) {
-        int roll = random.nextInt(100);
-        for (Map.Entry<String, Integer> tier : DRAW) {
-            roll -= tier.getValue();
-            if (roll < 0) {
-                List<String> species = TIERS.get(tier.getKey());
-                return species.get(random.nextInt(species.size()));
-            }
-        }
-        throw new IllegalStateException("Draw weights must sum to 100.");
+    /** An egg of {@code rarity} whose element is that of a species drawn from it, so each species stays equally likely. */
+    static Egg egg(String rarity, Random random) {
+        List<String> species = TIERS.get(rarity);
+        return new Egg(ELEMENTS.get(species.get(random.nextInt(species.size()))), rarity);
+    }
+
+    /** The egg on sale in the Monday-to-Sunday week of {@code day}. */
+    static Egg weeklyEgg(LocalDate day) {
+        long week = Math.floorDiv(ChronoUnit.DAYS.between(WEEKLY_FROM, day), 7);
+        return new Egg(WEEKLY.get(Math.floorMod(week, WEEKLY.size())), "B");
+    }
+
+    /** The species inside an egg, uniform among those of its element and rarity. */
+    static String hatch(Egg egg, Random random) {
+        List<String> species = TIERS.get(egg.rarity()).stream().filter(s -> ELEMENTS.get(s).equals(egg.element())).toList();
+        return species.get(random.nextInt(species.size()));
     }
 }

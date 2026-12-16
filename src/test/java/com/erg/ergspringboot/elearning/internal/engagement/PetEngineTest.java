@@ -29,66 +29,67 @@ class PetEngineTest {
     }
 
     private static State egg(int warmth) {
-        return new State(warmth, null, 0, 0, false, 100, 0, null);
+        return new State(warmth, PetEngine.STARTER_NEED, null, 0, 0, false, 100, 0, null);
     }
 
     private static State hatched(int growth, boolean sad, int fullness) {
-        return new State(PetEngine.HATCH_UNITS, T0, growth, 0, sad, fullness, 0, null);
+        return new State(PetEngine.STARTER_NEED, PetEngine.STARTER_NEED, T0, growth, 0, sad, fullness, 0, null);
     }
 
     @Test
-    void onlyAHandInAboveEightFillsAStepAndMissedTakesNothingBack() {
+    void everyCorrectAnswerWarmsTheEggAndMissedTakesNothingBack() {
         Result result = PetEngine.run(PetEngine.fresh(), List.of(
-                Event.submit("a1", at(1), 6.5, false, false),
-                Event.submit("a2", at(2), 9.0, false, true),
-                Event.submit("a3", at(3), 8.0, false, false),
-                Event.submit("a4", at(4), 8.1, true, false),
+                Event.submit("a1", at(1), 6.5, false, false, 6),
+                Event.submit("a2", at(2), 9.0, false, true, 9),
+                Event.submit("a3", at(3), 8.0, false, false, 8),
+                Event.submit("a4", at(4), 8.1, true, false, 8),
                 Event.missed("a5", at(5))), Set.of());
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(0, 1, 0, 1, 0);
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(6, 9, 8, 7, 0);
         assertThat(result.rows()).extracting(Row::seedsDelta).containsExactly(1, 3, 2, 0, 0);
-        assertThat(result.state().warmth()).isEqualTo(2);
+        assertThat(result.state().warmth()).isEqualTo(30);
+        assertThat(result.state().hatchedAt()).isEqualTo(at(4));
         assertThat(result.state().streak()).isEqualTo(1);
         assertThat(PetEngine.run(PetEngine.fresh(), List.of(Event.missed("m", at(1))), Set.of()).rows().get(0).warmthDelta()).isZero();
     }
 
     @Test
-    void theFirstHandInOfTheNextDayKeepsTheStreakAndTheSecondDayGivesAStep() {
+    void theFirstHandInOfTheNextDayKeepsTheStreakWhichWarmsNothing() {
         Result result = PetEngine.run(egg(0), List.of(
-                Event.submit("a", at(0), 9, false, false),
-                Event.submit("b", at(24), 9, false, false),
-                Event.submit("c", at(25), 9, false, false)), Set.of());
+                Event.submit("a", at(0), 9, false, false, 9),
+                Event.submit("b", at(24), 9, false, false, 9),
+                Event.submit("c", at(25), 9, false, false, 9)), Set.of());
         assertThat(result.rows()).extracting(r -> r.event().kind()).containsExactly("SUBMIT", "SUBMIT", "STREAK", "SUBMIT");
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1, 5, 1);
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(9, 9, 0, 9);
         assertThat(result.rows().get(2).streak()).isEqualTo(2);
-        assertThat(result.state()).extracting(State::warmth, State::streak, State::streakDay).containsExactly(8, 2, D0.plusDays(1));
+        assertThat(result.state()).extracting(State::warmth, State::streak, State::streakDay).containsExactly(27, 2, D0.plusDays(1));
     }
 
     @Test
     void aDayWithOpenWorkAndNoHandInBreaksTheStreakButADayWithoutWorkDoesNot() {
-        State onStreak = new State(5, null, 0, 0, false, 100, 4, D0);
-        Result kept = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false)), Set.of());
+        State onStreak = new State(5, PetEngine.STARTER_NEED, null, 0, 0, false, 100, 4, D0);
+        Result kept = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false, 9)), Set.of());
         assertThat(kept.state().streak()).isEqualTo(5);
-        assertThat(kept.state().warmth()).isEqualTo(6);
+        assertThat(kept.state().warmth()).isEqualTo(14);
 
-        Result broken = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false)), Set.of(D0.plusDays(1)));
+        Result broken = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false, 9)), Set.of(D0.plusDays(1)));
         assertThat(broken.rows()).hasSize(1);
-        assertThat(broken.state()).extracting(State::warmth, State::streak).containsExactly(6, 1);
+        assertThat(broken.state()).extracting(State::warmth, State::streak).containsExactly(14, 1);
     }
 
     @Test
     void anEggAlreadyPastHatchHatchesOnTheNextHandInWhateverItsScore() {
-        Result result = PetEngine.run(egg(PetEngine.HATCH_UNITS + 15), List.of(Event.submit("h", at(1), 3, false, false)), Set.of());
+        Result result = PetEngine.run(egg(PetEngine.STARTER_NEED + 15), List.of(Event.submit("h", at(1), 3, false, false, 3)), Set.of());
         assertThat(result.rows().get(0).warmthDelta()).isZero();
         assertThat(result.state().hatchedAt()).isEqualTo(at(1));
-        assertThat(result.state().warmth()).isEqualTo(PetEngine.HATCH_UNITS + 15);
+        assertThat(result.state().warmth()).isEqualTo(PetEngine.STARTER_NEED + 15);
     }
 
     @Test
     void theHatchingHandInHatchesThenHandInsGrowByTwiceTheirScoreWithTheStageBonus() {
-        Result result = PetEngine.run(egg(PetEngine.HATCH_UNITS - 1), List.of(
-                Event.submit("h", at(1), 10, false, false),
-                Event.submit("g", at(2), 10, false, true),
-                Event.submit("k", at(26), 7.25, false, false)), Set.of());
+        Result result = PetEngine.run(egg(PetEngine.STARTER_NEED - 1), List.of(
+                Event.submit("h", at(1), 10, false, false, 10),
+                Event.submit("g", at(2), 10, false, true, 10),
+                Event.submit("k", at(26), 7.25, false, false, 7)), Set.of());
         assertThat(result.rows().get(0)).extracting(Row::warmthDelta, Row::growthDelta, Row::bonusPct).containsExactly(1, 0, 0);
         assertThat(result.rows().get(1)).extracting(Row::growthDelta, Row::bonusPct).containsExactly(20, 3);
         // k is the next day's first hand-in: 7.25 x 2 rounds to 15 (14.5 rounds up), and its STREAK row adds nothing.
@@ -96,7 +97,7 @@ class PetEngineTest {
         assertThat(result.state().growth()).isEqualTo(35);
         assertThat(result.state().hatchedAt()).isEqualTo(at(1));
         assertThat(result.state().fullness()).isEqualTo(100);
-        assertThat(result.state().warmth()).isEqualTo(PetEngine.HATCH_UNITS);
+        assertThat(result.state().warmth()).isEqualTo(PetEngine.STARTER_NEED);
     }
 
     @Test
@@ -104,8 +105,8 @@ class PetEngineTest {
         State pet = hatched(200, false, 100);
         Result result = PetEngine.run(pet, List.of(
                 Event.missed("m", at(1)),
-                Event.submit("x", at(2), 9, false, false),
-                Event.submit("y", at(3), 9, false, false)), Set.of());
+                Event.submit("x", at(2), 9, false, false, 9),
+                Event.submit("y", at(3), 9, false, false, 9)), Set.of());
         assertThat(result.rows()).extracting(Row::bonusPct).containsExactly(0, 0, 5);
         assertThat(result.rows()).extracting(Row::growthDelta).containsExactly(0, 18, 18);
         assertThat(result.state().sad()).isFalse();
@@ -114,41 +115,53 @@ class PetEngineTest {
     }
 
     @Test
-    void aDayWithAHandInFillsAStepAndEverySecondStreakDayAnotherUpToFiftyBUG096() {
-        Result result = PetEngine.run(egg(0), List.of(
-                Event.day(at(0)), Event.submit("a", at(0), 9, false, false),
-                Event.day(at(24)), Event.submit("b", at(24), 5, false, false),
-                Event.day(at(48)), Event.submit("c", at(48), 5, false, false)), Set.of());
-        // DAY before SUBMIT on ties (null assignment first); the second day's STREAK row (streak 2) adds a step, the third's not.
-        assertThat(result.rows()).extracting(r -> r.event().kind())
-                .containsExactly("DAY", "SUBMIT", "DAY", "SUBMIT", "STREAK", "DAY", "SUBMIT", "STREAK");
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(5, 1, 5, 0, 5, 5, 0, 0);
-        assertThat(result.state().warmth()).isEqualTo(21);
+    void selfStudyWarmsTheEggButNeitherGrowsNorCheersAHatchedPet() {
+        Result result = PetEngine.run(egg(0), List.of(Event.practice("t1", at(0), 12), Event.practice("t2", at(1), 25)), Set.of());
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(12, 18);
+        assertThat(result.state()).extracting(State::hatchedAt, State::streak, State::seeds).containsExactly(at(1), 0, 0);
 
-        Result capped = PetEngine.run(egg(PetEngine.HATCH_UNITS - 2), List.of(Event.day(at(0)), Event.day(at(24))), Set.of());
-        assertThat(capped.rows()).singleElement().extracting(Row::warmthDelta).isEqualTo(2);
-        assertThat(capped.state().hatchedAt()).isEqualTo(at(0));
-        assertThat(capped.state().warmth()).isEqualTo(PetEngine.HATCH_UNITS);
+        Result later = PetEngine.run(hatched(200, true, 100), List.of(Event.practice("t3", at(2), 9)), Set.of());
+        assertThat(later.rows()).singleElement().extracting(Row::warmthDelta, Row::growthDelta).containsExactly(0, 0);
+        assertThat(later.state().sad()).isTrue();
     }
 
     @Test
-    void theDrawIsCFiftyFiveBThirtyATwelveSThreeAndStartersAreTheATier() {
+    void aRarerEggNeedsMoreAnswers() {
+        assertThat(java.util.Arrays.asList(null, "C", "B", "A", "S")).extracting(PetEngine::need).containsExactly(30, 30, 45, 60, 100);
+        State rare = new State(0, PetEngine.need("B"), null, 0, 0, false, 100, 0, null);
+        assertThat(PetEngine.run(rare, List.of(Event.practice("t", at(0), 44)), Set.of()).state().hatched()).isFalse();
+        assertThat(PetEngine.run(rare, List.of(Event.practice("t", at(0), 45)), Set.of()).state().hatched()).isTrue();
+    }
+
+    @Test
+    void theRandomEggIsSixtyTwentyEightTenTwoAndHatchesASpeciesOfItsElementAndRarity() {
         assertThat(PetEngine.TIERS.get("A")).containsExactlyInAnyOrderElementsOf(PetEngine.STARTER);
-        Map<String, String> tierOf = new java.util.HashMap<>();
-        PetEngine.TIERS.forEach((tier, species) -> species.forEach(s -> tierOf.put(s, tier)));
+        assertThat(PetEngine.ELEMENTS.keySet()).isEqualTo(PetEngine.SPECIES);
         Map<String, Integer> counts = new java.util.HashMap<>();
+        Set<String> hatched = new HashSet<>();
         Random random = new Random(42);
         int n = 100_000;
         for (int i = 0; i < n; i++) {
-            String species = PetEngine.draw(random);
-            assertThat(PetEngine.SPECIES).contains(species);
-            counts.merge(tierOf.get(species), 1, Integer::sum);
+            PetEngine.Egg egg = PetEngine.randomEgg(random);
+            String species = PetEngine.hatch(egg, random);
+            assertThat(PetEngine.TIERS.get(egg.rarity())).contains(species);
+            assertThat(PetEngine.ELEMENTS.get(species)).isEqualTo(egg.element());
+            counts.merge(egg.rarity(), 1, Integer::sum);
+            hatched.add(species);
         }
-        assertThat(counts.get("C") / (double) n).isCloseTo(0.55, org.assertj.core.data.Offset.offset(0.01));
-        assertThat(counts.get("B") / (double) n).isCloseTo(0.30, org.assertj.core.data.Offset.offset(0.01));
-        assertThat(counts.get("A") / (double) n).isCloseTo(0.12, org.assertj.core.data.Offset.offset(0.01));
-        assertThat(counts.get("S") / (double) n).isCloseTo(0.03, org.assertj.core.data.Offset.offset(0.005));
-        assertThat(PetEngine.draw(new Random(7))).isEqualTo(PetEngine.draw(new Random(7)));
+        assertThat(hatched).isEqualTo(PetEngine.SPECIES);
+        assertThat(counts.get("C") / (double) n).isCloseTo(0.60, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(counts.get("B") / (double) n).isCloseTo(0.28, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(counts.get("A") / (double) n).isCloseTo(0.10, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(counts.get("S") / (double) n).isCloseTo(0.02, org.assertj.core.data.Offset.offset(0.005));
+    }
+
+    @Test
+    void theWeeklyEggKeepsItsElementFromMondayToSundayAndAlwaysHoldsASpecies() {
+        LocalDate monday = LocalDate.parse("2026-12-14");
+        assertThat(PetEngine.weeklyEgg(monday.plusDays(6))).isEqualTo(PetEngine.weeklyEgg(monday));
+        assertThat(PetEngine.weeklyEgg(monday.plusDays(7)).element()).isNotEqualTo(PetEngine.weeklyEgg(monday).element());
+        for (int week = 0; week < 4; week++) assertThat(PetEngine.hatch(PetEngine.weeklyEgg(monday.plusWeeks(week)), new Random(1))).isNotNull();
     }
 
     @Test

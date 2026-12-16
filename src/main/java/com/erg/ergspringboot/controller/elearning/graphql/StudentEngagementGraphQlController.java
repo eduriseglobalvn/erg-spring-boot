@@ -24,6 +24,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.QuestionThreadResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
@@ -439,6 +440,41 @@ public class StudentEngagementGraphQlController {
     public StudentWalletResponse wearPetItems(@Argument List<String> items, @Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
         return tiers.wearPetItems(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), items);
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public PetEggResponse buyPetEgg(@Argument String offer, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.buyPetEgg(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), offer);
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentPetResponse incubatePetEgg(@Argument String eggId, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.incubatePetEgg(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), eggId);
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentPetResponse openPetEgg(@Argument String eggId, @Argument String name, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.openPetEgg(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), eggId, name);
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentPetResponse swapPets(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.swapPets(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentPetResponse releaseRestingPet(@Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.releaseRestingPet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
     }
 
     @SchemaMapping(typeName = "ElearningQuery", field = "myTheme")

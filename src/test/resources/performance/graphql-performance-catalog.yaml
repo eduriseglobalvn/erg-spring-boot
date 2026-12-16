@@ -736,6 +736,86 @@ fields:
     generation-domain: mutation-invalidation
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.buyPetEgg
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.buyPetEgg
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.incubatePetEgg
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.incubatePetEgg
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.openPetEgg
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.openPetEgg
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.swapPets
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.swapPets
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.releaseRestingPet
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.releaseRestingPet
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.buyPetItem
     owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.buyPetItem
     auth: tenant-and-permission
