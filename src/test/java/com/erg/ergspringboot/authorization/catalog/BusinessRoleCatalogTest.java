@@ -89,7 +89,8 @@ class BusinessRoleCatalogTest {
     void gatesFollowTheSpecTable() {
         assertThat(role("role_director").permissions()).contains("admin.workspace.access", "crm.workspace.access")
                 .doesNotContain("teacher.workspace.access", "student.workspace.access");
-        assertThat(role("role_lms_teacher").permissions()).contains("teacher.workspace.access")
+        // Teachers revoke (delete) their own assignments; scope is checked in LmsAssignmentAccessPolicy.
+        assertThat(role("role_lms_teacher").permissions()).contains("teacher.workspace.access", "lms.assignment.delete")
                 .doesNotContain("admin.workspace.access");
         // Students change their own password but never get the account/profile screens.
         assertThat(role("role_lms_student").permissions()).contains("student.workspace.access", "account.self.password.change")

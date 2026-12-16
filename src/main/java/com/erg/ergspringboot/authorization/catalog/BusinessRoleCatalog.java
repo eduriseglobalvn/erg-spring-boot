@@ -33,7 +33,7 @@ public final class BusinessRoleCatalog {
             "account.self.recovery_email.update", "account.self.sessions.read",
             "elearning.discussion.moderate", "elearning.leaderboard.manage", "elearning.student.preview",
             "lms.assignment.assign", "lms.assignment.create", "lms.assignment.progress.read",
-            "lms.assignment.read", "lms.assignment.update", "lms.attempt.grade",
+            "lms.assignment.read", "lms.assignment.update", "lms.assignment.delete", "lms.attempt.grade",
             "lms.attendance.read", "lms.attendance.write", "lms.class.read",
             "lms.class_log.read", "lms.class_log.write", "lms.dashboard.read",
             "lms.exercise.create", "lms.exercise.read", "lms.quiz.read", "learning.outcomes.read", "lms.exercise.update", "lms.grade.read", "lms.grade.write",

@@ -254,6 +254,7 @@ elearning.student.preview
 learning.outcomes.read
 lms.assignment.assign
 lms.assignment.create
+lms.assignment.delete
 lms.assignment.progress.read
 lms.assignment.read
 lms.assignment.update
