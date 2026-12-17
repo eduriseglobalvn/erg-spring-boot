@@ -10,6 +10,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankHistoryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.SelfPracticeTopicSettings;
@@ -72,6 +73,10 @@ public class StudentTierOperations {
 
     public StudentRankResponse myRank(String tenantId, String userId) {
         return ranks.myRank(tenantId, userId);
+    }
+
+    public StudentRankHistoryResponse myRankHistory(String tenantId, String userId) {
+        return ranks.myHistory(tenantId, userId);
     }
 
     public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit, String scope) {

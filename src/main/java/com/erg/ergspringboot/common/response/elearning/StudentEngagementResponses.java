@@ -189,7 +189,8 @@ public final class StudentEngagementResponses {
     }
 
     public record RankLpChangeResponse(String id, int delta, List<RankLpReasonResponse> reasons, String assignmentId, String assignmentTitle,
-                                       String at, int lpAfter, String tierKey, Integer division) {
+                                       String at, int lpAfter, String tierKey, Integer division, String kind, Integer run,
+                                       Integer correctCount, Integer questionCount, Integer retryPct, Integer tierPct) {
     }
 
     public record RankMoveResponse(String id, String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, String at) {
@@ -231,7 +232,7 @@ public final class StudentEngagementResponses {
      * deadlineXp: ON_TIME, or LATE (negative) once the deadline passed. timeLimitMinutes null: secondsPerQuestion per question.
      */
     public record AssignmentXpPreviewResponse(boolean counts, int accuracyXp, int speedXp, int speedMinAccuracyPct, Integer timeLimitMinutes,
-                                              int secondsPerQuestion, int deadlineXp, String dueAt, int maxXp) {
+                                              int secondsPerQuestion, int deadlineXp, String dueAt, int maxXp, int retryPct, int tierPct) {
     }
 
     /** Self-practice: XP per correct answer at the learner's tier, the daily cap, XP earned from it today (Vietnam day) and the quizzes. */

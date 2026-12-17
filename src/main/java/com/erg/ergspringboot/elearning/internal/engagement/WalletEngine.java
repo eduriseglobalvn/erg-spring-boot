@@ -8,7 +8,7 @@ import java.util.Map;
  * Coins (xu) and gems (ngọc) of a student, pure (owner's rules 11/12/2026, numbers from the "Xu tri thức" design board).
  * A first hand-in earns {@link #PER_CORRECT} per correct answer, {@link #GOOD} from 80% or {@link #PERFECT} at 100% (not both)
  * and {@link #EARLY} when handed in before a due time. A redo that beats the best hand-in before it earns
- * {@link RankEngine#RETRY_RATE} of a first hand-in's coins (owner 15/12/2026, same rate as its XP).
+ * {@link #RETRY_RATE} of a first hand-in's coins (owner 15/12/2026).
  * A hand-in the rank counts as rushed (too fast and below 8/10) earns nothing. Hand-ins earn at most
  * {@link #DAILY_CAP} a local day; streak rewards are outside the cap.
  */
@@ -18,6 +18,7 @@ final class WalletEngine {
     static final int GOOD = 5;
     static final int PERFECT = 10;
     static final int EARLY = 3;
+    static final double RETRY_RATE = 0.9;
     static final int DAILY_CAP = 100;
     /** Streak length -> coins; -> gems. Given each time a streak reaches the length. */
     static final Map<Integer, Integer> STREAK_COINS = Map.of(2, 10);
@@ -55,7 +56,7 @@ final class WalletEngine {
 
     /** Coins of a redo: 90% of a first hand-in when it beats the best hand-in before it, else nothing. */
     static int redo(int correct, int bestBefore, double score10, boolean beforeDue, boolean rushed) {
-        return correct > bestBefore ? (int) Math.round(RankEngine.RETRY_RATE * first(correct, score10, beforeDue, rushed)) : 0;
+        return correct > bestBefore ? (int) Math.round(RETRY_RATE * first(correct, score10, beforeDue, rushed)) : 0;
     }
 
     /** What is left of a day's cap. */

@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The student PET (V215, V219, eggs V239): appends the rank facts to its ledger with {@link PetEngine}, and the student's own reads
+ * The student PET (V215, V219, eggs V240): appends the rank facts to its ledger with {@link PetEngine}, and the student's own reads
  * and actions. student_pet is the companion, or the egg that comes before it; eggs bought in the shop wait in student_pet_egg, and one
  * more PET rests in student_pet_rest (no hunger, no growth, no bonus).
  */

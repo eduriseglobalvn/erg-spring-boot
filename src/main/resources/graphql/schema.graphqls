@@ -259,6 +259,8 @@ type ElearningQuery {
   myTier(tenantId: String): MyTier!
   "LP rank of the student in the current season (semester)"
   myRank(tenantId: String): StudentRank!
+  "Every XP row and move of the signed-in student, so they can check each one"
+  myRankHistory(tenantId: String): StudentRankHistory!
   "Rank board of the student's school + grade (scope SCHOOL), their class (CLASS) or their grade in every school (SYSTEM); a hidden student only sees their own row"
   gradeRankBoard(limit: Int = 50, scope: String = "SCHOOL", tenantId: String): [RankBoardEntry!]!
   "Cao thủ of the viewer's grade in every school of the tenant, by XP; plus the viewer's own row when they are Cao thủ"
@@ -293,7 +295,7 @@ type MyTier { tierKey: String, division: Int, gradeRank: Int, gradeSize: Int, co
 "division 1..4, null for ct; lp: XP in the division (0..XP per division: go 100, sat 150, dong 200, bac 300, vang 400, bk 500, kc 600; ct uncapped); series fields: the promotion series once division 1 is full"
 type StudentRank { tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, "Placement games left after a reset (5 at the start)" placementRemaining: Int!, "Placement games won (at least 80% correct)" placementWins: Int!, "The next reset the admin set, if any" nextReset: RankReset, "Events running now or still to come" events: [RankEvent!]!, season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove, "The admin paused the rank: hide the board, nothing is gained or lost" paused: Boolean! }
 type RankSeason { key: String!, label: String!, startsOn: String!, endsOn: String! }
-type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int }
+type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int, "SUBMIT, MISSED, REDO, PRACTICE, SEASON_RESET or a rule change" kind: String!, "How many times the work was done, this one included; null on rows from before 17/12/2026" run: Int, correctCount: Int, questionCount: Int, "Percent of a first hand-in this run earns" retryPct: Int, "Percent the tier earned at" tierPct: Int }
 "reason: ACCURACY, SPEED, ON_TIME, LATE, RUSHED, MISSED, REDO, PET_BONUS, EVENT_BONUS, SEASON_RESET (takes the XP left, negative delta), PLACEMENT_WIN, PLACEMENT_LOSS, PLACEMENT (no placement game that day) or PLACEMENT_DONE (the placement result); placement rows have delta 0"
 type RankLpReason { reason: String!, delta: Int! }
 "warmth: correct answers 0..hatchWarmth until the hatch (first hand-ins and first self-study runs); eggElement, eggRarity: null on the first egg; firstPick: the next choosePet is the free starter pick (the first egg); stage 1..6 from growth (stageFrom..nextStageAt, null at the last); bonusPct: LP bonus now (0 before the hatch, while sad or under 30% fullness); fullness 0..100 loses 20 each day with open work"
@@ -321,7 +323,7 @@ type SelfPracticeQuiz { quizId: String!, title: String, subjectName: String, lev
 type SelfPracticePart { part: Int!, questionCount: Int!, bestPercent: Float }
 """levelName: the curriculum Module. questionCount, partCount: the topic's system-bank quizzes in Tự ôn (parts are cut per quiz). visible false: hidden from students' Tự ôn and cannot be started"""
 type SelfPracticeTopic { subjectId: String!, subjectName: String, levelId: String!, levelName: String, topicId: String!, topicName: String, questionCount: Int!, partCount: Int!, visible: Boolean! }
-type AssignmentXpPreview { counts: Boolean!, accuracyXp: Int!, speedXp: Int!, speedMinAccuracyPct: Int!, timeLimitMinutes: Int, secondsPerQuestion: Int!, deadlineXp: Int!, dueAt: String, maxXp: Int! }
+type AssignmentXpPreview { counts: Boolean!, accuracyXp: Int!, speedXp: Int!, speedMinAccuracyPct: Int!, timeLimitMinutes: Int, secondsPerQuestion: Int!, deadlineXp: Int!, dueAt: String, maxXp: Int!, "Percent of a first hand-in the next run earns" retryPct: Int!, "Percent the student's tier earns" tierPct: Int! }
 type RankReasonCount { reason: String!, count: Int!, delta: Int! }
 """weekXp, weekReasons: rank ledger since Monday; weekMove: the latest tier or division change this week"""
 type ClassRankStudent { studentId: String!, name: String, tierKey: String, division: Int, lp: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, weekXp: Int!, weekReasons: [RankReasonCount!]!, weekMove: RankMove }

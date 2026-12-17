@@ -23,6 +23,7 @@ import com.erg.ergspringboot.lms.internal.attempt.LmsAttemptUseCase;
 import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.AssignmentResource;
 import com.erg.ergspringboot.lms.persistence.Attempt;
+import com.erg.ergspringboot.lms.persistence.AttemptAnswer;
 import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.lcms.persistence.quiz.bank.Quiz;
 import com.erg.ergspringboot.lms.persistence.Student;
@@ -293,6 +294,38 @@ class LmsAttemptOwnershipAndGradingTest {
         verify(fixture.grading, never()).gradeSubmission(any(), any(), any(), any(), any());
         assertThat(attempt.getStatus()).isEqualTo(LmsStatePolicy.manualReviewAttemptState());
         assertThat(attempt.getAnswers()).containsOnlyKeys("other-1", "other-2");
+    }
+
+    @Test
+    void handInAfterTheSweepClosedAnEmptyAttemptIsGradedInsteadOfReturningTheStoredZero() {
+        Attempt attempt = attempt("usr-1");
+        attempt.setQuizVersionId("ver-1");
+        attempt.setStatus("submitted"); // closed by the deadline sweep with no answer on the server
+        attempt.setScore(0.0);
+        when(fixture.attempts.findByTenantIdAndId("erg", "att-1")).thenReturn(Optional.of(attempt));
+        when(fixture.assignments.findByTenantIdAndId("erg", "asg-1")).thenReturn(Optional.of(assignment()));
+        when(fixture.grading.runtimeQuestionIds("ver-1")).thenReturn(Set.of("q1"));
+        when(fixture.grading.gradeSubmission(eq("erg"), eq("att-1"), eq("ver-1"), any(), any()))
+                .thenReturn(Optional.of(new GradedAttempt(BigDecimal.ONE, BigDecimal.ONE, 100, true, false, 1, 1)));
+
+        useCase.submit("att-1", submit(Map.of("q1", "A")), learner("usr-1"));
+
+        verify(fixture.grading).gradeSubmission(eq("erg"), eq("att-1"), eq("ver-1"), any(), any());
+        assertThat(attempt.getScore()).isEqualTo(1.0);
+    }
+
+    @Test
+    void handInOnAnAttemptThatAlreadyHoldsAnswersReturnsTheStoredResult() {
+        Attempt attempt = attempt("usr-1");
+        attempt.setQuizVersionId("ver-1");
+        attempt.setStatus("submitted");
+        attempt.setAnswers(new LinkedHashMap<>(Map.of("q1", new AttemptAnswer("q1", "B", Map.of(), NOW))));
+        when(fixture.attempts.findByTenantIdAndId("erg", "att-1")).thenReturn(Optional.of(attempt));
+        when(fixture.assignments.findByTenantIdAndId("erg", "asg-1")).thenReturn(Optional.of(assignment()));
+
+        useCase.submit("att-1", submit(Map.of("q1", "A")), learner("usr-1"));
+
+        verify(fixture.grading, never()).gradeSubmission(any(), any(), any(), any(), any());
     }
 
     @Test
