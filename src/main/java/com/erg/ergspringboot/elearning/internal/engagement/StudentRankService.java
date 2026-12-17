@@ -461,6 +461,11 @@ public class StudentRankService {
         return Math.max(0, Math.min(10, value));
     }
 
+    /** Correct answers of a {@link #FACTS} or {@link #REDOS} hand-in; without graded answers the score ratio of the question count stands in. */
+    static int correct(ResultSet rs, double score10) throws SQLException {
+        return rs.getLong("answer_count") > 0 ? (int) rs.getLong("correct_count") : (int) Math.floor(score10 / 10 * rs.getInt("total_questions") + 1e-9);
+    }
+
     static MapSqlParameterSource factParams(String tenantId, String studentId, OffsetDateTime from, OffsetDateTime to) {
         return new MapSqlParameterSource("tenantId", tenantId).addValue("studentId", studentId).addValue("from", from)
                 .addValue("to", to).addValue("states", LmsStatePolicy.completedAttemptStates())

@@ -298,8 +298,11 @@ type RankSeason { key: String!, label: String!, startsOn: String!, endsOn: Strin
 type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int, "SUBMIT, MISSED, REDO, PRACTICE, SEASON_RESET or a rule change" kind: String!, "How many times the work was done, this one included; null on rows from before 17/12/2026" run: Int, correctCount: Int, questionCount: Int, "Percent of a first hand-in this run earns" retryPct: Int, "Percent the tier earned at" tierPct: Int }
 "reason: ACCURACY, SPEED, ON_TIME, LATE, RUSHED, MISSED, REDO, PET_BONUS, EVENT_BONUS, SEASON_RESET (takes the XP left, negative delta), PLACEMENT_WIN, PLACEMENT_LOSS, PLACEMENT (no placement game that day) or PLACEMENT_DONE (the placement result); placement rows have delta 0"
 type RankLpReason { reason: String!, delta: Int! }
-"warmth: egg units 0..hatchWarmth (50) until the hatch (BUG-096); firstPick: the next choosePet is the free starter pick (no PET left yet); stage 1..6 from growth (stageFrom..nextStageAt, null at the last); bonusPct: LP bonus now (0 before the hatch, while sad or under 30% fullness); fullness 0..100 loses 20 each day with open work"
-type StudentPet { warmth: Int!, hatched: Boolean!, hatchedAt: String, "owl, pig, cat, dog, rabbit, panda, fox, penguin, hamster, turtle, koala or tiger; null until chosen" species: String, name: String, growth: Int!, stage: Int!, stageFrom: Int!, nextStageAt: Int, bonusPct: Int!, seeds: Int!, fullness: Int!, sad: Boolean!, hatchStats: PetHatchStats, "Newest first, at most 10" recent: [PetEvent!]!, "Hand-in days in a row now, 0 once broken" streak: Int!, "Local days (yyyy-MM-dd) with a hand-in in the last 7" streakDays: [String!]!, "Days in a row ended at 0% fullness; the PET leaves at 3" hungryDays: Int!, "The PET that left last, if any" leftPet: PetLeft, hatchWarmth: Int!, firstPick: Boolean!, "The admin paused the PET: hide it" paused: Boolean! }
+"warmth: correct answers 0..hatchWarmth until the hatch (first hand-ins and first self-study runs); eggElement, eggRarity: null on the first egg; firstPick: the next choosePet is the free starter pick (the first egg); stage 1..6 from growth (stageFrom..nextStageAt, null at the last); bonusPct: LP bonus now (0 before the hatch, while sad or under 30% fullness); fullness 0..100 loses 20 each day with open work"
+type StudentPet { warmth: Int!, hatched: Boolean!, hatchedAt: String, "owl, pig, cat, dog, rabbit, panda, fox, penguin, hamster, turtle, koala or tiger; null until chosen" species: String, name: String, growth: Int!, stage: Int!, stageFrom: Int!, nextStageAt: Int, bonusPct: Int!, seeds: Int!, fullness: Int!, sad: Boolean!, hatchStats: PetHatchStats, "Newest first, at most 10" recent: [PetEvent!]!, "Hand-in days in a row now, 0 once broken" streak: Int!, "Local days (yyyy-MM-dd) with a hand-in in the last 7" streakDays: [String!]!, "Days in a row ended at 0% fullness; the PET leaves at 3" hungryDays: Int!, "The PET that left last, if any" leftPet: PetLeft, hatchWarmth: Int!, firstPick: Boolean!, "The admin paused the PET: hide it" paused: Boolean!, "gio, dat, lua, nuoc, sam or anhsang" eggElement: String, "C, B, A or S" eggRarity: String, "Eggs bought in the shop, oldest first; with the unhatched companion at most 3" eggs: [PetEgg!]!, "The second PET: no hunger, growth or bonus until swapped in" restingPet: RestingPet, "Element of the shop's B egg this week" weeklyEggElement: String!, "Days the weekly egg stays, today included" weeklyEggDaysLeft: Int! }
+"warmth: correct answers so far, of need; at need openPetEgg hatches it. Only the incubating egg fills, once the companion is hatched"
+type PetEgg { id: ID!, element: String!, rarity: String!, warmth: Int!, need: Int!, incubating: Boolean! }
+type RestingPet { species: String!, name: String, growth: Int!, stage: Int! }
 type PetHatchStats { onTime: Int!, averageScore: Float, early: Int! }
 "earnedToday of dailyCap: coins from hand-ins and self-study today (streak rewards are outside the cap). owned, worn: wearable keys len, witch, crown, bow (hat), glass (face), scarf (neck), sweater, cape (body); worn has at most one per slot"
 type StudentWallet { coins: Int!, gems: Int!, earnedToday: Int!, dailyCap: Int!, owned: [String!]!, worn: [String!]!, "Newest first, at most 20" recent: [WalletEvent!]! }
@@ -307,7 +310,7 @@ type StudentWallet { coins: Int!, gems: Int!, earnedToday: Int!, dailyCap: Int!,
 type WalletEvent { id: ID!, kind: String!, assignmentTitle: String, item: String, coinsDelta: Int!, gemsDelta: Int!, at: String! }
 "days: from the hatch to the leaving day"
 type PetLeft { species: String, name: String, stage: Int!, days: Int!, at: String! }
-"kind: SUBMIT, MISSED, DAY (a day with a hand-in, egg only), STREAK, FEED or LEFT; streak: the streak length on a STREAK row"
+"kind: SUBMIT, MISSED, PRACTICE (a self-study run, egg only), STREAK, FEED or LEFT; streak: the streak length on a STREAK row"
 type PetEvent { id: ID!, kind: String!, assignmentId: String, assignmentTitle: String, warmthDelta: Int!, growthDelta: Int!, seedsDelta: Int!, bonusPct: Int!, at: String!, streak: Int }
 "kind: PROMOTED or DEMOTED"
 type RankMove { id: ID!, kind: String!, fromKey: String, fromDivision: Int, toKey: String!, toDivision: Int, at: String! }
@@ -1316,10 +1319,20 @@ type Mutation {
   acknowledgeTierPromotion(weekStart: String!, tenantId: String): Boolean!
   "Marks the rank move (and earlier ones of its season) as seen"
   acknowledgeRankMove(id: ID!, tenantId: String): Boolean!
-  "Once, after the hatch: the first pick (StudentPet.firstPick) takes species from hotrang, ronglua, daibang, sutu; later eggs ignore species and draw it server-side (C 55%, B 30%, A 12%, S 3%). name optional, at most 20 characters"
+  "Once, after the hatch: the first pick (StudentPet.firstPick) takes species from hotrang, ronglua, daibang, sutu; later eggs ignore species and draw it server-side from the egg's element and rarity. name optional, at most 20 characters"
   choosePet(species: String, name: String, tenantId: String): StudentPet!
   "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
   feedPet(tenantId: String): StudentPet!
+  "offer: egg_random (150 coins; C 60%, B 28%, A 10%, S 2%), egg_c (150 coins), egg_b (400 coins), egg_a (3 gems) or egg_week (400 coins); rejected with 3 eggs held or without the price"
+  buyPetEgg(offer: String!, tenantId: String): PetEgg!
+  "Makes this egg the one that fills; rejected while the companion is still an egg"
+  incubatePetEgg(eggId: ID!, tenantId: String): StudentPet!
+  "Hatches a full egg into restingPet; rejected while a PET rests there"
+  openPetEgg(eggId: ID!, name: String, tenantId: String): StudentPet!
+  "The companion and the resting PET change places"
+  swapPets(tenantId: String): StudentPet!
+  "Lets the resting PET go for good"
+  releaseRestingPet(tenantId: String): StudentPet!
   "Buys a wearable (StudentWallet.owned keys, once each) or food (10 coins, +25 fullness on the hatched PET); rejected without the coins or gems"
   buyPetItem(item: String!, tenantId: String): StudentWallet!
   "Sets the whole outfit: owned wearables, at most one per slot; an empty list undresses"
