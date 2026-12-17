@@ -149,27 +149,23 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void aRuleChangeIsLoggedAsOneRulesChangeAndNeverWipesTheLedger() {
+    void aReplayNeverRefoldsTheSeasonOrMovesTheRank() {
         Season season = Season.at(Instant.now());
         job.replay(TENANT, season, Instant.now());
         int lp = jdbc.queryForObject("select lp from student_rank where tenant_id = ? and student_id = 's-a' and season_key = ?",
                 Integer.class, TENANT, season.key());
-        // The ledger written under older rules gave 7 XP less than today's rules do.
+        // The ledger written under older rules gave 7 XP less than today's rules would: a replay leaves it as written.
         jdbc.update("""
                 update student_rank_lp_change set delta = delta - 7 where id = (select id from student_rank_lp_change
                     where tenant_id = ? and student_id = 's-a' and kind = 'SUBMIT' order by at limit 1)
                 """, TENANT);
-        ranks.reconcile(TENANT, "s-a", Instant.now(), "test-v1");
-        ranks.reconcile(TENANT, "s-a", Instant.now(), "test-v1");
-        ranks.reconcile(TENANT, "s-a", Instant.now(), "test-v2");
+        jdbc.update("delete from student_rank_replay where tenant_id = ?", TENANT);
+        job.replay(TENANT, season, Instant.now());
 
-        assertThat(jdbc.queryForList("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and kind = 'RULES'",
-                String.class, TENANT)).containsExactly("RULES:7");
+        assertThat(jdbc.queryForObject("select count(*) from student_rank_lp_change where tenant_id = ? and kind = 'RULES'",
+                Integer.class, TENANT)).isZero();
         assertThat(jdbc.queryForObject("select lp from student_rank where tenant_id = ? and student_id = 's-a' and season_key = ?",
                 Integer.class, TENANT, season.key())).isEqualTo(lp);
-        ranks.reconcile(TENANT, "s-b", Instant.now(), "test-v1");
-        assertThat(jdbc.queryForObject("select count(*) from student_rank_lp_change where tenant_id = ? and student_id = 's-b' and kind = 'RULES'",
-                Integer.class, TENANT)).isZero();
     }
 
     @Test

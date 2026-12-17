@@ -292,43 +292,6 @@ public class StudentRankService {
         }
     }
 
-    /**
-     * After a rule change (a new replay marker) the ledger is never wiped: one RULES change carries the difference between a fresh
-     * fold of the season under today's rules and the ledger, and the rank becomes that fold's, so every adjustment shows in the XP
-     * history (owner, 14/12/2026: "có reset gì cũng phải có log"). Once per student and marker; nothing when they agree.
-     */
-    @Transactional
-    public void reconcile(String tenantId, String studentId, Instant at, String marker) {
-        Season season = seasons.at(tenantId, at);
-        MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
-        MapSqlParameterSource previousKey = new MapSqlParameterSource(key.getValues()).addValue("k", season.previous().key());
-        State current = jdbc.query("select tier_key, division, lp " + ROW + " for update", key,
-                rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
-        if (current == null) return;
-        State previous = jdbc.query("select tier_key, division, lp " + ROW, previousKey,
-                rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
-        boolean placing = season.placement() && previous != null && previous.tier() != null;
-        Result fold = RankEngine.run(RankEngine.seasonStart(previous, placing),
-                placing ? new Placement(RankEngine.PLACEMENT_GAMES, 0) : Placement.NONE, seasons.boosts(tenantId), Set.of(), Map.of(),
-                events(tenantId, studentId, season));
-        // The reset row is the old season's XP taken away, not part of the fold.
-        Integer ledger = jdbc.queryForObject("select coalesce(sum(delta), 0) from student_rank_lp_change "
-                + "where tenant_id = :t and student_id = :s and season_key = :k and kind <> 'SEASON_RESET'", key, Integer.class);
-        int diff = fold.changes().stream().mapToInt(Change::delta).sum() - (ledger == null ? 0 : ledger);
-        if (diff == 0) return;
-        State state = fold.state();
-        String id = id(tenantId, studentId, season.key(), marker, "RULES");
-        if (jdbc.update(INSERT_CHANGE + " on conflict do nothing", changeRow(key, id, null, "RULES", diff, "RULES:" + diff, state.lp(),
-                state.tier(), state.division(), at)) == 0) return;
-        int from = RankEngine.position(current.tier(), current.division());
-        int to = RankEngine.position(state.tier(), state.division());
-        if (from != to) {
-            jdbc.update(INSERT_MOVE, moveRow(key, id(id, "move"), to > from ? "PROMOTED" : "DEMOTED", current.tier(), current.division(),
-                    state.tier(), state.division(), at));
-        }
-        saveState(key, state, fold.placement());
-    }
-
     private static final String INSERT_CHANGE = """
             insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after,
                 tier_key, division, at, attempt_id, from_tier, run_no, correct_count, question_count)
