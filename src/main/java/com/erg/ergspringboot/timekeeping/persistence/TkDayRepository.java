@@ -37,8 +37,9 @@ public interface TkDayRepository extends JpaRepository<TkDay, String> {
     List<String> findUserIdsWithRows(@Param("tenantId") String tenantId, @Param("schoolId") String schoolId,
             @Param("from") LocalDate from, @Param("to") LocalDate to);
 
-    long countByTenantIdAndSchoolIdAndStatusAndWorkDateBetween(
-            String tenantId, String schoolId, DayStatus status, LocalDate from, LocalDate to);
+    /** Every status the grid shows as KC counts as "thiếu chấm" (BUG-132). */
+    long countByTenantIdAndSchoolIdAndStatusInAndWorkDateBetween(
+            String tenantId, String schoolId, Collection<DayStatus> statuses, LocalDate from, LocalDate to);
 
     long countByTenantIdAndUserIdAndLateMinutesGreaterThanAndWorkDateBetween(
             String tenantId, String userId, int minutes, LocalDate from, LocalDate to);
