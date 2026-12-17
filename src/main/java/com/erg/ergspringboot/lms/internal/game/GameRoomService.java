@@ -150,7 +150,7 @@ public class GameRoomService {
         }
         for (Student s : students.findAudienceStudentsInClasses(access.tenantId(), List.of(classroom.getId()),
                 PageRequest.of(0, ROSTER_LIMIT))) {
-            room.roster.put(s.getAuthUserId(), s.getFullName() == null ? s.getStudentCode() : s.getFullName());
+            room.roster.put(s.getAuthUserId(), nameOf(s));
         }
         if (room.roster.isEmpty()) throw new BadRequestException("The class has no students with a login");
         manager.register(room);
@@ -246,7 +246,7 @@ public class GameRoomService {
             failures.incrementAndGet();
             throw new ResourceNotFoundException("Room code not found");
         }
-        if (!room.roster.containsKey(access.userId())) throw new ForbiddenException("You are not in this room's class");
+        if (!inClass(access, room)) throw new ForbiddenException("You are not in this room's class");
         if (room.status == Status.ENDING) throw new ConflictException("The game is ending");
         boolean started = room.status == Status.RUNNING || room.status == Status.PAUSED;
         if (started && !room.rules.allowLateJoin() && !room.players.containsKey(access.userId())) {
@@ -256,10 +256,28 @@ public class GameRoomService {
         return new JoinResponse(room.id);
     }
 
+    /** The class list was read when the room opened; a student added to the class or given a login since then is added now. */
+    private boolean inClass(UserAccessContext access, Room room) {
+        if (room.roster.containsKey(access.userId())) return true;
+        List<Student> added = students.findAudienceStudentsInClassesAmong(
+                access.tenantId(), List.of(room.classId), List.of(access.userId()));
+        if (added.isEmpty()) return false;
+        manager.locked(room, now -> {
+            room.roster.put(access.userId(), nameOf(added.get(0)));
+            room.lobbyDirty = true;
+            room.stateDirty = true;
+        });
+        return true;
+    }
+
+    private static String nameOf(Student student) {
+        return student.getFullName() == null ? student.getStudentCode() : student.getFullName();
+    }
+
     public RoomSummary get(UserAccessContext access, String roomId) {
         Room room = manager.get(roomId);
         if (room == null || !room.tenantId.equals(access.tenantId())) throw new ResourceNotFoundException("Room not found");
-        if (!room.hostUserId.equals(access.userId()) && !room.roster.containsKey(access.userId())) {
+        if (!room.hostUserId.equals(access.userId()) && !inClass(access, room)) {
             throw new ForbiddenException("You are not in this room");
         }
         return summary(room);
