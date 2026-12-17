@@ -34,6 +34,8 @@ public class StudentRankJob {
      * (StudentRankService.reconcile). A rule change bumps this marker; it never deletes ledger rows again, so every change is logged.
      * xp-v6: V236 emptied the ledger for the 14/12/2026 rules (a redo earns only the gap to a perfect first try, self-study counts
      * again each Vietnam day) and reset the unhatched eggs to the unit rules; the replay rebuilds both. (xp-v5: V227.)
+     * Do not bump it for a rule change any more: V239 scaled the bars, and a full fold would put the XP earned before
+     * RankEngine.V2_START into the new, larger divisions and drop students.
      */
     static final String REPLAY = "xp-v8";
     /** wallet-v2: owner 15/12/2026, retries written under the per-answer rule topped up to 90% of a first hand-in.

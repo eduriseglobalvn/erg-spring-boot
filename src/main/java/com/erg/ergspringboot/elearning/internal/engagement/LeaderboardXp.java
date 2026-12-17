@@ -72,7 +72,7 @@ public final class LeaderboardXp {
 
     /** The most XP a first hand-in can earn ({@link RankEngine}): full accuracy and speed, plus on time before the deadline. */
     public static int maxHandInXp(boolean beforeDeadline) {
-        return RankEngine.ACCURACY_XP + RankEngine.SPEED_XP + (beforeDeadline ? RankEngine.ON_TIME : 0);
+        return RankEngine.Rules.V2.accuracy() + RankEngine.Rules.V2.speed() + (beforeDeadline ? RankEngine.Rules.V2.onTime() : 0);
     }
 
     /** Consecutive days with a hand-in, ending today or (not yet done today) yesterday. */

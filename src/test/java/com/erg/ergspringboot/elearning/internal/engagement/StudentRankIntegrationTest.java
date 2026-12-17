@@ -73,6 +73,7 @@ class StudentRankIntegrationTest {
         // The oldest hand-in is 10 hours old; in the first 10 hours of a season (or of RANK_START) it would not count.
         assumeTrue(!NOW.minusHours(10).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()),
                 "needs 10 hours of the current counted season behind now");
+        assumeTrue(!NOW.minusHours(10).toInstant().isBefore(RankEngine.V2_START), "the numbers below are those of Rules.V2");
         EducationUnit school = new EducationUnit();
         school.setId("school-rank"); school.setTenantId(TENANT); school.setName("Rank School"); school.setType("school");
         entityManager.persist(school);
@@ -92,7 +93,7 @@ class StudentRankIntegrationTest {
         attempt("s-a", "p2", 10, NOW.minusHours(9));
         attempt("s-a", "p3", 9, NOW.minusHours(8));
         attempt("s-a", "x4", 8, NOW.minusMinutes(295)); // late, but inside the 15 minutes before MISSED
-        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a better retry: one REDO (90% of the whole hand-in)
+        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a better retry: one REDO, run 2 (80% of the whole hand-in)
         for (String a : List.of("p1", "p2", "p3")) attempt("s-b", a, 4, NOW.minusHours(7));
         for (String a : List.of("p1", "p2", "p3")) attempt("s-h", a, 6, NOW.minusHours(7));
         entityManager.flush();
@@ -106,30 +107,35 @@ class StudentRankIntegrationTest {
         ranks.recompute(TENANT, "s-a", Instant.now());
         StudentRankResponse rank = reader.myRank(TENANT, "usr-s-a");
 
-        // From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 +60, p2 +60 -> go 3 / 20, p3 +55 -> 75;
-        // x4 ACCURACY 40 LATE -20 -> 95; the x4 retry at 10/10 (also late) is a REDO worth 90% of its own 30: +27 -> go 2 / 22;
-        // m5 MISSED -50 -> go 3 / 75.
+        // From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 +120, p2 +120 -> go 3 / 40, p3 +110 -> 150;
+        // x4 ACCURACY 80 LATE -40 -> 190; the x4 retry at 10/10 (also late) is run 2, worth 80% of its own 60: +48 -> go 2 / 38;
+        // m5 MISSED -100 -> go 3 / 150.
         assertThat(rank.tierKey()).isEqualTo("go");
         assertThat(rank.division()).isEqualTo(3);
-        assertThat(rank.lp()).isEqualTo(75);
+        assertThat(rank.lp()).isEqualTo(150);
         assertThat(rank.inSeries()).isFalse();
         assertThat(rank.seriesGamesLeft()).isZero();
         assertThat(rank.season().key()).isEqualTo(Season.at(Instant.now()).key());
         assertThat(rank.recentChanges()).hasSize(6);
-        assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -50));
+        assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -100));
         assertThat(rank.recentChanges().get(0).assignmentTitle()).isEqualTo("Bài m5");
-        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 50),
-                new RankLpReasonResponse("LATE", -20), new RankLpReasonResponse("REDO", -3));
-        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(27);
-        assertThat(rank.recentChanges().get(2).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 40), new RankLpReasonResponse("LATE", -20));
-        assertThat(rank.recentChanges().get(2).delta()).isEqualTo(20);
-        assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 50), new RankLpReasonResponse("ON_TIME", 10));
+        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 100),
+                new RankLpReasonResponse("LATE", -40), new RankLpReasonResponse("REDO", -12));
+        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(48);
+        // What the numbers came from, for the student's own check (these hand-ins have no answer rows to count).
+        assertThat(rank.recentChanges().get(1)).extracting("kind", "run", "correctCount", "questionCount", "retryPct", "tierPct")
+                .containsExactly("REDO", 2, null, null, 80, 100);
+        assertThat(rank.recentChanges().get(2).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 80), new RankLpReasonResponse("LATE", -40));
+        assertThat(rank.recentChanges().get(2).delta()).isEqualTo(40);
+        assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 100), new RankLpReasonResponse("ON_TIME", 20));
         assertThat(rank.pendingMove()).isNotNull();
         assertThat(rank.pendingMove().kind()).isEqualTo("DEMOTED");
         assertThat(rank.pendingMove().fromKey()).isEqualTo("go");
         assertThat(rank.pendingMove().toKey()).isEqualTo("go");
         assertThat(jdbc.queryForList("select tier_key from student_frame where tenant_id = ? and student_id = 's-a' order by tier_key", String.class, TENANT))
                 .containsExactly("go");
+
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).usingRecursiveComparison().isEqualTo(rank.recentChanges());
 
         // Seen once; a recompute keeps the ids, so the move stays seen. Written LP is final: archiving m5 changes nothing.
         assertThat(reader.acknowledgeMove(TENANT, "usr-s-a", rank.pendingMove().id())).isTrue();
@@ -167,6 +173,20 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void aRetryBelowTheBestIsListedWithZeroXp() {
+        practiceQuiz();
+        String worse = attempt("s-a", "p1", 6, NOW.minusHours(1));
+        entityManager.flush();
+        answers(worse, 6);
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        assertThat(reader.myRank(TENANT, "usr-s-a").recentChanges()).filteredOn(change -> change.delta() == 0).singleElement()
+                .satisfies(change -> {
+                    assertThat(change.reasons()).containsExactly(new RankLpReasonResponse("NOT_BETTER", 0));
+                    assertThat(change).extracting("assignmentTitle", "run", "correctCount", "questionCount").containsExactly("Bài p1", 2, 6, 10);
+                });
+    }
+
+    @Test
     void theSweepFindsMissedDeadlinesAndTheReplayIsIdempotent() {
         Season season = Season.at(Instant.now());
         assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b", "s-h");
@@ -186,11 +206,11 @@ class StudentRankIntegrationTest {
         assertThat(jdbc.queryForObject("select students from student_rank_replay where tenant_id = ? and name = ?", Integer.class,
                 TENANT, StudentRankJob.WALLET_REPLAY)).isEqualTo(students);
 
-        // Bình: three 4/10 on time (20 + 10 each) -> go 4 / 90; x4 MISSED -> 40; m5 MISSED stops at the go 4 floor.
+        // Bình: three 4/10 on time (40 + 20 each) -> go 4 / 180; x4 MISSED -> 80; m5 MISSED stops at the go 4 floor.
         StudentRankResponse binh = reader.myRank(TENANT, "usr-s-b");
         assertThat(binh.tierKey()).isEqualTo("go");
         assertThat(binh.lp()).isZero();
-        assertThat(binh.recentChanges().get(0).delta()).isEqualTo(-50);
+        assertThat(binh.recentChanges().get(0).delta()).isEqualTo(-100);
     }
 
     @Test
@@ -251,7 +271,7 @@ class StudentRankIntegrationTest {
         assertThat(egg.recent()).hasSize(6);
         assertThat(egg.streakDays()).hasSize(1);
 
-        // An's PET hatched long ago. b8 (10/10, on time, early): +50 ACCURACY +10 ON_TIME and 3% of it at stage 1.
+        // An's PET hatched long ago. b8 (10/10, on time, early): +100 ACCURACY +20 ON_TIME and 3% of it at stage 1.
         assignment("b8", NOW.plusDays(2));
         attempt("s-a", "b8", 10, NOW.minusHours(6));
         entityManager.flush();
@@ -259,7 +279,7 @@ class StudentRankIntegrationTest {
                 NOW.minusDays(30), NOW.minusDays(30));
         ranks.recompute(TENANT, "s-a", Instant.now());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
-                String.class, TENANT)).isEqualTo("ACCURACY:50,ON_TIME:10,PET_BONUS:2");
+                String.class, TENANT)).isEqualTo("ACCURACY:100,ON_TIME:20,PET_BONUS:4");
         // EXP is the first hand-in's score x 2: p1 20, p2 20, p3 18, b8 20 and x4 16; then m5 MISSED makes it sad and -20% full.
         StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
         assertThat(pet).extracting(StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct, StudentPetResponse::seeds,
@@ -298,7 +318,7 @@ class StudentRankIntegrationTest {
     void theGradeBoardHidesHiddenStudentsAndMarksChallengers() {
         Season season = Season.at(Instant.now());
         job.replay(TENANT, season, Instant.now());
-        // An go 3 / 75, Hạnh go 4 / 25 (40 x 3 -> go 3 / 20, MISSED -> go 4 / 75, MISSED -> 25), Bình go 4 / 0.
+        // An go 3 / 150, Hạnh go 4 / 50 (80 x 3 -> go 3 / 40, MISSED -> go 4 / 150, MISSED -> 50), Bình go 4 / 0.
         List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-a", null, null);
         assertThat(board).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
         assertThat(board).extracting(RankBoardEntryResponse::rank).containsExactly(1, 3);
@@ -478,9 +498,14 @@ class StudentRankIntegrationTest {
         entityManager.flush();
         jdbc.update("update lms_attempts set quiz_id = 'qz-self', quiz_version_id = 'qz-self-v1', policy_snapshot = cast(? as jsonb) where id = ?",
                 "{\"part\": " + part + "}", id);
+        answers(id, correct);
+    }
+
+    /** 10 answers of {@link #practiceQuiz}, {@code correct} of them right. */
+    private void answers(String attemptId, int correct) {
         for (int i = 0; i < 10; i++) {
             jdbc.update("insert into attempt_answers (attempt_id, quiz_version_question_id, tenant_id, correct) values (?, ?, ?, ?)",
-                    id, "qz-self-q" + i, TENANT, i < correct);
+                    attemptId, "qz-self-q" + i, TENANT, i < correct);
         }
     }
 
