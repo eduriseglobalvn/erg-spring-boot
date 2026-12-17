@@ -162,7 +162,7 @@ public class GameRoomManager {
                 room.outbox.add(new Out(old, null));
             }
             engine.presenceChanged(room);
-            send(room, conn, "room.state", GameViews.state(room, conn, now));
+            send(room, conn, "room.state", state(room, conn, now));
             room.lobbyDirty = true;
         });
         return conn;
@@ -189,33 +189,53 @@ public class GameRoomManager {
         });
     }
 
+    /** room.state plus, for a player of the firewall game, their machine. */
+    private Map<String, Object> state(Room room, Conn conn, long now) {
+        Map<String, Object> state = GameViews.state(room, conn, now);
+        Player p = conn.host() ? null : room.players.get(conn.userId());
+        if (p != null && Firewall.plays(room) && room.status != Status.LOBBY) state.put("machine", engine.machine(room, p, now));
+        return state;
+    }
+
+    /** Players whose machine changed because of someone else get a fresh state. */
+    private void refreshOthers(Room room, Player by, long now) {
+        for (Player o : room.players.values()) {
+            if (!o.refresh) continue;
+            o.refresh = false;
+            Conn c = o == by ? null : room.connections.get(o.userId);
+            if (c != null) send(room, c, "room.state", state(room, c, now));
+        }
+    }
+
     private void handle(Room room, Conn conn, String type, JsonNode data, long now) {
         switch (type) {
-            case "resume" -> send(room, conn, "room.state", GameViews.state(room, conn, now));
+            case "resume" -> send(room, conn, "room.state", state(room, conn, now));
             case "answer" -> {
                 Player p = player(room, conn);
                 Map<String, Object> result = engine.answer(room, p, data.path("questionId").asString(""),
                         mapper.convertValue(data.path("answer"), Object.class), now);
                 send(room, conn, "answer.result", result);
-                if (p.screen == Screen.LOOT_PICK) send(room, conn, "loot.offer", Map.of("slots", 3));
+                refreshOthers(room, p, now);
             }
-            case "loot.pick" -> {
+            case "act" -> {
                 Player p = player(room, conn);
-                send(room, conn, "loot.result", engine.pick(room, p, data.path("slot").asInt(-1), now));
+                engine.act(room, p, data.path("kind").asString(""), data.path("target").asString(""),
+                        data.path("door").asInt(-1), data.path("item").asInt(-1), now);
+                send(room, conn, "question", GameViews.questionMessage(room, p));
             }
             case "next" -> {
                 Player p = player(room, conn);
                 if (engine.next(room, p, now)) {
-                    if (p.screen == Screen.PLAYING) send(room, conn, "round", GameViews.round(p.round));
+                    if (p.screen == Screen.PLAYING && p.round != null) send(room, conn, "round", GameViews.round(p.round));
                     else if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
-                    else send(room, conn, "room.state", GameViews.state(room, conn, now));
+                    else send(room, conn, "room.state", state(room, conn, now));
                 }
             }
             case "round.request" -> {
                 Player p = player(room, conn);
                 engine.openRound(room, p, data.path("kind").asString(""), now);
                 if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
-                else send(room, conn, "room.state", GameViews.state(room, conn, now));
+                else send(room, conn, "room.state", state(room, conn, now));
             }
             case "progress" -> engine.progress(room, player(room, conn), data.path("value").asInt(0),
                     data.path("stage").asInt(0), data.path("lives").asInt(0), data.path("activity").asString(""), now);
@@ -308,7 +328,7 @@ public class GameRoomManager {
         if (engine.tick(room, now)) {
             if (room.status == Status.RUNNING) {
                 broadcast(room, "room.phase", GameViews.phase(room));
-                for (Conn c : room.connections.values()) send(room, c, "room.state", GameViews.state(room, c, now));
+                for (Conn c : room.connections.values()) send(room, c, "room.state", state(room, c, now));
             } else if (room.status == Status.ENDING) {
                 closeOut(room, now);
             }

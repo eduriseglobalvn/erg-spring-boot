@@ -51,7 +51,6 @@ final class GameViews {
         state.put("stars", p.stars);
         state.put("coins", p.coins);
         state.put("streak", p.streak);
-        state.put("firewall", p.firewall);
         state.put("rank", rank(room, p));
         state.put("playerCount", room.players.size());
         state.put("answeredCount", p.answered);
@@ -119,8 +118,7 @@ final class GameViews {
             row.put("coins", p.coins);
             row.put("total", p.total());
             row.put("rank", i + 1);
-            row.put("firewall", p.firewall);
-            row.put("team", p.team);
+                row.put("team", p.team);
             top.add(row);
         }
         return top;
@@ -180,12 +178,8 @@ final class GameViews {
             per.add(row);
         }
         per.sort(Comparator.comparingInt((Map<String, Object> r) -> (int) r.get("wrongPlayers")).reversed());
-        int firewallOn = 0;
         int progress = 0;
-        for (Player p : room.players.values()) {
-            if (p.firewall) firewallOn++;
-            progress += p.correct;
-        }
+        for (Player p : room.players.values()) progress += p.correct;
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("answeredTotal", answered);
         stats.put("accuracy", answered == 0 ? 0.0 : (double) (answered - wrong) / answered);
@@ -194,8 +188,7 @@ final class GameViews {
         stats.put("playerCount", room.players.size());
         stats.put("avgProgress", room.players.isEmpty() ? 0.0 : Math.round(progress * 10.0 / room.players.size()) / 10.0);
         stats.put("questionTotal", room.questions.size());
-        stats.put("firewallOn", firewallOn);
-        stats.put("hackWins", 0);
+        stats.put("hackWins", room.hacks);
         return stats;
     }
     static Map<String, Object> phase(Room room) {
@@ -235,6 +228,7 @@ final class GameViews {
         message.put("total", total);
         message.put("question", room.questions.get(p.current).payload);
         if (p.round != null && p.round.open) message.put("round", round(p.round));
+        if (p.action != null) message.put("action", Map.of("kind", p.action.kind(), "target", p.action.target() == null ? "" : p.action.target()));
         return message;
     }
 
@@ -277,16 +271,7 @@ final class GameViews {
         };
         state.put("screen", screen.name());
         if (p != null && (screen == Screen.QUESTION || screen == Screen.EXPLAIN) && p.current >= 0) state.put("question", questionMessage(room, p));
-        if (p != null && (screen == Screen.EXPLAIN || screen == Screen.LOOT_PICK || screen == Screen.LOOT_RESULT)) {
-            state.put("lastResult", p.lastResult);
-        }
-        // Not in the contract table: lets a reconnect rebuild the loot screens.
-        if (p != null && screen == Screen.LOOT_PICK) state.put("loot", Map.of("slots", 3));
-        if (p != null && screen == Screen.LOOT_RESULT) {
-            List<Map<String, Object>> slots = new ArrayList<>();
-            p.slots.forEach(l -> slots.add(Map.of("kind", l.kind(), "coins", l.coins())));
-            state.put("loot", Map.of("pickedSlot", p.pickedSlot, "slots", slots));
-        }
+        if (p != null && screen == Screen.EXPLAIN) state.put("lastResult", p.lastResult);
         if (room.rules.showLeaderboard() || conn.host()) {
             state.put("leaderboard", leaderboard(room, p, top(room, conn.host() ? HOST_TOP : STUDENT_TOP)));
         }

@@ -14,8 +14,8 @@ import tools.jackson.databind.ObjectMapper;
  * these blocks is a new file: no new engine, entity or table.
  *
  * @param questionKinds kinds the game can show; null for every kind that can be graded
- * @param rounds        questions come in sets the client asks for: name of the set to its size. Null: one question
- *                      after another, each right one followed by a loot pick
+ * @param rounds        questions come in sets the client asks for: name of the set to its size. Null: the firewall
+ *                      game, where the player picks an action and its question (see {@link Firewall})
  * @param progress      the client reports how far the player got, and the best is the score; null when it does not
  * @param modes         ways to play; a mode with {@code sizes} plays in random groups, the first size is the default
  * @param options       choices of the host that only the clients use: name to allowed values, the first is the default

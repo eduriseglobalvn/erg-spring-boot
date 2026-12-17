@@ -116,7 +116,10 @@ class GameRoomManagerTest {
         now += 3_100;
         tick(room);
         assertThat(room.status).isEqualTo(Status.RUNNING);
-        JsonNode question = student.last("room.state").path("question").path("question");
+        assertThat(student.last("room.state").path("machine").path("doors")).hasSize(3);
+        assertThat(student.last("room.state").path("question").isMissingNode()).isTrue();
+        send(room, student, "{\"type\":\"act\",\"data\":{\"kind\":\"DECODE\"}}");
+        JsonNode question = student.last("question").path("question");
         assertThat(question.path("id").asString("")).isEqualTo("q0");
         assertThat(question.toString()).doesNotContain("correctChoiceId");
 
@@ -124,24 +127,22 @@ class GameRoomManagerTest {
         send(room, student, "{\"type\":\"answer\",\"data\":{\"questionId\":\"q0\",\"answer\":{\"choiceId\":\"a\"},\"clientMs\":900}}");
         JsonNode result = student.last("answer.result");
         assertThat(result.path("correct").asBoolean()).isTrue();
-        assertThat(result.path("starsGained").asInt()).isEqualTo(110);
-        assertThat(student.types()).contains("loot.offer");
-
-        send(room, student, "{\"type\":\"loot.pick\",\"data\":{\"slot\":2}}");
-        assertThat(student.last("loot.result").path("slots")).hasSize(3);
+        assertThat(result.path("gained").asInt()).isEqualTo(100);
+        assertThat(result.path("outcome").asString("")).isEqualTo("LOCKED");
         send(room, student, "{\"type\":\"next\",\"data\":{}}");
-        assertThat(student.last("question").path("question").path("id").asString("")).isEqualTo("q1");
+        assertThat(student.last("room.state").path("screen").asString("")).isEqualTo("PLAYING");
+        assertThat(student.last("room.state").path("machine").path("doors").get(0).asString("")).isEqualTo("LOCKED");
 
         // Leaderboard is throttled to one a second and reaches the host too.
         tick(room);
-        assertThat(student.last("leaderboard").path("me").path("total").asInt()).isGreaterThanOrEqualTo(110);
+        assertThat(student.last("leaderboard").path("me").path("total").asInt()).isEqualTo(100);
         assertThat(host.last("leaderboard").path("top")).hasSize(1);
-        assertThat(host.last("leaderboard").path("top").get(0).path("firewall").asBoolean(true)).isFalse();
         int boards = (int) host.types().stream().filter("leaderboard"::equals).count();
         tick(room);
         assertThat(host.types().stream().filter("leaderboard"::equals).count()).isEqualTo(boards);
 
         now += 1_100;
+        send(room, student, "{\"type\":\"act\",\"data\":{\"kind\":\"DECODE\"}}");
         send(room, student, "{\"type\":\"answer\",\"data\":{\"questionId\":\"q1\",\"answer\":{\"choiceId\":\"b\"}}}");
         send(room, student, "{\"type\":\"next\",\"data\":{}}");
 
@@ -150,7 +151,7 @@ class GameRoomManagerTest {
         second.conn = manager.connect(second, room, "s1");
         assertThat(student.closed).isTrue();
         assertThat(student.last("error").path("code").asString("")).isEqualTo("REPLACED");
-        assertThat(second.last("room.state").path("me").path("stars").asInt()).isEqualTo(110);
+        assertThat(second.last("room.state").path("me").path("coins").asInt()).isEqualTo(100);
 
         // Time is up: the room ends and the result is sent and queued for the batch write.
         now += 5 * 60_000;
@@ -197,6 +198,8 @@ class GameRoomManagerTest {
         tick(room);
     }
 
+    private static final String DECODE = "{\"type\":\"act\",\"data\":{\"kind\":\"DECODE\"}}";
+
     private static String answer(String questionId, String choice) {
         return "{\"type\":\"answer\",\"data\":{\"questionId\":\"" + questionId + "\",\"answer\":{\"choiceId\":\""
                 + choice + "\"}}}";
@@ -232,7 +235,10 @@ class GameRoomManagerTest {
         }
         start(room, host);
         now += 1_100;
-        for (int i = 0; i < 9; i++) send(room, students.get(i), answer("q0", "a"));
+        for (int i = 0; i < 9; i++) {
+            send(room, students.get(i), DECODE);
+            send(room, students.get(i), answer("q0", "a"));
+        }
         tick(room);
         assertThat(host.last("leaderboard").path("top")).hasSize(8);
         assertThat(students.get(0).last("leaderboard").path("top")).hasSize(5);
@@ -251,12 +257,15 @@ class GameRoomManagerTest {
         Wire s2 = join(room, "s2");
         start(room, host);
         now += 1_100;
+        send(room, s1, DECODE);
+        send(room, s2, DECODE);
         send(room, s1, answer("q0", "b"));
         send(room, s2, answer("q0", "a"));
         send(room, s1, "{\"type\":\"next\",\"data\":{}}");
-        send(room, s2, "{\"type\":\"loot.pick\",\"data\":{\"slot\":0}}");
         send(room, s2, "{\"type\":\"next\",\"data\":{}}");
         now += 1_100;
+        send(room, s1, DECODE);
+        send(room, s2, DECODE);
         send(room, s1, answer("q1", "b"));
         send(room, s2, answer("q1", "b"));
         now += 2_100;
@@ -272,7 +281,6 @@ class GameRoomManagerTest {
         assertThat(stats.path("playersOnline").asInt()).isEqualTo(2);
         assertThat(stats.path("avgProgress").asDouble()).isEqualTo(0.5);
         assertThat(stats.path("questionTotal").asInt()).isEqualTo(3);
-        assertThat(stats.path("firewallOn").asInt()).isZero();
         assertThat(stats.path("hackWins").asInt()).isZero();
     }
 

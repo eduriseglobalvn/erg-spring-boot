@@ -20,12 +20,26 @@ public final class GameModel {
 
     public enum Status { LOBBY, COUNTDOWN, RUNNING, PAUSED, ENDING, ENDED, CANCELLED }
 
-    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, LOOT_PICK, LOOT_RESULT, DONE_WAITING, PLAYING, ENDED }
+    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, DONE_WAITING, PLAYING, ENDED }
 
     public record Rules(boolean allowHack, boolean emergencyPatch, boolean showLeaderboard, boolean showSolution,
                         boolean allowLateJoin, String questionOrder) { }
 
-    public record Loot(String kind, int coins) { }
+    /** One of the 3 doors of a machine in the firewall game: its lock is a question the owner got right. */
+    public static class Door {
+        /** Index in {@link Room#questions}, -1 while the door is empty. */
+        public int q = -1;
+        public boolean broken;
+    }
+
+    /** A question answered wrong: it may be patched once {@code after} answers have gone by. */
+    public record Hole(int q, int after) { }
+
+    /** Points taken from a door; answering {@code q} right again gets them back. */
+    public record Theft(String by, String byName, int q, int amount, int door) { }
+
+    /** What the question on screen is for: DECODE, PATCH, HACK, STORE, RECOVER or SERVER. */
+    public record Action(String kind, String target, int door, int item, int q) { }
 
     public record FeedItem(long at, String text, String tone) { }
 
@@ -62,11 +76,12 @@ public final class GameModel {
     public static class Player {
         public String userId;
         public String displayName;
+        /** Firewall game: points stored away, which nobody can take. */
         public int stars;
+        /** Firewall game: points not stored yet, which a hack can take. */
         public int coins;
         public int streak;
         public int longestStreak;
-        public boolean firewall;
         public int correct;
         public int answered;
         public Screen screen = Screen.LOBBY;
@@ -75,8 +90,16 @@ public final class GameModel {
         public List<Integer> queue = new ArrayList<>();
         public Set<Integer> everWrong = new LinkedHashSet<>();
         public Map<Integer, Integer> attempts = new LinkedHashMap<>();
-        public List<Loot> slots = new ArrayList<>();
-        public int pickedSlot = -1;
+        public List<Door> doors = new ArrayList<>(List.of(new Door(), new Door(), new Door()));
+        public List<Hole> holes = new ArrayList<>();
+        public List<Theft> thefts = new ArrayList<>();
+        /** Questions answered right, oldest first: what storing asks again. */
+        public List<Integer> solved = new ArrayList<>();
+        public Action action;
+        /** Machines this player may hack, chosen when they come back to their own machine. */
+        public List<String> targets = new ArrayList<>();
+        public long shieldUntil;
+        public String lastAttacker;
         public long lastAnswerAt;
         public long questionShownAt;
         public Map<String, Object> lastResult;
@@ -93,6 +116,8 @@ public final class GameModel {
         public long progressAt;
         /** Group number from 1; 0 without a group. */
         public int team;
+        /** Somebody else changed this player's machine: send them the state. */
+        public transient boolean refresh;
         public transient long relayWindow;
         public transient int relayed;
 
@@ -139,6 +164,11 @@ public final class GameModel {
         public Map<String, Player> players = new LinkedHashMap<>();
         /** questionId to {answered, wrong} over all players, for the host's class stats. */
         public Map<String, int[]> questionStats = new LinkedHashMap<>();
+        /** Firewall game: the central server of the last minutes, its locks and who broke them. */
+        public List<Integer> serverLocks = new ArrayList<>();
+        public List<Integer> serverBroken = new ArrayList<>();
+        public List<String> serverBreakers = new ArrayList<>();
+        public int hacks;
         public List<Map<String, Object>> finalRows;
 
         public transient ReentrantLock lock = new ReentrantLock();
