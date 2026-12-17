@@ -254,6 +254,17 @@ class DayAggregationServiceTest {
     }
 
     @Test
+    void periodsTaughtAtAnotherSchoolAreNotThisSchoolsDay() { // BUG-133
+        punched(punch(PunchDirection.IN, "2026-11-12T00:25:00Z"), punch(PunchDirection.OUT, "2026-11-12T04:31:00Z"));
+        TeacherPeriod here = period(1);
+        TeacherPeriod elsewhere = new TeacherPeriod(here.start().plusSeconds(7200), here.end().plusSeconds(7200), "8B", "Toán",
+                "P301", "e2", "c2", "s1", "school-2", null, 3, 2, "MAIN");
+        when(calendar.teacherPeriods(T, U, DAY, DAY)).thenReturn(List.of(here, elsewhere));
+
+        assertThat(recompute().getPeriods()).isEqualTo(1);
+    }
+
+    @Test
     void aDoublePeriodCountsAsTwoLikeTheTeachingSheet() {
         punched(punch(PunchDirection.IN, "2026-11-12T00:25:00Z"), punch(PunchDirection.OUT, "2026-11-12T04:31:00Z"));
         TeacherPeriod single = period(1);
