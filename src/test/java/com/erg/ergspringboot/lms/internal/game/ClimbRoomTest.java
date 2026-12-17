@@ -346,6 +346,15 @@ class ClimbRoomTest {
     }
 
     @Test
+    void theSwingPlaysAloneOrInTeamsWithoutARope() {
+        GameDefinition swing = GameDefinition.of("SWING");
+        assertThat(swing.progress().perSecond()).isEqualTo(20);
+        assertThat(swing.progress().burst()).isEqualTo(100);
+        assertThat(swing.modes()).containsOnlyKeys("SOLO", "TEAM");
+        assertThat(swing.sizes("TEAM")).containsExactly(4, 3, 5);
+    }
+
+    @Test
     void unknownGamesAreNotLoaded() {
         assertThat(GameDefinition.of("CHESS")).isNull();
         assertThat(GameDefinition.of("../application")).isNull();
