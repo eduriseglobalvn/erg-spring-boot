@@ -316,7 +316,8 @@ public class StudentPetService {
 
     private Set<LocalDate> openDays(MapSqlParameterSource key, LocalDate from, LocalDate to, boolean dueOnly) {
         return new HashSet<>(jdbc.queryForList(OPEN_DAYS, new MapSqlParameterSource(key.getValues()).addValue("from", from).addValue("to", to)
-                .addValue("zone", LeaderboardXp.ZONE.getId()).addValue("states", LmsStatePolicy.completedAttemptStates()).addValue("dueOnly", dueOnly), LocalDate.class));
+                .addValue("zone", LeaderboardXp.ZONE.getId()).addValue("states", LmsStatePolicy.completedAttemptStates())
+                .addValue("dueOnly", dueOnly), LocalDate.class));
     }
 
     private static LocalDate min(LocalDate a, LocalDate b) {
