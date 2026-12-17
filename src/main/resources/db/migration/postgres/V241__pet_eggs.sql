@@ -51,13 +51,15 @@ CREATE POLICY student_pet_rest_tenant_isolation ON student_pet_rest
            OR tenant_id = nullif((select current_setting('app.tenant_id', true)), ''));
 
 -- First eggs still unhatched restart from an empty PET ledger, so the next append refills them with the season's correct answers
--- (as V236 did; streak rows come back with the same ids, so no streak coin is paid twice). Hatched PETs keep everything.
+-- (as V236 did). The streak and its rows stay: folded again under the streak rule of 17/12 a reward length could land on another
+-- day and pay twice. Hatched PETs keep everything.
 DELETE FROM student_pet_ledger l
 USING student_pet p
-WHERE p.tenant_id = l.tenant_id AND p.student_id = l.student_id AND p.hatched_at IS NULL AND p.left_at IS NULL;
+WHERE p.tenant_id = l.tenant_id AND p.student_id = l.student_id AND p.hatched_at IS NULL AND p.left_at IS NULL
+  AND l.kind <> 'STREAK';
 
 UPDATE student_pet
-SET warmth = 0, seeds = 0, streak = 0, streak_day = NULL, sad = false, fullness = 100, hunger_day = NULL, hungry_days = 0,
+SET warmth = 0, seeds = 0, sad = false, fullness = 100, hunger_day = NULL, hungry_days = 0,
     updated_at = now()
 WHERE hatched_at IS NULL AND left_at IS NULL;
 
