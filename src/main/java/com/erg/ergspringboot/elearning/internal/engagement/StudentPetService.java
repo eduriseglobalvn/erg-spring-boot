@@ -60,6 +60,8 @@ public class StudentPetService {
     /**
      * Local days in [from, to] on which the student had open work: an assignment of theirs with a due date, open by the day's end,
      * not due before the day, and not handed in by the day's end. Same recipients rule as {@link StudentRankService#FACTS}.
+     * With :dueOnly only the day the work falls due counts (owner 17/12/2026: the streak breaks on a missed due day, not on
+     * days before it); the PET's hunger still counts every open day.
      */
     private static final String OPEN_DAYS = """
             select distinct cast(d.day as date)
@@ -68,6 +70,7 @@ public class StudentPetService {
                  and lower(asg.status) in ('assigned', 'active', 'published')
                  and asg.due_at >= cast(:from as timestamp) at time zone :zone
                  and asg.due_at >= d.day at time zone :zone
+                 and (not cast(:dueOnly as boolean) or asg.due_at < (d.day + interval '1 day') at time zone :zone)
                  and coalesce(asg.start_at, asg.created_at) < (d.day + interval '1 day') at time zone :zone
             where (exists (select 1 from assignment_recipients r where r.tenant_id = asg.tenant_id and r.assignment_id = asg.id and r.student_id = :s)
                    or lower(coalesce(asg.recipient_mode, 'class')) = 'class'
@@ -132,11 +135,15 @@ public class StudentPetService {
         LocalDate from = start.hatched() ? hungerDay.plusDays(1) : null;
         for (Event e : events) from = min(from, PetEngine.day(e.at()));
         if (!events.isEmpty() && start.streakDay() != null) from = min(from, start.streakDay().plusDays(1));
-        Set<LocalDate> open = from == null || from.isAfter(yesterday) ? new HashSet<>() : openDays(key, from, yesterday);
-        open.removeIf(d -> RankSeasons.touches(pauses, d.atStartOfDay(LeaderboardXp.ZONE).toInstant(),
-                d.plusDays(1).atStartOfDay(LeaderboardXp.ZONE).toInstant()));
+        boolean none = from == null || from.isAfter(yesterday);
+        Set<LocalDate> open = none ? new HashSet<>() : openDays(key, from, yesterday, false);
+        Set<LocalDate> due = none ? new HashSet<>() : openDays(key, from, yesterday, true);
+        java.util.function.Predicate<LocalDate> paused = d -> RankSeasons.touches(pauses, d.atStartOfDay(LeaderboardXp.ZONE).toInstant(),
+                d.plusDays(1).atStartOfDay(LeaderboardXp.ZONE).toInstant());
+        open.removeIf(paused);
+        due.removeIf(paused);
 
-        Result result = PetEngine.run(start, events, open);
+        Result result = PetEngine.run(start, events, due);
         State state = result.state();
         Hunger hunger = new Hunger(state.fullness(), stored.hungryDays());
         LocalDate settled = null;
@@ -269,7 +276,7 @@ public class StudentPetService {
         int streak = 0;
         if (pet.streakDays() != null) {
             LocalDate last = LocalDate.parse(pet.streakDays().getFirst());
-            Set<LocalDate> open = last.isBefore(today.minusDays(1)) ? openDays(key, last.plusDays(1), today.minusDays(1)) : new HashSet<>();
+            Set<LocalDate> open = last.isBefore(today.minusDays(1)) ? openDays(key, last.plusDays(1), today.minusDays(1), true) : new HashSet<>();
             // Days in a PET pause never break the streak, as in append().
             List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
             open.removeIf(d -> RankSeasons.touches(pauses, d.atStartOfDay(LeaderboardXp.ZONE).toInstant(),
@@ -307,9 +314,9 @@ public class StudentPetService {
                 seasons.pausedNow(tenantId, RankSeasons.PET));
     }
 
-    private Set<LocalDate> openDays(MapSqlParameterSource key, LocalDate from, LocalDate to) {
+    private Set<LocalDate> openDays(MapSqlParameterSource key, LocalDate from, LocalDate to, boolean dueOnly) {
         return new HashSet<>(jdbc.queryForList(OPEN_DAYS, new MapSqlParameterSource(key.getValues()).addValue("from", from).addValue("to", to)
-                .addValue("zone", LeaderboardXp.ZONE.getId()).addValue("states", LmsStatePolicy.completedAttemptStates()), LocalDate.class));
+                .addValue("zone", LeaderboardXp.ZONE.getId()).addValue("states", LmsStatePolicy.completedAttemptStates()).addValue("dueOnly", dueOnly), LocalDate.class));
     }
 
     private static LocalDate min(LocalDate a, LocalDate b) {
