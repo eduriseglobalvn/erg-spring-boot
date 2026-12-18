@@ -165,11 +165,13 @@ class StudentDiscussionPinFollowQuestionThreadIntegrationTest {
         assertThat(service.list(new Actor(tenantId, TEACHER_USER, false), true, "OPEN")).extracting(QuestionThreadResponse::id).contains(thread.id());
         assertThat(service.list(new Actor(tenantId, STRANGER_TEACHER, false), true, null)).isEmpty();
         assertThat(events).hasSize(1);
+        assertNotice("QUESTION_ASKED", TEACHER_USER, "lms", "/teacher/discussion?view=questions&thread=" + thread.id());
 
         QuestionThreadResponse answered = service.send(new Actor(tenantId, TEACHER_USER, false), thread.id(), "Em thử chuyển vế nhé", List.of());
         assertThat(answered.status()).isEqualTo("ANSWERED");
         assertThat(answered.messages()).extracting(m -> m.senderRole()).containsExactly("STUDENT", "TEACHER");
         assertThat(answered.messages().getLast().mine()).isTrue();
+        assertNotice("QUESTION_ANSWERED", STUDENT_USER, "elearning", null);
 
         assertThat(answered.unread()).isFalse(); // the teacher's own view
         assertThat(service.detail(new Actor(tenantId, STUDENT_USER, false), thread.id()).unread()).isTrue();
@@ -181,6 +183,7 @@ class StudentDiscussionPinFollowQuestionThreadIntegrationTest {
         QuestionThreadResponse thanks = service.send(new Actor(tenantId, STUDENT_USER, false), thread.id(), "Em cảm ơn cô ạ!", List.of());
         assertThat(thanks.status()).isEqualTo("ANSWERED");
         assertThat(thanks.messages()).hasSize(3);
+        assertNotice("QUESTION_FOLLOW_UP", TEACHER_USER, "lms", "/teacher/discussion?view=questions&thread=" + thread.id());
         var listed = service.list(new Actor(tenantId, STUDENT_USER, false), false, "ANSWERED");
         assertThat(listed).hasSize(1);
         assertThat(listed.getFirst().lastMessagePreview()).isEqualTo("Em cảm ơn cô ạ!");
@@ -215,6 +218,14 @@ class StudentDiscussionPinFollowQuestionThreadIntegrationTest {
                 new AskCommand("ask-x", "asg-missing", 1, null, null, "?", null))).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.ask(new Actor(tenantId, STUDENT_USER, false),
                 new AskCommand("ask-0", "asg-hid", 0, null, null, "?", null))).isInstanceOf(BadRequestException.class);
+    }
+
+    private void assertNotice(String type, String recipient, String portal, String actionUrl) {
+        ElearningNotice notice = (ElearningNotice) events.getLast();
+        assertThat(notice.eventType()).isEqualTo(type);
+        assertThat(notice.recipientUserIds()).containsExactly(recipient);
+        assertThat(notice.portal()).isEqualTo(portal);
+        assertThat(notice.actionUrl()).isEqualTo(actionUrl);
     }
 
     private void seedQuiz(String key, boolean showAnswers, boolean handedIn) {

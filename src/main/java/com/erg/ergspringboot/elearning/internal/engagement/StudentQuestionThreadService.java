@@ -295,9 +295,12 @@ public class StudentQuestionThreadService {
     private void notifyOther(Actor actor, String threadId, String type, String recipientUserId, String body) {
         if (recipientUserId == null || recipientUserId.equals(actor.userId())) return;
         String text = body.trim();
+        boolean toStudent = type.equals("QUESTION_ANSWERED");
+        String title = toStudent ? "Giáo viên đã trả lời câu hỏi của bạn"
+                : type.equals("QUESTION_ASKED") ? "Học sinh gửi câu hỏi cho bạn" : "Học sinh nhắn thêm về câu đã hỏi";
         events.publishEvent(new ElearningNotice("question-thread:" + IdGenerator.newId(), actor.tenantId(), type, "question_thread",
-                threadId, type.equals("QUESTION_ANSWERED") ? "Giáo viên đã trả lời câu hỏi của bạn" : "Tin nhắn mới trong Hộp thư",
-                text.length() > 140 ? text.substring(0, 140) : text, actor.userId(), List.of(recipientUserId)));
+                threadId, title, text.length() > 140 ? text.substring(0, 140) : text, actor.userId(), List.of(recipientUserId),
+                toStudent ? "elearning" : "lms", toStudent ? null : "/teacher/discussion?view=questions&thread=" + threadId));
     }
 
     private static final String THREAD_SELECT = """

@@ -264,7 +264,7 @@ public class StudentEngagementService {
         String content = command.content().trim();
         events.publishEvent(new ElearningNotice("discussion-reply:" + commentId, command.tenantId(), "DISCUSSION_REPLY",
                 "discussion", command.postId(), "Có trả lời mới: " + title,
-                content.length() > 140 ? content.substring(0, 140) : content, command.actorUserId(), followers));
+                content.length() > 140 ? content.substring(0, 140) : content, command.actorUserId(), followers, "elearning", null));
     }
 
     /** Generic reason on purpose: the notice never repeats the matched word. hidden_by stays null = hidden by the filter. */
@@ -272,7 +272,7 @@ public class StudentEngagementService {
         events.publishEvent(new ElearningNotice("discussion-hidden:" + itemId, tenantId, "DISCUSSION_HIDDEN", "discussion",
                 postId, what + " của bạn đã bị ẩn tự động",
                 "Nội dung có từ ngữ không phù hợp nên chỉ giáo viên xem được. Giáo viên sẽ xem lại và có thể hiện lại.",
-                null, List.of(authorId)));
+                null, List.of(authorId), "elearning", null));
     }
 
     private StudentIdentity requireStudent(String tenantId, String actorUserId) {
