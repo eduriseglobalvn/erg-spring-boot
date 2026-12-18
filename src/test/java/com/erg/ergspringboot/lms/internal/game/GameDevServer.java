@@ -103,7 +103,7 @@ public class GameDevServer implements WebSocketConfigurer {
             }
         };
         handshake.setSupportedProtocols("erg");
-        registry.addHandler(new RealtimeHub(List.of(new TrialChannel()), mapper), "/ws").setHandshakeHandler(handshake).setAllowedOriginPatterns("*");
+        registry.addHandler(new RealtimeHub(List.of(new TrialChannel()), mapper, new io.micrometer.core.instrument.simple.SimpleMeterRegistry()), "/ws").setHandshakeHandler(handshake).setAllowedOriginPatterns("*");
     }
 
     private final class TrialChannel implements RealtimeChannel {
