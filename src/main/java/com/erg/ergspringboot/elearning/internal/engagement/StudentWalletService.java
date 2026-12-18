@@ -1,8 +1,10 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.WalletEventResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
+import com.erg.ergspringboot.elearning.internal.engagement.WalletEngine.EggOffer;
 import com.erg.ergspringboot.elearning.internal.engagement.WalletEngine.Item;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ConflictException;
@@ -89,16 +91,12 @@ public class StudentWalletService {
         String studentId = requireStudent(tenantId, userId);
         append(tenantId, studentId);
         MapSqlParameterSource key = key(tenantId, studentId);
-        int[] wallet = jdbc.query("select coins, gems " + ROW + " for update", key, rs -> {
-            rs.next();
-            return new int[] {rs.getInt(1), rs.getInt(2)};
-        });
         boolean food = WalletEngine.FOOD.equals(item);
         Item wear = item == null ? null : WalletEngine.ITEMS.get(item);
         if (!food && wear == null) throw new BadRequestException("Unknown shop item.");
         int coins = food ? WalletEngine.FOOD_COINS : wear.coins();
         int gems = food ? 0 : wear.gems();
-        if (wallet[0] < coins || wallet[1] < gems) throw new ConflictException("Not enough coins or gems.");
+        requireFunds(key, coins, gems);
         if (food) {
             int fed = jdbc.update("""
                     update student_pet set fullness = least(100, fullness + :add), fed_at = now(), hungry_days = 0, updated_at = now()
@@ -110,15 +108,41 @@ public class StudentWalletService {
                     new MapSqlParameterSource(key.getValues()).addValue("item", item));
             if (added == 0) throw new ConflictException("The item is already owned.");
         }
+        spend(key, item, coins, gems);
+        return read(tenantId, studentId);
+    }
+
+    /** An egg (WalletEngine.EGGS) into a free egg slot; a full shelf or a short wallet takes nothing. */
+    @Transactional
+    public PetEggResponse buyEgg(String tenantId, String userId, String offer) {
+        String studentId = requireStudent(tenantId, userId);
+        EggOffer egg = offer == null ? null : WalletEngine.EGGS.get(offer);
+        if (egg == null) throw new BadRequestException("Unknown shop item.");
+        append(tenantId, studentId);
+        MapSqlParameterSource key = key(tenantId, studentId);
+        requireFunds(key, egg.coins(), egg.gems());
+        PetEggResponse bought = pets.addEgg(tenantId, studentId, egg.rarity(), WalletEngine.WEEKLY_EGG.equals(offer));
+        spend(key, offer, egg.coins(), egg.gems());
+        return bought;
+    }
+
+    /** append() holds the wallet row's lock, so the balance stays until {@link #spend}. */
+    private void requireFunds(MapSqlParameterSource key, int coins, int gems) {
+        if (jdbc.queryForList("select 1 " + ROW + " and coins >= :coins and gems >= :gems",
+                new MapSqlParameterSource(key.getValues()).addValue("coins", coins).addValue("gems", gems)).isEmpty()) {
+            throw new ConflictException("Not enough coins or gems.");
+        }
+    }
+
+    private void spend(MapSqlParameterSource key, String item, int coins, int gems) {
+        jdbc.update("update student_wallet set coins = coins - :coins, gems = gems - :gems, updated_at = now() where tenant_id = :t and student_id = :s",
+                new MapSqlParameterSource(key.getValues()).addValue("coins", coins).addValue("gems", gems));
         Instant now = Instant.now();
         jdbc.update("""
                 insert into student_wallet_ledger (id, tenant_id, student_id, kind, item, coins_delta, gems_delta, day, at)
                 values (:id, :t, :s, 'BUY', :item, :coins, :gems, :day, cast(:at as timestamptz))
                 """, new MapSqlParameterSource(key.getValues()).addValue("id", UUID.randomUUID().toString()).addValue("item", item)
                 .addValue("coins", -coins).addValue("gems", -gems).addValue("day", PetEngine.day(now)).addValue("at", offset(now)));
-        jdbc.update("update student_wallet set coins = coins - :coins, gems = gems - :gems, updated_at = now() where tenant_id = :t and student_id = :s",
-                new MapSqlParameterSource(key.getValues()).addValue("coins", coins).addValue("gems", gems));
-        return read(tenantId, studentId);
     }
 
     /** The whole outfit: owned items, at most one per slot; an empty list undresses. */
@@ -258,9 +282,7 @@ public class StudentWalletService {
         Object percent = rs.getObject("percent");
         double score10 = StudentRankService.score10(score == null ? null : ((Number) score).doubleValue(),
                 max == null ? null : ((Number) max).doubleValue(), percent == null ? null : ((Number) percent).doubleValue());
-        long answers = rs.getLong("answer_count");
-        // Without graded answers (a hand-graded quiz) the score ratio of the question count stands in.
-        int correct = answers > 0 ? (int) rs.getLong("correct_count") : (int) Math.floor(score10 / 10 * (total == null ? 0 : total) + 1e-9);
+        int correct = StudentRankService.correct(rs, score10);
         boolean rushed = score10 < 8 && RankEngine.rushedTime(startedAt, at, limit == null ? null : limit.intValue(), total);
         String assignmentId = rs.getString("assignment_id");
         return new Earned(attemptId == null ? "EARN" : "REDO", assignmentId, assignmentId, attemptId, at, correct, score10,

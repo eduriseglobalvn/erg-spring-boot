@@ -303,7 +303,7 @@ public class TeachingHoursService {
         if (needle == null && (schools == null || schools.size() == 1)) {
             // paging, counting and ordering run in SQL: a page click no longer expands the whole range
             int pageNo = Math.max(page, 0);
-            PeriodSlice slice = calendar.periodSlice(tenantId, start, end, wanted, schools == null ? null : schools.get(0),
+            PeriodSlice slice = calendar.periodSlice(tenantId, start, end, clock.instant(), wanted, schools == null ? null : schools.get(0),
                     blank(teacherId) ? null : teacherId, pageNo * PAGE_SIZE, PAGE_SIZE);
             checkExportSize(slice.total());
             List<Tiet> slicePeriods = slice.rows().stream().map(r -> new Tiet(r.event(), r.periodNo(),
@@ -383,9 +383,12 @@ public class TeachingHoursService {
     /** Published events narrowed to {@code schools} (null = every school); the port reads one school per call. */
     private List<TeachingPeriod> publishedEvents(String tenantId, LocalDate from, LocalDate to, List<String> schools,
             String teacherId) {
-        if (schools == null) return calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, null, teacherId);
-        return schools.stream().flatMap(s -> calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, s,
-                teacherId).stream()).toList();
+        List<TeachingPeriod> all = schools == null
+                ? calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, null, teacherId)
+                : schools.stream().flatMap(s -> calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, s,
+                        teacherId).stream()).toList();
+        Instant now = clock.instant(); // a period later today is not taught yet (BUG-134)
+        return all.stream().filter(e -> e.start().isBefore(now)).toList();
     }
 
     static void checkExportSize(List<TeachingPeriod> events) {

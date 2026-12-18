@@ -459,7 +459,10 @@ public class DayAggregationService {
             }
         }
         // A failed read keeps the row's previous count (0 for a new row); the day itself is still written.
-        dayPeriods.get().ifPresent(list -> day.setPeriods(list.stream().mapToInt(p -> p.periodCount()).sum()));
+        // only the periods taught at this row's school: another school's periods are not this day's work (BUG-133)
+        dayPeriods.get().ifPresent(list -> day.setPeriods(list.stream()
+                .filter(p -> p.schoolId() == null || p.schoolId().equals(school.schoolId()))
+                .mapToInt(p -> p.periodCount()).sum()));
         return Optional.of(day);
     }
 
