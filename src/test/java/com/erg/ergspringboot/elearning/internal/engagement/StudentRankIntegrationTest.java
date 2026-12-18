@@ -210,6 +210,26 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void decemberRedosThePastRulePaidZeroAreMadeUpOnce() {
+        Season season = Season.at(Instant.now());
+        OffsetDateTime first = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, NOW.getOffset());
+        assumeTrue(!first.toInstant().isBefore(season.countedFrom().toInstant()), "needs 9/12 inside the counted season");
+        assignment("r1", NOW.plusDays(10));
+        attempt("s-b", "r1", 10, first); // perfect first hand-in
+        attempt("s-b", "r1", 10, first.plusDays(1)); // the day's first redo at the same score: the past rule paid 0, now owed
+        attempt("s-b", "r1", 10, first.plusDays(1).plusHours(1)); // the day's second redo: owed nothing
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", Instant.now());
+
+        int made = ranks.backfillRedos(TENANT, "s-b", season);
+        assertThat(made).isPositive();
+        assertThat(jdbc.queryForList(
+                "select delta, run_no from student_rank_lp_change where tenant_id = ? and student_id = 's-b' and kind = 'REDO_BACKFILL'", TENANT))
+                .extracting(row -> row.get("delta") + ":" + row.get("run_no")).containsExactly(made + ":1");
+        assertThat(ranks.backfillRedos(TENANT, "s-b", season)).isZero(); // once only
+    }
+
+    @Test
     void theSweepFindsMissedDeadlinesAndTheReplayIsIdempotent() {
         Season season = Season.at(Instant.now());
         assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b", "s-h");

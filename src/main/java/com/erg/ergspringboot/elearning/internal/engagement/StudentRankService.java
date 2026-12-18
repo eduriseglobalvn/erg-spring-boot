@@ -298,6 +298,60 @@ public class StudentRankService {
         }
     }
 
+    /** Redos from here on that the old rule (beat the all-time best) paid 0 are made up once (owner 18/12/2026). */
+    static final Instant REDO_BACKFILL_FROM = LocalDate.of(2026, 12, 1).atStartOfDay(LeaderboardXp.ZONE).toInstant();
+
+    /**
+     * Pays once, as one REDO_BACKFILL row, the redos between REDO_BACKFILL_FROM and REDO_DAILY_START that the daily rule would
+     * have counted (first of the day, or beating the day's best) but the old rule paid 0. Adds only. Returns the XP added.
+     */
+    @Transactional
+    public int backfillRedos(String tenantId, String studentId, Season season) {
+        MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
+        String id = id(tenantId, studentId, season.key(), null, "REDO_BACKFILL");
+        if (!jdbc.queryForList("select 1 from student_rank_lp_change where id = :id", Map.of("id", id)).isEmpty()) return 0;
+        Placement[] placement = {Placement.NONE};
+        State state = jdbc.query("select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining, placement_left, "
+                + "placement_wins " + ROW + " for update", key, rs -> {
+                    if (!rs.next()) return null;
+                    placement[0] = new Placement(rs.getInt(8), rs.getInt(9));
+                    return new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3), rs.getBoolean(4), rs.getInt(5),
+                            rs.getInt(6), rs.getInt(7));
+                });
+        if (state == null || state.tier() == null) return 0;
+        OffsetDateTime from = season.countedFrom().toOffsetDateTime();
+        OffsetDateTime to = season.end().toOffsetDateTime();
+        Set<String> paid = new HashSet<>();
+        jdbc.query(REDOS, factParams(tenantId, studentId, from, to), rs -> {
+            if (rs.getBoolean("better")) paid.add(rs.getString("attempt_id"));
+        });
+        List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
+        List<Event> owed = new ArrayList<>();
+        jdbc.query(REDOS, factParams(tenantId, studentId, from, to)
+                .addValue("redoDailyStart", OffsetDateTime.ofInstant(REDO_BACKFILL_FROM, LeaderboardXp.ZONE))
+                .addValue("rulesStart", OffsetDateTime.ofInstant(REDO_BACKFILL_FROM, LeaderboardXp.ZONE)), rs -> {
+            Event event = event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better"));
+            if (event.better() && !paid.contains(event.attemptId()) && !event.at().isBefore(REDO_BACKFILL_FROM)
+                    && event.at().isBefore(RankEngine.REDO_DAILY_START) && !RankSeasons.paused(pauses, event.at())) {
+                owed.add(event);
+            }
+        });
+        Set<String> missed = new HashSet<>(jdbc.queryForList("select assignment_id from student_rank_lp_change "
+                + "where tenant_id = :t and student_id = :s and season_key = :k and kind = 'MISSED'", key, String.class));
+        int total = owed.stream().mapToInt(e -> RankEngine.redoXp(state, e, missed.contains(e.assignmentId()))).sum();
+        if (total <= 0) return 0;
+        State after = RankEngine.move(state, total, false, false);
+        Instant now = Instant.now();
+        jdbc.update(INSERT_CHANGE, changeRow(key, id, null, "REDO_BACKFILL", total, "REDO_BACKFILL:" + total, after.lp(), after.tier(),
+                after.division(), now).addValue("run", owed.size()));
+        if (RankEngine.position(state.tier(), state.division()) != RankEngine.position(after.tier(), after.division())) {
+            jdbc.update(INSERT_MOVE, moveRow(key, id(id, "move"), "PROMOTED", state.tier(), state.division(), after.tier(),
+                    after.division(), now));
+        }
+        saveState(key, after, placement[0]);
+        return total;
+    }
+
     private static final String INSERT_CHANGE = """
             insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after,
                 tier_key, division, at, attempt_id, from_tier, run_no, correct_count, question_count)

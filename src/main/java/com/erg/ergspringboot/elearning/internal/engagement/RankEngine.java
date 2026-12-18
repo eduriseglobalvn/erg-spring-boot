@@ -425,13 +425,26 @@ final class RankEngine {
         if (bonus > 0) reasons.add(new Reason("TIER_BONUS", bonus));
     }
 
+    /**
+     * What a REDO earns when it counts, never below 0: the 1/12 redo make-up (owner 18/12/2026).
+     * shortcut: the tier bonus is the student's tier now and the event boost is left out; exact replay if a student disputes it.
+     */
+    static int redoXp(State state, Event event, boolean wasMissed) {
+        List<Reason> reasons = new ArrayList<>();
+        Rules rules = Rules.at(event.at());
+        handInReasons(rules, event, wasMissed, reasons);
+        addRetry(rules, event, reasons);
+        addTierBonus(rules, state, reasons);
+        return Math.max(0, sum(reasons));
+    }
+
     /** Self-practice: what an assignment handed in on time would earn at full marks, times the share of correct answers. */
     static int practiceXp(Rules rules, Event event) {
         int full = rules.accuracy() + rules.onTime() + speedXp(rules.speed(), event.accuracy(), event.taken(), event.expected());
         return (int) Math.round(full * event.accuracy());
     }
 
-    private static State move(State state, int delta, boolean game, boolean won) {
+    static State move(State state, int delta, boolean game, boolean won) {
         String tier = state.tier();
         Integer division = state.division();
         int shield = Math.max(0, state.shield() - 1);

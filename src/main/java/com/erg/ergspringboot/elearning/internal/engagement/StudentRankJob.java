@@ -43,6 +43,8 @@ public class StudentRankJob {
     /** wallet-v2: owner 15/12/2026, retries written under the per-answer rule topped up to 90% of a first hand-in.
      * wallet-v1: owner 13/12/2026, coins backfilled from 1/9 for every student, not only those who open the shop. */
     static final String WALLET_REPLAY = "wallet-v2";
+    /** redo-backfill-v1: owner 18/12/2026, redos from 1/12 the old rule paid 0 made up once (StudentRankService.backfillRedos). */
+    static final String REDO_BACKFILL = "redo-backfill-v1";
     /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
     static final int SWEEP_DAYS = 7;
     private static final Logger log = LoggerFactory.getLogger(StudentRankJob.class);
@@ -94,10 +96,12 @@ public class StudentRankJob {
         Instant now = Instant.now();
         List<String> unreplayed;
         List<String> walletless;
+        List<String> redoOwed;
         List<String> tenants;
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
             unreplayed = ranks.tenantsWithoutReplay(REPLAY);
             walletless = ranks.tenantsWithoutReplay(WALLET_REPLAY);
+            redoOwed = ranks.tenantsWithoutReplay(REDO_BACKFILL);
             tenants = ranks.tenants();
         }
         int done = 0;
@@ -113,6 +117,8 @@ public class StudentRankJob {
                 if (recompute(tenantId, studentId, now)) done++;
             }
         }
+        // After the pending appends, so the make-up row starts from an up-to-date rank.
+        for (String tenantId : redoOwed) backfillRedos(tenantId, seasonOf(tenantId, now), now);
         if (done > 0) log.info("STUDENT_RANK_SWEEP replayedTenants={} students={}", unreplayed.size(), done);
         return done;
     }
@@ -159,6 +165,29 @@ public class StudentRankJob {
         }
         log.info("Wallet replay for tenant {}: {} student(s), {} failed", tenantId, done, failed);
         return done;
+    }
+
+    /** Pays each student of the tenant the redo make-up once; the row id is fixed, so a rerun after a failure adds nothing twice. */
+    int backfillRedos(String tenantId, Season season, Instant now) {
+        int students = 0;
+        int xp = 0;
+        int failed = 0;
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
+            for (String studentId : ranks.studentsOf(tenantId, season)) {
+                try {
+                    ranks.recompute(tenantId, studentId, now);
+                    int added = ranks.backfillRedos(tenantId, studentId, season);
+                    if (added > 0) students++;
+                    xp += added;
+                } catch (RuntimeException error) {
+                    failed++;
+                    log.warn("Redo backfill failed for student {} of tenant {}: {}", studentId, tenantId, error.getMessage());
+                }
+            }
+            if (failed == 0) ranks.markReplayed(tenantId, REDO_BACKFILL, season, students);
+        }
+        log.info("Redo backfill for tenant {}: {} student(s) got {} XP, {} failed", tenantId, students, xp, failed);
+        return students;
     }
 
     private boolean recompute(String tenantId, String studentId, Instant now) {
