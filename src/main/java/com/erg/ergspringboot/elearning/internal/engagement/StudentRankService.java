@@ -446,7 +446,9 @@ public class StudentRankService {
                 """, Map.of("name", name), String.class);
     }
 
-    void markReplayed(String tenantId, String name, Season season, int students) {
+    // The pool runs with auto-commit off: without a transaction the marker is rolled back and every sweep replays all students.
+    @Transactional
+    public void markReplayed(String tenantId, String name, Season season, int students) {
         jdbc.update("""
                 insert into student_rank_replay (tenant_id, name, season_key, students) values (:t, :name, :k, :n)
                 on conflict (tenant_id, name) do update set season_key = excluded.season_key, students = excluded.students, finished_at = now()
