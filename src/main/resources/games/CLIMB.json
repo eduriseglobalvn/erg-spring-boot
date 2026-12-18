@@ -7,5 +7,5 @@
     "ROPE": { "sizes": [2] },
     "TEAM": { "sizes": [4, 3, 5] }
   },
-  "options": { "map": ["snow", "desert", "forest"] }
+  "options": { "map": ["snow", "desert", "forest", "ice"] }
 }
