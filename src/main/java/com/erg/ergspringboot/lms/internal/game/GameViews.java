@@ -221,7 +221,7 @@ final class GameViews {
         stats.put("avgProgress", room.players.isEmpty() ? 0.0 : Math.round(progress * 10.0 / room.players.size()) / 10.0);
         stats.put("questionTotal", room.questions.size());
         stats.put("firewallOn", firewallOn);
-        stats.put("hackWins", 0);
+        stats.put("hackWins", room.hackWins);
         return stats;
     }
     static Map<String, Object> phase(Room room) {

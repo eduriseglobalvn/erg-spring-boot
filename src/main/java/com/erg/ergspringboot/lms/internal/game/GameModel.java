@@ -141,6 +141,7 @@ public final class GameModel {
         /** Zero of the clock that moves things in the game: the start, pushed back by every pause. */
         public long clockZero;
         public long seq;
+        public int hackWins;
         public List<Question> questions = new ArrayList<>();
         /** userId to display name of the class at creation time; only these users may join. */
         public Map<String, String> roster = new LinkedHashMap<>();

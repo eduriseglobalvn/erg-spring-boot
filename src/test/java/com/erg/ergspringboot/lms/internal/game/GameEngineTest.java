@@ -289,6 +289,7 @@ class GameEngineTest {
         assertThat(result).containsEntry("correct", true).containsEntry("amount", 250);
         assertThat(ab[0].coins).isEqualTo(250);
         assertThat(ab[1].coins).isEqualTo(750);
+        assertThat(room.hackWins).isEqualTo(1);
         assertThat(engine.next(room, ab[0], now)).isTrue();
         assertThat(ab[0].screen).isEqualTo(Screen.QUESTION);
     }
@@ -302,6 +303,7 @@ class GameEngineTest {
         int wrong = options.indexOf("Robot") == 0 ? 1 : 0;
         assertThat(engine.hackGuess(room, ab[0], wrong, now)).containsEntry("correct", false).containsEntry("amount", 0);
         assertThat(ab[1].coins).isEqualTo(1000);
+        assertThat(room.hackWins).isZero();
         assertThatThrownBy(() -> engine.hackGuess(room, ab[0], options.indexOf("Robot"), now)).isInstanceOf(GameException.class);
     }
 

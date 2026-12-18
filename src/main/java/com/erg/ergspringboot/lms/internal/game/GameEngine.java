@@ -484,6 +484,7 @@ public final class GameEngine {
         if (right) {
             target.coins -= amount;
             player.coins += amount;
+            room.hackWins++;
             feed(room, now, player.displayName + " hack " + target.displayName + " lấy " + amount + " xu", "hack");
         }
         Map<String, Object> result = new LinkedHashMap<>();
