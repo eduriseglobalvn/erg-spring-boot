@@ -109,12 +109,15 @@ public class StudentRankService {
     /**
      * Same params as {@link #FACTS} plus rankStart, with FACTS' SUBMIT columns plus attempt_id. Kind REDO (owner, 10/12/2026):
      * per student and training assignment first handed in from rankStart on, every later graded hand-in; {@code better}: it beats the
-     * best score of the hand-ins before it. One that does not earns nothing, so a mastered assignment cannot be farmed; from
-     * rulesStart on it is still listed, for a 0 XP row that tells the student why.
+     * best score of the hand-ins before it, or (from redoDailyStart, owner 18/12/2026, like self-study) it is the first hand-in of its
+     * VN day or beats that day's best. One that does not earns nothing, so a mastered assignment cannot be farmed within a day; from
+     * rulesStart on it is still listed, for a 0 XP row that tells the student why. {@code improved}: beats the all-time best (coins).
      */
     static final String REDOS = """
             select h.tenant_id, h.student_id, h.assignment_id, h.id as attempt_id, 'REDO' as kind, h.at, h.started_at, h.score,
-                   h.n as run, h.ratio > h.best_before as better,
+                   h.n as run, h.ratio > h.best_before as improved,
+                   (h.ratio > h.best_before or (h.at >= cast(:redoDailyStart as timestamptz)
+                       and (h.day_best_before is null or h.ratio > h.day_best_before))) as better,
                    h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at
                        and not exists (select 1 from engagement_pause p where p.tenant_id = h.tenant_id and p.scope = 'RANK'
                        and h.due_at >= p.starts_at and (p.ends_at is null or h.due_at < p.ends_at))) as late, h.max_duration_minutes,
@@ -128,7 +131,10 @@ public class StudentRankService {
                        first_value(lower(a.status)) over w as first_status,
                        case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end as ratio,
                        max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
-                           over (w rows between unbounded preceding and 1 preceding) as best_before
+                           over (w rows between unbounded preceding and 1 preceding) as best_before,
+                       max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
+                           over (partition by a.student_id, a.assignment_id, (a.submitted_at at time zone 'Asia/Ho_Chi_Minh')::date
+                                 order by a.submitted_at, a.id rows between unbounded preceding and 1 preceding) as day_best_before
                 from lms_attempts a
                 join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
                 where a.tenant_id = :tenantId and lower(coalesce(asg.kind, 'training')) <> 'testing'
@@ -471,6 +477,7 @@ public class StudentRankService {
                 .addValue("to", to).addValue("states", LmsStatePolicy.completedAttemptStates())
                 .addValue("rankStart", OffsetDateTime.ofInstant(RankEngine.RANK_START, LeaderboardXp.ZONE))
                 .addValue("rulesStart", OffsetDateTime.ofInstant(RankEngine.V2_START, LeaderboardXp.ZONE))
+                .addValue("redoDailyStart", OffsetDateTime.ofInstant(RankEngine.REDO_DAILY_START, LeaderboardXp.ZONE))
                 .addValue("penaltyStart", OffsetDateTime.ofInstant(RankEngine.PENALTY_START, LeaderboardXp.ZONE));
     }
 
