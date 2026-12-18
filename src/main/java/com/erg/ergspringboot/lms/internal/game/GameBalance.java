@@ -7,20 +7,20 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * Tunable numbers of the HACK game: loot table, vault value, stars. Bound from {@code erg.games.balance.*}.
- * Weights are relative (they need not sum to 100); the vault payout is the "knob" of 1600-2000.
+ * Tunable numbers of the HACK game: what the boxes hold and how much a hack takes. Bound from {@code erg.games.balance.*}.
+ * Weights are relative (they need not sum to 100).
  */
 @Component
 @ConfigurationProperties(prefix = "erg.games.balance")
 public class GameBalance {
 
     /** Gift kinds in roll order. */
-    public static final String[] GIFT_ORDER = {"SCRAP", "SMALL_WALLET", "BIG_WALLET", "VAULT", "DOUBLE", "TRIPLE", "HACK_COMMAND"};
+    public static final String[] GIFT_ORDER = {"EMPTY", "SCRAP", "SMALL_WALLET", "DOUBLE", "TRIPLE", "HACK_COMMAND"};
 
     private Map<String, Integer> weights = new LinkedHashMap<>(Map.of(
-            "SCRAP", 48, "SMALL_WALLET", 20, "BIG_WALLET", 8, "VAULT", 2, "DOUBLE", 8, "TRIPLE", 2, "HACK_COMMAND", 12));
+            "EMPTY", 6, "SCRAP", 18, "SMALL_WALLET", 19, "DOUBLE", 19, "TRIPLE", 19, "HACK_COMMAND", 19));
     private Map<String, Integer> coins = new LinkedHashMap<>(Map.of(
-            "SCRAP", 50, "SMALL_WALLET", 150, "BIG_WALLET", 400, "VAULT", 1600, "HACK_COMMAND", 0));
+            "EMPTY", 0, "SCRAP", 30, "SMALL_WALLET", 50, "DOUBLE", 0, "TRIPLE", 0, "HACK_COMMAND", 0));
     /** Passwords a player chooses from; a hacker sees the right one among {@link #guessOptions} of them. */
     public static final List<String> PASSWORDS = List.of("Sao Băng", "Cá Heo", "Rồng Lửa", "Bàn Phím", "Tên Lửa", "Bão Cát",
             "Núi Tuyết", "Kim Cương", "Sóng Thần", "Robot", "La Bàn", "Thiên Hà");

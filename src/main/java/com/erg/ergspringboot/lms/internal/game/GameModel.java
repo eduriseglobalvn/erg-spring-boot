@@ -20,7 +20,7 @@ public final class GameModel {
 
     public enum Status { LOBBY, COUNTDOWN, RUNNING, PAUSED, ENDING, ENDED, CANCELLED }
 
-    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, LOOT_PICK, LOOT_RESULT, HACK_TARGET, HACK_GUESS, DONE_WAITING, PLAYING, ENDED }
+    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, LOOT_PICK, LOOT_RESULT, HACK_GUESS, DONE_WAITING, PLAYING, ENDED }
 
     public record Rules(boolean allowHack, boolean emergencyPatch, boolean showLeaderboard, boolean showSolution,
                         boolean allowLateJoin, String questionOrder) { }

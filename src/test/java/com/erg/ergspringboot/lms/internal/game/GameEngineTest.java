@@ -75,19 +75,16 @@ class GameEngineTest {
     }
 
     @Test
-    void starsGrowWithStreakAndCapAtFive() {
+    void aRightAnswerPaysNothingByItselfOnlyTheBoxDoes() {
         Room room = room(10, "LESSON");
         Player p = started(room);
-        int[] expected = {110, 120, 130, 140, 150, 150};
-        int total = 0;
-        for (int gain : expected) {
-            assertThat(answer(room, p, "ok")).containsEntry("starsGained", gain);
-            total += gain;
-            passLoot(room, p);
-        }
-        assertThat(p.stars).as("the hacking game pays coins only").isZero();
-        assertThat(p.coins).isGreaterThanOrEqualTo(total);
-        assertThat(p.streak).isEqualTo(6);
+        assertThat(answer(room, p, "ok")).containsEntry("starsGained", 0);
+        assertThat(p.coins).isZero();
+        assertThat(p.screen).isEqualTo(Screen.LOOT_PICK);
+        p.slots.set(0, new Loot("SMALL_WALLET", 50));
+        passLoot(room, p);
+        assertThat(p.coins).isEqualTo(50);
+        assertThat(p.stars).isZero();
     }
 
     @Test
@@ -176,55 +173,22 @@ class GameEngineTest {
     }
 
     @Test
-    void threePacketsAreAlwaysTwoGiftsAndOneEmpty() {
-        for (int i = 0; i < 2000; i++) {
-            var slots = engine.rollSlots(i % 2 == 0);
-            assertThat(slots).hasSize(3);
-            assertThat(slots.stream().filter(l -> l.kind().equals("EMPTY"))).hasSize(1);
-            assertThat(slots.stream().filter(l -> !l.kind().equals("EMPTY") && l.coins() >= 0)).hasSize(2);
+    void boxesFollowTheTableAndHoldNoHackCommandWhenHackIsOff() {
+        Map<String, Integer> on = new HashMap<>();
+        Map<String, Integer> off = new HashMap<>();
+        int n = 40_000;
+        for (int i = 0; i < n; i++) {
+            for (Loot l : engine.rollSlots(true)) on.merge(l.kind(), 1, Integer::sum);
+            for (Loot l : engine.rollSlots(false)) off.merge(l.kind(), 1, Integer::sum);
         }
-    }
-
-    @Test
-    void emptyPacketMovesAroundAllThreePositions() {
-        int[] seen = new int[3];
-        for (int i = 0; i < 600; i++) {
-            var slots = engine.rollSlots(false);
-            for (int s = 0; s < 3; s++) if (slots.get(s).kind().equals("EMPTY")) seen[s]++;
-        }
-        for (int n : seen) assertThat(n).isGreaterThan(120);
-    }
-
-    @Test
-    void giftDistributionFollowsTheTableWithHackOff() {
-        Map<String, Integer> counts = new HashMap<>();
-        int gifts = 0;
-        for (int i = 0; i < 40_000; i++) {
-            for (Loot l : engine.rollSlots(false)) {
-                if (l.kind().equals("EMPTY")) continue;
-                counts.merge(l.kind(), 1, Integer::sum);
-                gifts++;
-            }
-        }
-        assertThat(counts).doesNotContainKey("HACK_COMMAND");
-        assertThat(counts.get("SCRAP") / (double) gifts).isBetween(0.58, 0.62);
-        assertThat(counts.get("SMALL_WALLET") / (double) gifts).isBetween(0.18, 0.22);
-        assertThat(counts.get("DOUBLE") / (double) gifts).isBetween(0.06, 0.10);
-    }
-
-    @Test
-    void giftDistributionKeepsHackCommandsWhenHackIsOn() {
-        Map<String, Integer> counts = new HashMap<>();
-        int gifts = 0;
-        for (int i = 0; i < 40_000; i++) {
-            for (Loot l : engine.rollSlots(true)) {
-                if (l.kind().equals("EMPTY")) continue;
-                counts.merge(l.kind(), 1, Integer::sum);
-                gifts++;
-            }
-        }
-        assertThat(counts.get("SCRAP") / (double) gifts).isBetween(0.46, 0.50);
-        assertThat(counts.get("HACK_COMMAND") / (double) gifts).isBetween(0.10, 0.14);
+        double all = n * 3;
+        assertThat(on.get("EMPTY") / all).isBetween(0.04, 0.08);
+        assertThat(on.get("DOUBLE") / all).isBetween(0.17, 0.21);
+        assertThat(on.get("TRIPLE") / all).isBetween(0.17, 0.21);
+        assertThat(on.get("HACK_COMMAND") / all).isBetween(0.17, 0.21);
+        assertThat(on.get("SCRAP") / all + on.get("SMALL_WALLET") / all).isBetween(0.35, 0.39);
+        assertThat(off).doesNotContainKey("HACK_COMMAND");
+        assertThat(off.get("SCRAP") / all).as("the hack share becomes the small box").isBetween(0.35, 0.39);
     }
 
     @Test
@@ -236,6 +200,7 @@ class GameEngineTest {
         int before = p.coins;
         Map<String, Object> result = engine.pick(room, p, 1, now);
         assertThat(p.coins).isGreaterThanOrEqualTo(before + coinsOfSlot1);
+        assertThat(before).isZero();
         assertThat((java.util.List<?>) result.get("slots")).hasSize(3);
         assertThat(result).containsEntry("pickedSlot", 1);
     }
@@ -315,9 +280,10 @@ class GameEngineTest {
         Room room = room(5, "LESSON");
         Player[] ab = hackers(room);
         Map<String, Object> picked = engine.pick(room, ab[0], 0, now);
-        assertThat(ab[0].screen).isEqualTo(Screen.HACK_TARGET);
-        assertThat((java.util.List<Map<String, Object>>) picked.get("targets")).extracting(t -> t.get("playerId")).containsExactly("u2");
-        java.util.List<String> options = (java.util.List<String>) engine.hackTarget(room, ab[0], "u2", now).get("options");
+        assertThat(ab[0].screen).isEqualTo(Screen.HACK_GUESS);
+        Map<String, Object> guess = (Map<String, Object>) picked.get("hackGuess");
+        assertThat(guess).containsEntry("targetId", "u2");
+        java.util.List<String> options = (java.util.List<String>) guess.get("options");
         assertThat(options).hasSize(3).contains("Robot").doesNotHaveDuplicates();
         Map<String, Object> result = engine.hackGuess(room, ab[0], options.indexOf("Robot"), now);
         assertThat(result).containsEntry("correct", true).containsEntry("amount", 250);
@@ -332,13 +298,11 @@ class GameEngineTest {
     void aWrongGuessMovesNothingAndCannotBeRepeated() {
         Room room = room(5, "LESSON");
         Player[] ab = hackers(room);
-        engine.pick(room, ab[0], 0, now);
-        java.util.List<String> options = (java.util.List<String>) engine.hackTarget(room, ab[0], "u2", now).get("options");
+        java.util.List<String> options = (java.util.List<String>) ((Map<String, Object>) engine.pick(room, ab[0], 0, now).get("hackGuess")).get("options");
         int wrong = options.indexOf("Robot") == 0 ? 1 : 0;
         assertThat(engine.hackGuess(room, ab[0], wrong, now)).containsEntry("correct", false).containsEntry("amount", 0);
         assertThat(ab[1].coins).isEqualTo(1000);
         assertThatThrownBy(() -> engine.hackGuess(room, ab[0], options.indexOf("Robot"), now)).isInstanceOf(GameException.class);
-        assertThatThrownBy(() -> engine.hackTarget(room, ab[0], "u2", now)).isInstanceOf(GameException.class);
     }
 
     @Test

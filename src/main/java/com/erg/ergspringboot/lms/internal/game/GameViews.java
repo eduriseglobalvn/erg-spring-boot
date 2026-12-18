@@ -72,12 +72,6 @@ final class GameViews {
         return list;
     }
 
-    static List<Map<String, Object>> targets(List<Player> targets) {
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (Player t : targets) rows.add(Map.of("playerId", t.userId, "displayName", t.displayName, "coins", t.coins));
-        return rows;
-    }
-
     static Map<String, Object> hackGuess(Room room, Player p) {
         Player target = room.players.get(p.hackTarget);
         return Map.of("targetId", p.hackTarget, "targetName", target == null ? "" : target.displayName,
@@ -308,7 +302,6 @@ final class GameViews {
             state.put("loot", Map.of("pickedSlot", p.pickedSlot, "slots", slots));
             if (p.hackResult != null) state.put("hackResult", p.hackResult);
         }
-        if (p != null && screen == Screen.HACK_TARGET) state.put("hackTargets", targets(hackTargets(room, p)));
         if (p != null && screen == Screen.HACK_GUESS) state.put("hackGuess", hackGuess(room, p));
         if (p != null) state.put("passwords", GameBalance.PASSWORDS);
         if (room.rules.showLeaderboard() || conn.host()) {

@@ -207,8 +207,6 @@ public class GameRoomManager {
                 engine.password(room, player(room, conn), data.path("word").asString(""));
                 send(room, conn, "room.state", GameViews.state(room, conn, now));
             }
-            case "hack.target" -> send(room, conn, "hack.guess",
-                    engine.hackTarget(room, player(room, conn), data.path("playerId").asString(""), now));
             case "hack.guess" -> {
                 Map<String, Object> result = engine.hackGuess(room, player(room, conn), data.path("option").asInt(-1), now);
                 send(room, conn, "hack.result", result);

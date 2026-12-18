@@ -370,9 +370,7 @@ public final class GameEngine {
             player.queue.add(player.current);
             player.screen = Screen.EXPLAIN;
         } else if (correct) {
-            stars = balance.getBaseStars() + balance.getStreakStars() * Math.min(player.streak, balance.getStreakCap());
-            // The hacking game has one currency: a right answer pays coins, the packet adds luck on top.
-            player.coins += stars;
+            // A right answer pays nothing by itself: it opens a box, and the box is the whole reward.
             boolean firewallOn = player.streak >= balance.getFirewallStreak();
             if (firewallOn && !player.firewall) feed(room, now, player.displayName + " bật tường lửa", "firewall");
             player.firewall = firewallOn;
@@ -418,8 +416,10 @@ public final class GameEngine {
         }
         player.coins += picked.coins();
         List<Player> targets = "HACK_COMMAND".equals(picked.kind()) ? GameViews.hackTargets(room, player) : List.of();
-        player.screen = targets.isEmpty() ? Screen.LOOT_RESULT : Screen.HACK_TARGET;
+        player.screen = Screen.LOOT_RESULT;
         player.hackResult = null;
+        // The game chooses whom a hack command goes for; the player only guesses the word.
+        if (!targets.isEmpty()) aim(player, targets.get(random.nextInt(targets.size())));
         if ("VAULT".equals(picked.kind()) || "BIG_WALLET".equals(picked.kind())) {
             feed(room, now, player.displayName + " mở được +" + picked.coins() + " xu", "loot");
         }
@@ -429,7 +429,7 @@ public final class GameEngine {
         result.put("pickedSlot", slot);
         result.put("slots", slots);
         result.put("me", GameViews.playerState(room, player));
-        if (!targets.isEmpty()) result.put("targets", GameViews.targets(targets));
+        if (player.screen == Screen.HACK_GUESS) result.put("hackGuess", GameViews.hackGuess(room, player));
         room.boardDirty = true;
         room.stateDirty = true;
         return result;
@@ -443,22 +443,16 @@ public final class GameEngine {
         room.stateDirty = true;
     }
 
-    /** Chooses the victim and returns the {@code hack.guess} payload: the victim's word hidden among others. */
-    public Map<String, Object> hackTarget(Room room, Player player, String targetId, long now) {
-        requireRunning(room, now);
-        if (player.screen != Screen.HACK_TARGET) throw new GameException("NOT_HACKING", "No hack command to use");
-        Player target = room.players.get(targetId);
-        if (target == null || target == player || target.password == null) throw new GameException("BAD_TARGET", "No such player");
+    /** Hides the victim's word among others and puts the player on the guess. */
+    private void aim(Player player, Player target) {
         List<String> options = new ArrayList<>(GameBalance.PASSWORDS);
         options.remove(target.password);
         Collections.shuffle(options, random);
         options = new ArrayList<>(options.subList(0, Math.min(options.size(), balance.getGuessOptions() - 1)));
         options.add(random.nextInt(options.size() + 1), target.password);
-        player.hackTarget = targetId;
+        player.hackTarget = target.userId;
         player.guessOptions = options;
         player.screen = Screen.HACK_GUESS;
-        room.stateDirty = true;
-        return GameViews.hackGuess(room, player);
     }
 
     /** One guess at the victim's word: right moves a share of their coins, wrong moves nothing. */
@@ -505,10 +499,9 @@ public final class GameEngine {
         return true;
     }
 
+    /** Three boxes, each rolled by itself; only the opened one is ever shown. */
     List<Loot> rollSlots(boolean allowHack) {
-        List<Loot> slots = new ArrayList<>(List.of(gift(allowHack), gift(allowHack)));
-        slots.add(random.nextInt(3), new Loot("EMPTY", 0));
-        return slots;
+        return new ArrayList<>(List.of(gift(allowHack), gift(allowHack), gift(allowHack)));
     }
 
     private Loot gift(boolean allowHack) {
