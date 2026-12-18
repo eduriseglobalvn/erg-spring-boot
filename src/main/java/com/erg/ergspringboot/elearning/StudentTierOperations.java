@@ -7,8 +7,10 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpChangeResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.MyTierResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankHistoryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.SelfPracticeTopicSettings;
@@ -73,6 +75,10 @@ public class StudentTierOperations {
         return ranks.myRank(tenantId, userId);
     }
 
+    public StudentRankHistoryResponse myRankHistory(String tenantId, String userId) {
+        return ranks.myHistory(tenantId, userId);
+    }
+
     public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit, String scope) {
         return ranks.gradeRankBoard(tenantId, userId, limit, scope);
     }
@@ -116,6 +122,26 @@ public class StudentTierOperations {
 
     public StudentPetResponse choosePet(String tenantId, String userId, String species, String name) {
         return pets.choose(tenantId, userId, species, name);
+    }
+
+    public PetEggResponse buyPetEgg(String tenantId, String userId, String offer) {
+        return wallets.buyEgg(tenantId, userId, offer);
+    }
+
+    public StudentPetResponse incubatePetEgg(String tenantId, String userId, String eggId) {
+        return pets.incubateEgg(tenantId, userId, eggId);
+    }
+
+    public StudentPetResponse openPetEgg(String tenantId, String userId, String eggId, String name) {
+        return pets.openEgg(tenantId, userId, eggId, name);
+    }
+
+    public StudentPetResponse swapPets(String tenantId, String userId) {
+        return pets.swap(tenantId, userId);
+    }
+
+    public StudentPetResponse releaseRestingPet(String tenantId, String userId) {
+        return pets.release(tenantId, userId);
     }
 
     public StudentPetResponse feedPet(String tenantId, String userId) {

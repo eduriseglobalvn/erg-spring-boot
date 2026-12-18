@@ -28,12 +28,16 @@ public class StudentRankJob {
 
     static final String JOB_NAME = "student-rank-lp";
     /**
+     * Owner 17/12/2026: the replay no longer folds the season again (the old reconcile step): under the V2 bars that fold moved
+     * students down a tier with a "RULES" change; V240 undid those. A replay now only appends facts not written yet.
      * xp-v8: owner 15/12/2026, a redo that beats the best earns 90% of the whole hand-in again (the gap rule dropped); one RULES
      * change per student, like xp-v7.
      * xp-v7: the redo gap rule only for redos after it went live, and one RULES change per student for what the rule change moved
      * (StudentRankService.reconcile). A rule change bumps this marker; it never deletes ledger rows again, so every change is logged.
      * xp-v6: V236 emptied the ledger for the 14/12/2026 rules (a redo earns only the gap to a perfect first try, self-study counts
      * again each Vietnam day) and reset the unhatched eggs to the unit rules; the replay rebuilds both. (xp-v5: V227.)
+     * Do not bump it for a rule change any more: V239 scaled the bars, and a full fold would put the XP earned before
+     * RankEngine.V2_START into the new, larger divisions and drop students.
      */
     static final String REPLAY = "xp-v8";
     /** wallet-v2: owner 15/12/2026, retries written under the per-answer rule topped up to 90% of a first hand-in.
@@ -106,7 +110,7 @@ public class StudentRankJob {
                 pending = ranks.pending(tenantId, season, now, SWEEP_DAYS);
             }
             for (String studentId : pending) {
-                if (recompute(tenantId, studentId, now, false)) done++;
+                if (recompute(tenantId, studentId, now)) done++;
             }
         }
         if (done > 0) log.info("STUDENT_RANK_SWEEP replayedTenants={} students={}", unreplayed.size(), done);
@@ -127,7 +131,7 @@ public class StudentRankJob {
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
             List<String> students = ranks.studentsOf(tenantId, season);
             for (String studentId : students) {
-                if (recompute(tenantId, studentId, now, true)) done++;
+                if (recompute(tenantId, studentId, now)) done++;
                 else failed++;
             }
             // Without the marker the next sweep replays the tenant again; the appends already made are skipped.
@@ -157,10 +161,9 @@ public class StudentRankJob {
         return done;
     }
 
-    private boolean recompute(String tenantId, String studentId, Instant now, boolean reconcile) {
+    private boolean recompute(String tenantId, String studentId, Instant now) {
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
             ranks.recompute(tenantId, studentId, now);
-            if (reconcile) ranks.reconcile(tenantId, studentId, now, REPLAY);
             wallets.sync(tenantId, studentId);
             return true;
         } catch (RuntimeException error) {

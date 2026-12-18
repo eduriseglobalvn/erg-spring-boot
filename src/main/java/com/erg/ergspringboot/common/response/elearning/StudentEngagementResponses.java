@@ -189,7 +189,8 @@ public final class StudentEngagementResponses {
     }
 
     public record RankLpChangeResponse(String id, int delta, List<RankLpReasonResponse> reasons, String assignmentId, String assignmentTitle,
-                                       String at, int lpAfter, String tierKey, Integer division) {
+                                       String at, int lpAfter, String tierKey, Integer division, String kind, Integer run,
+                                       Integer correctCount, Integer questionCount, Integer retryPct, Integer tierPct) {
     }
 
     public record RankMoveResponse(String id, String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, String at) {
@@ -231,7 +232,7 @@ public final class StudentEngagementResponses {
      * deadlineXp: ON_TIME, or LATE (negative) once the deadline passed. timeLimitMinutes null: secondsPerQuestion per question.
      */
     public record AssignmentXpPreviewResponse(boolean counts, int accuracyXp, int speedXp, int speedMinAccuracyPct, Integer timeLimitMinutes,
-                                              int secondsPerQuestion, int deadlineXp, String dueAt, int maxXp) {
+                                              int secondsPerQuestion, int deadlineXp, String dueAt, int maxXp, int retryPct, int tierPct) {
     }
 
     /** Self-practice: XP per correct answer at the learner's tier, the daily cap, XP earned from it today (Vietnam day) and the quizzes. */
@@ -268,11 +269,21 @@ public final class StudentEngagementResponses {
      * stage 1-6 from growth; nextStageAt null at the last stage; bonusPct: the LP bonus now (0 before the hatch, while sad or hungry).
      * streak: hand-in days in a row now (0 once broken); streakDays: local days (yyyy-MM-dd) with a hand-in in the last 7;
      * hungryDays: days in a row ended at 0% fullness (3 = the PET leaves); leftPet: the PET that left last, if any.
+     * eggElement, eggRarity: the companion's egg, null on the first one; eggs: the bought ones; weekly*: the shop's egg of the week.
      */
     public record StudentPetResponse(int warmth, boolean hatched, String hatchedAt, String species, String name, int growth, int stage,
                                      int stageFrom, Integer nextStageAt, int bonusPct, int seeds, int fullness, boolean sad,
                                      PetHatchStatsResponse hatchStats, List<PetEventResponse> recent, int streak, List<String> streakDays,
-                                     int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick, boolean paused) {
+                                     int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick, boolean paused,
+                                     String eggElement, String eggRarity, List<PetEggResponse> eggs, RestingPetResponse restingPet,
+                                     String weeklyEggElement, int weeklyEggDaysLeft) {
+    }
+
+    /** warmth: correct answers so far, of need; at need it can be opened. */
+    public record PetEggResponse(String id, String element, String rarity, int warmth, int need, boolean incubating) {
+    }
+
+    public record RestingPetResponse(String species, String name, int growth, int stage) {
     }
 
     /** days: from the hatch to the leaving day. */
