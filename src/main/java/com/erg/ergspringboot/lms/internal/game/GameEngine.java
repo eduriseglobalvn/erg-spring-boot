@@ -3,6 +3,7 @@ package com.erg.ergspringboot.lms.internal.game;
 import com.erg.ergspringboot.lcms.quiz.publish.GradeResult;
 import com.erg.ergspringboot.lms.internal.game.GameModel.AnswerRecord;
 import com.erg.ergspringboot.lms.internal.game.GameModel.FeedItem;
+import com.erg.ergspringboot.lms.internal.game.GameModel.Loot;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
@@ -55,13 +56,11 @@ public final class GameEngine {
     private final GameBalance balance;
     private final Grader grader;
     private final RandomGenerator random;
-    private final Firewall firewall;
 
     public GameEngine(GameBalance balance, Grader grader, RandomGenerator random) {
         this.balance = balance;
         this.grader = grader;
         this.random = random;
-        this.firewall = new Firewall(balance);
     }
 
     // ---- players -------------------------------------------------------------------------------------------
@@ -274,12 +273,13 @@ public final class GameEngine {
         for (int i = 0; i < room.questions.size(); i++) order.add(i);
         if ("RANDOM".equals(room.rules.questionOrder())) Collections.shuffle(order, random);
         player.queue = order;
+        if (player.password == null) player.password = GameBalance.PASSWORDS.get(random.nextInt(GameBalance.PASSWORDS.size()));
         GameDefinition game = room.definition();
         if (game.progress() != null) {
             player.progressBudget = game.progress().burst();
             player.progressAt = now;
         }
-        if (Firewall.plays(room)) firewall.home(room, player, now);
+        if (game.rounds() == null) showNext(room, player, now);
         else player.screen = Screen.PLAYING;
     }
 
@@ -293,6 +293,8 @@ public final class GameEngine {
         player.current = player.queue.remove(0);
         player.screen = Screen.QUESTION;
         player.questionShownAt = now;
+        player.slots = new ArrayList<>();
+        player.pickedSlot = -1;
     }
 
     /** The client reports where its player is. Only the best counts, and it cannot grow faster than the game allows. */
@@ -356,8 +358,7 @@ public final class GameEngine {
         player.log.add(new AnswerRecord(q.id, attempt, correct, (int) Math.min(Integer.MAX_VALUE, now - player.questionShownAt)));
         int[] stats = room.questionStats.computeIfAbsent(q.id, k -> new int[2]);
         stats[0]++;
-        boolean firewallGame = Firewall.plays(room);
-        Map<String, Object> outcome = Map.of();
+        int stars = 0;
         Integer requeue = null;
         if (correct) {
             player.streak++;
@@ -368,17 +369,23 @@ public final class GameEngine {
             // Rounds go on as long as the game does: an answered question returns at the end of the queue.
             player.queue.add(player.current);
             player.screen = Screen.EXPLAIN;
-        } else if (!correct) {
+        } else if (correct) {
+            stars = balance.getBaseStars() + balance.getStreakStars() * Math.min(player.streak, balance.getStreakCap());
+            // The hacking game has one currency: a right answer pays coins, the packet adds luck on top.
+            player.coins += stars;
+            boolean firewallOn = player.streak >= balance.getFirewallStreak();
+            if (firewallOn && !player.firewall) feed(room, now, player.displayName + " bật tường lửa", "firewall");
+            player.firewall = firewallOn;
+            player.slots = rollSlots(room.rules.allowHack() && !GameViews.hackTargets(room, player).isEmpty());
+            player.pickedSlot = -1;
+            player.screen = Screen.LOOT_PICK;
+        } else {
             stats[1]++;
             player.streak = 0;
+            player.firewall = false;
             player.everWrong.add(player.current);
-            // The firewall game brings a wrong question back as a hole to patch, not in the queue.
-            if (!firewallGame) player.queue.add(Math.min(balance.getRequeueAfter(), player.queue.size()), player.current);
+            player.queue.add(Math.min(balance.getRequeueAfter(), player.queue.size()), player.current);
             requeue = balance.getRequeueAfter();
-            player.screen = Screen.EXPLAIN;
-        }
-        if (firewallGame) {
-            outcome = firewall.resolve(room, player, correct, now);
             player.screen = Screen.EXPLAIN;
         }
         if (inRound) player.round.marks.add(correct);
@@ -387,7 +394,7 @@ public final class GameEngine {
         result.put("correct", correct);
         result.put("correctAnswer", correct || room.rules.showSolution() ? q.answerKey : null);
         result.put("solution", room.rules.showSolution() ? solution(q, correct) : "");
-        result.putAll(outcome);
+        result.put("starsGained", stars);
         result.put("me", GameViews.playerState(room, player));
         if (requeue != null) result.put("requeueAfter", requeue);
         if (inRound) result.put("round", GameViews.round(player.round));
@@ -398,26 +405,95 @@ public final class GameEngine {
         return result;
     }
 
-    /** The player chose what to do on their machine: shows the question of that action. */
-    Map<String, Object> machine(Room room, Player player, long now) {
-        return firewall.machine(room, player, now);
+    /** Opens one of the 3 packets and returns the {@code loot.result} payload (all 3 revealed). */
+    public Map<String, Object> pick(Room room, Player player, int slot, long now) {
+        requireRunning(room, now);
+        if (player.screen != Screen.LOOT_PICK) throw new GameException("NOT_LOOT_PICK", "No packets to open");
+        if (slot < 0 || slot >= player.slots.size()) throw new GameException("BAD_SLOT", "Slot must be 0-2");
+        Loot picked = player.slots.get(slot);
+        player.pickedSlot = slot;
+        if ("DOUBLE".equals(picked.kind()) || "TRIPLE".equals(picked.kind())) {
+            picked = new Loot(picked.kind(), player.coins * ("DOUBLE".equals(picked.kind()) ? 1 : 2));
+            player.slots.set(slot, picked);
+        }
+        player.coins += picked.coins();
+        List<Player> targets = "HACK_COMMAND".equals(picked.kind()) ? GameViews.hackTargets(room, player) : List.of();
+        player.screen = targets.isEmpty() ? Screen.LOOT_RESULT : Screen.HACK_TARGET;
+        player.hackResult = null;
+        if ("VAULT".equals(picked.kind()) || "BIG_WALLET".equals(picked.kind())) {
+            feed(room, now, player.displayName + " mở được +" + picked.coins() + " xu", "loot");
+        }
+        List<Map<String, Object>> slots = new ArrayList<>();
+        for (Loot loot : player.slots) slots.add(Map.of("kind", loot.kind(), "coins", loot.coins()));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("pickedSlot", slot);
+        result.put("slots", slots);
+        result.put("me", GameViews.playerState(room, player));
+        if (!targets.isEmpty()) result.put("targets", GameViews.targets(targets));
+        room.boardDirty = true;
+        room.stateDirty = true;
+        return result;
     }
 
-    public void act(Room room, Player player, String kind, String target, int door, int item, long now) {
-        requireRunning(room, now);
-        if (!Firewall.plays(room)) throw new GameException("UNKNOWN_TYPE", "This game has no machines");
-        firewall.act(room, player, kind, target, door, item, now);
+    /** Sets the word others must guess; open until the game runs, afterwards the word stays. */
+    public void password(Room room, Player player, String word) {
+        if (!GameBalance.PASSWORDS.contains(word)) throw new GameException("BAD_PASSWORD", "Unknown password");
+        if (room.status != Status.LOBBY && room.status != Status.COUNTDOWN) throw new GameException("BAD_STATE", "The game already started");
+        player.password = word;
         room.stateDirty = true;
     }
 
-    /** Leaves the explanation screen. Returns true when a new screen is shown. */
+    /** Chooses the victim and returns the {@code hack.guess} payload: the victim's word hidden among others. */
+    public Map<String, Object> hackTarget(Room room, Player player, String targetId, long now) {
+        requireRunning(room, now);
+        if (player.screen != Screen.HACK_TARGET) throw new GameException("NOT_HACKING", "No hack command to use");
+        Player target = room.players.get(targetId);
+        if (target == null || target == player || target.password == null) throw new GameException("BAD_TARGET", "No such player");
+        List<String> options = new ArrayList<>(GameBalance.PASSWORDS);
+        options.remove(target.password);
+        Collections.shuffle(options, random);
+        options = new ArrayList<>(options.subList(0, Math.min(options.size(), balance.getGuessOptions() - 1)));
+        options.add(random.nextInt(options.size() + 1), target.password);
+        player.hackTarget = targetId;
+        player.guessOptions = options;
+        player.screen = Screen.HACK_GUESS;
+        room.stateDirty = true;
+        return GameViews.hackGuess(room, player);
+    }
+
+    /** One guess at the victim's word: right moves a share of their coins, wrong moves nothing. */
+    public Map<String, Object> hackGuess(Room room, Player player, int option, long now) {
+        requireRunning(room, now);
+        if (player.screen != Screen.HACK_GUESS) throw new GameException("NOT_HACKING", "No password to guess");
+        if (option < 0 || option >= player.guessOptions.size()) throw new GameException("BAD_OPTION", "No such option");
+        Player target = room.players.get(player.hackTarget);
+        boolean right = target != null && player.guessOptions.get(option).equals(target.password);
+        int amount = right ? target.coins * balance.getStealPercent() / 100 : 0;
+        if (right) {
+            target.coins -= amount;
+            player.coins += amount;
+            feed(room, now, player.displayName + " hack " + target.displayName + " lấy " + amount + " xu", "hack");
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("correct", right);
+        result.put("amount", amount);
+        result.put("targetId", player.hackTarget);
+        result.put("targetName", target == null ? "" : target.displayName);
+        result.put("me", GameViews.playerState(room, player));
+        player.hackResult = result;
+        player.screen = Screen.LOOT_RESULT;
+        room.boardDirty = true;
+        room.stateDirty = true;
+        return result;
+    }
+
+    /** Leaves the explanation or loot-result screen. Returns true when a new screen is shown. */
     public boolean next(Room room, Player player, long now) {
         if (room.status != Status.RUNNING) return false;
-        if (player.screen != Screen.EXPLAIN && player.screen != Screen.DONE_WAITING) return false;
-        if (Firewall.plays(room)) {
-            firewall.home(room, player, now);
-            room.playersDirty = true;
-        } else if (inRound(player) && player.round.marks.size() >= player.round.total) {
+        if (player.screen != Screen.EXPLAIN && player.screen != Screen.LOOT_RESULT && player.screen != Screen.DONE_WAITING) {
+            return false;
+        }
+        if (inRound(player) && player.round.marks.size() >= player.round.total) {
             player.round.open = false;
             player.current = -1;
             player.screen = Screen.PLAYING;
@@ -427,6 +503,23 @@ public final class GameEngine {
         }
         room.stateDirty = true;
         return true;
+    }
+
+    List<Loot> rollSlots(boolean allowHack) {
+        List<Loot> slots = new ArrayList<>(List.of(gift(allowHack), gift(allowHack)));
+        slots.add(random.nextInt(3), new Loot("EMPTY", 0));
+        return slots;
+    }
+
+    private Loot gift(boolean allowHack) {
+        int total = 0;
+        for (String kind : GameBalance.GIFT_ORDER) total += balance.weight(kind, allowHack);
+        int roll = random.nextInt(total);
+        for (String kind : GameBalance.GIFT_ORDER) {
+            roll -= balance.weight(kind, allowHack);
+            if (roll < 0) return new Loot(kind, balance.coinsOf(kind));
+        }
+        return new Loot("SCRAP", balance.coinsOf("SCRAP"));
     }
 
     private static void requireLobby(Room room) {
@@ -444,7 +537,7 @@ public final class GameEngine {
         return first != null && !first.isBlank() ? first : second == null ? "" : second;
     }
 
-    static void feed(Room room, long now, String text, String tone) {
+    private void feed(Room room, long now, String text, String tone) {
         room.feed.add(new FeedItem(now, text, tone));
         if (room.feed.size() > MAX_FEED) room.feed.remove(0);
     }

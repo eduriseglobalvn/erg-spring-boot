@@ -158,7 +158,7 @@ public class GameDevServer implements WebSocketConfigurer {
         room.className = "Lớp thử";
         room.hostUserId = HOST;
         room.durationMinutes = 10;
-        room.rules = new Rules(false, false, true, true, true, "RANDOM");
+        room.rules = new Rules(true, false, true, true, true, "RANDOM");
         room.options.put("map", "snow");
         room.questions.addAll(samples());
         room.questions.removeIf(q -> !room.definition().plays(q.kind));
