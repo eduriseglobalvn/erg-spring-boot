@@ -255,6 +255,8 @@ type ElearningQuery {
   studentRankHistory(input: StudentRankHistoryInput!): StudentRankHistory!
   "The admin's rank resets and events (BUG-100); any leaderboard manager may read them"
   rankSettings(tenantId: String): RankSettings!
+  "Hỏi hệ thống: the viewer's own tickets, or (mine: false, support staff only) every ticket; the 100 latest"
+  supportTickets(mine: Boolean = true, tenantId: String): [SupportTicket!]!
   "Tier of the authenticated student; dates are yyyy-MM-dd strings"
   myTier(tenantId: String): MyTier!
   "LP rank of the student in the current season (semester)"
@@ -1313,6 +1315,12 @@ type Mutation {
   deleteRankEvent(id: ID!, tenantId: String): Boolean!
   "scope: RANK or PET. Pausing opens a window from now; nothing in it is gained or lost, and resuming charges nothing back."
   setRankPause(scope: String!, paused: Boolean!, tenantId: String): RankSettings!
+  "Teacher asks the system staff; kind: HOW_TO, XP or BUG. studentId and assignmentId need the classId they belong to"
+  createSupportTicket(input: CreateSupportTicketInput!): SupportTicket!
+  "Its author or the support staff; a reply from the author opens a closed ticket again"
+  replySupportTicket(ticketId: ID!, body: String!, tenantId: String): SupportTicket!
+  "Support staff only"
+  setSupportTicketDone(ticketId: ID!, done: Boolean!, tenantId: String): SupportTicket!
   setMyLeaderboardHidden(input: SetMyLeaderboardHiddenInput!): Boolean!
   "tierKey null = no frame; a frame that is not unlocked is rejected"
   selectFrame(tierKey: String, tenantId: String): MyFrames!
@@ -1414,6 +1422,10 @@ type StudentDiscussionModerationPayload { targetType: String!, targetId: String!
 """status: OPEN or ANSWERED. correctAnswerText is null unless the quiz lets students see answers and they handed in (teachers always get it)."""
 type QuestionThread { id: String!, assignmentId: String!, assignmentTitle: String, subjectName: String, className: String, questionIndex: Int!, questionPrompt: String, studentAnswerText: String, correctAnswerText: String, teacherId: String, teacherName: String, studentName: String, status: String!, lastMessageAt: String, lastMessagePreview: String, "Empty in lists; filled by the detail queries and the mutations" messages: [QuestionMessage!]!, "Student view: a teacher message is newer than the last markStudentQuestionThreadRead; always false on the teacher side" unread: Boolean! }
 type QuestionMessage { id: String!, senderId: String!, senderName: String, senderRole: String!, mine: Boolean!, body: String!, attachmentIds: [String!]!, createdAt: String! }
+input CreateSupportTicketInput { tenantId: String, kind: String!, body: String!, classId: String, studentId: String, assignmentId: String }
+"""kind: HOW_TO, XP or BUG; status: OPEN or DONE"""
+type SupportTicket { id: ID!, kind: String!, body: String!, status: String!, createdByName: String, classId: String, className: String, studentId: String, studentName: String, assignmentId: String, assignmentTitle: String, createdAt: String!, updatedAt: String!, handledByName: String, handledAt: String, replies: [SupportTicketReply!]! }
+type SupportTicketReply { id: ID!, senderName: String, fromStaff: Boolean!, body: String!, createdAt: String! }
 type StudentAnnouncementReadPayload { announcementId: String!, read: Boolean!, readAt: String! }
 
 extend type Mutation {
