@@ -4,13 +4,17 @@ import static com.erg.ergspringboot.lms.internal.game.GameRoomService.PLAYABLE_S
 import static com.erg.ergspringboot.lms.internal.game.GameRoomService.ROSTER_LIMIT;
 import static com.erg.ergspringboot.lms.internal.game.GameRoomService.requireClass;
 
+import com.erg.ergspringboot.exception.ResourceNotFoundException;
+import com.erg.ergspringboot.lms.internal.game.GameDtos.JoinResponse;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.LastGame;
+import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.SourceItem;
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,11 +31,26 @@ public class GameSourceService {
     private final ClassroomRepository classes;
     private final StudentRepository students;
     private final JdbcTemplate jdbc;
+    private final GameRoomManager manager;
 
-    public GameSourceService(ClassroomRepository classes, StudentRepository students, JdbcTemplate jdbc) {
+    public GameSourceService(ClassroomRepository classes, StudentRepository students, JdbcTemplate jdbc, GameRoomManager manager) {
         this.classes = classes;
         this.students = students;
         this.jdbc = jdbc;
+        this.manager = manager;
+    }
+
+    /**
+     * The newest room a teacher has open for the caller's class: what the student's games page offers without a code.
+     * shortcut: reads the class list taken when the room opened; a student added since then still joins by code.
+     */
+    public JoinResponse openRoom(UserAccessContext access) {
+        return manager.all().stream()
+                .filter(room -> room.open() && room.status != Status.ENDING && room.tenantId.equals(access.tenantId())
+                        && room.roster.containsKey(access.userId()))
+                .max(Comparator.comparingLong(room -> room.createdAt))
+                .map(room -> new JoinResponse(room.id))
+                .orElseThrow(() -> new ResourceNotFoundException("No open room for your class"));
     }
 
     /** {@code gameType} counts only the kinds that game shows; without it every kind that can be graded. */

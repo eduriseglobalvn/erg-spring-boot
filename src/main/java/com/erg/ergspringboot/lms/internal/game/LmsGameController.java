@@ -50,7 +50,10 @@ public class LmsGameController {
     @PostMapping("/rooms/join")
     @LmsGamesPlay
     public ApiResponse<JoinResponse> join(@RequestBody JoinRequest body, HttpServletRequest request) {
-        return ok("Room joined", service.join(UserAccessContext.from(request), body), request);
+        // No code: the room the teacher has open for the student's class (same request and response, so the contract stays).
+        boolean anyRoom = body == null || body.code() == null || body.code().isBlank();
+        UserAccessContext access = UserAccessContext.from(request);
+        return ok("Room joined", anyRoom ? sources.openRoom(access) : service.join(access, body), request);
     }
 
     @GetMapping("/rooms/{id}")

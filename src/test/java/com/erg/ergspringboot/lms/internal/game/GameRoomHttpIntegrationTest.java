@@ -101,6 +101,12 @@ class GameRoomHttpIntegrationTest {
                 .andExpect(jsonPath("$.data.roomId").value(roomId));
         mockMvc.perform(as(get("/api/v1/lms/games/rooms/{id}", roomId), "usr-games-a", "lms.games.play"))
                 .andExpect(status().isOk());
+        // Without a code: the room open for the student's own class, and nothing for anybody else.
+        mockMvc.perform(as(post("/api/v1/lms/games/rooms/join"), "usr-games-a", "lms.games.play").content("{\"code\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roomId").value(roomId));
+        mockMvc.perform(as(post("/api/v1/lms/games/rooms/join"), "usr-games-outsider", "lms.games.play").content("{\"code\":\"\"}"))
+                .andExpect(status().isNotFound());
         // Not a student of the room's class.
         mockMvc.perform(as(post("/api/v1/lms/games/rooms/join"), "usr-games-outsider", "lms.games.play")
                         .content("{\"code\":\"" + code + "\"}"))
