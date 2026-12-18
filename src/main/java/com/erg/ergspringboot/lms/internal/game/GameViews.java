@@ -65,7 +65,10 @@ final class GameViews {
         return state;
     }
 
-    /** Whom a hack command may go for, richest first: the others outside the player's group who have coins; while nobody has any, any of them, so a small room still sees hacks. */
+    /**
+     * Whom a hack command may go for, richest first: the others outside the player's group who have coins;
+     * while nobody has any, any of them, so a small room still sees hacks.
+     */
     static List<Player> hackTargets(Room room, Player hacker) {
         List<Player> others = new ArrayList<>();
         for (Player p : ranking(room)) {
