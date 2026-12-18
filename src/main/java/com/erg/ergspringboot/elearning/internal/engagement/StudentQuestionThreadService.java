@@ -297,7 +297,8 @@ public class StudentQuestionThreadService {
         String text = body.trim();
         events.publishEvent(new ElearningNotice("question-thread:" + IdGenerator.newId(), actor.tenantId(), type, "question_thread",
                 threadId, type.equals("QUESTION_ANSWERED") ? "Giáo viên đã trả lời câu hỏi của bạn" : "Tin nhắn mới trong Hộp thư",
-                text.length() > 140 ? text.substring(0, 140) : text, actor.userId(), List.of(recipientUserId)));
+                text.length() > 140 ? text.substring(0, 140) : text, actor.userId(), List.of(recipientUserId),
+                "elearning", null));
     }
 
     private static final String THREAD_SELECT = """

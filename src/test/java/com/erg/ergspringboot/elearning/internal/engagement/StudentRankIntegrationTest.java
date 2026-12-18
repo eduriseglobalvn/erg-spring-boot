@@ -75,6 +75,8 @@ class StudentRankIntegrationTest {
         assumeTrue(!NOW.minusHours(10).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()),
                 "needs 10 hours of the current counted season behind now");
         assumeTrue(!NOW.minusHours(10).toInstant().isBefore(RankEngine.V2_START), "the numbers below are those of Rules.V2");
+        // Before 10:00 VN the hand-ins straddle midnight: streaks and daily caps split, so the expected numbers differ.
+        assumeTrue(NOW.minusHours(10).toLocalDate().equals(NOW.toLocalDate()), "needs all hand-ins on one VN day");
         EducationUnit school = new EducationUnit();
         school.setId("school-rank"); school.setTenantId(TENANT); school.setName("Rank School"); school.setType("school");
         entityManager.persist(school);

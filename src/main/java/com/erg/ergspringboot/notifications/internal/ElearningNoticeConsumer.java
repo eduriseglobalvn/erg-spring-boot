@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import com.erg.ergspringboot.platform.security.TenantContext;
 import org.springframework.transaction.annotation.Propagation;
 
-/** Turns student discussion replies and Hộp thư messages into in-app notifications for the "elearning" portal. */
+/** Turns student discussion replies, Hộp thư messages and support tickets into in-app notifications. */
 @Component
 public class ElearningNoticeConsumer {
 
@@ -24,8 +24,9 @@ public class ElearningNoticeConsumer {
                 return;
             }
             commands.enqueue(new NotificationCommand(notice.tenantId(), notice.actorId(), notice.eventId(), notice.eventType(),
-                    notice.sourceType(), notice.sourceId(), notice.title(), notice.preview(), null, "normal", "elearning",
-                    notice.recipientUserIds(), null, Map.of("sourceId", notice.sourceId())));
+                    notice.sourceType(), notice.sourceId(), notice.title(), notice.preview(), notice.actionUrl(), "normal",
+                    // Events stored before the field existed have no portal.
+                    notice.portal() == null ? "elearning" : notice.portal(), notice.recipientUserIds(), null, Map.of("sourceId", notice.sourceId())));
         }
     }
 }
