@@ -1,6 +1,10 @@
 package com.erg.ergspringboot.ams;
 
 import com.erg.ergspringboot.ams.AmsViews.Asset;
+import com.erg.ergspringboot.ams.AmsViews.AssetFromLabel;
+import com.erg.ergspringboot.ams.AmsViews.BlankLabelBatch;
+import com.erg.ergspringboot.ams.AmsViews.CreateBlankLabels;
+import com.erg.ergspringboot.ams.AmsViews.LabelLookup;
 import com.erg.ergspringboot.ams.AmsViews.AssetEvent;
 import com.erg.ergspringboot.ams.AmsViews.AssetFilter;
 import com.erg.ergspringboot.ams.AmsViews.AssetPatch;
@@ -22,6 +26,7 @@ import com.erg.ergspringboot.ams.AmsViews.PrintJob;
 import com.erg.ergspringboot.ams.AmsViews.PublicAsset;
 import com.erg.ergspringboot.ams.internal.AmsActors;
 import com.erg.ergspringboot.ams.internal.AssetService;
+import com.erg.ergspringboot.ams.internal.BlankLabelService;
 import com.erg.ergspringboot.ams.internal.CaptureService;
 import com.erg.ergspringboot.ams.internal.LabelService;
 import com.erg.ergspringboot.ams.internal.LotService;
@@ -44,17 +49,19 @@ public class AmsOperations {
     private final AssetService assets;
     private final LotService lots;
     private final LabelService labels;
+    private final BlankLabelService blankLabels;
     private final CaptureService captures;
     private final OnboardService onboarding;
     private final OverviewService overview;
     private final PhotoService photos;
 
-    AmsOperations(AmsActors actors, AssetService assets, LotService lots, LabelService labels, CaptureService captures,
-            OnboardService onboarding, OverviewService overview, PhotoService photos) {
+    AmsOperations(AmsActors actors, AssetService assets, LotService lots, LabelService labels,
+            BlankLabelService blankLabels, CaptureService captures, OnboardService onboarding, OverviewService overview, PhotoService photos) {
         this.actors = actors;
         this.assets = assets;
         this.lots = lots;
         this.labels = labels;
+        this.blankLabels = blankLabels;
         this.captures = captures;
         this.onboarding = onboarding;
         this.overview = overview;
@@ -126,6 +133,18 @@ public class AmsOperations {
 
     public void pairLabel(ErgPrincipal p, PairLabel command) {
         labels.pair(actors.of(p), command);
+    }
+
+    public BlankLabelBatch printBlankLabels(ErgPrincipal p, CreateBlankLabels command) {
+        return blankLabels.print(actors.of(p), command);
+    }
+
+    public LabelLookup lookupLabel(ErgPrincipal p, String token) {
+        return blankLabels.lookup(actors.of(p), token);
+    }
+
+    public Asset createAssetFromLabel(ErgPrincipal p, String token, AssetFromLabel command) {
+        return blankLabels.createAsset(actors.of(p), token, command);
     }
 
     public List<PrintJob> printJobs(ErgPrincipal p) {

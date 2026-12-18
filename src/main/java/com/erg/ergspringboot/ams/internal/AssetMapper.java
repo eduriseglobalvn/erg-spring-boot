@@ -1,6 +1,9 @@
 package com.erg.ergspringboot.ams.internal;
 
+import com.erg.ergspringboot.ams.AmsViews.Accessory;
 import com.erg.ergspringboot.ams.AmsViews.Asset;
+import com.erg.ergspringboot.ams.persistence.AmsAccessory;
+import com.erg.ergspringboot.ams.persistence.AmsAccessoryRepository;
 import com.erg.ergspringboot.ams.persistence.AmsAsset;
 import com.erg.ergspringboot.ams.persistence.AmsCategory;
 import com.erg.ergspringboot.ams.persistence.AmsCategoryRepository;
@@ -35,11 +38,14 @@ class AssetMapper {
     private final AmsRoomRepository rooms;
     private final AmsLotRepository lots;
     private final AmsContractRepository contracts;
+    private final AmsAccessoryRepository accessories;
     private final EducationUnitRepository schools;
     private final Clock clock;
 
     AssetMapper(AmsCategoryRepository categories, AmsRoomRepository rooms, AmsLotRepository lots,
-            AmsContractRepository contracts, EducationUnitRepository schools, Clock clock) {
+            AmsContractRepository contracts, AmsAccessoryRepository accessories, EducationUnitRepository schools,
+            Clock clock) {
+        this.accessories = accessories;
         this.categories = categories;
         this.rooms = rooms;
         this.lots = lots;
@@ -63,6 +69,10 @@ class AssetMapper {
                 .collect(Collectors.toMap(AmsLot::getId, AmsLot::getCode));
         Map<String, String> contractCodes = contracts.findByTenantIdAndIdIn(tenant, ids(assets, AmsAsset::getContractId))
                 .stream().collect(Collectors.toMap(AmsContract::getId, AmsContract::getCode));
+        Map<String, List<Accessory>> accessoryByAsset = assets.isEmpty() ? Map.of()
+                : accessories.findByAssetIdInOrderByKindAsc(ids(assets, AmsAsset::getId)).stream()
+                        .collect(Collectors.groupingBy(AmsAccessory::getAssetId,
+                                Collectors.mapping(x -> new Accessory(x.getKind(), x.getSerial()), Collectors.toList())));
         YearMonth now = YearMonth.now(clock.withZone(VIETNAM));
         return assets.stream().map(a -> {
             AmsCategory category = cats.get(a.getCategoryId());
@@ -73,7 +83,7 @@ class AssetMapper {
                     contractCodes.get(a.getContractId()), a.getLotId(), lotCodes.get(a.getLotId()),
                     a.getOwnerUserName(), a.getPurchaseDate(), a.getAcceptanceDate(),
                     actor.finance() ? a.getCost() : null, actor.finance() ? bookValue(a, category, now) : null,
-                    a.getWarrantyUntil(), a.getLabelState(), a.getNote());
+                    a.getWarrantyUntil(), a.getLabelState(), a.getNote(), accessoryByAsset.getOrDefault(a.getId(), List.of()));
         }).toList();
     }
 

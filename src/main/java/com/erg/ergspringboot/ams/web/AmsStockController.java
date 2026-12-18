@@ -4,13 +4,18 @@ import static com.erg.ergspringboot.ams.web.AmsWeb.ok;
 import static com.erg.ergspringboot.ams.web.AmsWeb.principal;
 
 import com.erg.ergspringboot.ams.AmsOperations;
+import com.erg.ergspringboot.ams.AmsViews.Asset;
+import com.erg.ergspringboot.ams.AmsViews.AssetFromLabel;
+import com.erg.ergspringboot.ams.AmsViews.BlankLabelBatch;
 import com.erg.ergspringboot.ams.AmsViews.CaptureRowInput;
 import com.erg.ergspringboot.ams.AmsViews.CaptureSession;
 import com.erg.ergspringboot.ams.AmsViews.Category;
+import com.erg.ergspringboot.ams.AmsViews.CreateBlankLabels;
 import com.erg.ergspringboot.ams.AmsViews.CreateCaptureSession;
 import com.erg.ergspringboot.ams.AmsViews.CreateLot;
 import com.erg.ergspringboot.ams.AmsViews.CreatePrintJob;
 import com.erg.ergspringboot.ams.AmsViews.Dashboard;
+import com.erg.ergspringboot.ams.AmsViews.LabelLookup;
 import com.erg.ergspringboot.ams.AmsViews.Lot;
 import com.erg.ergspringboot.ams.AmsViews.Onboard;
 import com.erg.ergspringboot.ams.AmsViews.OnboardResult;
@@ -74,6 +79,25 @@ public class AmsStockController {
     public ApiResponse<Void> pairLabel(@RequestBody PairLabel command, HttpServletRequest request) {
         ams.pairLabel(principal(), command);
         return ok("Label paired", null, request);
+    }
+
+    @PostMapping("/labels/blank")
+    @AmsManage
+    public ApiResponse<BlankLabelBatch> printBlankLabels(@RequestBody CreateBlankLabels command, HttpServletRequest request) {
+        return ok("Blank labels created", ams.printBlankLabels(principal(), command), request);
+    }
+
+    @GetMapping("/labels/{token}")
+    @AmsRead
+    public ApiResponse<LabelLookup> lookupLabel(@PathVariable String token, HttpServletRequest request) {
+        return ok("Label looked up", ams.lookupLabel(principal(), token), request);
+    }
+
+    @PostMapping("/labels/{token}/asset")
+    @AmsManage
+    public ApiResponse<Asset> createAssetFromLabel(@PathVariable String token, @RequestBody AssetFromLabel command,
+            HttpServletRequest request) {
+        return ok("Asset created from label", ams.createAssetFromLabel(principal(), token, command), request);
     }
 
     @GetMapping("/print-jobs")

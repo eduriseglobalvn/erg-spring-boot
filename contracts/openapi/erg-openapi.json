@@ -91,6 +91,28 @@
         },
         "type": "object"
       },
+      "Accessory": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AccessoryInput": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AccountLifecycleResponse": {
         "properties": {
           "isProfileCompleted": {
@@ -1045,6 +1067,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/AvatarResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseBlankLabelBatch": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BlankLabelBatch"
           },
           "errors": {},
           "message": {
@@ -2969,6 +3017,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/JoinResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseLabelLookup": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LabelLookup"
           },
           "errors": {},
           "message": {
@@ -7265,6 +7339,12 @@
             "format": "date",
             "type": "string"
           },
+          "accessories": {
+            "items": {
+              "$ref": "#/components/schemas/Accessory"
+            },
+            "type": "array"
+          },
           "boardUuid": {
             "type": "string"
           },
@@ -7373,6 +7453,39 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AssetFromLabel": {
+        "properties": {
+          "accessories": {
+            "items": {
+              "$ref": "#/components/schemas/AccessoryInput"
+            },
+            "type": "array"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "seatNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "status": {
             "type": "string"
           }
         },
@@ -8320,6 +8433,20 @@
         "properties": {
           "avatarUrl": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BlankLabelBatch": {
+        "properties": {
+          "batchCode": {
+            "type": "string"
+          },
+          "tokens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -10418,6 +10545,15 @@
               "$ref": "#/components/schemas/AssignmentResourceResponse"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CreateBlankLabels": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -13357,6 +13493,20 @@
             "type": "string"
           },
           "sourceModel": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LabelLookup": {
+        "properties": {
+          "assetCode": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "state": {
             "type": "string"
           }
         },
@@ -22846,6 +22996,36 @@
         ]
       }
     },
+    "/api/v1/ams/labels/blank": {
+      "post": {
+        "operationId": "printBlankLabels",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBlankLabels"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseBlankLabelBatch"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
     "/api/v1/ams/labels/pair": {
       "post": {
         "operationId": "pairLabel",
@@ -22865,6 +23045,76 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/labels/{token}": {
+      "get": {
+        "operationId": "lookupLabel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLabelLookup"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/labels/{token}/asset": {
+      "post": {
+        "operationId": "createAssetFromLabel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetFromLabel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAsset"
                 }
               }
             },

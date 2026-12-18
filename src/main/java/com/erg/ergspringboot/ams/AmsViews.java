@@ -20,7 +20,9 @@ public final class AmsViews {
             String schoolId, String schoolName, String roomId, String roomName, Integer seatNo,
             String contractId, String contractCode, String lotId, String lotCode, String ownerUserName,
             LocalDate purchaseDate, LocalDate acceptanceDate, Long cost, Long bookValue, LocalDate warrantyUntil,
-            String labelState, String note) {}
+            String labelState, String note, List<Accessory> accessories) {}
+
+    public record Accessory(String kind, String serial) {}
 
     public record AssetEvent(
             String id, String assetId, OffsetDateTime at, String kind, String title, String actorName, String refCode) {}
@@ -54,6 +56,19 @@ public final class AmsViews {
     public record PublicAsset(String code, String categoryName, String model, String status, String schoolName) {}
 
     public record PhotoView(String id, String url, OffsetDateTime createdAt) {}
+
+    public record CreateBlankLabels(int count) {}
+
+    public record BlankLabelBatch(String batchCode, List<String> tokens) {}
+
+    /** {@code state}: linked (an asset owns the token), blank (printed, not yet used) or unknown. */
+    public record LabelLookup(String state, String assetId, String assetCode) {}
+
+    public record AccessoryInput(String kind, String serial) {}
+
+    public record AssetFromLabel(
+            String categoryId, String model, String serial, String schoolId, String roomId, Integer seatNo,
+            String status, List<AccessoryInput> accessories) {}
 
     public record OnboardResult(int created, int skipped) {}
 

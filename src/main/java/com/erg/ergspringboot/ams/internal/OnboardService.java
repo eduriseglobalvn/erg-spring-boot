@@ -64,12 +64,7 @@ public class OnboardService {
         if (c.rows().size() > MAX_ROWS) throw AmsException.invalid("Tối đa " + MAX_ROWS + " dòng mỗi lần");
         EducationUnit school = schools.findByIdAndTenantId(c.schoolId(), actor.tenantId())
                 .orElseThrow(() -> AmsException.notFound("AMS_SCHOOL_NOT_FOUND", "Không tìm thấy trường"));
-        AmsRoom room = null;
-        if (c.roomId() != null) {
-            room = rooms.findByIdAndTenantId(c.roomId(), actor.tenantId())
-                    .filter(r -> r.getSchoolId().equals(school.getId()))
-                    .orElseThrow(() -> AmsException.invalid("Phòng máy không thuộc trường đã chọn"));
-        }
+        AmsRoom room = resolveRoom(actor, school, c.roomId());
         Map<String, AmsCategory> cats = categories.findByTenantIdOrderByCodeAsc(actor.tenantId()).stream()
                 .collect(Collectors.toMap(AmsCategory::getId, Function.identity()));
         Set<Integer> seatsInSheet = new HashSet<>();
@@ -126,13 +121,22 @@ public class OnboardService {
             AssetService.requireFinance(actor);
             if (row.cost() < 0) throw AmsException.invalid("Giá trị không được âm");
         }
-        if (row.seatNo() != null) {
-            if (room == null) throw AmsException.invalid("Có chỗ ngồi thì cần chọn phòng máy");
-            int lastSeat = room.getSeatCount() > 0 ? room.getSeatCount() : SiteService.MAX_SEATS;
-            if (row.seatNo() < 1 || row.seatNo() > lastSeat) {
-                throw AmsException.invalid("Chỗ ngồi " + row.seatNo() + " nằm ngoài phòng máy");
-            }
-        }
+        checkSeatInRoom(room, row.seatNo());
+    }
+
+    /** Shared with the blank-label flow: the room must belong to the school (no room is allowed). */
+    AmsRoom resolveRoom(Actor actor, EducationUnit school, String roomId) {
+        if (roomId == null) return null;
+        return rooms.findByIdAndTenantId(roomId, actor.tenantId())
+                .filter(r -> r.getSchoolId().equals(school.getId()))
+                .orElseThrow(() -> AmsException.invalid("Phòng máy không thuộc trường đã chọn"));
+    }
+
+    static void checkSeatInRoom(AmsRoom room, Integer seatNo) {
+        if (seatNo == null) return;
+        if (room == null) throw AmsException.invalid("Có chỗ ngồi thì cần chọn phòng máy");
+        int lastSeat = room.getSeatCount() > 0 ? room.getSeatCount() : SiteService.MAX_SEATS;
+        if (seatNo < 1 || seatNo > lastSeat) throw AmsException.invalid("Chỗ ngồi " + seatNo + " nằm ngoài phòng máy");
     }
 
     private AmsAsset newAsset(Actor actor, EducationUnit school, AmsRoom room, Onboard c, OnboardRow row, String code) {
