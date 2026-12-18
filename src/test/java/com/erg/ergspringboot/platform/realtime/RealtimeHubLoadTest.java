@@ -140,7 +140,7 @@ class RealtimeHubLoadTest {
                     return RealtimeSubscription.NONE;
                 }
             };
-            return new RealtimeHub(List.of(load), new ObjectMapper());
+            return new RealtimeHub(List.of(load), new ObjectMapper(), new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         }
 
         @Override

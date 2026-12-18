@@ -12,6 +12,18 @@
     "from": "now-30d",
     "to": "now"
   },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "erg"
+      ],
+      "title": "ERG",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
   "templating": {
     "list": []
   },
@@ -733,7 +745,7 @@
       "gridPos": {
         "x": 0,
         "y": 34,
-        "w": 8,
+        "w": 12,
         "h": 8
       },
       "datasource": {
@@ -786,82 +798,13 @@
       }
     },
     {
-      "id": 36,
-      "type": "timeseries",
-      "title": "Pool kết nối của backend (HikariCP)",
-      "gridPos": {
-        "x": 8,
-        "y": 34,
-        "w": 8,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "Prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "Prometheus"
-          },
-          "expr": "max by (pool) (hikaricp_connections_active)",
-          "refId": "A",
-          "legendFormat": "Đang dùng"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "Prometheus"
-          },
-          "expr": "max by (pool) (hikaricp_connections_pending)",
-          "refId": "B",
-          "legendFormat": "Đang chờ"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "Prometheus"
-          },
-          "expr": "max by (pool) (hikaricp_connections_max)",
-          "refId": "C",
-          "legendFormat": "Tối đa"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "fillOpacity": 10,
-            "showPoints": "never"
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "mean",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "description": "«Đang chờ» lớn hơn 0 kéo dài nghĩa là cơ sở dữ liệu là nút thắt."
-    },
-    {
       "id": 37,
       "type": "timeseries",
       "title": "Độ bận ổ đĩa (I/O)",
       "gridPos": {
-        "x": 16,
+        "x": 12,
         "y": 34,
-        "w": 8,
+        "w": 12,
         "h": 8
       },
       "datasource": {

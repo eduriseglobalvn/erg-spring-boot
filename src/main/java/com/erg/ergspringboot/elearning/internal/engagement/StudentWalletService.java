@@ -196,7 +196,7 @@ public class StudentWalletService {
         MapSqlParameterSource params = StudentRankService.factParams(tenantId, studentId, OffsetDateTime.ofInstant(from, LeaderboardXp.ZONE),
                 season.end().toOffsetDateTime());
         List<Earned> events = new ArrayList<>(jdbc.query(StudentRankService.FACTS, params, (rs, n) -> earned(rs, null)));
-        events.addAll(jdbc.query(StudentRankService.REDOS, params, (rs, n) -> rs.getBoolean("better") ? earned(rs, rs.getString("attempt_id")) : null));
+        events.addAll(jdbc.query(StudentRankService.REDOS, params, (rs, n) -> rs.getBoolean("improved") ? earned(rs, rs.getString("attempt_id")) : null));
         events.addAll(jdbc.query(StudentRankService.WALLET_PRACTICES, params, (rs, n) -> rs.getBoolean("better") ? practice(rs) : null));
         events.removeIf(e -> e == null || e.at().isBefore(from));
         events.sort(Comparator.comparing(Earned::at).thenComparing(Earned::kind));

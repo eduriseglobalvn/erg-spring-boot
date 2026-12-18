@@ -192,6 +192,24 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theFirstRedoOfADayEarnsEvenAtTheSameScore() {
+        assumeTrue(!NOW.minusDays(1).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()), "needs 2 days of season");
+        assignment("d1", NOW.plusDays(10));
+        attempt("s-b", "d1", 10, NOW.minusDays(1)); // perfect first hand-in yesterday
+        attempt("s-b", "d1", 10, NOW.minusHours(2)); // today's first redo, same score: run 2 earns
+        attempt("s-b", "d1", 10, NOW.minusHours(1)); // today's second redo, not above today's best: 0 XP
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", Instant.now());
+        // 10/10 in 20 minutes, no early bonus: 100 + 20 on time = 120 at Gỗ x100%, run 2 is 80% = 96.
+        assertThat(reader.myRank(TENANT, "usr-s-b").recentChanges()).filteredOn(change -> "Bài d1".equals(change.assignmentTitle())
+                && "REDO".equals(change.kind())).extracting(change -> change.run() + ":" + change.delta())
+                .containsExactlyInAnyOrder("2:96", "3:0");
+        // Coins keep the old rule: only a redo above the all-time best pays.
+        wallets.myWallet(TENANT, "usr-s-b");
+        assertThat(walletRows("s-b")).extracting(row -> row.get("kind")).doesNotContain("REDO");
+    }
+
+    @Test
     void theSweepFindsMissedDeadlinesAndTheReplayIsIdempotent() {
         Season season = Season.at(Instant.now());
         assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b", "s-h");
