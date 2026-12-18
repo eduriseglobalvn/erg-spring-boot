@@ -1,0 +1,10 @@
+{
+  "type": "SWING",
+  "rounds": { "START": 3, "HEARTS": 3, "FALL": 3, "QUICK": 3 },
+  "progress": { "perSecond": 20, "burst": 100 },
+  "modes": {
+    "SOLO": {},
+    "TEAM": { "sizes": [4, 3, 5] }
+  },
+  "options": {}
+}

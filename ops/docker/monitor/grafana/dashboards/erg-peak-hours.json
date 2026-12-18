@@ -12,6 +12,18 @@
     "from": "now-30d",
     "to": "now"
   },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "erg"
+      ],
+      "title": "ERG",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
   "templating": {
     "list": []
   },
@@ -1217,7 +1229,7 @@
     {
       "id": 21,
       "type": "timeseries",
-      "title": "Phiên Tomcat đang mở",
+      "title": "Kết nối realtime đang mở (đỉnh mỗi giờ)",
       "gridPos": {
         "x": 12,
         "y": 40,
@@ -1234,9 +1246,9 @@
             "type": "prometheus",
             "uid": "Prometheus"
           },
-          "expr": "sum(tomcat_sessions_active_current_sessions)",
+          "expr": "max_over_time(sum(erg_realtime_sockets)[1h:1m])",
           "refId": "A",
-          "legendFormat": "Phiên"
+          "legendFormat": "kết nối"
         }
       ],
       "fieldConfig": {
@@ -1262,7 +1274,8 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "description": "Số tab trình duyệt đang mở hệ thống cùng lúc (mỗi tab một WebSocket). Có số liệu từ khi backend xuất erg_realtime_sockets."
     }
   ]
 }

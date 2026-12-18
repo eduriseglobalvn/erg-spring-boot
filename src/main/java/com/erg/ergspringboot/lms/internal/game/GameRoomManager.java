@@ -46,6 +46,7 @@ public class GameRoomManager {
     private static final Logger LOG = LoggerFactory.getLogger(GameRoomManager.class);
     private static final long ENDED_KEEP_MS = 10 * 60_000L;
     private static final long SNAPSHOT_EVERY_MS = 3_000L;
+    private static final long PLAYERS_EVERY_MS = 500L;
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final Map<String, String> codes = new ConcurrentHashMap<>();
@@ -160,7 +161,8 @@ public class GameRoomManager {
                 send(room, old, "error", Map.of("code", "REPLACED", "message", "Opened on another device"));
                 room.outbox.add(new Out(old, null));
             }
-            send(room, conn, "room.state", GameViews.state(room, conn, now));
+            engine.presenceChanged(room);
+            send(room, conn, "room.state", state(room, conn, now));
             room.lobbyDirty = true;
         });
         return conn;
@@ -168,7 +170,9 @@ public class GameRoomManager {
 
     public void disconnect(Room room, Conn conn) {
         locked(room, now -> {
-            if (room.connections.remove(conn.userId(), conn)) room.lobbyDirty = true;
+            if (!room.connections.remove(conn.userId(), conn)) return;
+            engine.presenceChanged(room);
+            room.lobbyDirty = true;
         });
     }
 
@@ -185,26 +189,85 @@ public class GameRoomManager {
         });
     }
 
+    /** room.state plus, for a player of the firewall game, their machine. */
+    private Map<String, Object> state(Room room, Conn conn, long now) {
+        Map<String, Object> state = GameViews.state(room, conn, now);
+        Player p = conn.host() ? null : room.players.get(conn.userId());
+        if (p != null && Firewall.plays(room) && room.status != Status.LOBBY) state.put("machine", engine.machine(room, p, now));
+        return state;
+    }
+
+    /** Players whose machine changed because of someone else get a fresh state. */
+    private void refreshOthers(Room room, Player by, long now) {
+        for (Player o : room.players.values()) {
+            if (!o.refresh) continue;
+            o.refresh = false;
+            Conn c = o == by ? null : room.connections.get(o.userId);
+            if (c != null) send(room, c, "room.state", state(room, c, now));
+        }
+    }
+
     private void handle(Room room, Conn conn, String type, JsonNode data, long now) {
         switch (type) {
-            case "resume" -> send(room, conn, "room.state", GameViews.state(room, conn, now));
+            case "resume" -> send(room, conn, "room.state", state(room, conn, now));
             case "answer" -> {
                 Player p = player(room, conn);
                 Map<String, Object> result = engine.answer(room, p, data.path("questionId").asString(""),
                         mapper.convertValue(data.path("answer"), Object.class), now);
                 send(room, conn, "answer.result", result);
-                if (p.screen == Screen.LOOT_PICK) send(room, conn, "loot.offer", Map.of("slots", 3));
+                refreshOthers(room, p, now);
             }
-            case "loot.pick" -> {
+            case "act" -> {
                 Player p = player(room, conn);
-                send(room, conn, "loot.result", engine.pick(room, p, data.path("slot").asInt(-1), now));
+                engine.act(room, p, data.path("kind").asString(""), data.path("target").asString(""),
+                        data.path("door").asInt(-1), data.path("item").asInt(-1), now);
+                send(room, conn, "question", GameViews.questionMessage(room, p));
             }
             case "next" -> {
                 Player p = player(room, conn);
                 if (engine.next(room, p, now)) {
-                    if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
-                    else send(room, conn, "room.state", GameViews.state(room, conn, now));
+                    if (p.screen == Screen.PLAYING && p.round != null) send(room, conn, "round", GameViews.round(p.round));
+                    else if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
+                    else send(room, conn, "room.state", state(room, conn, now));
                 }
+            }
+            case "round.request" -> {
+                Player p = player(room, conn);
+                engine.openRound(room, p, data.path("kind").asString(""), now);
+                if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
+                else send(room, conn, "room.state", state(room, conn, now));
+            }
+            case "progress" -> engine.progress(room, player(room, conn), data.path("value").asInt(0),
+                    data.path("stage").asInt(0), data.path("lives").asInt(0), data.path("activity").asString(""), now);
+            case "team" -> {
+                // Passed on as it is: only the clients of one group know what it means.
+                Player from = player(room, conn);
+                if (!engine.relay(room, from, now)) return;
+                for (Player mate : room.players.values()) {
+                    Conn to = mate == from || mate.team != from.team ? null : room.connections.get(mate.userId);
+                    if (to != null) send(room, to, "team", Map.of("from", from.userId, "data", data));
+                }
+            }
+            case "host.settings" -> {
+                requireHost(conn);
+                Map<String, String> options = new LinkedHashMap<>();
+                data.path("options").properties().forEach(e -> options.put(e.getKey(), e.getValue().asString("")));
+                engine.settings(room, data.path("mode").asString(""), data.path("groupSize").asInt(0),
+                        data.path("minutes").asInt(0), options);
+                broadcast(room, "room.settings", GameViews.settings(room));
+            }
+            case "host.shuffle" -> {
+                requireHost(conn);
+                engine.shuffleTeams(room);
+            }
+            case "host.move" -> {
+                requireHost(conn);
+                engine.moveToTeam(room, data.path("playerId").asString(""), data.path("team").asInt(0));
+            }
+            case "host.time" -> {
+                requireHost(conn);
+                engine.addMinutes(room, data.path("minutes").asInt(0), now);
+                broadcast(room, "room.phase", GameViews.phase(room));
             }
             case "host.start" -> {
                 requireHost(conn);
@@ -265,7 +328,7 @@ public class GameRoomManager {
         if (engine.tick(room, now)) {
             if (room.status == Status.RUNNING) {
                 broadcast(room, "room.phase", GameViews.phase(room));
-                for (Conn c : room.connections.values()) send(room, c, "room.state", GameViews.state(room, c, now));
+                for (Conn c : room.connections.values()) send(room, c, "room.state", state(room, c, now));
             } else if (room.status == Status.ENDING) {
                 closeOut(room, now);
             }
@@ -275,7 +338,19 @@ public class GameRoomManager {
             room.lobbyDirty = false;
             for (Conn c : room.connections.values()) send(room, c, "room.lobby", GameViews.lobby(room, c.host()));
         }
+        boolean grouped = room.definition().modes().size() > 1;
+        if (grouped && room.teamsDirty) {
+            room.teamsDirty = false;
+            broadcast(room, "teams", Map.of("teams", GameViews.teams(room)));
+        }
         boolean live = room.status == Status.RUNNING || room.status == Status.PAUSED;
+        Conn host = room.connections.get(room.hostUserId);
+        boolean reports = live && host != null && room.definition().progress() != null;
+        if (reports && room.playersDirty && now - room.lastPlayersAt >= PLAYERS_EVERY_MS) {
+            room.playersDirty = false;
+            room.lastPlayersAt = now;
+            send(room, host, "players", Map.of("players", GameViews.players(room)));
+        }
         if (live && room.boardDirty && now - room.lastBoardAt >= 1000) {
             room.boardDirty = false;
             room.lastBoardAt = now;
@@ -366,10 +441,7 @@ public class GameRoomManager {
         for (Conn c : room.connections.values()) {
             Player p = room.players.get(c.userId());
             if (!c.host() && (!room.rules.showLeaderboard() || p == null)) continue;
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("top", c.host() ? hostTop : studentTop);
-            if (p != null) data.put("me", Map.of("rank", GameViews.rank(room, p), "total", p.total()));
-            send(room, c, "leaderboard", data);
+            send(room, c, "leaderboard", GameViews.leaderboard(room, p, c.host() ? hostTop : studentTop));
         }
     }
 

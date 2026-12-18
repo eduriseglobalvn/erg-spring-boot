@@ -212,6 +212,23 @@ class TeachingHoursIT extends TeachingScheduleITBase {
     }
 
     /** Two admins closing the same month together: one freezes it, the other finds it closed; one snapshot, one audit row. */
+    /** The clock is 08:00 on 12/11: a period later that day is not taught yet, with or without a search (BUG-134). */
+    @Test
+    void aPeriodLaterTodayIsNotCountedYet() {
+        tenant = id();
+        school = school(tenant, "THCS Nguyen Du");
+        classId = classroom(tenant, school, "6A6");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "Nguyen Quoc Vuong");
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-11-12", "07:00"), 1, main, null, null);
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-11-12", "14:30"), 1, main, null, null);
+        LocalDate day = LocalDate.of(2026, 11, 12);
+
+        assertThat(hours.periods(tenant, "MAIN", day, day, null, null, null, 0).total()).isEqualTo(1);
+        assertThat(hours.periods(tenant, "MAIN", day, day, null, null, "6a6", 0).total()).isEqualTo(1);
+    }
+
     @Test
     void twoAdminsClosingTheSameMonthTogetherFreezeItOnce() throws Exception {
         tenant = id();

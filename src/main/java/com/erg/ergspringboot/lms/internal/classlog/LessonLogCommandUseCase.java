@@ -60,7 +60,7 @@ public class LessonLogCommandUseCase {
                                   int actualPeriod, List<Integer> extraPeriods, String comment, Integer expectedVersion) {
         LocalDate day = LessonLogQueryUseCase.date(date);
         Row row = ownPeriod(tenantId, actorId, eventId, day, periodNo);
-        // The lesson log has no time gate: a teacher may fill it before the period. Only attendance waits for the period.
+        requireLessonStarted(row);
         LessonLogEntry entry = apply(tenantId, actorId, row, actualPeriod, extraPeriods, comment, expectedVersion, false);
         return reader.refreshed(tenantId, row, entry);
     }
@@ -77,7 +77,7 @@ public class LessonLogCommandUseCase {
         java.util.Set<Row> confirmedNow = new java.util.HashSet<>();
         for (Row row : rows) {
             LessonLogPeriod p = row.period();
-            // a period is filled in ahead but confirmed only after it was taught; a week with none taught is a no-op
+            // confirmed only after it was taught; a week with none taught is a no-op
             if (!p.happened() || "CONFIRMED".equals(p.status())) continue;
             if (closed.computeIfAbsent(YearMonth.from(p.date()), month -> monthLock.isClosed(tenantId, month))) {
                 sawClosed = true;
@@ -114,6 +114,7 @@ public class LessonLogCommandUseCase {
                                                 String comment, Integer expectedVersion) {
         LocalDate day = LessonLogQueryUseCase.date(date);
         Row row = ownPeriod(tenantId, actorId, eventId, day, periodNo);
+        requireLessonStarted(row);
         if (!records.isEmpty()) requireStarted(row, periodNo);
         if (monthLock.isClosed(tenantId, YearMonth.from(day))) throw LessonLogException.monthClosed();
         // Validate the log fields first so a bad actual period cannot leave half of the attendance saved.
@@ -137,6 +138,11 @@ public class LessonLogCommandUseCase {
                 .filter(s -> s.eventId().equals(eventId)).toList();
         return LessonLogReader.find(reader.rows(tenantId, slots, clock.instant()), eventId, periodNo)
                 .orElseThrow(LessonLogException::notTeacherOfPeriod);
+    }
+
+    /** Owner 16/12/2026 (BUG-124): the log opens when the lesson begins, for every period of its block at once. */
+    private static void requireLessonStarted(Row row) {
+        if (!row.period().started()) throw LessonLogException.periodNotHappened();
     }
 
     /** A period that has not begun cannot carry attendance (PERIOD_NOT_HAPPENED). */

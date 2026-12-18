@@ -105,7 +105,8 @@ public final class PermissionCatalog {
         add(list, PermissionFunction.SYSTEM, PermissionKind.SUA,
                 "operations.manage", "api-keys.manage", "lms.admin", "enterprise.connectors.manage", "enterprise.connectors.sync");
         add(list, PermissionFunction.SYSTEM, PermissionKind.WORKSPACE,
-                "*", "admin.workspace.access", "teacher.workspace.access", "student.workspace.access", "crm.workspace.access", "lms.portal.access", "elearning.student.preview");
+                "*", "admin.workspace.access", "teacher.workspace.access", "student.workspace.access", "crm.workspace.access", "lms.portal.access", "elearning.student.preview",
+                "support.ticket.manage");
         add(list, PermissionFunction.ACCOUNTS_STAFF, PermissionKind.WORKSPACE,
                 "account.self.read", "account.self.update", "account.self.password.change", "account.self.recovery_email.update", "account.self.sessions.read", "profile.self");
         add(list, PermissionFunction.TIMEKEEPING, PermissionKind.WORKSPACE,

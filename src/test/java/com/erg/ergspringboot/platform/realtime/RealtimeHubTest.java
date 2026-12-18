@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.platform.realtime.RealtimeChannel.Caller;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -53,7 +54,8 @@ class RealtimeHubTest {
         }
     };
 
-    private final RealtimeHub hub = new RealtimeHub(List.of(echo), mapper);
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+    private final RealtimeHub hub = new RealtimeHub(List.of(echo), mapper, metrics);
 
     private final class Client {
         final List<JsonNode> received = new ArrayList<>();
@@ -163,6 +165,31 @@ class RealtimeHubTest {
         hub.closeSessions(List.of("session-a"));
         verify(ended.session).close(any());
         verify(live.session, never()).close(any());
+    }
+
+    @Test
+    void countsSocketsSubscriptionsMessagesAndDisconnects() throws Exception {
+        Client client = new Client("m1");
+        client.send("{\"op\":\"sub\",\"topic\":\"echo:a\"}");
+        client.send("{\"op\":\"sub\",\"topic\":\"nope:1\"}");
+        client.send("{\"op\":\"" + "x".repeat(40) + "\"}");
+        hub.publish("echo:a", "news", Map.of());
+
+        assertThat(metrics.get("erg.realtime.sockets").gauge().value()).isEqualTo(1);
+        assertThat(metrics.get("erg.realtime.subscriptions").gauge().value()).isEqualTo(1);
+        assertThat(metrics.get("erg.realtime.connections").tag("result", "opened").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("erg.realtime.subscribes").tag("channel", "echo").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("erg.realtime.messages.received").tag("op", "sub").counter().count()).isEqualTo(2);
+        // An op the client made up must not become its own series.
+        assertThat(metrics.get("erg.realtime.messages.received").tag("op", "other").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("erg.realtime.errors").tag("code", "UNKNOWN_TOPIC").counter().count()).isEqualTo(1);
+        // Two error frames and one published frame.
+        assertThat(metrics.get("erg.realtime.messages.sent").counter().count()).isEqualTo(3);
+
+        hub.afterConnectionClosed(client.session, CloseStatus.NO_CLOSE_FRAME);
+        assertThat(metrics.get("erg.realtime.sockets").gauge().value()).isZero();
+        assertThat(metrics.get("erg.realtime.subscriptions").gauge().value()).isZero();
+        assertThat(metrics.get("erg.realtime.disconnects").tag("reason", "abnormal").counter().count()).isEqualTo(1);
     }
 
     private static ErgPrincipal principal(String userId, String sessionId) {

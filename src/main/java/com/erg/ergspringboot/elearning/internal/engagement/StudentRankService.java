@@ -108,11 +108,16 @@ public class StudentRankService {
 
     /**
      * Same params as {@link #FACTS} plus rankStart, with FACTS' SUBMIT columns plus attempt_id. Kind REDO (owner, 10/12/2026):
-     * per student and training assignment first handed in from rankStart on, every later graded hand-in that beats the best score
-     * of the hand-ins before it; a retry that does not improve earns nothing, so a mastered assignment cannot be farmed.
+     * per student and training assignment first handed in from rankStart on, every later graded hand-in; {@code better}: it beats the
+     * best score of the hand-ins before it, or (from redoDailyStart, owner 18/12/2026, like self-study) it is the first hand-in of its
+     * VN day or beats that day's best. One that does not earns nothing, so a mastered assignment cannot be farmed within a day; from
+     * rulesStart on it is still listed, for a 0 XP row that tells the student why. {@code improved}: beats the all-time best (coins).
      */
     static final String REDOS = """
             select h.tenant_id, h.student_id, h.assignment_id, h.id as attempt_id, 'REDO' as kind, h.at, h.started_at, h.score,
+                   h.n as run, h.ratio > h.best_before as improved,
+                   (h.ratio > h.best_before or (h.at >= cast(:redoDailyStart as timestamptz)
+                       and (h.day_best_before is null or h.ratio > h.day_best_before))) as better,
                    h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at
                        and not exists (select 1 from engagement_pause p where p.tenant_id = h.tenant_id and p.scope = 'RANK'
                        and h.due_at >= p.starts_at and (p.ends_at is null or h.due_at < p.ends_at))) as late, h.max_duration_minutes,
@@ -126,7 +131,10 @@ public class StudentRankService {
                        first_value(lower(a.status)) over w as first_status,
                        case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end as ratio,
                        max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
-                           over (w rows between unbounded preceding and 1 preceding) as best_before
+                           over (w rows between unbounded preceding and 1 preceding) as best_before,
+                       max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
+                           over (partition by a.student_id, a.assignment_id, (a.submitted_at at time zone 'Asia/Ho_Chi_Minh')::date
+                                 order by a.submitted_at, a.id rows between unbounded preceding and 1 preceding) as day_best_before
                 from lms_attempts a
                 join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
                 where a.tenant_id = :tenantId and lower(coalesce(asg.kind, 'training')) <> 'testing'
@@ -140,7 +148,7 @@ public class StudentRankService {
                 window w as (partition by a.student_id, a.assignment_id order by a.submitted_at, a.id)
             ) h
             -- the redo waits for the first hand-in's grade: its SUBMIT must be in the ledger first, or the retry lands out of order
-            where h.n > 1 and h.ratio > h.best_before and h.status not in ('needs_review', 'review_required')
+            where h.n > 1 and (h.ratio > h.best_before or h.at >= cast(:rulesStart as timestamptz)) and h.status not in ('needs_review', 'review_required')
               and h.first_status not in ('needs_review', 'review_required')
               and h.at >= cast(:from as timestamptz)
             """;
@@ -161,6 +169,7 @@ public class StudentRankService {
     private static String practices(String dayPartition) {
         return """
             select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry, p.quiz_id, p.part,
+                   p.run, (p.n = 1 or p.percent > p.best_before) as better,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as correct_count,
                    (select count(*) from attempt_answers ans where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as answer_count
@@ -169,6 +178,10 @@ public class StudentRankService {
                        a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0) as part,
                        coalesce(a.percent, 0) as percent,
                        row_number() over w as n,
+                       -- times the part was done this school year (1 Sep - 31 Aug)
+                       row_number() over (partition by a.student_id, a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0),
+                           extract(year from (a.submitted_at at time zone 'Asia/Ho_Chi_Minh') - interval '8 months')
+                           order by a.submitted_at, a.id) as run,
                        max(coalesce(a.percent, 0)) over (w rows between unbounded preceding and 1 preceding) as best_before
                 from lms_attempts a
                 where a.tenant_id = :tenantId and a.assignment_id is null
@@ -180,7 +193,7 @@ public class StudentRankService {
             ) p
             where p.status not in ('needs_review', 'review_required')
               and p.at >= greatest(cast(:from as timestamptz), cast(:rankStart as timestamptz))
-              and (p.n = 1 or p.percent > p.best_before)
+              and (p.n = 1 or p.percent > p.best_before or p.at >= cast(:rulesStart as timestamptz))
             """.formatted(dayPartition);
     }
 
@@ -246,15 +259,7 @@ public class StudentRankService {
                 """, key, rs -> {
             practiced.put(rs.getObject(1, LocalDate.class), rs.getInt(2));
         });
-        Map<String, Integer> earned = new java.util.HashMap<>();
-        jdbc.query("""
-                select assignment_id, sum(case when reasons like 'PLACEMENT%' then 100000 else delta end) from student_rank_lp_change
-                where tenant_id = :t and student_id = :s and season_key = :k and kind in ('SUBMIT', 'REDO') group by 1
-                """, key, rs -> {
-            earned.put(rs.getString(1), rs.getInt(2));
-        });
-        // A placement game earns no XP, so its redo earns none either (the 100000 above: never a gap to close).
-        Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId), missed, practiced, earned, events);
+        Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId), missed, practiced, events);
 
         List<SqlParameterSource> changeRows = new ArrayList<>();
         List<SqlParameterSource> moveRows = new ArrayList<>();
@@ -274,7 +279,9 @@ public class StudentRankService {
                     : id(tenantId, studentId, season.key(), change.assignmentId(), change.kind(), change.attemptId());
             changeIds.add(id);
             changeRows.add(changeRow(key, id, change.assignmentId(), change.kind(), change.delta(), RankEngine.reasonsText(change.reasons()),
-                    change.lpAfter(), change.tier(), change.division(), change.at()).addValue("attempt", change.attemptId()));
+                    change.lpAfter(), change.tier(), change.division(), change.at()).addValue("attempt", change.attemptId())
+                    .addValue("fromTier", change.fromTier()).addValue("run", change.run() == 0 ? null : change.run())
+                    .addValue("correct", change.correct()).addValue("total", change.total()));
         }
         for (Move move : result.moves()) {
             moveRows.add(moveRow(key, id(changeIds.get(move.changeIndex()), "move"), move.kind(), move.fromKey(), move.fromDivision(),
@@ -291,48 +298,11 @@ public class StudentRankService {
         }
     }
 
-    /**
-     * After a rule change (a new replay marker) the ledger is never wiped: one RULES change carries the difference between a fresh
-     * fold of the season under today's rules and the ledger, and the rank becomes that fold's, so every adjustment shows in the XP
-     * history (owner, 14/12/2026: "có reset gì cũng phải có log"). Once per student and marker; nothing when they agree.
-     */
-    @Transactional
-    public void reconcile(String tenantId, String studentId, Instant at, String marker) {
-        Season season = seasons.at(tenantId, at);
-        MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
-        MapSqlParameterSource previousKey = new MapSqlParameterSource(key.getValues()).addValue("k", season.previous().key());
-        State current = jdbc.query("select tier_key, division, lp " + ROW + " for update", key,
-                rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
-        if (current == null) return;
-        State previous = jdbc.query("select tier_key, division, lp " + ROW, previousKey,
-                rs -> rs.next() ? State.of(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3)) : null);
-        boolean placing = season.placement() && previous != null && previous.tier() != null;
-        Result fold = RankEngine.run(RankEngine.seasonStart(previous, placing),
-                placing ? new Placement(RankEngine.PLACEMENT_GAMES, 0) : Placement.NONE, seasons.boosts(tenantId), Set.of(), Map.of(),
-                Map.of(), events(tenantId, studentId, season));
-        // The reset row is the old season's XP taken away, not part of the fold.
-        Integer ledger = jdbc.queryForObject("select coalesce(sum(delta), 0) from student_rank_lp_change "
-                + "where tenant_id = :t and student_id = :s and season_key = :k and kind <> 'SEASON_RESET'", key, Integer.class);
-        int diff = fold.changes().stream().mapToInt(Change::delta).sum() - (ledger == null ? 0 : ledger);
-        if (diff == 0) return;
-        State state = fold.state();
-        String id = id(tenantId, studentId, season.key(), marker, "RULES");
-        if (jdbc.update(INSERT_CHANGE + " on conflict do nothing", changeRow(key, id, null, "RULES", diff, "RULES:" + diff, state.lp(),
-                state.tier(), state.division(), at)) == 0) return;
-        int from = RankEngine.position(current.tier(), current.division());
-        int to = RankEngine.position(state.tier(), state.division());
-        if (from != to) {
-            jdbc.update(INSERT_MOVE, moveRow(key, id(id, "move"), to > from ? "PROMOTED" : "DEMOTED", current.tier(), current.division(),
-                    state.tier(), state.division(), at));
-        }
-        saveState(key, state, fold.placement());
-    }
-
     private static final String INSERT_CHANGE = """
             insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after,
-                tier_key, division, at, attempt_id)
+                tier_key, division, at, attempt_id, from_tier, run_no, correct_count, question_count)
             values (:id, :t, :s, :k, :assignment, :kind, :delta, :reasons, :lp, :tier, :division, cast(:at as timestamptz),
-                cast(:attempt as varchar))
+                cast(:attempt as varchar), cast(:fromTier as varchar), cast(:run as integer), cast(:correct as integer), cast(:total as integer))
             """;
     private static final String INSERT_MOVE = """
             insert into student_rank_move (id, tenant_id, student_id, season_key, kind, from_key, from_division, to_key, to_division, at)
@@ -440,14 +410,16 @@ public class StudentRankService {
         MapSqlParameterSource params = factParams(tenantId, studentId, season.countedFrom().toOffsetDateTime(), season.end().toOffsetDateTime());
         List<Event> events = new ArrayList<>(jdbc.query(FACTS, params,
                 (rs, n) -> event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0))));
-        events.addAll(jdbc.query(REDOS, params, (rs, n) -> event(rs).asRetry(rs.getString("attempt_id"))));
+        events.addAll(jdbc.query(REDOS, params, (rs, n) -> event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better"))));
         events.addAll(jdbc.query(PRACTICES, params, (rs, n) -> {
             Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
             OffsetDateTime started = rs.getObject("started_at", OffsetDateTime.class);
             int questions = rs.getInt("total_questions");
             int total = questions > 0 ? questions : rs.getInt("answer_count");
             return Event.practice(rs.getString("assignment_id"), at, rs.getInt("correct_count"), total,
-                    started == null ? null : java.time.Duration.between(started.toInstant(), at), rs.getBoolean("retry"));
+                    started == null ? null : java.time.Duration.between(started.toInstant(), at),
+                    // Before V2_START a run counted per day.
+                    at.isBefore(RankEngine.V2_START) ? rs.getBoolean("retry") ? 2 : 1 : rs.getInt("run"), rs.getBoolean("better"));
         }));
         // An admin pause (exam weeks): nothing in it counts, now or after it ends; a MISSED counts by its deadline, 15 minutes before.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
@@ -478,9 +450,10 @@ public class StudentRankService {
         // flag and would otherwise count as wrong. Without graded answers the score ratio stands alone.
         double accuracy = answers > 0 && total > 0 ? Math.min(1, Math.max((double) rs.getLong("correct_count") / total, score10 / 10))
                 : score10 / 10;
-        return Event.submit(assignmentId, at, score10, accuracy, startedAt == null ? null : java.time.Duration.between(startedAt, at),
+        Event event = Event.submit(assignmentId, at, score10, accuracy, startedAt == null ? null : java.time.Duration.between(startedAt, at),
                 RankEngine.expectedTime(limitMinutes, questionCount), rs.getBoolean("late"),
                 RankEngine.rushedTime(startedAt, at, limitMinutes, questionCount));
+        return answers > 0 && total > 0 ? event.withAnswers((int) rs.getLong("correct_count"), total) : event;
     }
 
     private static Double number(ResultSet rs, String column) throws SQLException {
@@ -494,10 +467,17 @@ public class StudentRankService {
         return Math.max(0, Math.min(10, value));
     }
 
+    /** Correct answers of a {@link #FACTS} or {@link #REDOS} hand-in; without graded answers the score ratio of the question count stands in. */
+    static int correct(ResultSet rs, double score10) throws SQLException {
+        return rs.getLong("answer_count") > 0 ? (int) rs.getLong("correct_count") : (int) Math.floor(score10 / 10 * rs.getInt("total_questions") + 1e-9);
+    }
+
     static MapSqlParameterSource factParams(String tenantId, String studentId, OffsetDateTime from, OffsetDateTime to) {
         return new MapSqlParameterSource("tenantId", tenantId).addValue("studentId", studentId).addValue("from", from)
                 .addValue("to", to).addValue("states", LmsStatePolicy.completedAttemptStates())
                 .addValue("rankStart", OffsetDateTime.ofInstant(RankEngine.RANK_START, LeaderboardXp.ZONE))
+                .addValue("rulesStart", OffsetDateTime.ofInstant(RankEngine.V2_START, LeaderboardXp.ZONE))
+                .addValue("redoDailyStart", OffsetDateTime.ofInstant(RankEngine.REDO_DAILY_START, LeaderboardXp.ZONE))
                 .addValue("penaltyStart", OffsetDateTime.ofInstant(RankEngine.PENALTY_START, LeaderboardXp.ZONE));
     }
 
@@ -526,7 +506,7 @@ public class StudentRankService {
     private static MapSqlParameterSource changeRow(MapSqlParameterSource key, String id, String assignmentId, String kind, int delta,
             String reasons, int lpAfter, String tier, Integer division, Instant at) {
         return new MapSqlParameterSource(key.getValues()).addValue("id", id).addValue("assignment", assignmentId).addValue("kind", kind)
-                .addValue("attempt", null)
+                .addValue("attempt", null).addValue("fromTier", null).addValue("run", null).addValue("correct", null).addValue("total", null)
                 .addValue("delta", delta).addValue("reasons", reasons).addValue("lp", lpAfter).addValue("tier", tier)
                 .addValue("division", division).addValue("at", OffsetDateTime.ofInstant(at, LeaderboardXp.ZONE));
     }

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
@@ -23,6 +24,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,11 +70,19 @@ class StudentRankIntegrationTest {
 
     private int attempts;
 
+    @AfterEach
+    void resetCoinStart() {
+        wallets.coinStart(RankEngine.RANK_START); // the service is a singleton: a test failing midway must not move the start for the rest
+    }
+
     @BeforeEach
     void seed() {
         // The oldest hand-in is 10 hours old; in the first 10 hours of a season (or of RANK_START) it would not count.
         assumeTrue(!NOW.minusHours(10).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()),
                 "needs 10 hours of the current counted season behind now");
+        assumeTrue(!NOW.minusHours(10).toInstant().isBefore(RankEngine.V2_START), "the numbers below are those of Rules.V2");
+        // Before 10:00 VN the hand-ins straddle midnight: streaks and daily caps split, so the expected numbers differ.
+        assumeTrue(NOW.minusHours(10).toLocalDate().equals(NOW.toLocalDate()), "needs all hand-ins on one VN day");
         EducationUnit school = new EducationUnit();
         school.setId("school-rank"); school.setTenantId(TENANT); school.setName("Rank School"); school.setType("school");
         entityManager.persist(school);
@@ -92,7 +102,7 @@ class StudentRankIntegrationTest {
         attempt("s-a", "p2", 10, NOW.minusHours(9));
         attempt("s-a", "p3", 9, NOW.minusHours(8));
         attempt("s-a", "x4", 8, NOW.minusMinutes(295)); // late, but inside the 15 minutes before MISSED
-        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a better retry: one REDO (90% of the whole hand-in)
+        attempt("s-a", "x4", 10, NOW.minusHours(3)); // a better retry: one REDO, run 2 (80% of the whole hand-in)
         for (String a : List.of("p1", "p2", "p3")) attempt("s-b", a, 4, NOW.minusHours(7));
         for (String a : List.of("p1", "p2", "p3")) attempt("s-h", a, 6, NOW.minusHours(7));
         entityManager.flush();
@@ -106,30 +116,35 @@ class StudentRankIntegrationTest {
         ranks.recompute(TENANT, "s-a", Instant.now());
         StudentRankResponse rank = reader.myRank(TENANT, "usr-s-a");
 
-        // From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 +60, p2 +60 -> go 3 / 20, p3 +55 -> 75;
-        // x4 ACCURACY 40 LATE -20 -> 95; the x4 retry at 10/10 (also late) is a REDO worth 90% of its own 30: +27 -> go 2 / 22;
-        // m5 MISSED -50 -> go 3 / 75.
+        // From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 +120, p2 +120 -> go 3 / 40, p3 +110 -> 150;
+        // x4 ACCURACY 80 LATE -40 -> 190; the x4 retry at 10/10 (also late) is run 2, worth 80% of its own 60: +48 -> go 2 / 38;
+        // m5 MISSED -100 -> go 3 / 150.
         assertThat(rank.tierKey()).isEqualTo("go");
         assertThat(rank.division()).isEqualTo(3);
-        assertThat(rank.lp()).isEqualTo(75);
+        assertThat(rank.lp()).isEqualTo(150);
         assertThat(rank.inSeries()).isFalse();
         assertThat(rank.seriesGamesLeft()).isZero();
         assertThat(rank.season().key()).isEqualTo(Season.at(Instant.now()).key());
         assertThat(rank.recentChanges()).hasSize(6);
-        assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -50));
+        assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -100));
         assertThat(rank.recentChanges().get(0).assignmentTitle()).isEqualTo("Bài m5");
-        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 50),
-                new RankLpReasonResponse("LATE", -20), new RankLpReasonResponse("REDO", -3));
-        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(27);
-        assertThat(rank.recentChanges().get(2).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 40), new RankLpReasonResponse("LATE", -20));
-        assertThat(rank.recentChanges().get(2).delta()).isEqualTo(20);
-        assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 50), new RankLpReasonResponse("ON_TIME", 10));
+        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 100),
+                new RankLpReasonResponse("LATE", -40), new RankLpReasonResponse("REDO", -12));
+        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(48);
+        // What the numbers came from, for the student's own check (these hand-ins have no answer rows to count).
+        assertThat(rank.recentChanges().get(1)).extracting("kind", "run", "correctCount", "questionCount", "retryPct", "tierPct")
+                .containsExactly("REDO", 2, null, null, 80, 100);
+        assertThat(rank.recentChanges().get(2).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 80), new RankLpReasonResponse("LATE", -40));
+        assertThat(rank.recentChanges().get(2).delta()).isEqualTo(40);
+        assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 100), new RankLpReasonResponse("ON_TIME", 20));
         assertThat(rank.pendingMove()).isNotNull();
         assertThat(rank.pendingMove().kind()).isEqualTo("DEMOTED");
         assertThat(rank.pendingMove().fromKey()).isEqualTo("go");
         assertThat(rank.pendingMove().toKey()).isEqualTo("go");
         assertThat(jdbc.queryForList("select tier_key from student_frame where tenant_id = ? and student_id = 's-a' order by tier_key", String.class, TENANT))
                 .containsExactly("go");
+
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).usingRecursiveComparison().isEqualTo(rank.recentChanges());
 
         // Seen once; a recompute keeps the ids, so the move stays seen. Written LP is final: archiving m5 changes nothing.
         assertThat(reader.acknowledgeMove(TENANT, "usr-s-a", rank.pendingMove().id())).isTrue();
@@ -143,27 +158,55 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void aRuleChangeIsLoggedAsOneRulesChangeAndNeverWipesTheLedger() {
+    void aReplayNeverRefoldsTheSeasonOrMovesTheRank() {
         Season season = Season.at(Instant.now());
         job.replay(TENANT, season, Instant.now());
         int lp = jdbc.queryForObject("select lp from student_rank where tenant_id = ? and student_id = 's-a' and season_key = ?",
                 Integer.class, TENANT, season.key());
-        // The ledger written under older rules gave 7 XP less than today's rules do.
+        // The ledger written under older rules gave 7 XP less than today's rules would: a replay leaves it as written.
         jdbc.update("""
                 update student_rank_lp_change set delta = delta - 7 where id = (select id from student_rank_lp_change
                     where tenant_id = ? and student_id = 's-a' and kind = 'SUBMIT' order by at limit 1)
                 """, TENANT);
-        ranks.reconcile(TENANT, "s-a", Instant.now(), "test-v1");
-        ranks.reconcile(TENANT, "s-a", Instant.now(), "test-v1");
-        ranks.reconcile(TENANT, "s-a", Instant.now(), "test-v2");
+        jdbc.update("delete from student_rank_replay where tenant_id = ?", TENANT);
+        job.replay(TENANT, season, Instant.now());
 
-        assertThat(jdbc.queryForList("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and kind = 'RULES'",
-                String.class, TENANT)).containsExactly("RULES:7");
+        assertThat(jdbc.queryForObject("select count(*) from student_rank_lp_change where tenant_id = ? and kind = 'RULES'",
+                Integer.class, TENANT)).isZero();
         assertThat(jdbc.queryForObject("select lp from student_rank where tenant_id = ? and student_id = 's-a' and season_key = ?",
                 Integer.class, TENANT, season.key())).isEqualTo(lp);
-        ranks.reconcile(TENANT, "s-b", Instant.now(), "test-v1");
-        assertThat(jdbc.queryForObject("select count(*) from student_rank_lp_change where tenant_id = ? and student_id = 's-b' and kind = 'RULES'",
-                Integer.class, TENANT)).isZero();
+    }
+
+    @Test
+    void aRetryBelowTheBestIsListedWithZeroXp() {
+        practiceQuiz();
+        String worse = attempt("s-a", "p1", 6, NOW.minusHours(1));
+        entityManager.flush();
+        answers(worse, 6);
+        ranks.recompute(TENANT, "s-a", Instant.now());
+        assertThat(reader.myRank(TENANT, "usr-s-a").recentChanges()).filteredOn(change -> change.delta() == 0).singleElement()
+                .satisfies(change -> {
+                    assertThat(change.reasons()).containsExactly(new RankLpReasonResponse("NOT_BETTER", 0));
+                    assertThat(change).extracting("assignmentTitle", "run", "correctCount", "questionCount").containsExactly("Bài p1", 2, 6, 10);
+                });
+    }
+
+    @Test
+    void theFirstRedoOfADayEarnsEvenAtTheSameScore() {
+        assumeTrue(!NOW.minusDays(1).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()), "needs 2 days of season");
+        assignment("d1", NOW.plusDays(10));
+        attempt("s-b", "d1", 10, NOW.minusDays(1)); // perfect first hand-in yesterday
+        attempt("s-b", "d1", 10, NOW.minusHours(2)); // today's first redo, same score: run 2 earns
+        attempt("s-b", "d1", 10, NOW.minusHours(1)); // today's second redo, not above today's best: 0 XP
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", Instant.now());
+        // 10/10 in 20 minutes, no early bonus: 100 + 20 on time = 120 at Gỗ x100%, run 2 is 80% = 96.
+        assertThat(reader.myRank(TENANT, "usr-s-b").recentChanges()).filteredOn(change -> "Bài d1".equals(change.assignmentTitle())
+                && "REDO".equals(change.kind())).extracting(change -> change.run() + ":" + change.delta())
+                .containsExactlyInAnyOrder("2:96", "3:0");
+        // Coins keep the old rule: only a redo above the all-time best pays.
+        wallets.myWallet(TENANT, "usr-s-b");
+        assertThat(walletRows("s-b")).extracting(row -> row.get("kind")).doesNotContain("REDO");
     }
 
     @Test
@@ -186,11 +229,11 @@ class StudentRankIntegrationTest {
         assertThat(jdbc.queryForObject("select students from student_rank_replay where tenant_id = ? and name = ?", Integer.class,
                 TENANT, StudentRankJob.WALLET_REPLAY)).isEqualTo(students);
 
-        // Bình: three 4/10 on time (20 + 10 each) -> go 4 / 90; x4 MISSED -> 40; m5 MISSED stops at the go 4 floor.
+        // Bình: three 4/10 on time (40 + 20 each) -> go 4 / 180; x4 MISSED -> 80; m5 MISSED stops at the go 4 floor.
         StudentRankResponse binh = reader.myRank(TENANT, "usr-s-b");
         assertThat(binh.tierKey()).isEqualTo("go");
         assertThat(binh.lp()).isZero();
-        assertThat(binh.recentChanges().get(0).delta()).isEqualTo(-50);
+        assertThat(binh.recentChanges().get(0).delta()).isEqualTo(-100);
     }
 
     @Test
@@ -242,16 +285,16 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void theEggFillsInUnitsAndAHatchedPetAddsItsBonusToTheRank() {
-        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (no unit at 4/10, 2 seeds each, one streak day,
-        // one DAY row of +5 units), then x4 and m5 MISSED (nothing on an egg).
+    void theEggFillsWithCorrectAnswersAndAHatchedPetAddsItsBonusToTheRank() {
+        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (4 correct answers and 2 seeds each, one streak
+        // day), then x4 and m5 MISSED (nothing on an egg).
         StudentPetResponse egg = pets.myPet(TENANT, "usr-s-b");
         assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds, StudentPetResponse::streak,
-                StudentPetResponse::hatchWarmth, StudentPetResponse::firstPick).containsExactly(5, false, 6, 1, PetEngine.HATCH_UNITS, true);
-        assertThat(egg.recent()).hasSize(6);
+                StudentPetResponse::hatchWarmth, StudentPetResponse::firstPick).containsExactly(12, false, 6, 1, 30, true);
+        assertThat(egg.recent()).hasSize(5);
         assertThat(egg.streakDays()).hasSize(1);
 
-        // An's PET hatched long ago. b8 (10/10, on time, early): +50 ACCURACY +10 ON_TIME and 3% of it at stage 1.
+        // An's PET hatched long ago. b8 (10/10, on time, early): +100 ACCURACY +20 ON_TIME and 3% of it at stage 1.
         assignment("b8", NOW.plusDays(2));
         attempt("s-a", "b8", 10, NOW.minusHours(6));
         entityManager.flush();
@@ -259,7 +302,7 @@ class StudentRankIntegrationTest {
                 NOW.minusDays(30), NOW.minusDays(30));
         ranks.recompute(TENANT, "s-a", Instant.now());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
-                String.class, TENANT)).isEqualTo("ACCURACY:50,ON_TIME:10,PET_BONUS:2");
+                String.class, TENANT)).isEqualTo("ACCURACY:100,ON_TIME:20,PET_BONUS:4");
         // EXP is the first hand-in's score x 2: p1 20, p2 20, p3 18, b8 20 and x4 16; then m5 MISSED makes it sad and -20% full.
         StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
         assertThat(pet).extracting(StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct, StudentPetResponse::seeds,
@@ -284,9 +327,87 @@ class StudentRankIntegrationTest {
                 .containsExactly(100, 11, pet.growth());
         assertThat(fed.recent().getFirst().kind()).isEqualTo("FEED");
 
-        // After a PET left, the next egg's species is drawn on the server; the client's species is ignored.
-        jdbc.update("update student_pet set species = null, left_at = now() where tenant_id = ? and student_id = 's-a'", TENANT);
-        assertThat(pets.choose(TENANT, "usr-s-a", "kylan", null).species()).isIn(PetEngine.SPECIES);
+        // A later egg's species is drawn on the server from its element and rarity; the client's species is ignored.
+        jdbc.update("update student_pet set species = null, egg_element = 'sam', egg_rarity = 'A' where tenant_id = ? and student_id = 's-a'", TENANT);
+        assertThat(pets.choose(TENANT, "usr-s-a", "kylan", null).species()).isEqualTo("hotrang");
+    }
+
+    @Test
+    void boughtEggsFillTheSlotsHatchIntoARestingPetAndReplaceOneThatLeft() {
+        pets.myPet(TENANT, "usr-s-b"); // an unhatched first egg takes one of the three slots
+        wallets.myWallet(TENANT, "usr-s-b");
+        jdbc.update("update student_wallet set coins = 700, gems = 3 where tenant_id = ? and student_id = 's-b'", TENANT);
+        assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_s")).hasMessageContaining("Unknown");
+        PetEggResponse epic = wallets.buyEgg(TENANT, "usr-s-b", "egg_a");
+        assertThat(epic).extracting(PetEggResponse::rarity, PetEggResponse::need, PetEggResponse::warmth).containsExactly("A", 60, 0);
+        assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_a")).hasMessageContaining("Not enough");
+        assertThatThrownBy(() -> pets.incubateEgg(TENANT, "usr-s-b", epic.id())).hasMessageContaining("first");
+        StudentPetResponse shelf = pets.myPet(TENANT, "usr-s-b");
+        PetEggResponse weekly = wallets.buyEgg(TENANT, "usr-s-b", "egg_week");
+        assertThat(weekly).extracting(PetEggResponse::element, PetEggResponse::rarity).containsExactly(shelf.weeklyEggElement(), "B");
+        assertThat(wallets.myWallet(TENANT, "usr-s-b")).extracting(StudentWalletResponse::coins, StudentWalletResponse::gems).containsExactly(300, 0);
+
+        // The companion hatched: the answers now go to the incubating egg, whichever the student picked last.
+        jdbc.update("update student_pet set hatched_at = now(), species = 'sutu', name = 'Na', growth = 300 where tenant_id = ? and student_id = 's-b'", TENANT);
+        pets.incubateEgg(TENANT, "usr-s-b", weekly.id());
+        pets.incubateEgg(TENANT, "usr-s-b", epic.id());
+        assertThatThrownBy(() -> pets.incubateEgg(TENANT, "usr-s-a", epic.id())).hasMessageMatching(".*(first|not found).*");
+        assignment("w9", NOW.plusDays(2));
+        attempt("s-b", "w9", 7, NOW.minusMinutes(20));
+        entityManager.flush();
+        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).extracting(PetEggResponse::rarity, PetEggResponse::warmth, PetEggResponse::incubating)
+                .containsExactlyInAnyOrder(tuple("A", 7, true), tuple("B", 0, false));
+        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).extracting(PetEggResponse::warmth).containsExactlyInAnyOrder(7, 0); // once
+
+        assertThatThrownBy(() -> pets.openEgg(TENANT, "usr-s-b", epic.id(), null)).hasMessageContaining("not ready");
+        jdbc.update("update student_pet_egg set warmth = need where tenant_id = ?", TENANT);
+        StudentPetResponse opened = pets.openEgg(TENANT, "usr-s-b", epic.id(), " Bơ ");
+        assertThat(opened.eggs()).hasSize(1);
+        assertThat(opened.restingPet()).extracting("name", "growth", "stage").containsExactly("Bơ", 0, 1);
+        assertThat(PetEngine.TIERS.get("A")).contains(opened.restingPet().species());
+        assertThatThrownBy(() -> pets.openEgg(TENANT, "usr-s-b", weekly.id(), null)).hasMessageContaining("places");
+
+        StudentPetResponse swapped = pets.swap(TENANT, "usr-s-b");
+        assertThat(swapped).extracting(StudentPetResponse::name, StudentPetResponse::growth).containsExactly("Bơ", 0);
+        assertThat(swapped.restingPet()).extracting("species", "name", "growth").containsExactly("sutu", "Na", opened.growth());
+
+        // Three hungry days: Bơ leaves and the resting Na comes back; then Na leaves and the full weekly egg hatches in its place.
+        leave("s-b", 1);
+        StudentPetResponse back = pets.myPet(TENANT, "usr-s-b");
+        assertThat(back).extracting(StudentPetResponse::name, StudentPetResponse::restingPet).containsExactly("Na", null);
+        assertThat(back.leftPet().name()).isEqualTo("Bơ");
+        leave("s-b", 2);
+        StudentPetResponse next = pets.myPet(TENANT, "usr-s-b");
+        assertThat(next).extracting(StudentPetResponse::hatched, StudentPetResponse::species, StudentPetResponse::eggRarity,
+                StudentPetResponse::firstPick).containsExactly(true, null, "B", false);
+        assertThat(next.eggs()).isEmpty();
+        assertThat(PetEngine.TIERS.get("B")).contains(pets.choose(TENANT, "usr-s-b", null, null).species());
+        // Nothing left to take its place: a free random egg from zero.
+        leave("s-b", 3);
+        StudentPetResponse free = pets.myPet(TENANT, "usr-s-b");
+        assertThat(free).extracting(StudentPetResponse::hatched, StudentPetResponse::warmth, StudentPetResponse::firstPick).containsExactly(false, 0, false);
+        assertThat(free.hatchWarmth()).isEqualTo(PetEngine.need(free.eggRarity()));
+        assertThatThrownBy(() -> pets.release(TENANT, "usr-s-b")).hasMessageContaining("no resting");
+    }
+
+    @Test
+    void aFullShelfTakesNoEggAndSelfStudyWarmsTheFirstOne() {
+        practiceQuiz();
+        practice("s-b", 1, 9, NOW.minusHours(6));
+        practice("s-b", 1, 10, NOW.minusHours(5)); // a retry warms nothing
+        entityManager.flush();
+        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(12 + 9);
+        wallets.myWallet(TENANT, "usr-s-b");
+        jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
+        wallets.buyEgg(TENANT, "usr-s-b", "egg_random");
+        wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
+        assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_c")).hasMessageContaining("full");
+    }
+
+    /** The companion's third hungry day is already behind it: the next read settles the leaving. */
+    private void leave(String studentId, int hatchedDaysAgo) {
+        jdbc.update("update student_pet set hungry_days = 3, hunger_day = current_date - 5, hatched_at = ? where tenant_id = ? and student_id = ?",
+                NOW.minusDays(hatchedDaysAgo), TENANT, studentId);
     }
 
     private List<String> kinds(String studentId, String assignmentId) {
@@ -298,7 +419,7 @@ class StudentRankIntegrationTest {
     void theGradeBoardHidesHiddenStudentsAndMarksChallengers() {
         Season season = Season.at(Instant.now());
         job.replay(TENANT, season, Instant.now());
-        // An go 3 / 75, Hạnh go 4 / 25 (40 x 3 -> go 3 / 20, MISSED -> go 4 / 75, MISSED -> 25), Bình go 4 / 0.
+        // An go 3 / 150, Hạnh go 4 / 50 (80 x 3 -> go 3 / 40, MISSED -> go 4 / 150, MISSED -> 50), Bình go 4 / 0.
         List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-a", null, null);
         assertThat(board).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
         assertThat(board).extracting(RankBoardEntryResponse::rank).containsExactly(1, 3);
@@ -363,9 +484,10 @@ class StudentRankIntegrationTest {
 
         // An: x4 8/10 then redone at 10/10: the redo earns only the 2 answers above (unless the day's cap cut it).
         wallets.myWallet(TENANT, "usr-s-a");
-        assertThat(jdbc.queryForList("select kind || ':' || correct from student_wallet_ledger where tenant_id = ? and student_id = 's-a' order by at",
+        assertThat(jdbc.queryForList("select kind || ':' || correct from student_wallet_ledger "
+                + "where tenant_id = ? and student_id = 's-a' and kind <> 'STREAK' order by at",
                 String.class, TENANT)).containsExactly("EARN:10", "EARN:10", "EARN:9", "EARN:8", "REDO:10");
-        assertThat(jdbc.queryForObject("select sum(coins_delta) from student_wallet_ledger where tenant_id = ? and student_id = 's-a'",
+        assertThat(jdbc.queryForObject("select sum(coins_delta) from student_wallet_ledger where tenant_id = ? and student_id = 's-a' and kind <> 'STREAK'",
                 Integer.class, TENANT)).isBetween(100, 117);
 
         assertThatThrownBy(() -> wallets.buy(TENANT, "usr-s-b", "bow")).hasMessageContaining("Not enough");
@@ -395,13 +517,14 @@ class StudentRankIntegrationTest {
         wallets.coinStart(NOW.minusMinutes(300).toInstant());
         wallets.myWallet(TENANT, "usr-s-a");
         List<Map<String, Object>> before = walletRows("s-a");
-        assertThat(before).extracting(row -> row.get("kind") + ":" + row.get("correct")).containsExactly("EARN:8", "REDO:10");
+        assertThat(before).filteredOn(row -> !"STREAK".equals(row.get("kind"))).extracting(row -> row.get("kind") + ":" + row.get("correct"))
+                .containsExactly("EARN:8", "REDO:10");
 
         // Back to the rank start: p1..p3 are added; the x4 rows keep their ids and coins, nothing doubles.
         wallets.coinStart(RankEngine.RANK_START);
         StudentWalletResponse wallet = wallets.myWallet(TENANT, "usr-s-a");
         List<Map<String, Object>> after = walletRows("s-a");
-        assertThat(after).extracting(row -> row.get("kind") + ":" + row.get("correct"))
+        assertThat(after).filteredOn(row -> !"STREAK".equals(row.get("kind"))).extracting(row -> row.get("kind") + ":" + row.get("correct"))
                 .containsExactlyInAnyOrder("EARN:10", "EARN:10", "EARN:9", "EARN:8", "REDO:10");
         assertThat(after).containsAll(before);
         assertThat(after.stream().mapToInt(row -> ((Number) row.get("coins_delta")).intValue()).sum()).isEqualTo(wallet.coins());
@@ -417,10 +540,16 @@ class StudentRankIntegrationTest {
             attempt("s-b", "h" + k, 10, NOW.minusDays(3).plusMinutes(k));
         }
         entityManager.flush();
-        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(133);
+        // Streak coins (every 2nd day from 16/12/2026) depend on the run date and sit outside the daily cap.
+        int coins = wallets.myWallet(TENANT, "usr-s-b").coins(); // writes the ledger rows read below
+        Integer streakCoins = jdbc.queryForObject("""
+                select coalesce(sum(coins_delta), 0) from student_wallet_ledger
+                where tenant_id = ? and student_id = 's-b' and kind = 'STREAK'
+                """, Integer.class, TENANT);
+        assertThat(coins - streakCoins).isEqualTo(133);
         assertThat(jdbc.queryForObject("""
                 select max(total) from (select sum(coins_delta) as total from student_wallet_ledger
-                where tenant_id = ? and student_id = 's-b' group by day) d
+                where tenant_id = ? and student_id = 's-b' and kind <> 'STREAK' group by day) d
                 """, Integer.class, TENANT)).isEqualTo(100);
     }
 
@@ -472,9 +601,14 @@ class StudentRankIntegrationTest {
         entityManager.flush();
         jdbc.update("update lms_attempts set quiz_id = 'qz-self', quiz_version_id = 'qz-self-v1', policy_snapshot = cast(? as jsonb) where id = ?",
                 "{\"part\": " + part + "}", id);
+        answers(id, correct);
+    }
+
+    /** 10 answers of {@link #practiceQuiz}, {@code correct} of them right. */
+    private void answers(String attemptId, int correct) {
         for (int i = 0; i < 10; i++) {
             jdbc.update("insert into attempt_answers (attempt_id, quiz_version_question_id, tenant_id, correct) values (?, ?, ?, ?)",
-                    id, "qz-self-q" + i, TENANT, i < correct);
+                    attemptId, "qz-self-q" + i, TENANT, i < correct);
         }
     }
 

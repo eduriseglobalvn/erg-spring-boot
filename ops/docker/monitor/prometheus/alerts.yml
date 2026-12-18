@@ -238,6 +238,156 @@ groups:
           summary: "Container {{ $labels.name }} dùng trên 90% giới hạn RAM"
           description: "Đang ở {{ $value | humanizePercentage }}; chạm giới hạn thì kernel sẽ kill container."
 
+  - name: erg-realtime-and-job-alerts
+    rules:
+      # Phones drop sockets without a close frame all day, so this needs both a high share and a real count.
+      - alert: RealtimeDisconnectStorm
+        expr: |
+          sum(rate(erg_realtime_disconnects_total{reason=~"abnormal|unresponsive"}[10m]))
+            / sum(rate(erg_realtime_disconnects_total[10m])) > 0.7
+          and sum(increase(erg_realtime_disconnects_total{reason=~"abnormal|unresponsive"}[10m])) >= 30
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WebSocket rớt hàng loạt"
+          description: "{{ $value | humanizePercentage }} kết nối /ws đứt không bình thường trong 10 phút. Xem nginx, cloudflared và dashboard «Backend»."
+
+      - alert: RealtimeSendFailures
+        expr: sum(increase(erg_realtime_send_failures_total[10m])) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backend không gửi được message realtime"
+          description: "{{ $value | printf \"%.0f\" }} lần ghi WebSocket thất bại trong 10 phút: client quá chậm hoặc kết nối đã đứt."
+
+      - alert: ScheduledJobFailing
+        expr: sum by (code_namespace, code_function) (increase(tasks_scheduled_execution_seconds_count{outcome!="SUCCESS"}[30m])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Job nền {{ $labels.code_function }} lỗi liên tục"
+          description: "{{ $labels.code_namespace }}.{{ $labels.code_function }} lỗi {{ $value | printf \"%.0f\" }} lần trong 30 phút. Xem log backend."
+
+      # The outbox workers run every few seconds; no run at all means the scheduler thread is stuck.
+      - alert: ScheduledJobsStalled
+        expr: sum(increase(tasks_scheduled_execution_seconds_count[10m])) < 1 and on() up{job="erg-backend"} == 1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Không job nền nào chạy trong 10 phút"
+          description: "Bộ lập lịch của backend bị kẹt: thông báo, audit, chấm bài hết giờ đều đứng. Cần khởi động lại backend."
+
+      - alert: BackendGcPauseHigh
+        expr: sum(rate(jvm_gc_pause_seconds_sum{job="erg-backend"}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backend dừng vì GC hơn 10% thời gian"
+          description: "Đang ở {{ $value | humanizePercentage }}. Heap thiếu hoặc có chỗ cấp phát quá nhiều."
+
+      - alert: BackendErrorLogSpike
+        expr: sum(increase(logback_events_total{job="erg-backend",level="error"}[10m])) > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backend ghi {{ $value | printf \"%.0f\" }} dòng ERROR trong 10 phút"
+          description: "Xem dashboard «Log», mục lỗi của backend."
+
+      - alert: HikariConnectionTimeout
+        expr: sum(increase(hikaricp_connections_timeout_total[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Request lỗi vì không lấy được kết nối DB"
+          description: "{{ $value | printf \"%.0f\" }} lần hết giờ chờ kết nối trong 5 phút. Tìm transaction treo ở dashboard «Dữ liệu»."
+
+      - alert: PostgresDeadlock
+        expr: sum(increase(pg_stat_database_deadlocks{datname="erg"}[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Postgres có deadlock"
+          description: "{{ $value | printf \"%.0f\" }} deadlock trong 10 phút; một trong hai request đã bị huỷ. Xem log postgres."
+
+      - alert: PostgresLongTransaction
+        expr: max(pg_stat_activity_max_tx_duration{datname="erg",state=~"active|idle in transaction"}) > 600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Transaction Postgres chạy quá 10 phút"
+          description: "Đã {{ $value | humanizeDuration }}. Nó giữ lock và chặn autovacuum."
+
+      - alert: NotificationOutboxBacklog
+        expr: max(notifications_outbox_pending) > 200
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} thông báo đang chờ gửi"
+          description: "Outbox không vơi trong 15 phút: worker đứng hoặc SMTP/push chậm."
+
+      - alert: ModuleEventsQuarantined
+        expr: sum(increase(module_events_quarantined_total[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Có sự kiện module bị cách ly"
+          description: "{{ $value | printf \"%.0f\" }} sự kiện xử lý lỗi nhiều lần và đã bị bỏ qua. Xem log ModuleEventRecoveryJob."
+
+      # The counter only appears with its first increment, which increase() cannot see: also fire on a new series.
+      - alert: AuditChainBroken
+        expr: |
+          sum(increase(erg_audit_chain_broken_total[1h])) > 0
+          or (sum(erg_audit_chain_broken_total) > 0 unless sum(erg_audit_chain_broken_total offset 1h))
+        labels:
+          severity: critical
+        annotations:
+          summary: "Chuỗi băm nhật ký audit bị hỏng"
+          description: "Có bản ghi audit bị sửa hoặc mất. Xem log AuditChainVerifyJob."
+
+      - alert: ContainerOomKilled
+        expr: sum by (name) (increase(container_oom_events_total{name=~"erg-.+"}[10m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Container {{ $labels.name }} bị kernel kill vì hết RAM"
+          description: "Tăng giới hạn RAM của container hoặc tìm chỗ rò bộ nhớ."
+
+  - name: erg-monitoring-self-alerts
+    rules:
+      - alert: AlertmanagerNotificationsFailing
+        expr: sum(increase(alertmanager_notifications_failed_total[15m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alertmanager không gửi được cảnh báo"
+          description: "Telegram từ chối hoặc không tới được. Cảnh báo này có thể cũng không tới: xem dashboard «Tổng quan»."
+
+      - alert: PrometheusRuleEvaluationFailing
+        expr: sum(increase(prometheus_rule_evaluation_failures_total[15m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Có rule cảnh báo chạy lỗi"
+          description: "Một số cảnh báo đang không được tính. Xem Prometheus /rules."
+
+      - alert: LogsNotArriving
+        expr: sum(rate(loki_distributor_lines_received_total[10m])) == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Loki không nhận được dòng log nào"
+          description: "Promtail đứng hoặc mất quyền đọc Docker socket; dashboard «Log» sẽ trống."
+
   # Slow trends that answer "when do we need a bigger server". Recorded every minute, judged hourly over 7 days.
   - name: erg-capacity-recordings
     interval: 1m

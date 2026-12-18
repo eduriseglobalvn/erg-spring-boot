@@ -33,7 +33,7 @@ public final class BusinessRoleCatalog {
             "account.self.recovery_email.update", "account.self.sessions.read",
             "elearning.discussion.moderate", "elearning.leaderboard.manage", "elearning.student.preview",
             "lms.assignment.assign", "lms.assignment.create", "lms.assignment.progress.read",
-            "lms.assignment.read", "lms.assignment.update", "lms.attempt.grade",
+            "lms.assignment.read", "lms.assignment.update", "lms.assignment.delete", "lms.attempt.grade",
             "lms.attendance.read", "lms.attendance.write", "lms.class.read",
             "lms.class_log.read", "lms.class_log.write", "lms.dashboard.read",
             "lms.exercise.create", "lms.exercise.read", "lms.quiz.read", "learning.outcomes.read", "lms.exercise.update", "lms.grade.read", "lms.grade.write",
@@ -78,15 +78,16 @@ public final class BusinessRoleCatalog {
                                     && !d.name().startsWith("audit.")
                                     && !d.name().equals("users.activity.read")
                                     && !d.name().equals("api-keys.manage")),
-                            Set.of("admin.workspace.access", "teacher.workspace.access", "elearning.student.preview"), SELF_SERVICE,
+                            Set.of("admin.workspace.access", "teacher.workspace.access", "elearning.student.preview",
+                                    "support.ticket.manage"), SELF_SERVICE,
                             TEACHER_PERMISSIONS)),
             new BusinessRole(OPERATIONS, "operations", "Vận hành",
-                    "Chỉ xem phần LMS, không thêm, sửa hay xoá.",
+                    "Chỉ xem phần LMS, không thêm, sửa hay xoá; trả lời câu hỏi hỗ trợ của giáo viên.",
                     List.of("Xem trường, lớp, học sinh, lịch dạy, điểm, chương trình, chấm công, thông báo"),
                     List.of("Thêm, sửa, xoá dữ liệu", "Xem CRM và nhật ký", "Mang thêm vai trò khác"), true,
                     union(select(d -> d.kind() == PermissionKind.XEM && !NOT_LMS.contains(d.function())
                             && !d.name().equals("users.activity.read")),
-                            Set.of("admin.workspace.access"), SELF_SERVICE)),
+                            Set.of("admin.workspace.access", "support.ticket.manage"), SELF_SERVICE)),
             new BusinessRole(TEACHER, "lms.instructor", "Giáo viên",
                     "Làm việc với lớp mình dạy: lịch dạy, điểm danh, sổ đầu bài, điểm, bài tập, chấm công của mình.",
                     List.of("Xem lịch dạy", "Điểm danh", "Ghi sổ đầu bài", "Nhập điểm và giao bài tập", "Chấm công của mình"),

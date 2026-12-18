@@ -187,6 +187,7 @@ rbac.permission.read
 rbac.role.assign
 rbac.role.read
 seo.manage
+support.ticket.manage
 teacher.workspace.access
 timekeeping.approve
 timekeeping.manage
@@ -239,6 +240,7 @@ lms.subject.read
 lms.unit.read
 notifications.read
 profile.self
+support.ticket.manage
 timekeeping.read
 users.read
 
@@ -254,6 +256,7 @@ elearning.student.preview
 learning.outcomes.read
 lms.assignment.assign
 lms.assignment.create
+lms.assignment.delete
 lms.assignment.progress.read
 lms.assignment.read
 lms.assignment.update

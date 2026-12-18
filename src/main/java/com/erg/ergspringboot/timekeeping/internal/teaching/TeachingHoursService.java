@@ -295,12 +295,15 @@ public class TeachingHoursService {
         LocalDate start = from != null ? from : LocalDate.of(today().getYear(), 1, 1);
         LocalDate end = to != null ? to : start.withDayOfYear(start.lengthOfYear());
         if (end.isBefore(start)) throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+        // the sheet lists periods already taught: the part of the range after today is still the timetable
+        if (end.isAfter(today())) end = today();
+        if (end.isBefore(start)) return new TeachingPeriodPage(List.of(), 0, Math.max(page, 0), PAGE_SIZE);
         String needle = blank(q) ? null : q.strip().toLowerCase(Locale.ROOT);
         List<String> schools = scope.schoolsFor(schoolId); // null = every school of the tenant
         if (needle == null && (schools == null || schools.size() == 1)) {
             // paging, counting and ordering run in SQL: a page click no longer expands the whole range
             int pageNo = Math.max(page, 0);
-            PeriodSlice slice = calendar.periodSlice(tenantId, start, end, wanted, schools == null ? null : schools.get(0),
+            PeriodSlice slice = calendar.periodSlice(tenantId, start, end, clock.instant(), wanted, schools == null ? null : schools.get(0),
                     blank(teacherId) ? null : teacherId, pageNo * PAGE_SIZE, PAGE_SIZE);
             checkExportSize(slice.total());
             List<Tiet> slicePeriods = slice.rows().stream().map(r -> new Tiet(r.event(), r.periodNo(),
@@ -352,9 +355,10 @@ public class TeachingHoursService {
             throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_MONTH", "Tháng phải từ 1 đến 12");
         }
         LocalDate from = month == null ? LocalDate.of(year, 1, 1) : LocalDate.of(year, month, 1);
-        LocalDate to = month == null ? LocalDate.of(year, 12, 31) : YearMonth.of(year, month).atEndOfMonth();
+        LocalDate last = month == null ? LocalDate.of(year, 12, 31) : YearMonth.of(year, month).atEndOfMonth();
+        LocalDate to = last.isAfter(today()) ? today() : last; // periods not taught yet are not counted
         Set<String> only = scope.wide() ? null : Set.copyOf(schools);
-        List<TeachingPeriod> events = publishedEvents(tenantId, from, to, schools, null);
+        List<TeachingPeriod> events = from.isAfter(to) ? List.of() : publishedEvents(tenantId, from, to, schools, null);
         checkExportSize(events);
         // shortcut: the filtered range is expanded and its lesson titles read in one go, bounded by MAX_EXPORT_PERIODS.
         List<Tiet> mainPeriods = sorted(TeachingSheets.expand(TeachingSheets.ofRole(events, MAIN)));
@@ -379,9 +383,12 @@ public class TeachingHoursService {
     /** Published events narrowed to {@code schools} (null = every school); the port reads one school per call. */
     private List<TeachingPeriod> publishedEvents(String tenantId, LocalDate from, LocalDate to, List<String> schools,
             String teacherId) {
-        if (schools == null) return calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, null, teacherId);
-        return schools.stream().flatMap(s -> calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, s,
-                teacherId).stream()).toList();
+        List<TeachingPeriod> all = schools == null
+                ? calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, null, teacherId)
+                : schools.stream().flatMap(s -> calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, s,
+                        teacherId).stream()).toList();
+        Instant now = clock.instant(); // a period later today is not taught yet (BUG-134)
+        return all.stream().filter(e -> e.start().isBefore(now)).toList();
     }
 
     static void checkExportSize(List<TeachingPeriod> events) {

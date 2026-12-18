@@ -111,7 +111,8 @@ public class TimesheetService {
         LocalDate lockDay = month.plusMonths(1).atDay(1);
         LocalDate reviewUntil = lockDay.withDayOfMonth(context.policyFor(tenantId, schoolId, lockDay).getLockDayOfMonth());
         TimesheetIssues issues = new TimesheetIssues(
-                days.countByTenantIdAndSchoolIdAndStatusAndWorkDateBetween(tenantId, schoolId, DayStatus.MISSING_PUNCH,
+                days.countByTenantIdAndSchoolIdAndStatusInAndWorkDateBetween(tenantId, schoolId,
+                        List.of(DayStatus.MISSING_PUNCH, DayStatus.ABSENT_UNPAID),
                         from, to),
                 requests.countPendingTouching(tenantId, schoolId, from, to));
         return new Timesheet(schoolId, month.toString(), standardDays(tenantId, schoolId, month), stage, reviewUntil,
@@ -122,7 +123,7 @@ public class TimesheetService {
     int standardDays(String tenantId, String schoolId, YearMonth month) {
         List<TkShift> shifts = context.shiftsOf(tenantId, schoolId);
         return (int) month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1))
-                .filter(d -> WorkContextResolver.shiftOn(shifts, d).isPresent()).count();
+                .filter(d -> WorkContextResolver.standardShiftOn(shifts, d).isPresent()).count();
     }
 
     static String code(TkDay day) {

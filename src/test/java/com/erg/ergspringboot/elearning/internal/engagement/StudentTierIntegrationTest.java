@@ -80,8 +80,8 @@ class StudentTierIntegrationTest {
         student("s-binh", "Bình");
         student("s-cuong", "Cường");
         student("s-dung", "Dũng");
-        for (String a : List.of("a1", "a2", "a3")) attempt("s-an", a, 100);   // 3 x 60 XP (ACCURACY 50 + ON_TIME 10)
-        for (String a : List.of("a1", "a2", "a3")) attempt("s-binh", a, 40);  // 3 x 30 XP
+        for (String a : List.of("a1", "a2", "a3")) attempt("s-an", a, 100);   // 3 x 120 XP (ACCURACY 100 + ON_TIME 20)
+        for (String a : List.of("a1", "a2", "a3")) attempt("s-binh", a, 40);  // 3 x 60 XP
         for (String a : List.of("a1", "a2")) attempt("s-cuong", a, 100);      // only two hand-ins: not ranked
         entityManager.flush();
     }
@@ -132,7 +132,7 @@ class StudentTierIntegrationTest {
 
     @Test
     void framesOpenWithTheTierAndCannotBeSelectedBeforeThat() {
-        // Frames and the board follow the XP rank: three 10/10 hand-ins (180 XP from go 4) leave An in go 3 / 80.
+        // Frames and the board follow the XP rank: three 10/10 hand-ins (360 XP from go 4) leave An in go 3 / 160.
         ranks.recompute(TENANT, "s-an", java.time.Instant.now());
         String tier = "go";
         MyFramesResponse frames = reader.myFrames(TENANT, "usr-s-an");

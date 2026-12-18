@@ -66,6 +66,13 @@ class TimesheetServiceIT extends AdminITBase {
     }
 
     @Test
+    void anUnpaidAbsenceIsAMissingDayLikeAMissingPunch() { // both show as KC (BUG-132)
+        day(T, f.school(), f.teacher(), nov(11), "ABSENT_UNPAID", "0", 0, null);
+
+        assertThat(sheets.timesheet(T, f.school(), "2026-11", null, null, 0, 50).issues().missingDays()).isEqualTo(2);
+    }
+
+    @Test
     void selfMonthAndDayExposeTheLeaveKind() {
         var me = principal(T, f.teacher());
         var days = operations.month(me, "2026-11").days();

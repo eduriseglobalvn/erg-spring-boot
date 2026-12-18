@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.erg.ergspringboot.lcms.quiz.publish.GradeResult;
 import com.erg.ergspringboot.lms.internal.game.GameEngine.GameException;
-import com.erg.ergspringboot.lms.internal.game.GameModel.Loot;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
@@ -14,7 +13,6 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Screen;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
 import com.erg.ergspringboot.lms.internal.quiz.runtime.GradingEngine;
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -68,175 +66,160 @@ class GameEngineTest {
         return engine.answer(room, p, room.questions.get(p.current).id, raw, now);
     }
 
-    private void passLoot(Room room, Player p) {
+    private void act(Room room, Player p, String kind, String target, int door, int item) {
         now += 10;
-        engine.pick(room, p, 0, now);
+        engine.act(room, p, kind, target, door, item, now);
+    }
+
+    /** Chooses an action, answers its question and goes back to the machine. */
+    private Map<String, Object> play(Room room, Player p, String kind, String target, int door, int item, String raw) {
+        act(room, p, kind, target, door, item);
+        Map<String, Object> result = answer(room, p, raw);
         engine.next(room, p, now);
+        return result;
+    }
+
+    private Map<String, Object> decode(Room room, Player p, String raw) {
+        return play(room, p, "DECODE", null, -1, -1, raw);
     }
 
     @Test
-    void starsGrowWithStreakAndCapAtFive() {
-        Room room = room(10, "LESSON");
-        Player p = started(room);
-        int[] expected = {110, 120, 130, 140, 150, 150};
-        int total = 0;
-        for (int gain : expected) {
-            assertThat(answer(room, p, "ok")).containsEntry("starsGained", gain);
-            total += gain;
-            passLoot(room, p);
-        }
-        assertThat(p.stars).isEqualTo(total);
-        assertThat(p.streak).isEqualTo(6);
-    }
-
-    @Test
-    void firewallTurnsOnAtStreakThreeAndOffOnWrong() {
-        Room room = room(10, "LESSON");
-        Player p = started(room);
-        answer(room, p, "ok");
-        passLoot(room, p);
-        answer(room, p, "ok");
-        passLoot(room, p);
-        assertThat(p.firewall).isFalse();
-        answer(room, p, "ok");
-        assertThat(p.firewall).isTrue();
-        passLoot(room, p);
-        int starsBefore = p.stars;
-        Map<String, Object> wrong = answer(room, p, "no");
-        assertThat(p.firewall).isFalse();
-        assertThat(p.streak).isZero();
-        assertThat(p.stars).as("a wrong answer never takes stars").isEqualTo(starsBefore);
-        assertThat(wrong).containsEntry("correct", false).containsEntry("requeueAfter", 3);
-    }
-
-    @Test
-    void leaderboardRowsCarryTheFirewallFlag() {
-        Room room = room(10, "LESSON");
-        Player p = started(room);
-        for (int i = 0; i < 3; i++) {
-            answer(room, p, "ok");
-            assertThat(GameViews.top(room, 5).get(0).get("firewall")).isEqualTo(i == 2);
-            passLoot(room, p);
-        }
-        answer(room, p, "no");
-        assertThat(GameViews.top(room, 5).get(0).get("firewall")).isEqualTo(false);
-    }
-
-    @Test
-    void multiPartAnswerCountsOnlyWhenEverythingIsRight() {
+    void decodeLocksADoorAndPaysCoins() {
         Room room = room(5, "LESSON");
         Player p = started(room);
-        assertThat(answer(room, p, "part")).containsEntry("correct", false).containsEntry("starsGained", 0);
+        assertThat(p.screen).isEqualTo(Screen.PLAYING);
+        act(room, p, "DECODE", null, -1, -1);
+        assertThat(p.current).isZero();
+        assertThat(answer(room, p, "ok")).containsEntry("gained", 100).containsEntry("outcome", "LOCKED");
+        assertThat(p.screen).isEqualTo(Screen.EXPLAIN);
+        engine.next(room, p, now);
+        assertThat(p.screen).isEqualTo(Screen.PLAYING);
+        assertThat(p.coins).isEqualTo(100);
+        assertThat(p.doors.get(0).q).isZero();
         assertThat(p.stars).isZero();
     }
 
     @Test
-    void wrongQuestionComesBackAfterThreeOthers() {
+    void wrongQuestionBecomesAHoleThatComesBackAfterThreeOthers() {
         Room room = room(10, "LESSON");
         Player p = started(room);
+        Map<String, Object> wrong = decode(room, p, "no");
+        assertThat(wrong).containsEntry("correct", false).containsEntry("requeueAfter", 3).containsEntry("gained", 0);
+        assertThat(p.holes).hasSize(1);
+        assertThatThrownBy(() -> act(room, p, "PATCH", null, -1, 0)).extracting("code").isEqualTo("NOT_YET");
+        for (int i = 0; i < 3; i++) decode(room, p, "ok");
+        act(room, p, "PATCH", null, -1, 0);
         assertThat(p.current).isZero();
-        answer(room, p, "no");
-        assertThat(p.screen).isEqualTo(Screen.EXPLAIN);
-        engine.next(room, p, now);
-        assertThat(p.current).isEqualTo(1);
-        answer(room, p, "ok");
-        passLoot(room, p);
-        assertThat(p.current).isEqualTo(2);
-        answer(room, p, "ok");
-        passLoot(room, p);
-        assertThat(p.current).isEqualTo(3);
-        answer(room, p, "ok");
-        passLoot(room, p);
-        assertThat(p.current).as("question 0 returns after three others").isZero();
+        assertThat(answer(room, p, "ok")).containsEntry("gained", 150).containsEntry("outcome", "PATCHED");
+        assertThat(p.holes).isEmpty();
     }
 
     @Test
-    void runningOutOfQuestionsReplaysTheOnesGotWrong() {
-        Room room = room(2, "LESSON");
+    void threeHolesStopDecodingUntilTheOldestIsPatched() {
+        Room room = room(10, "LESSON");
         Player p = started(room);
-        answer(room, p, "no");
-        engine.next(room, p, now);
-        answer(room, p, "ok");
-        passLoot(room, p);
-        assertThat(p.current).isZero();
-        answer(room, p, "ok");
-        passLoot(room, p);
-        assertThat(p.current).as("queue empty: replay the ever-wrong question").isZero();
-        assertThat(p.screen).isEqualTo(Screen.QUESTION);
+        for (int i = 0; i < 3; i++) decode(room, p, "no");
+        assertThatThrownBy(() -> act(room, p, "DECODE", null, -1, -1)).extracting("code").isEqualTo("TOO_MANY_HOLES");
+        assertThatThrownBy(() -> act(room, p, "PATCH", null, -1, 1)).extracting("code").isEqualTo("NOT_YET");
+        play(room, p, "PATCH", null, -1, 0, "ok");
+        assertThat(p.holes).hasSize(2);
+        act(room, p, "DECODE", null, -1, -1);
     }
 
     @Test
-    void everythingRightAndNothingToReplayWaitsForTheClock() {
-        Room room = room(1, "LESSON");
-        Player p = started(room);
-        answer(room, p, "ok");
-        passLoot(room, p);
-        assertThat(p.screen).isEqualTo(Screen.DONE_WAITING);
+    void hackingADoorBreaksItStealsOnceShieldsTheOwnerAndCanBeRecovered() {
+        Room room = room(5, "LESSON");
+        Player a = started(room);
+        Player b = engine.join(room, "u2", T0);
+        decode(room, a, "ok");
+        Map<String, Object> hacked = play(room, b, "HACK", "u1", 0, -1, "ok");
+        assertThat(hacked).containsEntry("gained", 150).containsEntry("outcome", "HACKED");
+        assertThat(a.coins).isZero();
+        assertThat(a.doors.get(0).broken).isTrue();
+        assertThat(a.thefts).hasSize(1);
+        assertThat(a.shieldUntil).isGreaterThan(now);
+        assertThat(room.hacks).isEqualTo(1);
+        assertThatThrownBy(() -> act(room, b, "HACK", "u1", 1, -1)).extracting("code").isEqualTo("SHIELDED");
+        assertThat(play(room, a, "RECOVER", null, -1, 0, "ok")).containsEntry("gained", 100);
+        assertThat(a.coins).isEqualTo(100);
+        assertThat(a.thefts).isEmpty();
+        assertThat(a.doors.get(0).broken).isFalse();
     }
 
     @Test
-    void threePacketsAreAlwaysTwoGiftsAndOneEmpty() {
-        for (int i = 0; i < 2000; i++) {
-            var slots = engine.rollSlots(i % 2 == 0);
-            assertThat(slots).hasSize(3);
-            assertThat(slots.stream().filter(l -> l.kind().equals("EMPTY"))).hasSize(1);
-            assertThat(slots.stream().filter(l -> !l.kind().equals("EMPTY") && l.coins() >= 0)).hasSize(2);
-        }
+    void aMissedHackCostsCoinsAndLeavesAHole() {
+        Room room = room(5, "LESSON");
+        Player a = started(room);
+        Player b = engine.join(room, "u2", T0);
+        decode(room, a, "ok");
+        decode(room, b, "ok");
+        assertThat(play(room, b, "HACK", "u1", 0, -1, "no")).containsEntry("gained", -50);
+        assertThat(b.coins).isEqualTo(50);
+        assertThat(b.holes).hasSize(1);
+        assertThat(a.coins).as("the owner loses nothing").isEqualTo(100);
     }
 
     @Test
-    void emptyPacketMovesAroundAllThreePositions() {
-        int[] seen = new int[3];
-        for (int i = 0; i < 600; i++) {
-            var slots = engine.rollSlots(false);
-            for (int s = 0; s < 3; s++) if (slots.get(s).kind().equals("EMPTY")) seen[s]++;
-        }
-        for (int n : seen) assertThat(n).isGreaterThan(120);
+    void teammatesCannotHackEachOtherButCanPatchForEachOther() {
+        Room room = room(10, "LESSON");
+        Player a = started(room);
+        Player b = engine.join(room, "u2", T0);
+        a.team = 1;
+        b.team = 1;
+        decode(room, a, "ok");
+        assertThatThrownBy(() -> act(room, b, "HACK", "u1", 0, -1)).extracting("code").isEqualTo("BAD_TARGET");
+        decode(room, a, "no");
+        a.holes.set(0, new GameModel.Hole(a.holes.get(0).q(), 0));
+        play(room, b, "PATCH", "u1", -1, 0, "ok");
+        assertThat(a.holes).isEmpty();
+        assertThat(b.coins).isEqualTo(150);
+        assertThat(engine.machine(room, b, now).get("targets")).asList().extracting("playerId").containsExactly("SYSTEM");
     }
 
     @Test
-    void giftDistributionFollowsTheTableWithHackOff() {
-        Map<String, Integer> counts = new HashMap<>();
-        int gifts = 0;
-        for (int i = 0; i < 40_000; i++) {
-            for (Loot l : engine.rollSlots(false)) {
-                if (l.kind().equals("EMPTY")) continue;
-                counts.merge(l.kind(), 1, Integer::sum);
-                gifts++;
-            }
-        }
-        assertThat(counts).doesNotContainKey("HACK_COMMAND");
-        assertThat(counts.get("SCRAP") / (double) gifts).isBetween(0.63, 0.67);
-        assertThat(counts.get("SMALL_WALLET") / (double) gifts).isBetween(0.20, 0.24);
-        assertThat(counts.get("BIG_WALLET") / (double) gifts).isBetween(0.08, 0.12);
-        assertThat(counts.get("VAULT") / (double) gifts).isBetween(0.02, 0.04);
-    }
-
-    @Test
-    void giftDistributionKeepsHackCommandsWhenHackIsOn() {
-        Map<String, Integer> counts = new HashMap<>();
-        int gifts = 0;
-        for (int i = 0; i < 40_000; i++) {
-            for (Loot l : engine.rollSlots(true)) {
-                if (l.kind().equals("EMPTY")) continue;
-                counts.merge(l.kind(), 1, Integer::sum);
-                gifts++;
-            }
-        }
-        assertThat(counts.get("SCRAP") / (double) gifts).isBetween(0.58, 0.62);
-        assertThat(counts.get("HACK_COMMAND") / (double) gifts).isBetween(0.04, 0.06);
-    }
-
-    @Test
-    void pickedPacketPaysCoinsAndRevealsAllThree() {
+    void storeBanksTheUnsavedCoins() {
         Room room = room(5, "LESSON");
         Player p = started(room);
-        answer(room, p, "ok");
-        int coinsOfSlot1 = p.slots.get(1).coins();
-        Map<String, Object> result = engine.pick(room, p, 1, now);
-        assertThat(p.coins).isEqualTo(coinsOfSlot1);
-        assertThat((java.util.List<?>) result.get("slots")).hasSize(3);
-        assertThat(result).containsEntry("pickedSlot", 1);
+        decode(room, p, "ok");
+        assertThat(play(room, p, "STORE", null, -1, -1, "ok")).containsEntry("gained", 100).containsEntry("outcome", "STORED");
+        assertThat(p.stars).isEqualTo(100);
+        assertThat(p.coins).isZero();
+        assertThatThrownBy(() -> act(room, p, "STORE", null, -1, -1)).extracting("code").isEqualTo("NOTHING_TO_STORE");
+    }
+
+    @Test
+    void theServerOpensInTheLastMinutesAndPaysEveryoneWhoBrokeIt() {
+        Room room = room(5, "LESSON");
+        Player p = started(room);
+        assertThatThrownBy(() -> act(room, p, "SERVER", null, -1, -1)).extracting("code").isEqualTo("NOT_YET");
+        now = room.endsAt - balance.getFinaleMs() + 1;
+        for (int i = 0; i < 3; i++) assertThat(play(room, p, "SERVER", null, -1, -1, "ok")).containsEntry("gained", 150);
+        assertThat(room.serverBroken).hasSize(3);
+        assertThat(p.stars).isEqualTo(300);
+        assertThatThrownBy(() -> act(room, p, "SERVER", null, -1, -1)).extracting("code").isEqualTo("SERVER_DOWN");
+    }
+
+    @Test
+    void machineViewShowsDoorsHolesAndTargets() {
+        Room room = room(5, "LESSON");
+        Player a = started(room);
+        Player b = engine.join(room, "u2", T0);
+        decode(room, a, "ok");
+        decode(room, b, "no");
+        Map<String, Object> view = engine.machine(room, b, now);
+        assertThat(view).containsKeys("banked", "unsaved", "doors", "holes", "thefts", "targets", "mates", "finale", "canDecode", "canStore");
+        assertThat(view.get("doors")).isEqualTo(java.util.List.of("EMPTY", "EMPTY", "EMPTY"));
+        assertThat(view.get("targets")).asList().extracting("playerId").containsExactly("u1");
+        assertThat(engine.machine(room, a, now).get("doors")).isEqualTo(java.util.List.of("LOCKED", "EMPTY", "EMPTY"));
+    }
+    @Test
+    void multiPartAnswerCountsOnlyWhenEverythingIsRight() {
+        Room room = room(5, "LESSON");
+        Player p = started(room);
+        act(room, p, "DECODE", null, -1, -1);
+        assertThat(answer(room, p, "part")).containsEntry("correct", false).containsEntry("gained", 0);
+        assertThat(p.coins).isZero();
+        assertThat(p.holes).hasSize(1);
     }
 
     @Test
@@ -244,8 +227,10 @@ class GameEngineTest {
         Room room = room(5, "LESSON");
         Player p = started(room);
         now += 1100;
+        act(room, p, "DECODE", null, -1, -1);
         engine.answer(room, p, "q0", "no", now);
         engine.next(room, p, now);
+        act(room, p, "DECODE", null, -1, -1);
         assertThatThrownBy(() -> engine.answer(room, p, room.questions.get(p.current).id, "ok", now + 200))
                 .isInstanceOf(GameException.class).hasMessageContaining("Too many");
     }
@@ -254,6 +239,7 @@ class GameEngineTest {
     void timeUpEndsTheGameAndLateAnswersDoNotCount() {
         Room room = room(5, "LESSON");
         Player p = started(room);
+        act(room, p, "DECODE", null, -1, -1);
         answer(room, p, "ok");
         long endsAt = room.endsAt;
         assertThat(endsAt).isEqualTo(T0 + balance.getCountdownMs() + 10 * 60_000L);
@@ -263,7 +249,7 @@ class GameEngineTest {
         engine.finish(room, endsAt);
         assertThat(room.status).isEqualTo(Status.ENDED);
         assertThat(room.finalRows).hasSize(1);
-        assertThatThrownBy(() -> engine.pick(room, p, 0, endsAt + 1)).isInstanceOf(GameException.class);
+        assertThatThrownBy(() -> engine.act(room, p, "DECODE", null, -1, -1, endsAt + 1)).isInstanceOf(GameException.class);
         assertThat(p.answered).isEqualTo(1);
     }
 
