@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +69,11 @@ class StudentRankIntegrationTest {
     private JdbcTemplate jdbc;
 
     private int attempts;
+
+    @AfterEach
+    void resetCoinStart() {
+        wallets.coinStart(RankEngine.RANK_START); // the service is a singleton: a test failing midway must not move the start for the rest
+    }
 
     @BeforeEach
     void seed() {
@@ -458,9 +464,10 @@ class StudentRankIntegrationTest {
 
         // An: x4 8/10 then redone at 10/10: the redo earns only the 2 answers above (unless the day's cap cut it).
         wallets.myWallet(TENANT, "usr-s-a");
-        assertThat(jdbc.queryForList("select kind || ':' || correct from student_wallet_ledger where tenant_id = ? and student_id = 's-a' order by at",
+        assertThat(jdbc.queryForList("select kind || ':' || correct from student_wallet_ledger "
+                + "where tenant_id = ? and student_id = 's-a' and kind <> 'STREAK' order by at",
                 String.class, TENANT)).containsExactly("EARN:10", "EARN:10", "EARN:9", "EARN:8", "REDO:10");
-        assertThat(jdbc.queryForObject("select sum(coins_delta) from student_wallet_ledger where tenant_id = ? and student_id = 's-a'",
+        assertThat(jdbc.queryForObject("select sum(coins_delta) from student_wallet_ledger where tenant_id = ? and student_id = 's-a' and kind <> 'STREAK'",
                 Integer.class, TENANT)).isBetween(100, 117);
 
         assertThatThrownBy(() -> wallets.buy(TENANT, "usr-s-b", "bow")).hasMessageContaining("Not enough");
@@ -490,13 +497,14 @@ class StudentRankIntegrationTest {
         wallets.coinStart(NOW.minusMinutes(300).toInstant());
         wallets.myWallet(TENANT, "usr-s-a");
         List<Map<String, Object>> before = walletRows("s-a");
-        assertThat(before).extracting(row -> row.get("kind") + ":" + row.get("correct")).containsExactly("EARN:8", "REDO:10");
+        assertThat(before).filteredOn(row -> !"STREAK".equals(row.get("kind"))).extracting(row -> row.get("kind") + ":" + row.get("correct"))
+                .containsExactly("EARN:8", "REDO:10");
 
         // Back to the rank start: p1..p3 are added; the x4 rows keep their ids and coins, nothing doubles.
         wallets.coinStart(RankEngine.RANK_START);
         StudentWalletResponse wallet = wallets.myWallet(TENANT, "usr-s-a");
         List<Map<String, Object>> after = walletRows("s-a");
-        assertThat(after).extracting(row -> row.get("kind") + ":" + row.get("correct"))
+        assertThat(after).filteredOn(row -> !"STREAK".equals(row.get("kind"))).extracting(row -> row.get("kind") + ":" + row.get("correct"))
                 .containsExactlyInAnyOrder("EARN:10", "EARN:10", "EARN:9", "EARN:8", "REDO:10");
         assertThat(after).containsAll(before);
         assertThat(after.stream().mapToInt(row -> ((Number) row.get("coins_delta")).intValue()).sum()).isEqualTo(wallet.coins());
