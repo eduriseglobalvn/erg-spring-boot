@@ -1,6 +1,8 @@
 package com.erg.ergspringboot.platform.realtime;
 
 import com.erg.ergspringboot.platform.realtime.RealtimeChannel.Caller;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -50,15 +52,26 @@ public class RealtimeHub extends TextWebSocketHandler {
     static final long PING_EVERY_MS = 25_000;
     static final long DEAD_AFTER_MS = 80_000;
     private static final String PONG = "{\"op\":\"pong\"}";
+    private static final Set<String> KNOWN_OPS = Set.of("ping", "sub", "unsub", "msg");
 
     private final Map<String, RealtimeChannel> channels;
     private final ObjectMapper mapper;
     private final Map<String, Socket> sockets = new ConcurrentHashMap<>();
     private final Map<String, Set<Sub>> byTopic = new ConcurrentHashMap<>();
+    // Every tag value below comes from a fixed server-side set, never from client input (bounded series).
+    private final MeterRegistry metrics;
+    private final Counter sent;
+    private final Counter sendFailures;
 
-    public RealtimeHub(List<RealtimeChannel> channels, ObjectMapper mapper) {
+    public RealtimeHub(List<RealtimeChannel> channels, ObjectMapper mapper, MeterRegistry metrics) {
         this.channels = channels.stream().collect(Collectors.toMap(RealtimeChannel::prefix, Function.identity()));
         this.mapper = mapper;
+        this.metrics = metrics;
+        this.sent = metrics.counter("erg.realtime.messages.sent");
+        this.sendFailures = metrics.counter("erg.realtime.send.failures");
+        metrics.gauge("erg.realtime.sockets", sockets, Map::size);
+        metrics.gauge("erg.realtime.topics", byTopic, Map::size);
+        metrics.gauge("erg.realtime.subscriptions", byTopic, m -> m.values().stream().mapToInt(Set::size).sum());
     }
 
     // ---- publishing -----------------------------------------------------------------------------------------
@@ -106,18 +119,21 @@ public class RealtimeHub extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         if (!(session.getAttributes().get(CALLER) instanceof Caller caller)) {
+            metrics.counter("erg.realtime.connections", "result", "unauthenticated").increment();
             session.close(CloseStatus.POLICY_VIOLATION);
             return;
         }
         String userId = caller.principal() == null ? null : caller.principal().userId();
         String sessionId = caller.principal() == null ? null : caller.principal().sessionId();
         if (userId != null && sockets.values().stream().filter(s -> userId.equals(s.userId)).count() >= MAX_SOCKETS_PER_USER) {
+            metrics.counter("erg.realtime.connections", "result", "too_many_sockets").increment();
             session.close(CloseStatus.POLICY_VIOLATION.withReason("Too many sockets"));
             return;
         }
         session.setTextMessageSizeLimit(TEXT_BUFFER_BYTES);
         WebSocketSession out = new ConcurrentWebSocketSessionDecorator(session, 5_000, 256 * 1024);
         sockets.put(session.getId(), new Socket(out, caller, userId, sessionId, new ConcurrentHashMap<>(), new AtomicLong(System.currentTimeMillis())));
+        metrics.counter("erg.realtime.connections", "result", "opened").increment();
     }
 
     /** Login sessions that hold at least one open socket. */
@@ -179,7 +195,9 @@ public class RealtimeHub extends TextWebSocketHandler {
             return;
         }
         String topic = tree.path("topic").asString("");
-        switch (tree.path("op").asString("")) {
+        String op = tree.path("op").asString("");
+        metrics.counter("erg.realtime.messages.received", "op", KNOWN_OPS.contains(op) ? op : "other").increment();
+        switch (op) {
             case "ping" -> write(socket, PONG);
             case "sub" -> subscribe(socket, topic, tree.path("data"));
             case "unsub" -> {
@@ -207,9 +225,24 @@ public class RealtimeHub extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         Socket socket = sockets.remove(session.getId());
         if (socket == null) return;
+        metrics.counter("erg.realtime.disconnects", "reason", closeReason(status)).increment();
         for (Sub sub : socket.subs.values()) {
             if (detach(sub)) sub.handle.onClose();
         }
+    }
+
+    /** Why a socket ended; 1006 (no close frame) is the one that means a dropped network or a killed proxy. */
+    private static String closeReason(CloseStatus status) {
+        return switch (status.getCode()) {
+            case 1000 -> "normal";
+            case 1001 -> "going_away";
+            case 1006 -> "abnormal";
+            case 1008 -> "policy";
+            case 1009 -> "too_big";
+            case 1011 -> "server_error";
+            case 4500 -> "unresponsive";
+            default -> "other";
+        };
     }
 
     private void subscribe(Socket socket, String topic, JsonNode data) {
@@ -235,6 +268,7 @@ public class RealtimeHub extends TextWebSocketHandler {
         });
         try {
             sub.handle = channel.subscribe(socket.caller, topic.substring(colon + 1), data, sub);
+            metrics.counter("erg.realtime.subscribes", "channel", channel.prefix()).increment();
         } catch (RealtimeRejection rejected) {
             detach(sub);
             error(socket, topic, rejected.code(), rejected.getMessage());
@@ -257,6 +291,7 @@ public class RealtimeHub extends TextWebSocketHandler {
     }
 
     private void error(Socket socket, String topic, String code, String message) {
+        metrics.counter("erg.realtime.errors", "code", code).increment();
         write(socket, frame(topic, "error", Map.of("code", code, "message", message)));
     }
 
@@ -268,10 +303,12 @@ public class RealtimeHub extends TextWebSocketHandler {
         return mapper.writeValueAsString(frame);
     }
 
-    private static void write(Socket socket, String json) {
+    private void write(Socket socket, String json) {
         try {
             socket.out.sendMessage(new TextMessage(json));
+            sent.increment();
         } catch (IOException | RuntimeException failure) {
+            sendFailures.increment();
             LOG.debug("Realtime write failed: {}", failure.toString());
         }
     }

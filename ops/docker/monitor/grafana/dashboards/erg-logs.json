@@ -12,6 +12,18 @@
     "from": "now-1h",
     "to": "now"
   },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "erg"
+      ],
+      "title": "ERG",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
   "templating": {
     "list": [
       {

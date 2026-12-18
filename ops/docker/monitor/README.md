@@ -50,18 +50,40 @@ docker compose --project-directory ops/docker \
 - Tài khoản mặc định: `admin`
 - Mật khẩu: Cấu hình biến `GRAFANA_PASSWORD` trong file `.env.production` (bắt buộc, không còn giá trị mặc định; `deploy.sh` từ chối giá trị trống hoặc mẫu cũ).
 
-### Dashboards được nạp sẵn tự động:
-1. **ERG Server Upgrade & Operations (i5-7500 / 16GB RAM)**:
-   - Đo % CPU, RAM khả dụng, % dung lượng SSD NVMe, I/O wait.
-   - Đo tổng Requests/giây (RPS), phân loại theo 2xx, 4xx, 5xx.
-   - Độ trễ REST p50, p95, p99.
-   - Sức tải connection pool PostgreSQL (HikariCP Active vs Pending).
-   - Bộ nhớ Redis State & Cache.
-   - Bảng Live Stream Log từ Loki hiển thị ngay dưới dashboard.
-2. **ERG Backend SLO**:
-   - P95 latency theo từng endpoint route.
-   - Tỷ lệ lỗi chi tiết theo nghiệp vụ GraphQL / REST.
-   - Modulith Event lag time.
+### Dashboard (thư mục «ERG Operations», nạp tự động từ `grafana/dashboards/*.json`)
+
+Sửa dashboard bằng cách sửa file JSON trong repo rồi deploy; sửa tay trên Grafana sẽ bị file ghi đè.
+Mỗi dashboard có thanh liên kết «ERG» ở đầu trang để nhảy sang dashboard khác, giữ nguyên khoảng thời gian.
+
+| Dashboard | Trả lời câu hỏi | Nguồn |
+|---|---|---|
+| **ERG · Tổng quan** (trang chủ) | Có gì đang hỏng? Người dùng đang thấy gì? Máy còn bao nhiêu sức? | mọi exporter, nginx access log |
+| **ERG · API chi tiết** | Endpoint nào chậm, endpoint nào lỗi | `http_server_requests`, log backend |
+| **ERG · Backend** | WebSocket, JVM, pool kết nối, cache, GraphQL, job nền, hàng đợi | actuator của backend |
+| **ERG · Dữ liệu** | PostgreSQL, Redis, MongoDB | postgres/redis exporter, driver trong backend |
+| **ERG · Sức chứa** | Khi nào cần nâng cấp server | node-exporter, cAdvisor, smartctl, blackbox |
+| **ERG · Giờ cao điểm** | Giờ nào, ngày nào được dùng nhiều nhất | `http_server_requests`, đăng nhập |
+| **ERG · Log** | Tìm log theo dịch vụ, mức, requestId | Loki |
+
+### Metric WebSocket (`RealtimeHub`, endpoint `/ws`)
+
+| Metric | Ý nghĩa |
+|---|---|
+| `erg_realtime_sockets` / `_subscriptions` / `_topics` | Số kết nối, lượt theo dõi, chủ đề đang mở |
+| `erg_realtime_connections_total{result}` | `opened`, `too_many_sockets` (quá 10 kết nối/người), `unauthenticated` |
+| `erg_realtime_disconnects_total{reason}` | `normal`, `going_away`, `abnormal` (đứt mạng, không có close frame), `unresponsive` (không trả ping 80 giây), `policy` (hết phiên), `too_big`, `server_error`, `other` |
+| `erg_realtime_messages_received_total{op}` | `sub`, `unsub`, `msg`, `ping`, `other` |
+| `erg_realtime_messages_sent_total`, `erg_realtime_send_failures_total` | Frame gửi xuống client thành công / thất bại |
+| `erg_realtime_errors_total{code}` | Lỗi trả về client (`UNKNOWN_TOPIC`, `BAD_MESSAGE`, …) |
+| `erg_realtime_subscribes_total{channel}` | Lượt đăng ký thành công theo kênh |
+
+Bắt tay `/ws` bị từ chối (401/403) nằm ở `http_server_requests_seconds_count{uri="/ws",status!="101"}`.
+
+### Cảnh báo
+
+Định nghĩa trong `prometheus/alerts.yml`, gửi Telegram qua Alertmanager. Các nhóm: phần cứng, hiệu năng backend,
+dịch vụ phụ thuộc, truy cập từ ngoài, realtime và job nền, tự giám sát bộ monitoring, xu hướng sức chứa.
+Prometheus cũng scrape chính nó, Alertmanager, Loki, Promtail và Grafana, nên một thành phần giám sát chết sẽ báo `ScrapeTargetDown`.
 
 ---
 
