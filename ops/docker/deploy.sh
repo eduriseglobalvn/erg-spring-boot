@@ -107,6 +107,10 @@ log "unpack $SHA"
 rm -rf "$ROOT/src" && mkdir -p "$ROOT/src" && tar xf - -C "$ROOT/src"
 # Deploy files come from the commit; secrets (.env.production) stay on the server.
 tar cf - -C "$ROOT/src/ops/docker" --exclude='.env.production' --exclude='.env.staging' --exclude='.env.dev' . | tar xf - -C "$DOCKER_DIR"
+# The copy above never deletes, and Grafana keeps showing every dashboard file it still finds: drop the ones the commit removed.
+for f in "$DOCKER_DIR"/monitor/grafana/dashboards/*.json; do
+  [ -e "$ROOT/src/ops/docker/monitor/grafana/dashboards/${f##*/}" ] || rm -f "$f"
+done
 # Prometheus, Grafana and Loki run as non-root users and must read their configs; only secrets are private.
 chmod -R u=rwX,go=rX "$DOCKER_DIR" && chmod 600 "$ENV_FILE" && chmod 750 "$DOCKER_DIR/deploy.sh" && chmod -R o-rwx "$ROOT/src"
 [ -f "$DOCKER_DIR/.env.dev" ] && chmod 600 "$DOCKER_DIR/.env.dev"
