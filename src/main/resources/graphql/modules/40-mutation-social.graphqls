@@ -51,10 +51,20 @@ type Mutation {
   acknowledgeTierPromotion(weekStart: String!, tenantId: String): Boolean!
   "Marks the rank move (and earlier ones of its season) as seen"
   acknowledgeRankMove(id: ID!, tenantId: String): Boolean!
-  "Once, after the hatch: the first pick (StudentPet.firstPick) takes species from hotrang, ronglua, daibang, sutu; later eggs ignore species and draw it server-side (C 55%, B 30%, A 12%, S 3%). name optional, at most 20 characters"
+  "Once, after the hatch: the first pick (StudentPet.firstPick) takes species from hotrang, ronglua, daibang, sutu; later eggs ignore species and draw it server-side from the egg's element and rarity. name optional, at most 20 characters"
   choosePet(species: String, name: String, tenantId: String): StudentPet!
   "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
   feedPet(tenantId: String): StudentPet!
+  "offer: egg_random (150 coins; C 60%, B 28%, A 10%, S 2%), egg_c (150 coins), egg_b (400 coins), egg_a (3 gems) or egg_week (400 coins); rejected with 3 eggs held or without the price"
+  buyPetEgg(offer: String!, tenantId: String): PetEgg!
+  "Makes this egg the one that fills; rejected while the companion is still an egg"
+  incubatePetEgg(eggId: ID!, tenantId: String): StudentPet!
+  "Hatches a full egg into restingPet; rejected while a PET rests there"
+  openPetEgg(eggId: ID!, name: String, tenantId: String): StudentPet!
+  "The companion and the resting PET change places"
+  swapPets(tenantId: String): StudentPet!
+  "Lets the resting PET go for good"
+  releaseRestingPet(tenantId: String): StudentPet!
   "Buys a wearable (StudentWallet.owned keys, once each) or food (10 coins, +25 fullness on the hatched PET); rejected without the coins or gems"
   buyPetItem(item: String!, tenantId: String): StudentWallet!
   "Sets the whole outfit: owned wearables, at most one per slot; an empty list undresses"

@@ -270,7 +270,7 @@ public class LmsAttemptUseCase {
             complete(receipt, AttemptResponses.submit(attempt), version(attempt));
             return AttemptResponses.held(AttemptResponses.submit(attempt), hold);
         }
-        if (!LmsStatePolicy.attemptIsEditable(attempt.getStatus())) {
+        if (!LmsStatePolicy.attemptIsEditable(attempt.getStatus()) && !closedBeforeAnyAnswer(attempt, request)) {
             AttemptSubmitResponse result = AttemptResponses.submit(attempt);
             complete(receipt, result, version(attempt));
             return AttemptResponses.held(result, hold);
@@ -497,6 +497,14 @@ public class LmsAttemptUseCase {
     private String tenant(String value) { return AuthenticatedTenant.require(value); }
     private OffsetDateTime now() { return OffsetDateTime.now(clock); }
     private String blank(String value) { return value == null || value.isBlank() ? null : value.trim(); }
+
+    /** BUG-101: the server closed the attempt (deadline sweep) holding no answer and the learner never handed in; their hand-in is graded, as late, instead of the stored 0. */
+    private boolean closedBeforeAnyAnswer(Attempt attempt, SubmitAttemptRequest request) {
+        return blank(attempt.getSubmitIdempotencyKey()) == null
+                && map(attempt.getAnswers()).values().stream().noneMatch(a -> a != null && a.getAnswer() != null)
+                && request != null && request.answers() != null
+                && request.answers().values().stream().anyMatch(Objects::nonNull);
+    }
     /**
      * The class an attempt counts for: the assignment's class for class homework; the learner's own class for class-less,
      * group and students homework, whose recipients can sit in other classes than the first one (BUG-033).

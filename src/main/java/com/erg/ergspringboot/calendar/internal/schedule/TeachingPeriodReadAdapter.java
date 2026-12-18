@@ -117,7 +117,7 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
 
     @Override
     @Transactional(readOnly = true)
-    public PeriodSlice periodSlice(String tenantId, LocalDate from, LocalDate to, String role, String schoolId,
+    public PeriodSlice periodSlice(String tenantId, LocalDate from, LocalDate to, Instant before, String role, String schoolId,
             String teacherUserId, int offset, int limit) {
         String narrowed = (schoolId == null ? "" : " and e.school_id = :school")
                 + (teacherUserId == null ? "" : " and t.teacher_user_id = :teacher");
@@ -125,7 +125,7 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                 .addValue("school", schoolId).addValue("teacher", teacherUserId)
                 .addValue("from", Timestamp.from(from.atStartOfDay(VIETNAM).toInstant()))
                 .addValue("to", Timestamp.from(to.plusDays(1).atStartOfDay(VIETNAM).toInstant()))
-                .addValue("offset", offset).addValue("limit", limit);
+                .addValue("before", before == null ? null : Timestamp.from(before)).addValue("offset", offset).addValue("limit", limit);
         // generate_series spreads an event over its periods like TeachingSheets.expand; "C" collation = Java String order
         String periods = """
                 with p as (
@@ -145,9 +145,11 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                     where e.tenant_id = :tenant and e.status = 'PUBLISHED' and t.role = :role
                       and e.start_at >= :from and e.start_at < :to
                 """ + narrowed + """
-                ), x as (
+                ), x0 as (
                     select p.*, k, p.start_at + (p.each_ms * k)::double precision * interval '1 millisecond' tiet_from
                     from p cross join lateral generate_series(0, p.n - 1) k
+                ), x as (
+                    select * from x0 where cast(:before as timestamptz) is null or tiet_from < cast(:before as timestamptz)
                 )
                 """;
         int[] total = {-1};

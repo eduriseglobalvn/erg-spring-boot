@@ -27,7 +27,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** V240 "Hỏi hệ thống": a teacher asks, the staff are noticed, answer and close; nobody else reads the ticket. */
+/** V242 "Hỏi hệ thống": a teacher asks, the staff are noticed, answer and close; nobody else reads the ticket. */
 @Testcontainers(disabledWithoutDocker = true)
 class SupportTicketIntegrationTest {
 

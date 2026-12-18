@@ -42,8 +42,9 @@ public interface TeachingPeriodReadPort {
      * One page of the period-by-period sheet (a row per period, not per event): the PUBLISHED events of {@code role}
      * in the range, narrowed in SQL, each expanded to its periods, ordered by period start, school name, class name
      * and period number, then cut to {@code offset}/{@code limit}. {@code total} counts every period of the range.
+     * Periods starting at or after {@code before} are left out (null = no cut).
      */
-    PeriodSlice periodSlice(String tenantId, LocalDate from, LocalDate to, String role, String schoolId,
+    PeriodSlice periodSlice(String tenantId, LocalDate from, LocalDate to, Instant before, String role, String schoolId,
             String teacherUserId, int offset, int limit);
 
     /** One period of an event; {@code from}/{@code to} split the event's span evenly between its periods. */
