@@ -1,0 +1,11 @@
+{
+  "type": "CLIMB",
+  "rounds": { "START": 3, "HEARTS": 3, "FALL": 3, "QUICK": 3, "PULL": 1 },
+  "progress": { "perSecond": 10, "burst": 60 },
+  "modes": {
+    "SOLO": {},
+    "ROPE": { "sizes": [2] },
+    "TEAM": { "sizes": [4, 3, 5] }
+  },
+  "options": { "map": ["snow", "desert", "forest"] }
+}

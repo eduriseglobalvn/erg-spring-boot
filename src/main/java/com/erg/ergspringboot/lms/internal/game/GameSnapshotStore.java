@@ -55,8 +55,13 @@ public class GameSnapshotStore {
             Set<String> keys = redis.keys(KEY_PREFIX + "*");
             if (keys == null) return rooms;
             for (String key : keys) {
-                String json = redis.opsForValue().get(key);
-                if (json != null) rooms.add(mapper.readValue(json, Room.class));
+                try {
+                    String json = redis.opsForValue().get(key);
+                    if (json != null) rooms.add(mapper.readValue(json, Room.class));
+                } catch (RuntimeException unreadable) {
+                    // One broken snapshot must not take the other rooms down with it.
+                    LOG.warn("Could not restore {}: {}", key, unreadable.toString());
+                }
             }
             LOG.info("Restored {} game room(s) from Redis", rooms.size());
         } catch (RuntimeException failure) {

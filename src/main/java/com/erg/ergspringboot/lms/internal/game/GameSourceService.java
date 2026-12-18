@@ -1,6 +1,5 @@
 package com.erg.ergspringboot.lms.internal.game;
 
-import static com.erg.ergspringboot.lms.internal.game.GameRoomService.FILTERED_KINDS;
 import static com.erg.ergspringboot.lms.internal.game.GameRoomService.PLAYABLE_SQL;
 import static com.erg.ergspringboot.lms.internal.game.GameRoomService.ROSTER_LIMIT;
 import static com.erg.ergspringboot.lms.internal.game.GameRoomService.requireClass;
@@ -35,7 +34,9 @@ public class GameSourceService {
         this.jdbc = jdbc;
     }
 
-    public List<SourceItem> sources(UserAccessContext access, String classId) {
+    /** {@code gameType} counts only the kinds that game shows; without it every kind that can be graded. */
+    public List<SourceItem> sources(UserAccessContext access, String classId, String gameType) {
+        GameDefinition game = GameDefinition.of(gameType);
         // Without classId (exercise bank "last game" column) the class fields are null.
         boolean hasClass = classId != null && !classId.isBlank();
         if (hasClass) requireClass(access, classId);
@@ -74,38 +75,44 @@ public class GameSourceService {
         classes.findByTenantIdAndIdIn(access.tenantId(),
                 lastByQuiz.values().stream().map(Last::classId).distinct().toList())
                 .forEach(c -> classNames.put(c.getId(), c.getName()));
-        record Row(String versionId, String quizId, String title, int number, Instant publishedAt, String kind, int count) { }
+        record Row(String versionId, String quizId, String title, int number, Instant publishedAt, String kind, boolean playable, int count) { }
         List<Row> rows = jdbc.query("""
-                select v.id as version_id, v.quiz_id, q.title, v.version_number, v.published_at, qq.kind, count(*) as n
+                select v.id as version_id, v.quiz_id, q.title, v.version_number, v.published_at, qq.kind,
+                       coalesce(
+                """ + PLAYABLE_SQL + """
+                       , false) as playable, count(*) as n
                 from quiz_versions v
                 join lms_quizzes q on q.id = v.quiz_id and q.tenant_id = v.tenant_id
                 join quiz_version_questions qq on qq.quiz_version_id = v.id
                 where v.tenant_id = ? and v.is_active and v.published_at is not null and q.deleted_at is null
-                group by v.id, v.quiz_id, q.title, v.version_number, v.published_at, qq.kind
+                group by v.id, v.quiz_id, q.title, v.version_number, v.published_at, qq.kind, playable
                 order by v.published_at desc
                 """, (rs, i) -> new Row(rs.getString("version_id"), rs.getString("quiz_id"), rs.getString("title"),
                 rs.getInt("version_number"), rs.getTimestamp("published_at").toInstant(), rs.getString("kind"),
-                rs.getInt("n")), access.tenantId());
+                rs.getBoolean("playable"), rs.getInt("n")), access.tenantId());
         Map<String, List<Row>> byVersion = new LinkedHashMap<>();
         rows.forEach(r -> byVersion.computeIfAbsent(r.versionId(), k -> new ArrayList<>()).add(r));
         List<SourceItem> items = new ArrayList<>();
         for (List<Row> group : byVersion.values()) {
             Row first = group.get(0);
             Map<String, Integer> filtered = new LinkedHashMap<>();
+            Map<String, Integer> playable = new LinkedHashMap<>();
             int total = 0;
             int skipped = 0;
             for (Row r : group) {
                 total += r.count();
-                if (FILTERED_KINDS.contains(r.kind())) {
-                    filtered.put(r.kind(), r.count());
+                if (!r.playable() || (game != null && !game.plays(r.kind()))) {
+                    filtered.merge(r.kind(), r.count(), Integer::sum);
                     skipped += r.count();
+                } else {
+                    playable.put(r.kind(), r.count());
                 }
             }
             Last last = lastByQuiz.get(first.quizId());
             LastGame lastGame = last == null ? null : new LastGame(last.roomId(), last.gameType(),
                     classNames.get(last.classId()), last.endedAt().toString());
             items.add(new SourceItem(first.versionId(), first.quizId(), first.title(), first.number(),
-                    first.publishedAt().toString(), total, total - skipped, skipped, filtered, classSize,
+                    first.publishedAt().toString(), total, total - skipped, skipped, filtered, playable, classSize,
                     hasClass ? wrongByVersion.getOrDefault(first.versionId(), 0) : null, lastGame));
             if (items.size() >= 100) break;
         }

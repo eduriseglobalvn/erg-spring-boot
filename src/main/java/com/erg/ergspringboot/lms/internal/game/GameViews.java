@@ -4,6 +4,7 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Conn;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
+import com.erg.ergspringboot.lms.internal.game.GameModel.Round;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Screen;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /** Read-only views of a room: ranking and the JSON-shaped payloads sent to clients. No state changes here. */
 final class GameViews {
@@ -25,6 +27,7 @@ final class GameViews {
     private static final Comparator<Player> BY_SCORE = Comparator
             .comparingInt(Player::total).reversed()
             .thenComparing(Comparator.comparingInt((Player p) -> p.stars).reversed())
+            .thenComparing(Comparator.comparingInt((Player p) -> p.correct).reversed())
             .thenComparing(p -> p.displayName);
 
     static List<Player> ranking(Room room) {
@@ -48,12 +51,59 @@ final class GameViews {
         state.put("stars", p.stars);
         state.put("coins", p.coins);
         state.put("streak", p.streak);
-        state.put("firewall", p.firewall);
         state.put("rank", rank(room, p));
         state.put("playerCount", room.players.size());
         state.put("answeredCount", p.answered);
         state.put("correctCount", p.correct);
+        state.put("score", p.score);
+        state.put("value", p.value);
+        state.put("stage", p.stage);
+        state.put("lives", p.lives);
+        state.put("team", p.team);
         return state;
+    }
+
+    static Map<String, Object> round(Round r) {
+        return Map.of("no", r.no, "kind", r.kind, "total", r.total, "marks", List.copyOf(r.marks), "open", r.open);
+    }
+
+    /** Where every player is and how they answer: for the host only. */
+    static List<Map<String, Object>> players(Room room) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Player p : ranking(room)) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("playerId", p.userId);
+            row.put("displayName", p.displayName);
+            row.put("team", p.team);
+            row.put("value", p.value);
+            row.put("score", p.score);
+            row.put("lives", p.lives);
+            row.put("activity", p.round != null && p.round.open ? "asked" : p.activity);
+            row.put("online", room.connections.containsKey(p.userId));
+            row.put("correctCount", p.correct);
+            row.put("answeredCount", p.answered);
+            row.put("wrong", p.everWrong.stream().map(i -> room.questions.get(i).id).toList());
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    /** Who plays with whom, for everybody. */
+    static List<Map<String, Object>> teams(Room room) {
+        Map<Integer, List<Map<String, Object>>> members = new TreeMap<>();
+        for (Player p : room.players.values()) {
+            if (p.team == 0) continue;
+            members.computeIfAbsent(p.team, no -> new ArrayList<>()).add(Map.of("playerId", p.userId,
+                    "displayName", p.displayName, "online", room.connections.containsKey(p.userId)));
+        }
+        List<Map<String, Object>> teams = new ArrayList<>();
+        members.forEach((no, list) -> teams.add(Map.of("no", no, "members", list)));
+        return teams;
+    }
+
+    static Map<String, Object> settings(Room room) {
+        return Map.of("mode", room.mode, "groupSize", room.groupSize, "minutes", room.durationMinutes,
+                "options", room.options);
     }
 
     static List<Map<String, Object>> top(Room room, int n) {
@@ -68,7 +118,7 @@ final class GameViews {
             row.put("coins", p.coins);
             row.put("total", p.total());
             row.put("rank", i + 1);
-            row.put("firewall", p.firewall);
+                row.put("team", p.team);
             top.add(row);
         }
         return top;
@@ -85,6 +135,8 @@ final class GameViews {
         row.put("correctCount", p.correct);
         row.put("answeredCount", p.answered);
         row.put("longestStreak", p.longestStreak);
+        row.put("score", p.score);
+        row.put("team", p.team);
         return row;
     }
 
@@ -126,12 +178,8 @@ final class GameViews {
             per.add(row);
         }
         per.sort(Comparator.comparingInt((Map<String, Object> r) -> (int) r.get("wrongPlayers")).reversed());
-        int firewallOn = 0;
         int progress = 0;
-        for (Player p : room.players.values()) {
-            if (p.firewall) firewallOn++;
-            progress += p.correct;
-        }
+        for (Player p : room.players.values()) progress += p.correct;
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("answeredTotal", answered);
         stats.put("accuracy", answered == 0 ? 0.0 : (double) (answered - wrong) / answered);
@@ -140,8 +188,7 @@ final class GameViews {
         stats.put("playerCount", room.players.size());
         stats.put("avgProgress", room.players.isEmpty() ? 0.0 : Math.round(progress * 10.0 / room.players.size()) / 10.0);
         stats.put("questionTotal", room.questions.size());
-        stats.put("firewallOn", firewallOn);
-        stats.put("hackWins", 0);
+        stats.put("hackWins", room.hacks);
         return stats;
     }
     static Map<String, Object> phase(Room room) {
@@ -149,6 +196,7 @@ final class GameViews {
         phase.put("phase", room.status.name());
         phase.put("endsAt", room.endsAt == 0 ? null : room.endsAt);
         phase.put("pausedRemainingMs", room.pausedRemainingMs);
+        phase.put("clockZero", room.clockZero);
         return phase;
     }
 
@@ -179,14 +227,25 @@ final class GameViews {
         message.put("index", Math.min(p.correct + 1, total));
         message.put("total", total);
         message.put("question", room.questions.get(p.current).payload);
+        if (p.round != null && p.round.open) message.put("round", round(p.round));
+        if (p.action != null) message.put("action", Map.of("kind", p.action.kind(), "target", p.action.target() == null ? "" : p.action.target()));
         return message;
     }
 
     static Map<String, Object> ended(Room room, Conn conn) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("final", room.finalRows);
+        if (conn.host()) data.put("stats", classStats(room, 0));
         Player p = room.players.get(conn.userId());
         if (p != null) data.put("me", finalMe(room, p));
+        return data;
+    }
+
+    /** The board as one connection sees it: a player also gets their own line, the host has none. */
+    static Map<String, Object> leaderboard(Room room, Player p, List<Map<String, Object>> top) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("top", top);
+        if (p != null) data.put("me", Map.of("rank", rank(room, p), "total", p.total()));
         return data;
     }
 
@@ -198,6 +257,11 @@ final class GameViews {
         state.put("serverNow", now);
         state.put("endsAt", room.endsAt == 0 ? null : room.endsAt);
         state.put("pausedRemainingMs", room.pausedRemainingMs);
+        state.put("clockZero", room.clockZero);
+        state.put("settings", settings(room));
+        state.put("teams", teams(room));
+        if (conn.host()) state.put("players", players(room));
+        if (p != null && p.round != null) state.put("round", round(p.round));
         state.put("me", p == null ? null : playerState(room, p));
         Screen screen = p != null ? p.screen : switch (room.status) {
             case LOBBY -> Screen.LOBBY;
@@ -206,19 +270,10 @@ final class GameViews {
             default -> Screen.QUESTION;
         };
         state.put("screen", screen.name());
-        if (p != null && screen == Screen.QUESTION && p.current >= 0) state.put("question", questionMessage(room, p));
-        if (p != null && (screen == Screen.EXPLAIN || screen == Screen.LOOT_PICK || screen == Screen.LOOT_RESULT)) {
-            state.put("lastResult", p.lastResult);
-        }
-        // Not in the contract table: lets a reconnect rebuild the loot screens.
-        if (p != null && screen == Screen.LOOT_PICK) state.put("loot", Map.of("slots", 3));
-        if (p != null && screen == Screen.LOOT_RESULT) {
-            List<Map<String, Object>> slots = new ArrayList<>();
-            p.slots.forEach(l -> slots.add(Map.of("kind", l.kind(), "coins", l.coins())));
-            state.put("loot", Map.of("pickedSlot", p.pickedSlot, "slots", slots));
-        }
+        if (p != null && (screen == Screen.QUESTION || screen == Screen.EXPLAIN) && p.current >= 0) state.put("question", questionMessage(room, p));
+        if (p != null && screen == Screen.EXPLAIN) state.put("lastResult", p.lastResult);
         if (room.rules.showLeaderboard() || conn.host()) {
-            state.put("leaderboard", Map.of("top", top(room, conn.host() ? HOST_TOP : STUDENT_TOP)));
+            state.put("leaderboard", leaderboard(room, p, top(room, conn.host() ? HOST_TOP : STUDENT_TOP)));
         }
         if (room.status == Status.LOBBY || room.status == Status.COUNTDOWN) state.put("lobby", lobby(room, conn.host()));
         if (room.status == Status.COUNTDOWN) state.put("countdownStartsAt", room.countdownEndsAt);

@@ -60,7 +60,7 @@ public class GameRoomService {
     static final int ROSTER_LIMIT = 500;
     /** The same rule as {@code loadQuestions}: what a room can actually play. */
     static final String PLAYABLE_SQL = """
-             qq.kind not in ('essay', 'likert_scale', 'judgement_matrix') and qq.grading_policy = 'auto'
+             qq.kind not in ('essay', 'likert_scale') and qq.grading_policy = 'auto'
              and qq.answer_key is not null and qq.answer_key::text <> '{}'
             """;
 
@@ -97,9 +97,8 @@ public class GameRoomService {
     // ---- create ---------------------------------------------------------------------------------------------
 
     public RoomSummary create(UserAccessContext access, CreateGameRoomRequest request) {
-        if (request == null || !GameModel.GAME_TYPE_HACK.equals(request.gameType())) {
-            throw new BadRequestException("gameType must be HACK");
-        }
+        GameDefinition game = request == null ? null : GameDefinition.of(request.gameType());
+        if (game == null) throw new BadRequestException("Unknown gameType");
         int minutes = request.durationMinutes() == null ? 0 : request.durationMinutes();
         if (minutes < 5 || minutes > 30) throw new BadRequestException("durationMinutes must be between 5 and 30");
         if (request.quizVersionId() == null || request.quizVersionId().isBlank()) {
@@ -119,6 +118,8 @@ public class GameRoomService {
         Room room = new Room();
         room.id = UUID.randomUUID().toString();
         room.tenantId = access.tenantId();
+        room.gameType = game.type();
+        if (game.options() != null) game.options().forEach((name, allowed) -> room.options.put(name, allowed.get(0)));
         room.quizId = version.getQuizId();
         room.quizVersionId = version.getId();
         room.questionSet = questionSet;
@@ -131,6 +132,7 @@ public class GameRoomService {
         room.rules = rules(request.rules());
         room.createdAt = System.currentTimeMillis();
         room.questions = loadQuestions(access.tenantId(), version);
+        room.questions.removeIf(q -> !game.plays(q.kind));
         if (room.questions.isEmpty()) throw new BadRequestException("The quiz has no playable questions");
         if (questionSet.equals("CLASS_WRONG")) {
             Set<String> wrong = new java.util.HashSet<>(jdbc.queryForList("""
@@ -148,7 +150,7 @@ public class GameRoomService {
         }
         for (Student s : students.findAudienceStudentsInClasses(access.tenantId(), List.of(classroom.getId()),
                 PageRequest.of(0, ROSTER_LIMIT))) {
-            room.roster.put(s.getAuthUserId(), s.getFullName() == null ? s.getStudentCode() : s.getFullName());
+            room.roster.put(s.getAuthUserId(), nameOf(s));
         }
         if (room.roster.isEmpty()) throw new BadRequestException("The class has no students with a login");
         manager.register(room);
@@ -244,7 +246,7 @@ public class GameRoomService {
             failures.incrementAndGet();
             throw new ResourceNotFoundException("Room code not found");
         }
-        if (!room.roster.containsKey(access.userId())) throw new ForbiddenException("You are not in this room's class");
+        if (!inClass(access, room)) throw new ForbiddenException("You are not in this room's class");
         if (room.status == Status.ENDING) throw new ConflictException("The game is ending");
         boolean started = room.status == Status.RUNNING || room.status == Status.PAUSED;
         if (started && !room.rules.allowLateJoin() && !room.players.containsKey(access.userId())) {
@@ -254,10 +256,28 @@ public class GameRoomService {
         return new JoinResponse(room.id);
     }
 
+    /** The class list was read when the room opened; a student added to the class or given a login since then is added now. */
+    private boolean inClass(UserAccessContext access, Room room) {
+        if (room.roster.containsKey(access.userId())) return true;
+        List<Student> added = students.findAudienceStudentsInClassesAmong(
+                access.tenantId(), List.of(room.classId), List.of(access.userId()));
+        if (added.isEmpty()) return false;
+        manager.locked(room, now -> {
+            room.roster.put(access.userId(), nameOf(added.get(0)));
+            room.lobbyDirty = true;
+            room.stateDirty = true;
+        });
+        return true;
+    }
+
+    private static String nameOf(Student student) {
+        return student.getFullName() == null ? student.getStudentCode() : student.getFullName();
+    }
+
     public RoomSummary get(UserAccessContext access, String roomId) {
         Room room = manager.get(roomId);
         if (room == null || !room.tenantId.equals(access.tenantId())) throw new ResourceNotFoundException("Room not found");
-        if (!room.hostUserId.equals(access.userId()) && !room.roster.containsKey(access.userId())) {
+        if (!room.hostUserId.equals(access.userId()) && !inClass(access, room)) {
             throw new ForbiddenException("You are not in this room");
         }
         return summary(room);
@@ -281,7 +301,7 @@ public class GameRoomService {
         for (var row : rows) {
             byId.computeIfAbsent(row.id(), id -> new RoomSummary(row.id(), row.gameType(), row.code(), row.status(),
                     row.classId(), classNames.get(row.classId()), row.quizId(), row.quizVersionId(), row.quizTitle(),
-                    row.questionSet(), row.durationMinutes(), parseRules(row.rulesJson()), row.playerCount(),
+                    row.questionSet(), row.durationMinutes(), parseRules(row.rulesJson()), row.mode(), row.playerCount(),
                     row.questionCount(), row.accuracy(), iso(row.createdAt()), iso(row.startedAt()),
                     iso(row.endedAt())));
         }
@@ -307,7 +327,7 @@ public class GameRoomService {
             wrong += s[1];
         }
         return new RoomSummary(room.id, room.gameType, room.code, room.status.name(), room.classId, room.className,
-                room.quizId, room.quizVersionId, room.quizTitle, room.questionSet, room.durationMinutes, room.rules,
+                room.quizId, room.quizVersionId, room.quizTitle, room.questionSet, room.durationMinutes, room.rules, room.mode,
                 room.players.size(), room.questions.size(), answered == 0 ? null : (double) (answered - wrong) / answered,
                 iso(room.createdAt), iso(room.startedAt), iso(room.endedAt));
     }

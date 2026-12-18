@@ -36,8 +36,9 @@ public class LmsGameController {
 
     @GetMapping("/sources")
     @LmsGamesHost
-    public ApiResponse<List<SourceItem>> sources(@RequestParam(required = false) String classId, HttpServletRequest request) {
-        return ok("Game sources", sources.sources(UserAccessContext.from(request), classId), request);
+    public ApiResponse<List<SourceItem>> sources(@RequestParam(required = false) String classId,
+                                                 @RequestParam(required = false) String gameType, HttpServletRequest request) {
+        return ok("Game sources", sources.sources(UserAccessContext.from(request), classId, gameType), request);
     }
 
     @PostMapping("/rooms")
