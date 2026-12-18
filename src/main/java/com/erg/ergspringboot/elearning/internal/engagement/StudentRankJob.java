@@ -130,7 +130,10 @@ public class StudentRankJob {
         }
     }
 
-    /** Appends every student of the tenant with a fact this season; the marker is set only when all of them succeeded. */
+    /**
+     * Appends every student of the tenant with a fact this season. The marker is set even when a few fail
+     * (they are logged; the sweep retries them on their next activity), so the full pass runs once.
+     */
     int replay(String tenantId, Season season, Instant now) {
         int done = 0;
         int failed = 0;
@@ -140,8 +143,7 @@ public class StudentRankJob {
                 if (recompute(tenantId, studentId, now)) done++;
                 else failed++;
             }
-            // Without the marker the next sweep replays the tenant again; the appends already made are skipped.
-            if (failed == 0) ranks.markReplayed(tenantId, REPLAY, season, done);
+            ranks.markReplayed(tenantId, REPLAY, season, done);
         }
         log.info("Rank replay for tenant {} season {}: {} student(s), {} failed", tenantId, season.key(), done, failed);
         return done;
@@ -161,7 +163,7 @@ public class StudentRankJob {
                     log.warn("Wallet sync failed for student {} of tenant {}: {}", studentId, tenantId, error.getMessage());
                 }
             }
-            if (failed == 0) ranks.markReplayed(tenantId, WALLET_REPLAY, season, done);
+            ranks.markReplayed(tenantId, WALLET_REPLAY, season, done);
         }
         log.info("Wallet replay for tenant {}: {} student(s), {} failed", tenantId, done, failed);
         return done;
@@ -184,7 +186,7 @@ public class StudentRankJob {
                     log.warn("Redo backfill failed for student {} of tenant {}: {}", studentId, tenantId, error.getMessage());
                 }
             }
-            if (failed == 0) ranks.markReplayed(tenantId, REDO_BACKFILL, season, students);
+            ranks.markReplayed(tenantId, REDO_BACKFILL, season, students);
         }
         log.info("Redo backfill for tenant {}: {} student(s) got {} XP, {} failed", tenantId, students, xp, failed);
         return students;

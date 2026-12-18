@@ -230,6 +230,14 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theReplayMarkerCommitsOnItsOwn() throws NoSuchMethodException {
+        // This class runs inside a test transaction, so it cannot see the rollback: the pool has auto-commit off and a marker
+        // written outside a transaction was dropped on prod, replaying every student every 15 minutes.
+        assertThat(StudentRankService.class.getMethod("markReplayed", String.class, String.class, Season.class, int.class)
+                .isAnnotationPresent(Transactional.class)).isTrue();
+    }
+
+    @Test
     void theSweepFindsMissedDeadlinesAndTheReplayIsIdempotent() {
         Season season = Season.at(Instant.now());
         assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b", "s-h");
