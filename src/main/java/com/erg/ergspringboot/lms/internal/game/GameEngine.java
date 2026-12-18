@@ -49,6 +49,8 @@ public final class GameEngine {
     /** Inside a round the client's feedback sets the pace. */
     private static final int ROUND_ANSWER_INTERVAL_MS = 300;
     private static final int MAX_FEED = 40;
+    /** How many players a hack command offers to pick from. */
+    static final int HACK_CHOICES = 5;
     private static final int MAX_RELAY_PER_SECOND = 20;
     static final int MIN_MINUTES = 5;
     static final int MAX_MINUTES = 30;
@@ -418,8 +420,12 @@ public final class GameEngine {
         List<Player> targets = "HACK_COMMAND".equals(picked.kind()) ? GameViews.hackTargets(room, player) : List.of();
         player.screen = Screen.LOOT_RESULT;
         player.hackResult = null;
-        // The game chooses whom a hack command goes for; the player only guesses the word.
-        if (!targets.isEmpty()) aim(player, targets.get(random.nextInt(targets.size())));
+        // One possible victim is hacked at once; with more the player picks one of the richest.
+        if (targets.size() == 1) aim(player, targets.get(0));
+        if (targets.size() > 1) {
+            player.hackChoices = targets.stream().limit(HACK_CHOICES).map(p -> p.userId).toList();
+            player.screen = Screen.HACK_TARGET;
+        }
         if ("VAULT".equals(picked.kind()) || "BIG_WALLET".equals(picked.kind())) {
             feed(room, now, player.displayName + " mở được +" + picked.coins() + " xu", "loot");
         }
@@ -430,6 +436,7 @@ public final class GameEngine {
         result.put("slots", slots);
         result.put("me", GameViews.playerState(room, player));
         if (player.screen == Screen.HACK_GUESS) result.put("hackGuess", GameViews.hackGuess(room, player));
+        if (player.screen == Screen.HACK_TARGET) result.put("hackTargets", GameViews.hackChoices(room, player));
         room.boardDirty = true;
         room.stateDirty = true;
         return result;
@@ -441,6 +448,17 @@ public final class GameEngine {
         if (room.status != Status.LOBBY && room.status != Status.COUNTDOWN) throw new GameException("BAD_STATE", "The game already started");
         player.password = word;
         room.stateDirty = true;
+    }
+
+    /** The player picks whom the hack command goes for; returns the guess to make. */
+    public Map<String, Object> hackAim(Room room, Player player, String targetId, long now) {
+        requireRunning(room, now);
+        if (player.screen != Screen.HACK_TARGET) throw new GameException("NOT_HACKING", "No hack command to aim");
+        Player target = room.players.get(targetId);
+        if (target == null || !player.hackChoices.contains(targetId)) throw new GameException("BAD_TARGET", "Not one of the choices");
+        aim(player, target);
+        room.stateDirty = true;
+        return GameViews.hackGuess(room, player);
     }
 
     /** Hides the victim's word among others and puts the player on the guess. */

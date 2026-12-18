@@ -306,6 +306,40 @@ class GameEngineTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void withSeveralVictimsThePlayerPicksOneOfTheRichest() {
+        Room room = room(5, "LESSON");
+        Player[] ab = hackers(room);
+        for (int i = 3; i <= 8; i++) room.roster.put("u" + i, "Hoc sinh " + i);
+        for (int i = 3; i <= 8; i++) engine.join(room, "u" + i, T0).password = "Robot";
+        for (int i = 3; i <= 8; i++) room.players.get("u" + i).coins = i * 10;
+        java.util.List<Map<String, Object>> choices = (java.util.List<Map<String, Object>>) engine.pick(room, ab[0], 0, now).get("hackTargets");
+        assertThat(ab[0].screen).isEqualTo(Screen.HACK_TARGET);
+        assertThat(choices).extracting(c -> c.get("playerId")).containsExactly("u2", "u8", "u7", "u6", "u5");
+        assertThatThrownBy(() -> engine.hackAim(room, ab[0], "u3", now)).as("not offered").isInstanceOf(GameException.class);
+        assertThat(engine.next(room, ab[0], now)).as("a hack command cannot be skipped").isFalse();
+        Map<String, Object> guess = engine.hackAim(room, ab[0], "u8", now);
+        assertThat(guess).containsEntry("targetId", "u8");
+        assertThat(ab[0].screen).isEqualTo(Screen.HACK_GUESS);
+    }
+
+    @Test
+    void groupsNeverHackTheirOwnAndAddUpTheirScores() {
+        Room room = room(5, "LESSON");
+        Player[] ab = hackers(room);
+        room.roster.put("u3", "Chi");
+        Player c = engine.join(room, "u3", T0);
+        c.password = "Robot";
+        c.coins = 5;
+        ab[0].team = 1;
+        ab[1].team = 1;
+        c.team = 2;
+        room.groupSize = 4;
+        assertThat(GameViews.hackTargets(room, ab[0])).containsExactly(c);
+        assertThat(GameViews.teamTotals(room)).containsExactly(Map.of("no", 1, "total", ab[0].total() + ab[1].total()), Map.of("no", 2, "total", c.total()));
+    }
+
+    @Test
     void doublingPaysWhatThePlayerHasAndEveryoneGetsAPassword() {
         Room room = room(5, "LESSON");
         Player[] ab = hackers(room);

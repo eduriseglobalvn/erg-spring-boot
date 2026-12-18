@@ -65,12 +65,23 @@ final class GameViews {
         return state;
     }
 
-    /** Whom a hack command may go for: the others who have coins; while nobody has any, any other player, so a small room still sees hacks. */
+    /** Whom a hack command may go for, richest first: the others outside the player's group who have coins; while nobody has any, any of them, so a small room still sees hacks. */
     static List<Player> hackTargets(Room room, Player hacker) {
         List<Player> others = new ArrayList<>();
-        for (Player p : ranking(room)) if (p != hacker && p.password != null) others.add(p);
+        for (Player p : ranking(room)) {
+            if (p != hacker && p.password != null && (hacker.team == 0 || p.team != hacker.team)) others.add(p);
+        }
         List<Player> rich = others.stream().filter(p -> p.coins > 0).toList();
         return rich.isEmpty() ? others : rich;
+    }
+
+    static List<Map<String, Object>> hackChoices(Room room, Player p) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (String id : p.hackChoices) {
+            Player t = room.players.get(id);
+            if (t != null) rows.add(Map.of("playerId", id, "displayName", t.displayName, "coins", t.coins));
+        }
+        return rows;
     }
 
     static Map<String, Object> hackGuess(Room room, Player p) {
@@ -267,7 +278,18 @@ final class GameViews {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("top", top);
         if (p != null) data.put("me", Map.of("rank", rank(room, p), "total", p.total()));
+        if (room.groupSize > 0) data.put("teams", teamTotals(room));
         return data;
+    }
+
+    /** Groups by summed score, best first. */
+    static List<Map<String, Object>> teamTotals(Room room) {
+        Map<Integer, Integer> sums = new TreeMap<>();
+        for (Player p : room.players.values()) if (p.team > 0) sums.merge(p.team, p.total(), Integer::sum);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        sums.forEach((no, total) -> rows.add(Map.of("no", no, "total", total)));
+        rows.sort((x, y) -> Integer.compare((int) y.get("total"), (int) x.get("total")));
+        return rows;
     }
 
     /** Full snapshot for a socket: what {@code resume} and a fresh connection receive. */
@@ -304,6 +326,7 @@ final class GameViews {
             if (p.hackResult != null) state.put("hackResult", p.hackResult);
         }
         if (p != null && screen == Screen.HACK_GUESS) state.put("hackGuess", hackGuess(room, p));
+        if (p != null && screen == Screen.HACK_TARGET) state.put("hackTargets", hackChoices(room, p));
         if (p != null) state.put("passwords", GameBalance.PASSWORDS);
         if (room.rules.showLeaderboard() || conn.host()) {
             state.put("leaderboard", leaderboard(room, p, top(room, conn.host() ? HOST_TOP : STUDENT_TOP)));

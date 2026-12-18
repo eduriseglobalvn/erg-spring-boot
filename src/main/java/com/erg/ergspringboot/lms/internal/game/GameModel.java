@@ -20,7 +20,7 @@ public final class GameModel {
 
     public enum Status { LOBBY, COUNTDOWN, RUNNING, PAUSED, ENDING, ENDED, CANCELLED }
 
-    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, LOOT_PICK, LOOT_RESULT, HACK_GUESS, DONE_WAITING, PLAYING, ENDED }
+    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, LOOT_PICK, LOOT_RESULT, HACK_TARGET, HACK_GUESS, DONE_WAITING, PLAYING, ENDED }
 
     public record Rules(boolean allowHack, boolean emergencyPatch, boolean showLeaderboard, boolean showSolution,
                         boolean allowLateJoin, String questionOrder) { }
@@ -80,6 +80,8 @@ public final class GameModel {
         /** The word others must guess to take coins from this player. */
         public String password;
         public String hackTarget;
+        /** Whom the player may pick for a hack command, richest first. */
+        public List<String> hackChoices = new ArrayList<>();
         public List<String> guessOptions = new ArrayList<>();
         /** Result of the last guess, so a reconnect can show it again. */
         public Map<String, Object> hackResult;

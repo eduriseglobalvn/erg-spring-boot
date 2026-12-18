@@ -207,6 +207,8 @@ public class GameRoomManager {
                 engine.password(room, player(room, conn), data.path("word").asString(""));
                 send(room, conn, "room.state", GameViews.state(room, conn, now));
             }
+            case "hack.aim" -> send(room, conn, "hack.aimed",
+                    engine.hackAim(room, player(room, conn), data.path("playerId").asString(""), now));
             case "hack.guess" -> {
                 Map<String, Object> result = engine.hackGuess(room, player(room, conn), data.path("option").asInt(-1), now);
                 send(room, conn, "hack.result", result);
@@ -352,8 +354,10 @@ public class GameRoomManager {
         }
         if (!room.feed.isEmpty() && now - room.lastFeedAt >= 1000) {
             room.lastFeedAt = now;
-            List<FeedItem> batch = new ArrayList<>(room.feed.subList(0, Math.min(2, room.feed.size())));
-            room.feed.subList(0, batch.size()).clear();
+            // A busy class: the newest item and a count, so the feed never runs behind.
+            List<FeedItem> batch = room.feed.size() <= 2 ? new ArrayList<>(room.feed)
+                    : List.of(room.feed.getLast(), new FeedItem(now, "+" + (room.feed.size() - 1) + " tin khác", "info"));
+            room.feed.clear();
             List<Map<String, Object>> items = new ArrayList<>();
             for (FeedItem item : batch) items.add(Map.of("at", item.at(), "text", item.text(), "tone", item.tone()));
             broadcast(room, "feed", Map.of("items", items));
