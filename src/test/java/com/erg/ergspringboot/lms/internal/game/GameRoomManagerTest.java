@@ -242,6 +242,36 @@ class GameRoomManagerTest {
     }
 
     @Test
+    void aHackCommandGoesOverTheSocketAndTheVictimIsTold() throws Exception {
+        manager.clock = () -> now;
+        Room room = room();
+        room.roster.put("s2", "Binh");
+        Wire host = join(room, "teacher");
+        Wire s1 = join(room, "s1");
+        Wire s2 = join(room, "s2");
+        send(room, s2, "{\"type\":\"password\",\"data\":{\"word\":\"Robot\"}}");
+        assertThat(s2.last("room.state").path("me").path("password").asString("")).isEqualTo("Robot");
+        start(room, host);
+        now += 1_100;
+        send(room, s1, answer("q0", "a"));
+        room.players.get("s2").coins = 400;
+        room.players.get("s1").slots.set(0, new GameModel.Loot("HACK_COMMAND", 0));
+        send(room, s1, "{\"type\":\"loot.pick\",\"data\":{\"slot\":0}}");
+        JsonNode guess = s1.last("loot.result").path("hackGuess");
+        assertThat(guess.path("targetName").asString("")).isEqualTo("Binh");
+        int right = -1;
+        for (int i = 0; i < guess.path("options").size(); i++) if (guess.path("options").get(i).asString("").equals("Robot")) right = i;
+        assertThat(right).isNotNegative();
+        send(room, s1, "{\"type\":\"hack.guess\",\"data\":{\"option\":" + right + "}}");
+        assertThat(s1.last("hack.result").path("amount").asInt()).isEqualTo(100);
+        assertThat(s1.last("hack.result").path("me").path("coins").asInt()).isEqualTo(100);
+        assertThat(s2.last("hacked").path("by").asString("")).isEqualTo("An");
+        assertThat(s2.last("hacked").path("me").path("coins").asInt()).isEqualTo(300);
+        send(room, s1, "{\"type\":\"next\",\"data\":{}}");
+        assertThat(s1.last("question").path("question").path("id").asString("")).isEqualTo("q1");
+    }
+
+    @Test
     void classStatsCountPlayersAndSortByWrongPlayers() throws Exception {
         manager.clock = () -> now;
         Room room = room();

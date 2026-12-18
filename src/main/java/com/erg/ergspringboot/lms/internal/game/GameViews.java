@@ -65,11 +65,12 @@ final class GameViews {
         return state;
     }
 
-    /** Whom a hack command may be used on: everybody else who has coins, richest first. */
+    /** Whom a hack command may go for: the others who have coins; while nobody has any, any other player, so a small room still sees hacks. */
     static List<Player> hackTargets(Room room, Player hacker) {
-        List<Player> list = new ArrayList<>();
-        for (Player p : ranking(room)) if (p != hacker && p.coins > 0 && p.password != null) list.add(p);
-        return list;
+        List<Player> others = new ArrayList<>();
+        for (Player p : ranking(room)) if (p != hacker && p.password != null) others.add(p);
+        List<Player> rich = others.stream().filter(p -> p.coins > 0).toList();
+        return rich.isEmpty() ? others : rich;
     }
 
     static Map<String, Object> hackGuess(Room room, Player p) {
