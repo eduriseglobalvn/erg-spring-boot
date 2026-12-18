@@ -19,7 +19,7 @@
         "erg"
       ],
       "title": "ERG",
-      "asDropdown": false,
+      "asDropdown": true,
       "includeVars": false,
       "keepTime": true
     }
