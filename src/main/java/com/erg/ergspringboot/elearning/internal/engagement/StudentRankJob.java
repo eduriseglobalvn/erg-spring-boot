@@ -130,7 +130,10 @@ public class StudentRankJob {
         }
     }
 
-    /** Appends every student of the tenant with a fact this season; the marker is set even when a few fail (they are logged; the sweep retries them on their next activity), so the full pass runs once. */
+    /**
+     * Appends every student of the tenant with a fact this season. The marker is set even when a few fail
+     * (they are logged; the sweep retries them on their next activity), so the full pass runs once.
+     */
     int replay(String tenantId, Season season, Instant now) {
         int done = 0;
         int failed = 0;
