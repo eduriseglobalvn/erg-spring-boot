@@ -157,14 +157,14 @@ public class GameRoomService {
         return summary(room);
     }
 
-    /** Batch 1 has no hack, so {@code allowHack} is forced off whatever the caller sent. */
+    /** Hacking is on unless the host turned it off. */
     private static Rules rules(RulesRequest in) {
         RulesRequest r = in == null ? new RulesRequest(null, null, null, null, null, null) : in;
         String order = r.questionOrder() == null ? "RANDOM" : r.questionOrder();
         if (!Set.of("RANDOM", "LESSON", "WRONG_FIRST").contains(order)) {
             throw new BadRequestException("questionOrder must be RANDOM, LESSON or WRONG_FIRST");
         }
-        return new Rules(false, Boolean.TRUE.equals(r.emergencyPatch()), !Boolean.FALSE.equals(r.showLeaderboard()),
+        return new Rules(!Boolean.FALSE.equals(r.allowHack()), Boolean.TRUE.equals(r.emergencyPatch()), !Boolean.FALSE.equals(r.showLeaderboard()),
                 !Boolean.FALSE.equals(r.showSolution()), !Boolean.FALSE.equals(r.allowLateJoin()), order);
     }
 

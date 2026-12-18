@@ -89,7 +89,7 @@ class GameRoomHttpIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("LOBBY"))
                 .andExpect(jsonPath("$.data.gameType").value("HACK"))
                 .andExpect(jsonPath("$.data.questionCount").value(2))
-                .andExpect(jsonPath("$.data.rules.allowHack").value(false))
+                .andExpect(jsonPath("$.data.rules.allowHack").value(true))
                 .andExpect(jsonPath("$.data.code", matchesPattern("\\d{4}")))
                 .andReturn().getResponse().getContentAsString();
         String code = body.replaceAll(".*\"code\":\"(\\d{4})\".*", "$1");

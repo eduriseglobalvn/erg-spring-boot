@@ -2,5 +2,5 @@
   "type": "HACK",
   "questionKinds": ["single_choice", "true_false", "multiple_response", "short_answer", "numeric", "sequence", "matching",
     "fill_blank", "select_from_lists", "drag_words", "drag_drop", "hotspot"],
-  "modes": { "SOLO": {}, "PAIR": { "sizes": [2] }, "TEAM": { "sizes": [5, 4, 3] } }
+  "modes": { "SOLO": {}, "TEAM": { "sizes": [5, 4, 6] } }
 }
