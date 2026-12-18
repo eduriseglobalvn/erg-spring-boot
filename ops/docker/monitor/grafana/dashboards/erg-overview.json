@@ -19,7 +19,7 @@
         "erg"
       ],
       "title": "ERG",
-      "asDropdown": false,
+      "asDropdown": true,
       "includeVars": false,
       "keepTime": true
     }
@@ -655,7 +655,7 @@
             "type": "prometheus",
             "uid": "Prometheus"
           },
-          "expr": "100 * sum(rate(http_server_requests_seconds_count{job=\"erg-backend\",status=~\"5..\"}[5m])) / sum(rate(http_server_requests_seconds_count{job=\"erg-backend\"}[5m]))",
+          "expr": "100 * (sum(rate(http_server_requests_seconds_count{job=\"erg-backend\",status=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_requests_seconds_count{job=\"erg-backend\"}[5m]))",
           "legendFormat": "",
           "refId": "A",
           "instant": true

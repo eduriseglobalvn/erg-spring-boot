@@ -60,6 +60,7 @@ Mỗi dashboard có thanh liên kết «ERG» ở đầu trang để nhảy sang
 | **ERG · Tổng quan** (trang chủ) | Có gì đang hỏng? Người dùng đang thấy gì? Máy còn bao nhiêu sức? | mọi exporter, nginx access log |
 | **ERG · API chi tiết** | Endpoint nào chậm, endpoint nào lỗi | `http_server_requests`, log backend |
 | **ERG · Backend** | WebSocket, JVM, pool kết nối, cache, GraphQL, job nền, hàng đợi | actuator của backend |
+| **ERG · Khi học sinh làm bài** | Trong giờ kiểm tra: bắt đầu/lưu/nộp bài có trơn không, nghẽn ở đâu | endpoint `/api/v1/lms/attempts`, pool DB, MongoDB, WebSocket |
 | **ERG · Dữ liệu** | PostgreSQL, Redis, MongoDB | postgres/redis exporter, driver trong backend |
 | **ERG · Sức chứa** | Khi nào cần nâng cấp server | node-exporter, cAdvisor, smartctl, blackbox |
 | **ERG · Giờ cao điểm** | Giờ nào, ngày nào được dùng nhiều nhất | `http_server_requests`, đăng nhập |
