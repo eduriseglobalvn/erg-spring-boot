@@ -328,7 +328,8 @@ public class StudentRankService {
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
         List<Event> owed = new ArrayList<>();
         jdbc.query(REDOS, factParams(tenantId, studentId, from, to)
-                .addValue("redoDailyStart", OffsetDateTime.ofInstant(REDO_BACKFILL_FROM, LeaderboardXp.ZONE)), rs -> {
+                .addValue("redoDailyStart", OffsetDateTime.ofInstant(REDO_BACKFILL_FROM, LeaderboardXp.ZONE))
+                .addValue("rulesStart", OffsetDateTime.ofInstant(REDO_BACKFILL_FROM, LeaderboardXp.ZONE)), rs -> {
             Event event = event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better"));
             if (event.better() && !paid.contains(event.attemptId()) && !event.at().isBefore(REDO_BACKFILL_FROM)
                     && event.at().isBefore(RankEngine.REDO_DAILY_START) && !RankSeasons.paused(pauses, event.at())) {
