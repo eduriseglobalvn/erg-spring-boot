@@ -1,0 +1,44 @@
+name: Báo lỗi
+description: Lỗi trên LMS (giao diện hoặc máy chủ)
+labels: ["type:bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Repo công khai: KHÔNG ghi tên/ID học sinh, mật khẩu, tên trường kèm lớp, link sheet nội bộ. Chỉ ghi mã BUG-xxx.
+  - type: input
+    id: ref
+    attributes:
+      label: Mã nội bộ
+      placeholder: BUG-xxx
+  - type: textarea
+    id: what
+    attributes:
+      label: Hiện tượng
+      description: Thấy gì, mong đợi gì
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      placeholder: |
+        1. Đăng nhập vai ...
+        2. Vào ...
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Mức độ
+      options:
+        - P1 - Cao (chặn học sinh/giáo viên)
+        - P2 - Trung bình
+        - P3 - Thấp
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Tiêu chí hoàn thành
+      placeholder: "- [ ] ..."
