@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface NotificationDeviceRegistrationRepository extends JpaRepository<NotificationDeviceRegistrationEntity, String> {
 
@@ -49,6 +50,8 @@ public interface NotificationDeviceRegistrationRepository extends JpaRepository<
             """)
     int revokeOwnDevice(String tenantId, String userId, String id, OffsetDateTime revokedAt);
 
+    // Called from the scheduler through this::, which skips the service proxy and its transaction.
+    @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update NotificationDeviceRegistrationEntity device
