@@ -55,7 +55,9 @@ public class AttemptActivityStore {
 
     /** Applies {@code change} to the attempt's activity and saves it; empty when the write failed (never throws). */
     public Optional<AttemptActivity> record(Attempt attempt, Consumer<AttemptActivity> change) {
-        if (attempt == null || attempt.getId() == null || attempt.getTenantId() == null) return Optional.empty();
+        // Self-study attempts have no assignment: no teacher screen reads them and the column is not null.
+        if (attempt == null || attempt.getId() == null || attempt.getTenantId() == null
+                || attempt.getAssignmentId() == null) return Optional.empty();
         try (TenantContext.Scope ignored = TenantContext.scope(
                 TenantContext.of(attempt.getTenantId(), attempt.getStudentId(), "lms"))) {
             return Optional.ofNullable(transaction.execute(status -> {
