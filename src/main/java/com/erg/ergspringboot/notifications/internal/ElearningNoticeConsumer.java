@@ -26,7 +26,7 @@ public class ElearningNoticeConsumer {
             commands.enqueue(new NotificationCommand(notice.tenantId(), notice.actorId(), notice.eventId(), notice.eventType(),
                     notice.sourceType(), notice.sourceId(), notice.title(), notice.preview(), notice.actionUrl(), "normal",
                     // Events stored before the field existed have no portal.
-                    notice.portal() == null ? "elearning" : notice.portal(), notice.recipientUserIds(), null, Map.of("sourceId", notice.sourceId())));
+                    notice.portal() == null ? "elearning" : notice.portal(), notice.recipientUserIds(), null, Map.of()));
         }
     }
 }
