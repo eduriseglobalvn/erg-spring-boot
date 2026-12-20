@@ -1,0 +1,29 @@
+name: Đề xuất tính năng
+description: Tính năng mới hoặc thay đổi luật
+labels: ["type:feature", "status:needs-decision"]
+body:
+  - type: markdown
+    attributes:
+      value: Repo công khai, không ghi dữ liệu cá nhân. Chỉ ghi mã BUG-xxx nếu có.
+  - type: input
+    id: ref
+    attributes:
+      label: Mã nội bộ
+      placeholder: BUG-xxx
+  - type: textarea
+    id: why
+    attributes:
+      label: Bối cảnh / vì sao cần
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Cần chốt / mong muốn
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Tiêu chí hoàn thành
+      placeholder: "- [ ] ..."
