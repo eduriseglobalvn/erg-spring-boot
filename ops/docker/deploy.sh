@@ -49,6 +49,15 @@ notify() {
   [ -n "$token" ] && [ -n "$chat" ] || return 0
   curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=[$LABEL] $1" \
     <<<"url = \"https://api.telegram.org/bot$token/sendMessage\"" || true
+  zalo_send "$(envval ZALO_BOT_TOKEN)" "$(envval ZALO_CHAT_ID)" "[$LABEL] $1"
+}
+# Same notice to the Zalo group while both channels run side by side. JSON body, escaped by hand (no jq on the host).
+zalo_send() {
+  [ -n "$1" ] && [ -n "$2" ] || return 0
+  local s=${3//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}
+  curl -fsS -m 15 -o /dev/null -K - -H 'Content-Type: application/json' \
+    --data-raw "{\"chat_id\":\"$2\",\"text\":\"$s\"}" \
+    <<<"url = \"https://bot-api.zaloplatforms.com/bot$1/sendMessage\"" || true
 }
 on_error() {
   [ "$BASHPID" = "$$" ] || return 0 # a failure inside $(...) is reported once, by the main shell

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -33,6 +34,24 @@ type Config struct {
 	ProbePublicURL string   // the same through the public name and the tunnel; "off" disables it
 	Required       []string // compose services that must exist even if the bot never saw them
 	CheckURLs      []string // extra addresses /check tries besides the two probe URLs
+
+	// Zalo runs beside Telegram: the same notifications go to both, and the same commands work in both.
+	ZaloToken   string          // empty disables Zalo
+	ZaloChatID  string          // group or user that receives notifications
+	ZaloAPI     string
+	ZaloAllowed map[string]bool // Zalo user ids allowed to give commands
+
+	// GitHub: org webhook in, task commands out.
+	GitHubListen      string // address of the webhook listener; empty disables it
+	GitHubSecret      string
+	GitHubToken       string // fine-grained PAT: Issues read/write on the repos, Projects read/write on the org
+	GitHubAPI         string
+	GitHubOrg         string
+	GitHubProject     int      // Project (v2) number in the org
+	GitHubRepos       []string // repos the bot reports and assigns in; the first is the default
+	GitHubUsers       map[string]string
+	GitHubNewStatus   string // Status a new task gets
+	GitHubStatusField string
 }
 
 func offIsEmpty(v string) string {
@@ -105,5 +124,48 @@ func LoadConfig() (Config, error) {
 	if c.ReportHour, err = strconv.Atoi(env("BOT_REPORT_HOUR", "8")); err != nil || c.ReportHour < -1 || c.ReportHour > 23 {
 		return c, fmt.Errorf("BOT_REPORT_HOUR must be 0-23, or -1 to disable")
 	}
-	return c, nil
+	return c, loadZaloGitHub(&c)
+}
+
+func splitList(v string) []string { return strings.Fields(strings.ReplaceAll(v, ",", " ")) }
+
+func loadZaloGitHub(c *Config) error {
+	c.ZaloToken = env("BOT_ZALO_TOKEN", "")
+	c.ZaloChatID = env("BOT_ZALO_CHAT_ID", "")
+	c.ZaloAPI = env("BOT_ZALO_API_URL", "https://bot-api.zaloplatforms.com")
+	c.ZaloAllowed = map[string]bool{}
+	for _, id := range splitList(env("BOT_ZALO_ALLOWED_USER_IDS", "")) {
+		c.ZaloAllowed[id] = true
+	}
+
+	c.GitHubListen = offIsEmpty(env("BOT_GITHUB_LISTEN", "127.0.0.1:8790"))
+	c.GitHubSecret = env("BOT_GITHUB_WEBHOOK_SECRET", "")
+	c.GitHubToken = env("BOT_GITHUB_TOKEN", "")
+	c.GitHubAPI = env("BOT_GITHUB_API_URL", "https://api.github.com")
+	c.GitHubOrg = env("BOT_GITHUB_ORG", "eduriseglobalvn")
+	c.GitHubRepos = splitList(env("BOT_GITHUB_REPOS", "erg-system,erg-spring-boot"))
+	c.GitHubNewStatus = env("BOT_GITHUB_NEW_STATUS", "Todo")
+	c.GitHubStatusField = env("BOT_GITHUB_STATUS_FIELD", "Status")
+	c.GitHubUsers = map[string]string{}
+	for _, pair := range splitList(env("BOT_GITHUB_USERS", "")) {
+		name, login, ok := strings.Cut(pair, "=")
+		if !ok || name == "" || login == "" {
+			return fmt.Errorf("BOT_GITHUB_USERS: %q is not ten=login", pair)
+		}
+		c.GitHubUsers[strings.ToLower(name)] = strings.TrimPrefix(login, "@")
+	}
+	if n := env("BOT_GITHUB_PROJECT_NUMBER", "0"); n != "" {
+		p, err := strconv.Atoi(n)
+		if err != nil || p < 0 {
+			return fmt.Errorf("BOT_GITHUB_PROJECT_NUMBER: %q is not a number", n)
+		}
+		c.GitHubProject = p
+	}
+	if len(c.GitHubRepos) == 0 {
+		return fmt.Errorf("BOT_GITHUB_REPOS is empty")
+	}
+	if c.ZaloToken != "" && len(c.ZaloAllowed) == 0 {
+		log.Printf("Zalo: BOT_ZALO_ALLOWED_USER_IDS trống, chỉ lệnh /id dùng được")
+	}
+	return nil
 }
