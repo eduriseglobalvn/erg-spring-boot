@@ -1,5 +1,7 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import static com.erg.ergspringboot.elearning.internal.engagement.RankModuleBudget.tag;
+
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Change;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Event;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Move;
@@ -207,9 +209,11 @@ public class StudentRankService {
     private final NamedParameterJdbcTemplate jdbc;
     private final StudentPetService pets;
     private final RankSeasons seasons;
+    private final RankModuleBudget budget;
 
     public StudentRankService(JdbcTemplate jdbc, StudentPetService pets, RankSeasons seasons) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.budget = new RankModuleBudget(this.jdbc);
         this.seasons = seasons;
         this.pets = pets;
     }
@@ -471,53 +475,17 @@ public class StudentRankService {
         MapSqlParameterSource params = factParams(tenantId, studentId, season.countedFrom().toOffsetDateTime(), season.end().toOffsetDateTime());
         // The quiz and best-before ratio of each event, to price it by its topic (#269) once the quizzes are known.
         Map<Event, Object[]> topics = new java.util.IdentityHashMap<>();
-        List<Event> events = new ArrayList<>(jdbc.query(FACTS, params, (rs, n) -> topic(topics,
-                event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0)), rs.getString("quiz_id"), 0)));
-        events.addAll(jdbc.query(REDOS, params, (rs, n) -> topic(topics,
-                event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better")), rs.getString("quiz_id"), rs.getDouble("best_before"))));
-        events.addAll(jdbc.query(PRACTICES, params, (rs, n) -> topic(topics, practiceEvent(rs), rs.getString("quiz_id"), rs.getDouble("best_before"))));
-        Map<String, Integer> moduleQuestions = moduleQuestions(tenantId, topics.values().stream().map(t -> (String) t[0]).filter(java.util.Objects::nonNull).distinct().toList());
-        events.replaceAll(e -> {
-            Object[] t = topics.get(e);
-            if (t == null || "MISSED".equals(e.kind())) return e;
-            Integer module = t[0] == null ? null : moduleQuestions.get((String) t[0]);
-            return e.withTopic(RankEngine.topicXp(e.total(), module), (double) t[1]);
-        });
+        List<Event> events = new ArrayList<>(jdbc.query(FACTS, params, (rs, n) ->
+                tag(topics, rs, event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0)), 0)));
+        events.addAll(jdbc.query(REDOS, params, (rs, n) -> tag(topics, rs,
+                event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better")), rs.getDouble("best_before"))));
+        events.addAll(jdbc.query(PRACTICES, params, (rs, n) -> tag(topics, rs, practiceEvent(rs), rs.getDouble("best_before"))));
+        budget.price(tenantId, events, topics);
         // An admin pause (exam weeks): nothing in it counts, now or after it ends; a MISSED counts by its deadline, 15 minutes before.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
         events.removeIf(e -> RankSeasons.paused(pauses, e.at())
                 || "MISSED".equals(e.kind()) && RankSeasons.paused(pauses, e.at().minus(java.time.Duration.ofMinutes(15))));
         return events;
-    }
-
-    private static Event topic(Map<Event, Object[]> topics, Event event, String quizId, double bestBefore) {
-        topics.put(event, new Object[] {quizId, bestBefore});
-        return event;
-    }
-
-    /**
-     * Questions of each quiz's Module (#269): the active-version questions of the Tu on bank quizzes of the same curriculum
-     * level whose topic is not hidden. A quiz with no level is left out.
-     * shortcut: does not drop bank quizzes reused by a testing assignment, as the Tu on list does; fine while those are rare.
-     */
-    private Map<String, Integer> moduleQuestions(String tenantId, List<String> quizIds) {
-        Map<String, Integer> result = new java.util.HashMap<>();
-        if (quizIds.isEmpty()) return result;
-        jdbc.query("""
-                select q.id, m.questions
-                from lms_quizzes q
-                join (select b.level_id, count(vq.id) as questions
-                      from lms_quizzes b
-                      join curriculum_topics t on t.tenant_id = b.tenant_id and t.id = b.category_id and not t.self_practice_hidden
-                      join quiz_versions v on v.tenant_id = b.tenant_id and v.quiz_id = b.id and v.is_active
-                      left join quiz_version_questions vq on vq.quiz_version_id = v.id
-                      where b.tenant_id = :t and b.deleted_at is null and coalesce(b.kind, 'train') <> 'test'
-                        and (b.portal is null or b.portal <> 'teacher') and not b.off_curriculum and b.level_id is not null
-                      group by b.level_id) m on m.level_id = q.level_id
-                where q.tenant_id = :t and q.id in (:ids)
-                """, new MapSqlParameterSource("t", tenantId).addValue("ids", quizIds),
-                rs -> { result.put(rs.getString(1), rs.getInt(2)); });
-        return result;
     }
 
     private static Event practiceEvent(ResultSet rs) throws SQLException {
