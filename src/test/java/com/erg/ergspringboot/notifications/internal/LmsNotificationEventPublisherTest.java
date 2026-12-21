@@ -176,12 +176,16 @@ class LmsNotificationEventPublisherTest {
     @Test
     void supportNeededLowScore_enqueuesCommandWithCorrectArgs() {
         publisher.supportNeededLowScore("evt-1", TENANT_ID, ASSIGNMENT_ID, ASSIGNMENT_TITLE, ATTEMPT_ID,
-                STUDENT_ID, STUDENT_USER_ID, STUDENT_NAME, 30.0, 100.0, List.of("teacher-1"));
+                STUDENT_ID, STUDENT, 30.0, 100.0, List.of("teacher-1"));
         verify(notificationCommandService).enqueue(commandCaptor.capture());
         NotificationCommand cmd = commandCaptor.getValue();
         assertThat(cmd.eventType()).isEqualTo("SUPPORT_NEEDED_LOW_SCORE");
         assertThat(cmd.priority()).isEqualTo("high");
         assertThat(cmd.createdBy()).isEqualTo(STUDENT_USER_ID);
         assertThat(cmd.data().get("score")).isEqualTo("30.0");
+        // a teacher runs many classes and schools: the notice names both
+        assertThat(cmd.title()).isEqualTo("Cần hỗ trợ: Nguyen Van A (lớp 3/1 – Trường TH X) - " + ASSIGNMENT_TITLE);
+        assertThat(cmd.bodyPreview()).startsWith("Học sinh Nguyen Van A (lớp 3/1 – Trường TH X) đạt điểm thấp");
+        assertThat(cmd.data()).containsEntry("className", "3/1").containsEntry("schoolName", "Trường TH X");
     }
 }

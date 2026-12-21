@@ -62,7 +62,7 @@ class LmsLearningEventConsumerTest {
                 student("user-9"), List.of("teacher-1"), false);
         // one key per student per assignment, so a redo below the pass mark is not announced again
         verify(publisher).supportNeededLowScore("low-score:asg-1:stu-1", "erg", "asg-1", "Bai 1",
-                "att-1", "stu-1", "user-9", "An", 3.0, 10.0, List.of("teacher-1"));
+                "att-1", "stu-1", student("user-9"), 3.0, 10.0, List.of("teacher-1"));
     }
 
     @Test
@@ -73,7 +73,7 @@ class LmsLearningEventConsumerTest {
         consumer.on(submitted("needs_review", false));
 
         verify(publisher, never()).supportNeededLowScore(anyString(), anyString(), anyString(), anyString(),
-                anyString(), anyString(), anyString(), anyString(), anyDouble(), anyDouble(), any());
+                anyString(), anyString(), any(), anyDouble(), anyDouble(), any());
     }
 
     @Test
@@ -122,7 +122,7 @@ class LmsLearningEventConsumerTest {
         verify(publisher).attemptSubmitted("attempt-submitted:att-1", "erg", "asg-1", "Bai 1", "att-1", "stu-1",
                 student("user-9"), managers, false);
         verify(publisher).supportNeededLowScore("low-score:asg-1:stu-1", "erg", "asg-1", "Bai 1",
-                "att-1", "stu-1", "user-9", "An", 3.0, 10.0, managers);
+                "att-1", "stu-1", student("user-9"), 3.0, 10.0, managers);
     }
 
     @Test

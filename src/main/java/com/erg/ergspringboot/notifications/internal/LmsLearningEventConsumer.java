@@ -57,9 +57,6 @@ public class LmsLearningEventConsumer {
                 return;
             }
             List<String> teachers = List.copyOf(recipients);
-            // created_by references users(id): the student's login account, never the lms_students id.
-            String studentUserId = student.userId();
-            String studentName = student.fullName();
             // The publisher sends an on-time hand-in only to a teacher who switched that on; a late one always.
             notifications.attemptSubmitted(event.eventId(), event.tenantId(), event.assignmentId(), audience.title(),
                     event.attemptId(), event.studentId(), student, teachers, event.late());
@@ -68,7 +65,7 @@ public class LmsLearningEventConsumer {
                 // Keyed per student per assignment, not per attempt: a practice redone five times below the
                 // pass mark tells the teacher once (the command service drops a repeated key).
                 notifications.supportNeededLowScore("low-score:" + event.assignmentId() + ":" + event.studentId(), event.tenantId(),
-                        event.assignmentId(), audience.title(), event.attemptId(), event.studentId(), studentUserId, studentName,
+                        event.assignmentId(), audience.title(), event.attemptId(), event.studentId(), student,
                         event.score(), event.maxScore(), teachers);
             }
         }

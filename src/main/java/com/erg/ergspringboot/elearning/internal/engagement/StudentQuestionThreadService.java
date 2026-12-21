@@ -297,10 +297,30 @@ public class StudentQuestionThreadService {
         String text = body.trim();
         boolean toStudent = type.equals("QUESTION_ANSWERED");
         String title = toStudent ? "Giáo viên đã trả lời câu hỏi của bạn"
-                : type.equals("QUESTION_ASKED") ? "Học sinh gửi câu hỏi cho bạn" : "Học sinh nhắn thêm về câu đã hỏi";
+                : "Học sinh" + studentLabel(actor.tenantId(), threadId)
+                        + (type.equals("QUESTION_ASKED") ? " gửi câu hỏi cho bạn" : " nhắn thêm về câu đã hỏi");
         events.publishEvent(new ElearningNotice("question-thread:" + IdGenerator.newId(), actor.tenantId(), type, "question_thread",
                 threadId, title, text.length() > 140 ? text.substring(0, 140) : text, actor.userId(), List.of(recipientUserId),
                 toStudent ? "elearning" : "lms", toStudent ? null : "/teacher/discussion?view=questions&thread=" + threadId));
+    }
+
+    /** " An (lớp 3/1 – Trường TH X)": a teacher runs many classes and schools, so name them; blank parts are left out. */
+    private String studentLabel(String tenantId, String threadId) {
+        return jdbc.query("""
+                select coalesce(su.full_name, '') student_name, coalesce(c.name, '') class_name, coalesce(u.name, '') school_name
+                from student_question_threads t
+                left join users su on su.id = t.student_user_id and su.tenant_id = t.tenant_id
+                left join academic_classes c on c.id = t.academic_class_id and c.tenant_id = t.tenant_id
+                left join education_units u on u.id = c.school_id and u.tenant_id = t.tenant_id
+                where t.tenant_id = ? and t.id = ?
+                """, rs -> {
+            if (!rs.next()) return "";
+            String name = rs.getString("student_name").trim();
+            List<String> where = new ArrayList<>();
+            if (!rs.getString("class_name").isBlank()) where.add("lớp " + rs.getString("class_name").trim());
+            if (!rs.getString("school_name").isBlank()) where.add(rs.getString("school_name").trim());
+            return (name.isEmpty() ? "" : " " + name) + (where.isEmpty() ? "" : " (" + String.join(" – ", where) + ")");
+        }, tenantId, threadId);
     }
 
     private static final String THREAD_SELECT = """

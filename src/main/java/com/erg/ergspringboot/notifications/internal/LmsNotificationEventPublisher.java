@@ -336,8 +336,7 @@ public class LmsNotificationEventPublisher {
      * @param assignmentTitle display title of the assignment
      * @param attemptId       identifier of the graded attempt
      * @param studentId       lms_students id of the student (kept in the payload)
-     * @param studentUserId   login account (users.id) of the student, recorded as created_by; may be null
-     * @param studentName     display name of the student
+     * @param student         who scored low: name, login account (recorded as created_by; may be null), class, school
      * @param score           numeric score achieved
      * @param maxScore        maximum possible score
      * @param recipientUserIds user IDs of teachers / support staff to notify
@@ -349,8 +348,7 @@ public class LmsNotificationEventPublisher {
             String assignmentTitle,
             String attemptId,
             String studentId,
-            String studentUserId,
-            String studentName,
+            Submitter student,
             double score,
             double maxScore,
             List<String> recipientUserIds
@@ -358,14 +356,25 @@ public class LmsNotificationEventPublisher {
         if (recipientUserIds == null || recipientUserIds.isEmpty()) {
             return;
         }
-        String title = "Cần hỗ trợ: " + safeLabel(studentName) + " - " + safeLabel(assignmentTitle);
-        String bodyPreview = "Học sinh " + safeLabel(studentName)
+        // A teacher runs many classes and schools: name the class and school, not only the student.
+        String who = safeLabel(student.fullName()) + classLabel(student);
+        String title = "Cần hỗ trợ: " + who + " - " + safeLabel(assignmentTitle);
+        String bodyPreview = "Học sinh " + who
                 + " đạt điểm thấp (" + formatScore(score) + "/" + formatScore(maxScore)
                 + ") cho bài tập \"" + safeLabel(assignmentTitle) + "\". Vui lòng xem xét hỗ trợ.";
+        Map<String, String> data = new HashMap<>(Map.of(
+                "assignmentId", assignmentId,
+                "attemptId", attemptId,
+                "studentId", studentId,
+                "score", String.valueOf(score),
+                "maxScore", String.valueOf(maxScore)));
+        if (student.classId() != null) data.put("classId", student.classId());
+        if (student.className() != null) data.put("className", student.className());
+        if (student.schoolName() != null) data.put("schoolName", student.schoolName());
 
         NotificationCommand command = new NotificationCommand(
                 tenantId,
-                studentUserId,
+                student.userId(),
                 idempotencyKey,
                 "SUPPORT_NEEDED_LOW_SCORE",
                 "attempt",
@@ -377,13 +386,7 @@ public class LmsNotificationEventPublisher {
                 "lms",
                 recipientUserIds,
                 null,                           // topicName
-                Map.of(
-                        "assignmentId", assignmentId,
-                        "attemptId", attemptId,
-                        "studentId", studentId,
-                        "score", String.valueOf(score),
-                        "maxScore", String.valueOf(maxScore)
-                )
+                data
         );
 
         notificationCommandService.enqueue(command);
