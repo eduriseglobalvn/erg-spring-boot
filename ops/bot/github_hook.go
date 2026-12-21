@@ -110,9 +110,9 @@ func parseEvent(kind string, body []byte, repos []string, statusField string) (*
 			if p.Assignee == nil {
 				return nil, nil
 			}
-			head, topic = "📌 <b>Giao việc</b> cho @"+esc(p.Assignee.Login), "GÁN ISSUE"
+			head, topic = "📌 <b>Giao việc</b> cho @" + esc(p.Assignee.Login), "GÁN ISSUE"
 			if p.Action == "unassigned" {
-				head, topic = "➖ <b>Bỏ giao</b> @"+esc(p.Assignee.Login), "BỎ GÁN ISSUE"
+				head, topic = "➖ <b>Bỏ giao</b> @" + esc(p.Assignee.Login), "BỎ GÁN ISSUE"
 			}
 		case "opened":
 			head, topic = "🆕 <b>Issue mới</b>", "ISSUE MỚI"
