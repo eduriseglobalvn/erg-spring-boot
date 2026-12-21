@@ -166,6 +166,10 @@ class StudentDiscussionPinFollowQuestionThreadIntegrationTest {
         assertThat(service.list(new Actor(tenantId, STRANGER_TEACHER, false), true, null)).isEmpty();
         assertThat(events).hasSize(1);
         assertNotice("QUESTION_ASKED", TEACHER_USER, "lms", "/teacher/discussion?view=questions&thread=" + thread.id());
+        // the teacher sees which class the asking student is in
+        String className = jdbc.queryForObject("select name from academic_classes where id = ?", String.class, classId);
+        assertThat(((ElearningNotice) events.getLast()).title()).startsWith("Học sinh").contains("lớp " + className)
+                .endsWith(" gửi câu hỏi cho bạn");
 
         QuestionThreadResponse answered = service.send(new Actor(tenantId, TEACHER_USER, false), thread.id(), "Em thử chuyển vế nhé", List.of());
         assertThat(answered.status()).isEqualTo("ANSWERED");
