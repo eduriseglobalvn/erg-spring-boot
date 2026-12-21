@@ -259,7 +259,7 @@ public final class StudentEngagementResponses {
     /** A class member's rank this season, with this week's XP, reasons and latest move (teacher view; hidden students included). */
     public record ClassRankStudentResponse(String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
                                            Integer gradeRank, int gradeSize, int weekXp, List<RankReasonCountResponse> weekReasons,
-                                           RankMoveResponse weekMove) {
+                                           RankMoveResponse weekMove, boolean inSeries, int seriesWins, int seriesLosses) {
     }
 
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {

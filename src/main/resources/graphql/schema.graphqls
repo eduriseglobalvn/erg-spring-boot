@@ -328,7 +328,7 @@ type SelfPracticeTopic { subjectId: String!, subjectName: String, levelId: Strin
 type AssignmentXpPreview { counts: Boolean!, accuracyXp: Int!, speedXp: Int!, speedMinAccuracyPct: Int!, timeLimitMinutes: Int, secondsPerQuestion: Int!, deadlineXp: Int!, dueAt: String, maxXp: Int!, "Percent of a first hand-in the next run earns" retryPct: Int!, "Percent the student's tier earns" tierPct: Int! }
 type RankReasonCount { reason: String!, count: Int!, delta: Int! }
 """weekXp, weekReasons: rank ledger since Monday; weekMove: the latest tier or division change this week"""
-type ClassRankStudent { studentId: String!, name: String, tierKey: String, division: Int, lp: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, weekXp: Int!, weekReasons: [RankReasonCount!]!, weekMove: RankMove }
+type ClassRankStudent { studentId: String!, name: String, tierKey: String, division: Int, lp: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, weekXp: Int!, weekReasons: [RankReasonCount!]!, weekMove: RankMove, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int! }
 
 """nextDivision: the next division of the same tier; nextTier: the entry division of the next tier. studentsToPass: grade ranks still to climb to get in."""
 type TierStep { tierKey: String!, division: Int, minXp: Int!, studentsToPass: Int! }
