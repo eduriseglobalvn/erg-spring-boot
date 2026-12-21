@@ -25,6 +25,13 @@ POSTGRES_USER="${POSTGRES_USER:-erg}"
 
 # Telegram notice; the token goes through curl's stdin config so it never shows in `ps`.
 notify() {
+  set -- "[THÔNG BÁO] [BACKUP] $1"
+  if [[ -n "${ZALO_BOT_TOKEN:-}" && -n "${ZALO_CHAT_ID:-}" ]]; then
+    local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}
+    curl -fsS -m 15 -o /dev/null -K - -H 'Content-Type: application/json' \
+      --data-raw "{\"chat_id\":\"$ZALO_CHAT_ID\",\"text\":\"$s\"}" \
+      <<<"url = \"https://bot-api.zaloplatforms.com/bot$ZALO_BOT_TOKEN/sendMessage\"" || true
+  fi
   [[ -n "${TELEGRAM_BOT_TOKEN:-}" && -n "${TELEGRAM_CHAT_ID:-}" ]] || return 0
   curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$TELEGRAM_CHAT_ID"     --data-urlencode "text=$1" <<<"url = \"https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage\"" || true
 }

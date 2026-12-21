@@ -38,6 +38,9 @@ type Bot struct {
 	totp   *TOTP
 	audit  *Audit
 	out    *outbox
+	zalo   *Zalo   // nil when Zalo is not configured
+	zout   *outbox // nil when there is no Zalo chat to notify
+	gh     *GH     // nil when there is no GitHub token
 
 	mu      sync.Mutex
 	pending map[int64]*Action
@@ -80,6 +83,10 @@ var commandHelp = [][2]string{
 	{"restart", "⚠️ Restart một service: /restart backend"},
 	{"rollback", "⚠️ Đưa backend về image trước"},
 	{"prune", "⚠️ Dọn image và build cache cũ"},
+	{"giao", "Giao issue cho dev, đưa lên Project: /giao 12 an [Doing]"},
+	{"taoviec", "Tạo issue mới và giao: /taoviec an [BUG][LMS] Tiêu đề"},
+	{"trangthai", "Đổi Status trên Project: /trangthai 12 Done"},
+	{"viec", "Việc đang mở của một dev: /viec an"},
 	{"cancel", "Huỷ thao tác đang chờ xác nhận"},
 	{"help", "Danh sách lệnh"},
 }
@@ -99,9 +106,19 @@ func NewBot(cfg Config) *Bot {
 		"ps":        b.cmdPs, "inside": b.cmdInside, "procs": b.cmdProcs, "ls": b.cmdLs, "cat": b.cmdCat, "env": b.cmdEnv,
 		"access": b.cmdAccess, "pg": b.cmdPg, "jvm": b.cmdJvm, "check": b.cmdCheck, "tunnel": b.cmdTunnel,
 		"host": b.cmdHost, "journal": b.cmdJournal, "logins": b.cmdLogins, "images": b.cmdImages, "audit": b.cmdAudit,
+		"giao": b.cmdAssign, "taoviec": b.cmdNewTask, "trangthai": b.cmdStatusSet, "viec": b.cmdTasks,
 	}
 	b.actions = map[string]func(context.Context, []string) (*Action, error){
 		"restart": b.actRestart, "backup": b.actBackup, "rollback": b.actRollback, "prune": b.actPrune,
+	}
+	if cfg.ZaloToken != "" {
+		b.zalo = NewZalo(cfg.ZaloToken, cfg.ZaloAPI)
+		if cfg.ZaloChatID != "" {
+			b.zout = newOutbox()
+		}
+	}
+	if cfg.GitHubToken != "" {
+		b.gh = NewGH(cfg)
 	}
 	return b
 }
@@ -111,8 +128,18 @@ func (b *Bot) Run(ctx context.Context) {
 		log.Printf("setMyCommands: %v", err)
 	}
 	// Read the last-alive stamp before alive() overwrites it.
-	b.notify(ctx, bootMessage(time.Now(), lastAlive(b.cfg.AliveFile), hostUptime(), b.cfg.Location))
-	go b.sendLoop(ctx)
+	b.notify(ctx, "HỆ THỐNG", bootMessage(time.Now(), lastAlive(b.cfg.AliveFile), hostUptime(), b.cfg.Location))
+	go b.sendLoop(ctx, b.out, "Telegram", func(html string) error { return b.tg.Send(ctx, b.cfg.NotifyChatID, html, nil) })
+	if b.zout != nil {
+		go b.sendLoop(ctx, b.zout, "Zalo", func(html string) error { return b.zalo.Send(ctx, b.cfg.ZaloChatID, html) })
+		go b.watchAlerts(ctx)
+	}
+	if b.zalo != nil {
+		go b.zaloLoop(ctx)
+	}
+	if b.cfg.GitHubListen != "" && b.cfg.GitHubSecret != "" {
+		go b.serveGitHub(ctx)
+	}
 	go b.alive(ctx)
 	go b.watchdog(ctx)
 	go b.dailyReport(ctx)
@@ -299,12 +326,17 @@ func (b *Bot) confirmWithCode(ctx context.Context, user, chat int64, code string
 }
 
 func (b *Bot) execute(ctx context.Context, user int64, a *Action) {
+	b.runAction(ctx, user, a, func(html string) { _ = b.tg.Send(ctx, a.Chat, html, nil) })
+}
+
+// runAction runs a confirmed action and reports through say, so Telegram and Zalo share it.
+func (b *Bot) runAction(ctx context.Context, user int64, a *Action, say func(html string)) {
 	if !b.acting.TryLock() {
-		_ = b.tg.Send(ctx, a.Chat, "⏳ Đang có thao tác khác chạy, thử lại sau.", nil)
+		say("⏳ Đang có thao tác khác chạy, thử lại sau.")
 		return
 	}
 	defer b.acting.Unlock()
-	_ = b.tg.Send(ctx, a.Chat, "⏳ Đang chạy: "+esc(a.Label)+"…", nil)
+	say("⏳ Đang chạy: " + esc(a.Label) + "…")
 	cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	started := time.Now()
@@ -312,11 +344,11 @@ func (b *Bot) execute(ctx context.Context, user int64, a *Action) {
 	took := durH(time.Since(started))
 	if err != nil {
 		b.audit.Record(user, a.Label, "failed: "+clip(err.Error(), 300))
-		_ = b.tg.Send(ctx, a.Chat, fmt.Sprintf("❌ <b>%s</b> lỗi sau %s\n%s", esc(a.Label), took, pre(Redact(err.Error()+"\n"+out))), nil)
+		say(fmt.Sprintf("❌ <b>%s</b> lỗi sau %s\n%s", esc(a.Label), took, pre(Redact(err.Error()+"\n"+out))))
 		return
 	}
 	b.audit.Record(user, a.Label, "ok")
-	_ = b.tg.Send(ctx, a.Chat, fmt.Sprintf("✅ <b>%s</b> xong sau %s\n%s", esc(a.Label), took, out), nil)
+	say(fmt.Sprintf("✅ <b>%s</b> xong sau %s\n%s", esc(a.Label), took, out))
 }
 
 func sleep(ctx context.Context, d time.Duration) {

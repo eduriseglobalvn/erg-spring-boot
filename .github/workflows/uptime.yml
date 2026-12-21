@@ -35,5 +35,18 @@ jobs:
           [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ] || { echo "Telegram secrets not set"; exit 0; }
           curl -s -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=🔴 api.erg.edu.vn/ready is down from outside (HTTP ${{ steps.probe.outputs.code }}). The server may be offline: on-server alerts cannot fire." \
+            --data-urlencode "text=[THÔNG BÁO] [WEB SẬP] 🔴 api.erg.edu.vn/ready is down from outside (HTTP ${{ steps.probe.outputs.code }}). The server may be offline: on-server alerts cannot fire." \
             -o /dev/null -w 'telegram %{http_code}\n'
+      - name: Tell Zalo
+        if: failure()
+        shell: bash
+        env:
+          ZALO_BOT_TOKEN: ${{ secrets.ZALO_BOT_TOKEN }}
+          ZALO_CHAT_ID: ${{ secrets.ZALO_CHAT_ID }}
+          CODE: ${{ steps.probe.outputs.code }}
+        run: |
+          [ -n "$ZALO_BOT_TOKEN" ] && [ -n "$ZALO_CHAT_ID" ] || { echo "Zalo secrets not set"; exit 0; }
+          jq -n --arg c "$ZALO_CHAT_ID" --arg t "[THÔNG BÁO] [WEB SẬP] 🔴 api.erg.edu.vn/ready is down from outside (HTTP $CODE). The server may be offline: on-server alerts cannot fire." \
+            '{chat_id: $c, text: $t}' |
+            curl -s -m 15 -H 'Content-Type: application/json' --data-binary @- \
+              "https://bot-api.zaloplatforms.com/bot${ZALO_BOT_TOKEN}/sendMessage" -o /dev/null -w 'zalo %{http_code}\n'

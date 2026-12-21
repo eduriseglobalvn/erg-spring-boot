@@ -44,6 +44,48 @@ Telegram message when the requests stop. Until it is set, nothing reports a dead
 
 Config: `/opt/erg/bot/bot.env` (mode 600), see `config.go` for every `BOT_*` variable and its default.
 
+## Zalo and GitHub Project (runs beside Telegram)
+
+Zalo gets every notification Telegram gets (watchdog, boot, daily report), Alertmanager alerts (the bot polls
+`BOT_ALERTMANAGER_URL` every 30 s and posts 🔴 new / ✅ ended), `deploy.sh`, `backup.sh`, `uptime.yml`, and GitHub
+events: issue assigned/unassigned, opened, closed, reopened, and Status changes on the org Project. Telegram stays
+required; to drop it later, Telegram code and config are untouched.
+
+| Variable | Meaning |
+|---|---|
+| `BOT_ZALO_TOKEN` | Zalo bot token (bot.zapps.me). Empty = Zalo off |
+| `BOT_ZALO_CHAT_ID` | Group chat id that gets notifications (`/id` in the group shows it) |
+| `BOT_ZALO_ALLOWED_USER_IDS` | Comma list of Zalo user ids allowed to run commands. Required with a token |
+| `BOT_ZALO_API_URL` | Default `https://bot-api.zaloplatforms.com` |
+| `BOT_GITHUB_LISTEN` | Webhook listener, default `127.0.0.1:8790`, `off` to disable |
+| `BOT_GITHUB_WEBHOOK_SECRET` | Org webhook secret (HMAC check) |
+| `BOT_GITHUB_TOKEN` | Fine-grained PAT: Issues read/write on the repos, Projects read/write on the org |
+| `BOT_GITHUB_ORG` / `BOT_GITHUB_REPOS` | `eduriseglobalvn` / `erg-system,erg-spring-boot` (first repo is the default) |
+| `BOT_GITHUB_PROJECT_NUMBER` | Number of the org Project v2 |
+| `BOT_GITHUB_STATUS_FIELD` / `BOT_GITHUB_NEW_STATUS` | `Status` / `Todo` |
+| `BOT_GITHUB_USERS` | Short names for devs: `an=an-dev,binh=binh-gh` |
+
+`deploy.sh` reads `ZALO_BOT_TOKEN` and `ZALO_CHAT_ID` from `.env.production`; `backup.sh` from its environment;
+`uptime.yml` from GitHub secrets of the same names. Missing values skip Zalo silently.
+
+Zalo commands (only allow-listed ids; in the group mention the bot): every read command above, plus
+
+- `/giao 12 an [Doing]`: assign issue 12 (or `erg-spring-boot#12`, or the issue URL) to `an`, add it to the Project
+  and set Status (default `BOT_GITHUB_NEW_STATUS`).
+- `/taoviec [repo] an [BUG][LMS] Tiêu đề`: create the issue (title must follow `[Loại][Module]`), assign, add to Project.
+- `/trangthai 12 Done`: set the Project Status.
+- `/viec [an]`: open issues, optionally only one dev's.
+- Actions (`/restart backend 123456`): the TOTP code goes last; there are no buttons on Zalo.
+
+Set up once:
+
+1. Create the bot on bot.zapps.me, add it to the team group, send `/id` there, put the chat id and user ids in `bot.env`.
+2. Org settings → Webhooks: `https://bot.erg.edu.vn/github`, content type JSON, the secret, events *Issues* and
+   *Projects v2 items*.
+3. Cloudflare tunnel: public hostname `bot.erg.edu.vn` → `http://127.0.0.1:8790`. Only `/github` answers.
+4. Fine-grained PAT as above in `BOT_GITHUB_TOKEN`; `ZALO_BOT_TOKEN`/`ZALO_CHAT_ID` in `.env.production` and GitHub
+   secrets. Restart `erg-ops-bot`.
+
 Build and install (from a checkout, Docker needed, no local Go):
 
 ```bash

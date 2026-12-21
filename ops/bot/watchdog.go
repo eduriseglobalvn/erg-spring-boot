@@ -67,7 +67,7 @@ func (b *Bot) watchdog(ctx context.Context) {
 		if err != nil || (healthy(list, "backend") && healthy(list, "nginx")) {
 			msgs = append(msgs, b.probe(ctx, &pr, time.Now())...)
 		}
-		b.notify(ctx, strings.Join(msgs, "\n"))
+		b.notify(ctx, "HỆ THỐNG", strings.Join(msgs, "\n"))
 		sleep(ctx, watchEvery)
 	}
 }
@@ -225,9 +225,9 @@ func (b *Bot) dailyReport(ctx context.Context) {
 		r, err := b.cmdReport(rctx, nil)
 		cancel()
 		if err != nil {
-			b.notify(ctx, "❌ Báo cáo ngày lỗi: "+esc(err.Error()))
+			b.notify(ctx, "BÁO CÁO NGÀY", "❌ Báo cáo ngày lỗi: "+esc(err.Error()))
 			continue
 		}
-		b.notify(ctx, r.HTML)
+		b.notify(ctx, "BÁO CÁO NGÀY", r.HTML)
 	}
 }

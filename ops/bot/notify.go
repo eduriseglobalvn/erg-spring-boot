@@ -81,30 +81,49 @@ func (o *outbox) flush(now time.Time, loc *time.Location, send func(html string)
 	}
 }
 
-func (b *Bot) notify(_ context.Context, html string) {
-	if b.cfg.NotifyChatID == 0 || html == "" {
-		return
+// labeled heads every unasked message with what it is about, e.g. [THÔNG BÁO] [GÁN ISSUE].
+func labeled(topic, html string) string {
+	if html == "" {
+		return ""
 	}
-	b.out.add(html, time.Now())
+	return "<b>[THÔNG BÁO] [" + topic + "]</b>\n" + html
 }
 
-// sendLoop is the only sender of notifications, so they arrive in order.
-// It backs off from 5 s to about 1 min while Telegram is unreachable.
-func (b *Bot) sendLoop(ctx context.Context) {
+// notify sends to every channel: Telegram and, when configured, Zalo.
+func (b *Bot) notify(ctx context.Context, topic, html string) {
+	html = labeled(topic, html)
+	if b.cfg.NotifyChatID != 0 && html != "" {
+		b.out.add(html, time.Now())
+	}
+	b.zalo1(html)
+}
+
+// notifyZalo is for what Telegram already gets another way (Alertmanager sends its alerts there directly).
+func (b *Bot) notifyZalo(_ context.Context, topic, html string) {
+	b.zalo1(labeled(topic, html))
+}
+
+func (b *Bot) zalo1(html string) {
+	if b.zout != nil && html != "" {
+		b.zout.add(html, time.Now())
+	}
+}
+
+// sendLoop is the only sender for its outbox, so messages arrive in order.
+// It backs off from 5 s to about 1 min while the channel is unreachable.
+func (b *Bot) sendLoop(ctx context.Context, o *outbox, name string, send func(string) error) {
 	wait := 5 * time.Second
 	for ctx.Err() == nil {
-		empty := b.out.flush(time.Now(), b.cfg.Location, func(html string) error {
-			return b.tg.Send(ctx, b.cfg.NotifyChatID, html, nil)
-		})
+		empty := o.flush(time.Now(), b.cfg.Location, send)
 		if empty {
 			wait = 5 * time.Second
 			select {
 			case <-ctx.Done():
-			case <-b.out.wake:
+			case <-o.wake:
 			}
 			continue
 		}
-		log.Printf("notify: Telegram chưa nhận, thử lại sau %s", wait)
+		log.Printf("notify: %s chưa nhận, thử lại sau %s", name, wait)
 		sleep(ctx, wait)
 		if wait < time.Minute {
 			wait *= 2
