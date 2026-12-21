@@ -10,7 +10,9 @@ import (
 // Alertmanager reaches Telegram on its own. watchAlerts copies the same alerts to Zalo by polling Alertmanager,
 // so its config stays as it is.
 
-func alertKey(a Alert) string { return a.Name + "|" + a.Summary + "|" + a.Since.UTC().Format(time.RFC3339) }
+func alertKey(a Alert) string {
+	return a.Name + "|" + a.Summary + "|" + a.Since.UTC().Format(time.RFC3339)
+}
 
 // alertDiff returns the messages for alerts that started or ended since the last poll.
 func alertDiff(prev map[string]Alert, now []Alert) (map[string]Alert, []string) {

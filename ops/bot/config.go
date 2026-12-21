@@ -36,8 +36,8 @@ type Config struct {
 	CheckURLs      []string // extra addresses /check tries besides the two probe URLs
 
 	// Zalo runs beside Telegram: the same notifications go to both, and the same commands work in both.
-	ZaloToken   string          // empty disables Zalo
-	ZaloChatID  string          // group or user that receives notifications
+	ZaloToken   string // empty disables Zalo
+	ZaloChatID  string // group or user that receives notifications
 	ZaloAPI     string
 	ZaloAllowed map[string]bool // Zalo user ids allowed to give commands
 
