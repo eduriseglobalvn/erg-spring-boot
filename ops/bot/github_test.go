@@ -68,6 +68,9 @@ func TestParseEventIssues(t *testing.T) {
 	if err != nil || m == nil {
 		t.Fatalf("assigned: %v %v", m, err)
 	}
+	if m.Topic != "GÁN ISSUE" {
+		t.Errorf("topic %q", m.Topic)
+	}
 	for _, want := range []string{"📌", "@an-dev", "(bởi @boss)", "erg-system#12 Lỗi &lt;nộp bài&gt;", "issues/12"} {
 		if !strings.Contains(m.Text, want) {
 			t.Errorf("assigned text %q lacks %q", m.Text, want)
@@ -171,9 +174,18 @@ func TestAlertDiffReportsStartAndEnd(t *testing.T) {
 
 func TestNotifyReachesBothChannels(t *testing.T) {
 	b := &Bot{cfg: Config{NotifyChatID: 1}, out: newOutbox(), zout: newOutbox()}
-	b.notify(context.Background(), "a")
-	b.notifyZalo(context.Background(), "b")
+	b.notify(context.Background(), "HỆ THỐNG", "a")
+	b.notifyZalo(context.Background(), "CẢNH BÁO HỆ THỐNG", "b")
 	if len(b.out.q) != 1 || len(b.zout.q) != 2 {
 		t.Fatalf("telegram %d, zalo %d", len(b.out.q), len(b.zout.q))
+	}
+	if got := b.out.q[0].html; got != "<b>[THÔNG BÁO] [HỆ THỐNG]</b>\na" {
+		t.Errorf("telegram label: %q", got)
+	}
+	if got := b.zout.q[1].html; !strings.HasPrefix(got, "<b>[THÔNG BÁO] [CẢNH BÁO HỆ THỐNG]</b>") {
+		t.Errorf("zalo label: %q", got)
+	}
+	if labeled("X", "") != "" {
+		t.Error("empty message must stay empty")
 	}
 }

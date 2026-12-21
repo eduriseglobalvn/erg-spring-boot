@@ -22,7 +22,7 @@ import (
 // hookMsg is a parsed event. Issue events are ready to send (Text); a Project event carries only the item's node id,
 // so it is looked up before sending.
 type hookMsg struct {
-	Text                    string
+	Text, Topic             string
 	NodeID, ProjectID       string
 	Field, From, To, Sender string
 }
@@ -104,29 +104,29 @@ func parseEvent(kind string, body []byte, repos []string, statusField string) (*
 		}
 		ref := fmt.Sprintf("%s#%d %s", esc(p.Repository.Name), p.Issue.Number, esc(p.Issue.Title))
 		by := " (bởi @" + esc(p.Sender.Login) + ")"
-		var head string
+		var head, topic string
 		switch p.Action {
 		case "assigned", "unassigned":
 			if p.Assignee == nil {
 				return nil, nil
 			}
-			head = "📌 <b>Giao việc</b> cho @" + esc(p.Assignee.Login)
+			head, topic = "📌 <b>Giao việc</b> cho @"+esc(p.Assignee.Login), "GÁN ISSUE"
 			if p.Action == "unassigned" {
-				head = "➖ <b>Bỏ giao</b> @" + esc(p.Assignee.Login)
+				head, topic = "➖ <b>Bỏ giao</b> @"+esc(p.Assignee.Login), "BỎ GÁN ISSUE"
 			}
 		case "opened":
-			head = "🆕 <b>Issue mới</b>"
+			head, topic = "🆕 <b>Issue mới</b>", "ISSUE MỚI"
 		case "closed":
-			head = "✅ <b>Đã xong</b>"
+			head, topic = "✅ <b>Đã xong</b>", "ISSUE ĐÓNG"
 			if p.Issue.StateReason == "not_planned" {
 				head = "🚫 <b>Đóng, không làm</b>"
 			}
 		case "reopened":
-			head = "🔁 <b>Mở lại</b>"
+			head, topic = "🔁 <b>Mở lại</b>", "ISSUE MỞ LẠI"
 		default:
 			return nil, nil
 		}
-		return &hookMsg{Text: head + by + "\n" + ref + "\n" + esc(p.Issue.HTMLURL)}, nil
+		return &hookMsg{Text: head + by + "\n" + ref + "\n" + esc(p.Issue.HTMLURL), Topic: topic}, nil
 	case "projects_v2_item":
 		var p projectItemPayload
 		if err := json.Unmarshal(body, &p); err != nil {
@@ -230,7 +230,7 @@ func (b *Bot) relay(ctx context.Context, queue <-chan *hookMsg) {
 		case m = <-queue:
 		}
 		if m.NodeID == "" {
-			b.notify(ctx, m.Text)
+			b.notify(ctx, m.Topic, m.Text)
 			continue
 		}
 		if b.gh == nil || b.cfg.GitHubProject == 0 {
@@ -248,7 +248,7 @@ func (b *Bot) relay(ctx context.Context, queue <-chan *hookMsg) {
 			continue
 		}
 		if it != nil {
-			b.notify(ctx, statusText(m, it))
+			b.notify(ctx, "ĐỔI TRẠNG THÁI", statusText(m, it))
 		}
 	}
 }

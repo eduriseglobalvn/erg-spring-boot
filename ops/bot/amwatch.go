@@ -47,7 +47,7 @@ func (b *Bot) watchAlerts(ctx context.Context) {
 			// shortcut: alerts already firing when the bot starts are not repeated; /alerts lists them.
 			if seen != nil {
 				for _, m := range msgs {
-					b.notifyZalo(ctx, m)
+					b.notifyZalo(ctx, "CẢNH BÁO HỆ THỐNG", m)
 				}
 			}
 			seen = next

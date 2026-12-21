@@ -128,7 +128,7 @@ func (b *Bot) Run(ctx context.Context) {
 		log.Printf("setMyCommands: %v", err)
 	}
 	// Read the last-alive stamp before alive() overwrites it.
-	b.notify(ctx, bootMessage(time.Now(), lastAlive(b.cfg.AliveFile), hostUptime(), b.cfg.Location))
+	b.notify(ctx, "HỆ THỐNG", bootMessage(time.Now(), lastAlive(b.cfg.AliveFile), hostUptime(), b.cfg.Location))
 	go b.sendLoop(ctx, b.out, "Telegram", func(html string) error { return b.tg.Send(ctx, b.cfg.NotifyChatID, html, nil) })
 	if b.zout != nil {
 		go b.sendLoop(ctx, b.zout, "Zalo", func(html string) error { return b.zalo.Send(ctx, b.cfg.ZaloChatID, html) })

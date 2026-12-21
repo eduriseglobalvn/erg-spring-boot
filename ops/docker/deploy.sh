@@ -47,9 +47,9 @@ notify() {
   local token chat
   token=$(envval TELEGRAM_BOT_TOKEN); chat=$(envval TELEGRAM_CHAT_ID)
   [ -n "$token" ] && [ -n "$chat" ] || return 0
-  curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=[$LABEL] $1" \
+  curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=[THÔNG BÁO] [DEPLOY $LABEL] $1" \
     <<<"url = \"https://api.telegram.org/bot$token/sendMessage\"" || true
-  zalo_send "$(envval ZALO_BOT_TOKEN)" "$(envval ZALO_CHAT_ID)" "[$LABEL] $1"
+  zalo_send "$(envval ZALO_BOT_TOKEN)" "$(envval ZALO_CHAT_ID)" "[THÔNG BÁO] [DEPLOY $LABEL] $1"
 }
 # Same notice to the Zalo group while both channels run side by side. JSON body, escaped by hand (no jq on the host).
 zalo_send() {
