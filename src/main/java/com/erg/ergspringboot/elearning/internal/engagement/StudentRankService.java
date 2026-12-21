@@ -53,7 +53,8 @@ public class StudentRankService {
                    asg.max_duration_minutes, coalesce(asg.start_at, asg.created_at) as opened_at,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as correct_count,
-                   (select count(*) from attempt_answers ans where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as answer_count
+                   (select count(*) from attempt_answers ans where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as answer_count,
+                   asg.quiz_id
             from lms_attempts a
             join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
             where a.tenant_id = :tenantId
@@ -70,7 +71,8 @@ public class StudentRankService {
 
             select x.tenant_id, x.student_id, x.assignment_id, 'MISSED' as kind, x.missed_at as at, cast(null as timestamptz),
                    cast(null as double precision), cast(null as double precision), cast(null as double precision), cast(null as integer),
-                   false, cast(null as integer), cast(null as timestamptz), cast(null as bigint), cast(null as bigint)
+                   false, cast(null as integer), cast(null as timestamptz), cast(null as bigint), cast(null as bigint),
+                   cast(null as varchar)
             from (
                 with due as (
                     select asg.tenant_id, asg.id, asg.academic_class_id, asg.recipient_mode, asg.due_at,
@@ -117,7 +119,8 @@ public class StudentRankService {
             select h.tenant_id, h.student_id, h.assignment_id, h.id as attempt_id, 'REDO' as kind, h.at, h.started_at, h.score,
                    h.n as run, h.ratio > h.best_before as improved,
                    (h.ratio > h.best_before or (h.at >= cast(:redoDailyStart as timestamptz)
-                       and (h.day_best_before is null or h.ratio > h.day_best_before))) as better,
+                       and h.at < cast(:v3Start as timestamptz)
+                       and (h.day_best_before is null or h.ratio > h.day_best_before))) as better, h.best_before, h.quiz_id,
                    h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at
                        and not exists (select 1 from engagement_pause p where p.tenant_id = h.tenant_id and p.scope = 'RANK'
                        and h.due_at >= p.starts_at and (p.ends_at is null or h.due_at < p.ends_at))) as late, h.max_duration_minutes,
@@ -126,7 +129,7 @@ public class StudentRankService {
                    (select count(*) from attempt_answers ans where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as answer_count
             from (
                 select a.tenant_id, a.student_id, a.assignment_id, a.id, a.submitted_at as at, a.started_at, a.score, a.max_score,
-                       a.percent, a.total_questions, asg.due_at, asg.max_duration_minutes, lower(a.status) as status,
+                       a.percent, a.total_questions, asg.due_at, asg.max_duration_minutes, lower(a.status) as status, asg.quiz_id,
                        row_number() over w as n,
                        first_value(lower(a.status)) over w as first_status,
                        case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end as ratio,
@@ -162,14 +165,16 @@ public class StudentRankService {
      * Self-study for the rank: per Vietnam day (BUG-106) the first run of a part counts again and a retry that day must beat
      * that day's best.
      */
-    static final String PRACTICES = practices(", (a.submitted_at at time zone 'Asia/Ho_Chi_Minh')::date");
+    static final String PRACTICES = practices("""
+            , date_trunc(case when a.submitted_at >= cast(:v3Start as timestamptz) then 'week' else 'day' end,
+                         a.submitted_at at time zone 'Asia/Ho_Chi_Minh')""");
     /** Self-study for the wallet: the all-time best of a part, as before BUG-106, so the day split adds no coins. */
     static final String WALLET_PRACTICES = practices("");
 
     private static String practices(String dayPartition) {
         return """
             select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry, p.quiz_id, p.part,
-                   p.run, (p.n = 1 or p.percent > p.best_before) as better,
+                   p.run, (p.n = 1 or p.percent > p.best_before) as better, coalesce(p.best_before, 0) / 100.0 as best_before,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as correct_count,
                    (select count(*) from attempt_answers ans where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as answer_count
@@ -464,10 +469,58 @@ public class StudentRankService {
             bonus.put(rs.getString(1), rs.getInt(2));
         });
         MapSqlParameterSource params = factParams(tenantId, studentId, season.countedFrom().toOffsetDateTime(), season.end().toOffsetDateTime());
-        List<Event> events = new ArrayList<>(jdbc.query(FACTS, params,
-                (rs, n) -> event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0))));
-        events.addAll(jdbc.query(REDOS, params, (rs, n) -> event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better"))));
-        events.addAll(jdbc.query(PRACTICES, params, (rs, n) -> {
+        // The quiz and best-before ratio of each event, to price it by its topic (#269) once the quizzes are known.
+        Map<Event, Object[]> topics = new java.util.IdentityHashMap<>();
+        List<Event> events = new ArrayList<>(jdbc.query(FACTS, params, (rs, n) -> topic(topics,
+                event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0)), rs.getString("quiz_id"), 0)));
+        events.addAll(jdbc.query(REDOS, params, (rs, n) -> topic(topics,
+                event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better")), rs.getString("quiz_id"), rs.getDouble("best_before"))));
+        events.addAll(jdbc.query(PRACTICES, params, (rs, n) -> topic(topics, practiceEvent(rs), rs.getString("quiz_id"), rs.getDouble("best_before"))));
+        Map<String, Integer> moduleQuestions = moduleQuestions(tenantId, topics.values().stream().map(t -> (String) t[0]).filter(java.util.Objects::nonNull).distinct().toList());
+        events.replaceAll(e -> {
+            Object[] t = topics.get(e);
+            if (t == null || "MISSED".equals(e.kind())) return e;
+            Integer module = t[0] == null ? null : moduleQuestions.get((String) t[0]);
+            return e.withTopic(RankEngine.topicXp(e.total(), module), (double) t[1]);
+        });
+        // An admin pause (exam weeks): nothing in it counts, now or after it ends; a MISSED counts by its deadline, 15 minutes before.
+        List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
+        events.removeIf(e -> RankSeasons.paused(pauses, e.at())
+                || "MISSED".equals(e.kind()) && RankSeasons.paused(pauses, e.at().minus(java.time.Duration.ofMinutes(15))));
+        return events;
+    }
+
+    private static Event topic(Map<Event, Object[]> topics, Event event, String quizId, double bestBefore) {
+        topics.put(event, new Object[] {quizId, bestBefore});
+        return event;
+    }
+
+    /**
+     * Questions of each quiz's Module (#269): the active-version questions of the Tu on bank quizzes of the same curriculum
+     * level whose topic is not hidden. A quiz with no level is left out.
+     * shortcut: does not drop bank quizzes reused by a testing assignment, as the Tu on list does; fine while those are rare.
+     */
+    private Map<String, Integer> moduleQuestions(String tenantId, List<String> quizIds) {
+        Map<String, Integer> result = new java.util.HashMap<>();
+        if (quizIds.isEmpty()) return result;
+        jdbc.query("""
+                select q.id, m.questions
+                from lms_quizzes q
+                join (select b.level_id, count(vq.id) as questions
+                      from lms_quizzes b
+                      join curriculum_topics t on t.tenant_id = b.tenant_id and t.id = b.category_id and not t.self_practice_hidden
+                      join quiz_versions v on v.tenant_id = b.tenant_id and v.quiz_id = b.id and v.is_active
+                      left join quiz_version_questions vq on vq.quiz_version_id = v.id
+                      where b.tenant_id = :t and b.deleted_at is null and coalesce(b.kind, 'train') <> 'test'
+                        and (b.portal is null or b.portal <> 'teacher') and not b.off_curriculum and b.level_id is not null
+                      group by b.level_id) m on m.level_id = q.level_id
+                where q.tenant_id = :t and q.id in (:ids)
+                """, new MapSqlParameterSource("t", tenantId).addValue("ids", quizIds),
+                rs -> { result.put(rs.getString(1), rs.getInt(2)); });
+        return result;
+    }
+
+    private static Event practiceEvent(ResultSet rs) throws SQLException {
             Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
             OffsetDateTime started = rs.getObject("started_at", OffsetDateTime.class);
             int questions = rs.getInt("total_questions");
@@ -476,12 +529,6 @@ public class StudentRankService {
                     started == null ? null : java.time.Duration.between(started.toInstant(), at),
                     // Before V2_START a run counted per day.
                     at.isBefore(RankEngine.V2_START) ? rs.getBoolean("retry") ? 2 : 1 : rs.getInt("run"), rs.getBoolean("better"));
-        }));
-        // An admin pause (exam weeks): nothing in it counts, now or after it ends; a MISSED counts by its deadline, 15 minutes before.
-        List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
-        events.removeIf(e -> RankSeasons.paused(pauses, e.at())
-                || "MISSED".equals(e.kind()) && RankSeasons.paused(pauses, e.at().minus(java.time.Duration.ofMinutes(15))));
-        return events;
     }
 
     /** What identifies a fact in the ledger: assignment and kind, plus the attempt of a retry. */
@@ -534,6 +581,7 @@ public class StudentRankService {
                 .addValue("rankStart", OffsetDateTime.ofInstant(RankEngine.RANK_START, LeaderboardXp.ZONE))
                 .addValue("rulesStart", OffsetDateTime.ofInstant(RankEngine.V2_START, LeaderboardXp.ZONE))
                 .addValue("redoDailyStart", OffsetDateTime.ofInstant(RankEngine.REDO_DAILY_START, LeaderboardXp.ZONE))
+                .addValue("v3Start", OffsetDateTime.ofInstant(RankEngine.V3_START, LeaderboardXp.ZONE))
                 .addValue("penaltyStart", OffsetDateTime.ofInstant(RankEngine.PENALTY_START, LeaderboardXp.ZONE));
     }
 

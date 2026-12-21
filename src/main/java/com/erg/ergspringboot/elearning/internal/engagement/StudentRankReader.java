@@ -212,7 +212,8 @@ public class StudentRankReader {
                 select quiz_id, coalesce(cast(policy_snapshot ->> 'part' as integer), 0) as part, max(percent) as best
                 from lms_attempts
                 where tenant_id = :t and student_id = :s and assignment_id is null and quiz_id in (:ids) and submitted_at is not null
-                  and cast(submitted_at at time zone 'Asia/Ho_Chi_Minh' as date) = cast(now() at time zone 'Asia/Ho_Chi_Minh' as date)
+                  -- rank v3 (#271): the best of this Vietnam week, as the rank counts it
+                  and date_trunc('week', submitted_at at time zone 'Asia/Ho_Chi_Minh') = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')
                 group by 1, 2
                 """, params, (ResultSet rs) -> {
             best.computeIfAbsent(rs.getString("quiz_id"), k -> new HashMap<>()).put(rs.getInt("part"), rs.getDouble("best"));
