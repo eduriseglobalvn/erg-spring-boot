@@ -40,6 +40,15 @@ final class RankEngine {
     static final Instant V2_START = LocalDate.of(2026, 12, 17).atStartOfDay(LeaderboardXp.ZONE).toInstant();
     /** From here on the first redo of a VN day earns even when it does not beat the best, like self-study (owner, 18/12/2026). */
     static final Instant REDO_DAILY_START = LocalDate.of(2026, 12, 18).atStartOfDay(LeaderboardXp.ZONE).toInstant();
+    /**
+     * Rank v3 (owner, 21/12/2026, issues #269-#271): a module (curriculum level) is worth {@link #MODULE_XP}, split over its topics
+     * by question count; work pays its topic's XP times the accuracy gained over its best before, plus the topic's XP once more at
+     * the first 100%. No tier multiplier and no retry steps; a first hand-in keeps its speed and on-time bonus. XP before stays.
+     */
+    static final Instant V3_START = LocalDate.of(2026, 12, 22).atStartOfDay(LeaderboardXp.ZONE).toInstant();
+    static final int MODULE_XP = 1500;
+    /** Topic XP when the module of the work is unknown (a quiz outside the curriculum bank). */
+    static final int TOPIC_XP_FALLBACK = 100;
 
     /** XP numbers of one rule set; {@code tiered}: the {@link #TIER_PCT} multiplier and the 80% / 70% retry steps. */
     record Rules(int accuracy, int speed, int onTime, int late, int rushed, int missed, boolean tiered) {
@@ -95,9 +104,10 @@ final class RankEngine {
      * of {@code total} questions, null when unknown.
      */
     record Event(String assignmentId, String kind, Instant at, double score10, double accuracy, Duration taken, Duration expected,
-                 boolean late, boolean rushedTime, int bonusPct, String attemptId, int run, boolean better, Integer correct, Integer total) {
+                 boolean late, boolean rushedTime, int bonusPct, String attemptId, int run, boolean better, Integer correct, Integer total,
+                 int topicXp, double bestBefore) {
         static Event missed(String assignmentId, Instant at) {
-            return new Event(assignmentId, "MISSED", at, 0, 0, null, null, false, false, 0, null, 0, true, null, null);
+            return new Event(assignmentId, "MISSED", at, 0, 0, null, null, false, false, 0, null, 0, true, null, null, 0, 0);
         }
 
         /**
@@ -107,7 +117,7 @@ final class RankEngine {
         static Event practice(String id, Instant at, int correct, int total, Duration taken, int run, boolean better) {
             double accuracy = total > 0 ? Math.min(1, Math.max(0, correct) / (double) total) : 0;
             return new Event(id, "PRACTICE", at, accuracy * 10, accuracy, taken, expectedTime(null, total), false, false, 0, null, run,
-                    better, correct, total);
+                    better, correct, total, 0, 0);
         }
 
         /** Accuracy from the score, no speed data. */
@@ -117,23 +127,30 @@ final class RankEngine {
 
         static Event submit(String assignmentId, Instant at, double score10, double accuracy, Duration taken, Duration expected,
                             boolean late, boolean rushedTime) {
-            return new Event(assignmentId, "SUBMIT", at, score10, accuracy, taken, expected, late, rushedTime, 0, null, 1, true, null, null);
+            return new Event(assignmentId, "SUBMIT", at, score10, accuracy, taken, expected, late, rushedTime, 0, null, 1, true, null, null,
+                    0, 0);
         }
 
         Event withBonus(int pct) {
             return new Event(assignmentId, kind, at, score10, accuracy, taken, expected, late, rushedTime, pct, attemptId, run, better,
-                    correct, total);
+                    correct, total, topicXp, bestBefore);
         }
 
         Event withAnswers(int correct, int total) {
             return new Event(assignmentId, kind, at, score10, accuracy, taken, expected, late, rushedTime, bonusPct, attemptId, run, better,
-                    correct, total);
+                    correct, total, topicXp, bestBefore);
+        }
+
+        /** Rank v3: the XP the event's topic is worth and the best accuracy of the same work before it (0-1). */
+        Event withTopic(int topicXp, double bestBefore) {
+            return new Event(assignmentId, kind, at, score10, accuracy, taken, expected, late, rushedTime, bonusPct, attemptId, run, better,
+                    correct, total, topicXp, bestBefore);
         }
 
         /** This hand-in as retry {@code attemptId}, the {@code run}-th of its assignment (no PET bonus). */
         Event asRetry(String attemptId, int run, boolean better) {
             return new Event(assignmentId, "REDO", at, score10, accuracy, taken, expected, late, rushedTime, 0, attemptId, run, better,
-                    correct, total);
+                    correct, total, topicXp, bestBefore);
         }
     }
 
@@ -351,14 +368,18 @@ final class RankEngine {
     static State apply(State state, Event event, Set<String> missed, Map<LocalDate, Integer> practiced, double multiplier, List<Reason> reasons) {
         boolean wasMissed = missed.contains(event.assignmentId());
         Rules rules = Rules.at(event.at());
+        boolean v3 = !event.at().isBefore(V3_START);
         switch (event.kind()) {
             case "PRACTICE" -> {
                 LocalDate day = event.at().atZone(LeaderboardXp.ZONE).toLocalDate();
                 int left = Math.max(0, PRACTICE_DAILY_CAP - practiced.getOrDefault(day, 0));
-                int base = practiceXp(rules, event);
-                reasons.add(new Reason("PRACTICE", base));
-                addRetry(rules, event, reasons);
-                addTierBonus(rules, state, reasons);
+                if (v3) {
+                    reasons.add(new Reason("PRACTICE", topicGain(event)));
+                } else {
+                    reasons.add(new Reason("PRACTICE", practiceXp(rules, event)));
+                    addRetry(rules, event, reasons);
+                    addTierBonus(rules, state, reasons);
+                }
                 int xp = sum(reasons);
                 if (xp > left) reasons.add(new Reason("DAILY_CAP", left - xp));
                 practiced.merge(day, Math.min(xp, left), Integer::sum);
@@ -368,16 +389,20 @@ final class RankEngine {
                 reasons.add(new Reason("MISSED", rules.missed()));
             }
             case "REDO" -> {
-                handInReasons(rules, event, wasMissed, reasons);
-                addRetry(rules, event, reasons);
-                addTierBonus(rules, state, reasons);
+                if (v3) {
+                    reasons.add(new Reason("ACCURACY", topicGain(event)));
+                } else {
+                    handInReasons(rules, event, wasMissed, reasons);
+                    addRetry(rules, event, reasons);
+                    addTierBonus(rules, state, reasons);
+                }
             }
             default -> {
                 handInReasons(rules, event, wasMissed, reasons);
                 int gain = sum(reasons);
                 int bonus = (int) Math.round(gain * event.bonusPct() / 100.0);
                 if (gain > 0 && bonus > 0) reasons.add(new Reason("PET_BONUS", bonus));
-                addTierBonus(rules, state, reasons);
+                if (!v3) addTierBonus(rules, state, reasons);
             }
         }
         int gained = sum(reasons);
@@ -396,7 +421,8 @@ final class RankEngine {
 
     /** The XP of a hand-in: accuracy, speed, on time, and the late and rushed penalties. */
     private static void handInReasons(Rules rules, Event event, boolean wasMissed, List<Reason> reasons) {
-        reasons.add(new Reason("ACCURACY", accuracyXp(rules.accuracy(), event.accuracy())));
+        boolean v3 = !event.at().isBefore(V3_START);
+        reasons.add(new Reason("ACCURACY", v3 ? topicGain(event) : accuracyXp(rules.accuracy(), event.accuracy())));
         int speed = speedXp(rules.speed(), event.accuracy(), event.taken(), event.expected());
         if (speed > 0) reasons.add(new Reason("SPEED", speed));
         // After MISSED the assignment was already charged: no on-time bonus and no late or rushed penalty.
@@ -404,6 +430,20 @@ final class RankEngine {
         boolean penalties = !wasMissed && !event.at().isBefore(PENALTY_START);
         if (penalties && event.late()) reasons.add(new Reason("LATE", rules.late()));
         if (penalties && event.rushedTime() && event.score10() < 8) reasons.add(new Reason("RUSHED", rules.rushed()));
+    }
+
+    /** Rank v3: the topic's XP times the accuracy gained over the best before, plus the topic's XP once at the first 100%. */
+    /** XP a piece of {@code total} questions is worth: its share of the {@link #MODULE_XP} of a Module of {@code moduleQuestions}; 0 = unknown. */
+    static int topicXp(Integer total, Integer moduleQuestions) {
+        if (total == null || total <= 0 || moduleQuestions == null || moduleQuestions <= 0) return 0;
+        return (int) Math.round(MODULE_XP * Math.min(total, moduleQuestions) / (double) moduleQuestions);
+    }
+
+    static int topicGain(Event event) {
+        int topic = event.topicXp() > 0 ? event.topicXp() : TOPIC_XP_FALLBACK;
+        double gained = Math.max(0, event.accuracy() - event.bestBefore());
+        boolean firstFull = event.accuracy() >= 1 && event.bestBefore() < 1;
+        return (int) Math.round(topic * gained) + (firstFull ? topic : 0);
     }
 
     /** Takes a retry down to its share of the hand-in, never below 0. */
@@ -431,6 +471,7 @@ final class RankEngine {
      */
     static int redoXp(State state, Event event, boolean wasMissed) {
         List<Reason> reasons = new ArrayList<>();
+        if (!event.at().isBefore(V3_START)) return topicGain(event);
         Rules rules = Rules.at(event.at());
         handInReasons(rules, event, wasMissed, reasons);
         addRetry(rules, event, reasons);

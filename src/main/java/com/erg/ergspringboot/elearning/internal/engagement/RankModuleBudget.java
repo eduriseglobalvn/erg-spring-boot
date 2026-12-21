@@ -1,0 +1,65 @@
+package com.erg.ergspringboot.elearning.internal.engagement;
+
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Event;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+/** Prices rank events by their topic's share of the Module XP (#269). */
+final class RankModuleBudget {
+
+    private final NamedParameterJdbcTemplate jdbc;
+
+    RankModuleBudget(NamedParameterJdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** Records the quiz of {@code rs} and {@code bestBefore} for {@code event}, for {@link #price}. */
+    static Event tag(Map<Event, Object[]> topics, ResultSet rs, Event event, double bestBefore) throws SQLException {
+        topics.put(event, new Object[] {rs.getString("quiz_id"), bestBefore});
+        return event;
+    }
+
+    /** Each event in {@code topics} (its quiz and best-before ratio) priced by its topic; a MISSED keeps its price. */
+    void price(String tenantId, List<Event> events, Map<Event, Object[]> topics) {
+        List<String> quizIds = topics.values().stream().map(t -> (String) t[0]).filter(Objects::nonNull).distinct().toList();
+        Map<String, Integer> moduleQuestions = moduleQuestions(tenantId, quizIds);
+        events.replaceAll(e -> {
+            Object[] t = topics.get(e);
+            if (t == null || "MISSED".equals(e.kind())) return e;
+            Integer module = t[0] == null ? null : moduleQuestions.get((String) t[0]);
+            return e.withTopic(RankEngine.topicXp(e.total(), module), (double) t[1]);
+        });
+    }
+
+    /**
+     * Questions of each quiz's Module (#269): the active-version questions of the Tu on bank quizzes of the same curriculum
+     * level whose topic is not hidden. A quiz with no level is left out.
+     * shortcut: does not drop bank quizzes reused by a testing assignment, as the Tu on list does; fine while those are rare.
+     */
+    private Map<String, Integer> moduleQuestions(String tenantId, List<String> quizIds) {
+        Map<String, Integer> result = new HashMap<>();
+        if (quizIds.isEmpty()) return result;
+        jdbc.query("""
+                select q.id, m.questions
+                from lms_quizzes q
+                join (select b.level_id, count(vq.id) as questions
+                      from lms_quizzes b
+                      join curriculum_topics t on t.tenant_id = b.tenant_id and t.id = b.category_id and not t.self_practice_hidden
+                      join quiz_versions v on v.tenant_id = b.tenant_id and v.quiz_id = b.id and v.is_active
+                      left join quiz_version_questions vq on vq.quiz_version_id = v.id
+                      where b.tenant_id = :t and b.deleted_at is null and coalesce(b.kind, 'train') <> 'test'
+                        and (b.portal is null or b.portal <> 'teacher') and not b.off_curriculum and b.level_id is not null
+                      group by b.level_id) m on m.level_id = q.level_id
+                where q.tenant_id = :t and q.id in (:ids)
+                """, new MapSqlParameterSource("t", tenantId).addValue("ids", quizIds),
+                rs -> { result.put(rs.getString(1), rs.getInt(2)); });
+        return result;
+    }
+
+}

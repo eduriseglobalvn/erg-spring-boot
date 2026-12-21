@@ -46,6 +46,35 @@ class RankEngineTest {
     }
 
     @Test
+    void v3PaysTheTopicShareOnceThenOnlyTheGainAndOneMoreFullAtTheFirstHundredPercent() {
+        Instant v3 = Instant.parse("2026-12-22T03:00:00Z");
+        // A 209-question topic of an 836-question Module: a quarter of 1500 XP.
+        int topic = RankEngine.topicXp(209, 836);
+        assertThat(topic).isEqualTo(375);
+        assertThat(RankEngine.topicXp(null, 836)).isZero();
+        assertThat(RankEngine.topicXp(10, 0)).isZero();
+
+        // First hand-in at 60%: the topic share of the accuracy, plus the first-hand-in bonuses, no tier multiplier.
+        Event first = Event.submit("a1", v3, 6, 0.6, null, null, false, false).withTopic(topic, 0);
+        assertThat(RankEngine.run(State.of("bk", 2, 0), List.of(first)).changes().getFirst().reasons())
+                .containsExactly(new Reason("ACCURACY", 225), new Reason("ON_TIME", 20));
+        // Redo at 80%: only the 20% gained; again at 80%: nothing; at 100%: the 20% gained plus one full topic.
+        Event redo = Event.submit("a1", v3.plusSeconds(60), 8, 0.8, null, null, false, false);
+        assertThat(RankEngine.topicGain(redo.asRetry("x2", 2, true).withTopic(topic, 0.6))).isEqualTo(75);
+        assertThat(RankEngine.topicGain(redo.asRetry("x3", 3, true).withTopic(topic, 0.8))).isZero();
+        Event full = Event.submit("a1", v3.plusSeconds(120), 10, 1, null, null, false, false).asRetry("x4", 4, true);
+        assertThat(RankEngine.topicGain(full.withTopic(topic, 0.8))).isEqualTo(75 + 375);
+        // After a 100% nothing more.
+        assertThat(RankEngine.topicGain(full.withTopic(topic, 1))).isZero();
+        // Tự ôn: the same, with the best of the week (the query resets it each week).
+        Event practice = Event.practice("p1", v3, 10, 10, null, 1, true).withTopic(topic, 0);
+        assertThat(RankEngine.run(State.of("bk", 2, 0), List.of(practice)).changes().getFirst().reasons())
+                .containsExactly(new Reason("PRACTICE", 750));
+        // An unknown topic falls back to a small fixed share.
+        assertThat(RankEngine.topicGain(Event.practice("p2", v3, 5, 10, null, 1, true))).isEqualTo(50);
+    }
+
+    @Test
     void speedNeedsEightyPercentAndBeatingTheExpectedTime() {
         Duration tenMinutes = Duration.ofMinutes(10);
         assertThat(RankEngine.speedXp(15, 0.79, Duration.ofMinutes(1), tenMinutes)).isZero();
