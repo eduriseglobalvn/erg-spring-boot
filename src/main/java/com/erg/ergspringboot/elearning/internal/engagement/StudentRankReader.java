@@ -386,8 +386,11 @@ public class StudentRankReader {
                 .addValue("ids", namesById.keySet())
                 .addValue("since", season.start().toOffsetDateTime()); // owner, 08/12/2026: the stats count the whole season, not the week
         Map<String, State> states = new HashMap<>();
-        jdbc.query("select student_id, tier_key, division, lp from student_rank where tenant_id = :t and season_key = :k and student_id in (:ids)",
-                params, rs -> { states.put(rs.getString(1), State.of(rs.getString(2), (Integer) rs.getObject(3), rs.getInt(4))); });
+        jdbc.query("""
+                select student_id, tier_key, division, lp, in_series, series_wins, series_losses from student_rank
+                where tenant_id = :t and season_key = :k and student_id in (:ids)
+                """, params, rs -> { states.put(rs.getString(1), new State(rs.getString(2), (Integer) rs.getObject(3), rs.getInt(4),
+                rs.getBoolean(5), rs.getInt(6), rs.getInt(7), 0)); });
         Map<String, int[]> board = new HashMap<>(); // rank, seat, size
         String[] cohort = jdbc.query("""
                 select school_id, grade from academic_classes where tenant_id = :t and id = :c and school_id is not null and grade is not null
@@ -429,7 +432,8 @@ public class StudentRankReader {
                     place == null ? null : place[0], place == null ? 0 : place[2], weekXp.getOrDefault(id, 0),
                     reasons.getOrDefault(id, Map.of()).entrySet().stream()
                             .map(e -> new RankReasonCountResponse(e.getKey(), e.getValue()[0], e.getValue()[1])).toList(),
-                    moves.get(id)));
+                    moves.get(id), state != null && state.series(), state == null ? 0 : state.seriesWins(),
+                    state == null ? 0 : state.seriesLosses()));
         });
         return result;
     }
