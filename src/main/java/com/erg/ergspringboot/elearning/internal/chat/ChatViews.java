@@ -25,4 +25,12 @@ public final class ChatViews {
     public record MessageView(String id, String conversationId, String senderId, String body, List<String> attachmentIds,
             JsonNode link, int heartCount, boolean heartedByMe, Instant createdAt) {
     }
+
+    public record ReportView(String id, String reason, String reporterId, Instant createdAt, String resolvedBy,
+            Instant resolvedAt, MessageView message, String conversationId) {
+    }
+
+    /** {@code context}: up to 10 messages before the reported one, itself and up to 10 after, oldest first. */
+    public record ReportDetail(ReportView report, List<MessageView> context) {
+    }
 }

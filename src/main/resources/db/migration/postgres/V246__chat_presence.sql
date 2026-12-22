@@ -66,6 +66,7 @@ create table chat_message_reports (
     foreign key (tenant_id, message_id) references chat_messages (tenant_id, id) on delete cascade
 );
 create index chat_message_reports_message on chat_message_reports (tenant_id, message_id);
+create index chat_message_reports_recent on chat_message_reports (tenant_id, created_at desc);
 
 create table chat_user_settings (
     primary key (tenant_id, user_id), -- first: TenantMigrationPolicyContractTest reads only up to the first ")"

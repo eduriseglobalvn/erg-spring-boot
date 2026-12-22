@@ -122,6 +122,13 @@ public class ChatAccessPolicy {
                 .map(ChatContact::academicClassId).findFirst();
     }
 
+    public boolean isHomeroomTeacher(String tenantId, String userId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from academic_classes c"
+                + " join users u on u.tenant_id = c.tenant_id and u.id = c.homeroom_teacher_id"
+                + " where c.tenant_id = ? and u.id = ? and" + OPEN_CLASS + " and" + ACTIVE_TEACHER + ")",
+                Boolean.class, tenantId, userId));
+    }
+
     /** The active homeroom teacher only: this decides who may read reported private messages. */
     public Set<String> homeroomTeacherIds(String tenantId, String academicClassId) {
         return new LinkedHashSet<>(jdbc.queryForList("select u.id from academic_classes c"

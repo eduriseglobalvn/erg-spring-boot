@@ -237,6 +237,26 @@ public class ChatService {
                 actor.tenantId(), messageId, actor.userId());
     }
 
+    /** For {@link ChatModerationService}, which does its own access checks: {@code tail} filters {@code chat_conversations c}. */
+    List<ConversationView> conversationsWhere(ChatActor actor, String tail, Map<String, ?> values) {
+        return views(actor, namedJdbc.query(CONVERSATION_SELECT + tail, params(actor).addValues(values),
+                this::mapConversation));
+    }
+
+    /** Same, for messages: {@code tail} continues the {@code where} on {@code chat_messages m}. No access check. */
+    List<MessageView> messagesWhere(ChatActor actor, String tail, Map<String, ?> values) {
+        return namedJdbc.query(MESSAGE_SELECT + tail, params(actor).addValues(values), this::mapMessage);
+    }
+
+    static OffsetDateTime parseCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) return null;
+        try {
+            return Instant.parse(cursor).atOffset(ZoneOffset.UTC);
+        } catch (DateTimeParseException invalid) {
+            throw new BadRequestException("cursor is invalid.");
+        }
+    }
+
     private MessageView append(ChatActor actor, String conversationId, Draft draft) {
         String id = IdGenerator.newId();
         OffsetDateTime now = OffsetDateTime.now();
@@ -388,15 +408,6 @@ public class ChatService {
         String value = mapper.writeValueAsString(node);
         if (!node.isObject() || value.length() > maxLength) throw new BadRequestException(field + " is invalid.");
         return value;
-    }
-
-    private static OffsetDateTime parseCursor(String cursor) {
-        if (cursor == null || cursor.isBlank()) return null;
-        try {
-            return Instant.parse(cursor).atOffset(ZoneOffset.UTC);
-        } catch (DateTimeParseException invalid) {
-            throw new BadRequestException("cursor is invalid.");
-        }
     }
 
     private static int pageSize(int limit) {

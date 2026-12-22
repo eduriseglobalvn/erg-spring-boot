@@ -1,9 +1,12 @@
 package com.erg.ergspringboot.elearning;
 
+import com.erg.ergspringboot.elearning.internal.chat.ChatModerationService;
 import com.erg.ergspringboot.elearning.internal.chat.ChatService;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -14,8 +17,11 @@ public class ChatOperations {
 
     private final ChatService chat;
 
-    public ChatOperations(ChatService chat) {
+    private final ChatModerationService moderation;
+
+    public ChatOperations(ChatService chat, ChatModerationService moderation) {
         this.chat = chat;
+        this.moderation = moderation;
     }
 
     public ConversationView openDirect(ChatActor actor, String otherUserId) {
@@ -50,5 +56,25 @@ public class ChatOperations {
 
     public void report(ChatActor actor, String messageId, String reason) {
         chat.report(actor, messageId, reason);
+    }
+
+    public List<ConversationView> supportQueue(ChatActor staff, String status, String assigneeUserId, String cursor) {
+        return moderation.supportQueue(staff, status, assigneeUserId, cursor);
+    }
+
+    public ConversationView updateSupport(ChatActor staff, String conversationId, String status, String assigneeUserId) {
+        return moderation.updateSupport(staff, conversationId, status, assigneeUserId);
+    }
+
+    public List<ReportView> reports(ChatActor actor, boolean unresolvedOnly) {
+        return moderation.reports(actor, unresolvedOnly);
+    }
+
+    public ReportDetail reportDetail(ChatActor actor, String reportId) {
+        return moderation.reportDetail(actor, reportId);
+    }
+
+    public void resolveReport(ChatActor actor, String reportId) {
+        moderation.resolveReport(actor, reportId);
     }
 }

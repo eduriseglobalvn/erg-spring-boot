@@ -1,0 +1,227 @@
+package com.erg.ergspringboot.elearning.internal.chat;
+
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.exception.BadRequestException;
+import com.erg.ergspringboot.exception.ForbiddenException;
+import com.erg.ergspringboot.exception.ResourceNotFoundException;
+import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The support queue (support staff only) and reported messages. A report is the one way into a private conversation:
+ * support staff see every report; the current homeroom teacher of the people in it sees it too, unless they are one of
+ * them. Everyone else is refused.
+ */
+@Service
+public class ChatModerationService {
+
+    private static final Set<String> STATUSES = Set.of("OPEN", "IN_PROGRESS", "DONE");
+
+    private static final String REPORT_SELECT = """
+            select r.id, r.reason, r.reporter_id, r.created_at, r.resolved_by, r.resolved_at, r.message_id,
+                   m.conversation_id, c.kind, c.created_by
+            from chat_message_reports r
+            join chat_messages m on m.tenant_id = r.tenant_id and m.id = r.message_id
+            join chat_conversations c on c.tenant_id = m.tenant_id and c.id = m.conversation_id
+            where r.tenant_id = :tenantId
+            """;
+
+    /** Narrows a homeroom teacher's list in SQL; {@link #maySee} decides. */
+    private static final String ABOUT_MY_CLASS = """
+             and exists (select 1 from chat_participants p
+               join lms_students s on s.tenant_id = p.tenant_id and s.auth_user_id = p.user_id
+               join academic_classes a on a.tenant_id = s.tenant_id and a.id = s.academic_class_id
+               where p.tenant_id = c.tenant_id and p.conversation_id = c.id and a.homeroom_teacher_id = :userId)
+             and not exists (select 1 from chat_participants p
+               where p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId)
+            """;
+
+    private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate namedJdbc;
+    private final ChatService chat;
+    private final ChatAccessPolicy policy;
+    private final LmsStudentIdentityLookup identities;
+    private final ApplicationEventPublisher events;
+
+    public ChatModerationService(JdbcTemplate jdbc, ChatService chat, ChatAccessPolicy policy,
+            LmsStudentIdentityLookup identities, ApplicationEventPublisher events) {
+        this.jdbc = jdbc;
+        this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.chat = chat;
+        this.policy = policy;
+        this.identities = identities;
+        this.events = events;
+    }
+
+    /** Newest first, 30 a page. {@code cursor} is the previous page's last {@code lastMessageAt}. */
+    @Transactional(readOnly = true)
+    public List<ConversationView> supportQueue(ChatActor staff, String status, String assigneeUserId, String cursor) {
+        requireStaff(staff);
+        Map<String, Object> values = new HashMap<>();
+        values.put("status", status(status));
+        values.put("assignee", assigneeUserId == null || assigneeUserId.isBlank() ? null : assigneeUserId);
+        values.put("before", ChatService.parseCursor(cursor));
+        return chat.conversationsWhere(staff, """
+                where c.tenant_id = :tenantId and c.kind = 'SUPPORT'
+                  and (cast(:status as varchar) is null or c.support_status = :status)
+                  and (cast(:assignee as varchar) is null or c.assignee_user_id = :assignee)
+                  and (cast(:before as timestamptz) is null or c.last_message_at < :before)
+                order by c.last_message_at desc, c.id desc limit 30
+                """, values);
+    }
+
+    /** A null argument leaves that field alone; a blank {@code assigneeUserId} unassigns. */
+    @Transactional
+    public ConversationView updateSupport(ChatActor staff, String conversationId, String status, String assigneeUserId) {
+        requireStaff(staff);
+        String tenantId = staff.tenantId();
+        String wanted = status(status);
+        Ticket ticket = jdbc.query("select support_status, created_by from chat_conversations"
+                        + " where tenant_id = ? and id = ? and kind = 'SUPPORT' for update",
+                        (rs, row) -> new Ticket(rs.getString(1), rs.getString(2)), tenantId, conversationId)
+                .stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation was not found."));
+        if (assigneeUserId != null) {
+            String assignee = assigneeUserId.isBlank() ? null : assigneeUserId;
+            if (assignee != null && jdbc.queryForList("select 1 from users where tenant_id = ? and id = ?",
+                    tenantId, assignee).isEmpty()) {
+                throw new BadRequestException("assigneeUserId is invalid.");
+            }
+            jdbc.update("update chat_conversations set assignee_user_id = ? where tenant_id = ? and id = ?",
+                    assignee, tenantId, conversationId);
+        }
+        if (wanted != null && !Objects.equals(wanted, ticket.status())) {
+            jdbc.update("update chat_conversations set support_status = ? where tenant_id = ? and id = ?",
+                    wanted, tenantId, conversationId);
+            events.publishEvent(new ChatSupportStatusChanged(tenantId, conversationId, wanted, ticket.requester()));
+        }
+        return chat.conversationsWhere(staff, "where c.tenant_id = :tenantId and c.id = :id",
+                Map.of("id", conversationId)).getFirst();
+    }
+
+    /** Newest first. Refused for anyone who is neither support staff nor a homeroom teacher. */
+    @Transactional(readOnly = true)
+    public List<ReportView> reports(ChatActor actor, boolean unresolvedOnly) {
+        if (!actor.supportStaff() && !policy.isHomeroomTeacher(actor.tenantId(), actor.userId())) {
+            throw new ForbiddenException("You may not read reported messages.");
+        }
+        // shortcut: only the newest 100 and no cursor; page it once a tenant's report list outgrows that.
+        List<ReportRow> rows = namedJdbc.query(REPORT_SELECT
+                + (unresolvedOnly ? " and r.resolved_at is null" : "")
+                + (actor.supportStaff() ? "" : ABOUT_MY_CLASS)
+                + " order by r.created_at desc, r.id desc limit 100", params(actor), this::mapReport);
+        Map<String, Boolean> allowed = new HashMap<>();
+        return views(actor, rows.stream()
+                .filter(row -> allowed.computeIfAbsent(row.conversationId(), id -> maySee(actor, row)))
+                .toList());
+    }
+
+    @Transactional(readOnly = true)
+    public ReportDetail reportDetail(ChatActor actor, String reportId) {
+        ReportRow row = requireReport(actor, reportId);
+        ReportView report = views(actor, List.of(row)).getFirst();
+        Map<String, Object> at = Map.of("conversationId", row.conversationId(), "messageId", row.messageId());
+        String around = """
+                 and m.conversation_id = :conversationId and (m.created_at, m.id) %s
+                   (select t.created_at, t.id from chat_messages t where t.tenant_id = :tenantId and t.id = :messageId)
+                 order by m.created_at %s, m.id %2$s limit 10
+                """;
+        List<MessageView> context = new ArrayList<>(
+                chat.messagesWhere(actor, around.formatted("<", "desc"), at).reversed());
+        context.add(report.message());
+        context.addAll(chat.messagesWhere(actor, around.formatted(">", "asc"), at));
+        return new ReportDetail(report, context);
+    }
+
+    /** Keeps the first resolver. */
+    @Transactional
+    public void resolveReport(ChatActor actor, String reportId) {
+        requireReport(actor, reportId);
+        jdbc.update("update chat_message_reports set resolved_by = ?, resolved_at = now()"
+                + " where tenant_id = ? and id = ? and resolved_at is null", actor.userId(), actor.tenantId(), reportId);
+    }
+
+    private ReportRow requireReport(ChatActor actor, String reportId) {
+        ReportRow row = namedJdbc.query(REPORT_SELECT + " and r.id = :id", params(actor).addValue("id", reportId),
+                        this::mapReport).stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Report was not found."));
+        if (!maySee(actor, row)) throw new ForbiddenException("You may not read this report.");
+        return row;
+    }
+
+    /**
+     * The homeroom is that of the class the people are in NOW, not the one stored on the conversation: the requester's
+     * class for a ticket, the class the pair still shares for a direct chat. No such class: support staff only.
+     */
+    private boolean maySee(ChatActor actor, ReportRow row) {
+        if (actor.supportStaff()) return true;
+        String tenantId = actor.tenantId();
+        List<String> people = jdbc.queryForList("select user_id from chat_participants"
+                + " where tenant_id = ? and conversation_id = ? order by user_id",
+                String.class, tenantId, row.conversationId());
+        if (people.contains(actor.userId())) return false;
+        String classId = "SUPPORT".equals(row.kind())
+                ? identities.byAuthUser(tenantId, row.createdBy()).academicClassId()
+                : people.size() == 2 ? policy.sharedClassId(tenantId, people.get(0), people.get(1)).orElse(null) : null;
+        return classId != null && policy.homeroomTeacherIds(tenantId, classId).contains(actor.userId());
+    }
+
+    private List<ReportView> views(ChatActor actor, List<ReportRow> rows) {
+        if (rows.isEmpty()) return List.of();
+        Map<String, MessageView> messages = chat.messagesWhere(actor, " and m.id in (:ids)",
+                        Map.of("ids", rows.stream().map(ReportRow::messageId).toList()))
+                .stream().collect(Collectors.toMap(MessageView::id, Function.identity()));
+        return rows.stream().map(row -> new ReportView(row.id(), row.reason(), row.reporterId(), row.createdAt(),
+                row.resolvedBy(), row.resolvedAt(), messages.get(row.messageId()), row.conversationId())).toList();
+    }
+
+    private static void requireStaff(ChatActor actor) {
+        if (!actor.supportStaff()) throw new ForbiddenException("Support staff only.");
+    }
+
+    private static String status(String status) {
+        if (status == null || status.isBlank()) return null;
+        String wanted = status.trim().toUpperCase(Locale.ROOT);
+        if (!STATUSES.contains(wanted)) throw new BadRequestException("status must be OPEN, IN_PROGRESS or DONE.");
+        return wanted;
+    }
+
+    private static MapSqlParameterSource params(ChatActor actor) {
+        return new MapSqlParameterSource("tenantId", actor.tenantId()).addValue("userId", actor.userId());
+    }
+
+    private ReportRow mapReport(ResultSet rs, int rowNumber) throws SQLException {
+        OffsetDateTime resolvedAt = rs.getObject("resolved_at", OffsetDateTime.class);
+        return new ReportRow(rs.getString("id"), rs.getString("reason"), rs.getString("reporter_id"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getString("resolved_by"),
+                resolvedAt == null ? null : resolvedAt.toInstant(), rs.getString("message_id"),
+                rs.getString("conversation_id"), rs.getString("kind"), rs.getString("created_by"));
+    }
+
+    private record Ticket(String status, String requester) { }
+
+    private record ReportRow(String id, String reason, String reporterId, Instant createdAt, String resolvedBy,
+            Instant resolvedAt, String messageId, String conversationId, String kind, String createdBy) { }
+}
