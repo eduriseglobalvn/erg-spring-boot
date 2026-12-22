@@ -446,7 +446,7 @@ class StudentRankIntegrationTest {
         pets.myPet(TENANT, "usr-s-b");
         pets.myPet(TENANT, "usr-s-b");
         // The hatched PET's 0 warmth is legitimate for the fresh run: it is marked with its 7 correct answers and never topped up again.
-        assertThat(jdbc.queryForList("select correct from student_pet_ledger where tenant_id = ? and assignment_id = ? and kind = 'PRACTICE'",
+        assertThat(jdbc.queryForList("select cast(score10 as integer) from student_pet_ledger where tenant_id = ? and assignment_id = ? and kind = 'PRACTICE'",
                 Integer.class, TENANT, fresh)).containsExactly(7);
         assertThat(jdbc.queryForList("select assignment_id from student_pet_ledger where tenant_id = ? and kind = 'PRACFIX'", String.class, TENANT))
                 .containsExactly(old);

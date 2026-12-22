@@ -124,7 +124,7 @@ public class StudentPetService {
                 practiceCorrect(rs), rs.getLong("answer_count") == 0));
         // Self-study written with 0 before the score fallback existed: topped up once (PRACFIX).
         Set<String> zeroWritten = new HashSet<>(jdbc.queryForList("select assignment_id from student_pet_ledger where tenant_id = :t "
-                + "and student_id = :s and kind = 'PRACTICE' and warmth_delta = 0 and correct is null and assignment_id is not null", key, String.class));
+                + "and student_id = :s and kind = 'PRACTICE' and warmth_delta = 0 and score10 is null and assignment_id is not null", key, String.class));
         practiceEvents(runs, zeroWritten).stream().filter(e -> !written.contains(e.assignmentId() + "|" + e.kind())).forEach(events::add);
         // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
@@ -174,13 +174,13 @@ public class StudentPetService {
                     .addValue("id", StudentRankService.id(tenantId, studentId, "pet", "left", state.hatchedAt().toString()))
                     .addValue("assignment", null).addValue("kind", "LEFT").addValue("score", null).addValue("late", false)
                     .addValue("early", false).addValue("warmth", -state.warmth()).addValue("growth", -state.growth()).addValue("seeds", 0)
-                    .addValue("bonus", 0).addValue("at", offset(now)).addValue("streak", null).addValue("correct", null));
+                    .addValue("bonus", 0).addValue("at", offset(now)).addValue("streak", null));
         }
         jdbc.batchUpdate("""
                 insert into student_pet_ledger (id, tenant_id, student_id, assignment_id, kind, score10, late, early, warmth_delta,
-                    growth_delta, seeds_delta, bonus_pct, at, streak, correct)
+                    growth_delta, seeds_delta, bonus_pct, at, streak)
                 values (:id, :t, :s, :assignment, :kind, :score, :late, :early, :warmth, :growth, :seeds, :bonus, cast(:at as timestamptz),
-                    cast(:streak as integer), cast(:correct as integer))
+                    cast(:streak as integer))
                 """, ledger.toArray(SqlParameterSource[]::new));
         jdbc.update("""
                 update student_pet set warmth = :warmth, hatched_at = cast(:hatchedAt as timestamptz), growth = :growth, seeds = :seeds,
@@ -520,13 +520,13 @@ public class StudentPetService {
         // A streak row has no assignment: one per student and local day.
         String id = streak ? StudentRankService.id(t, s, "pet", "streak", PetEngine.day(event.at()).toString())
                 : StudentRankService.id(t, s, "pet", event.assignmentId(), event.kind());
+        // score10 of a self-study row holds the correct answers it was written for: rows written before the score fallback have it null.
+        Double score = submit ? Double.valueOf(event.score10()) : event.kind().startsWith("PRAC") ? Double.valueOf(event.correct()) : null;
         return new MapSqlParameterSource(key.getValues()).addValue("id", id)
-                .addValue("assignment", event.assignmentId()).addValue("kind", event.kind()).addValue("score", submit ? event.score10() : null)
+                .addValue("assignment", event.assignmentId()).addValue("kind", event.kind()).addValue("score", score)
                 .addValue("late", event.late()).addValue("early", event.early()).addValue("warmth", row.warmthDelta())
                 .addValue("growth", row.growthDelta()).addValue("seeds", row.seedsDelta()).addValue("bonus", row.bonusPct())
-                .addValue("at", offset(event.at())).addValue("streak", streak ? row.streak() : null)
-                // What the row was written for, apart from the egg cap: marks a self-study row as written by the fallback-aware code.
-                .addValue("correct", event.kind().startsWith("PRAC") ? event.correct() : null);
+                .addValue("at", offset(event.at())).addValue("streak", streak ? row.streak() : null);
     }
 
     private String requireStudent(String tenantId, String userId) {
