@@ -97,3 +97,15 @@ ssh erg@ssh.erg.edu.vn bash /tmp/botinst/install.sh /tmp/botinst/erg-ops-bot
 ```
 
 Run one read command by hand on the server: `set -a; . /opt/erg/bot/bot.env; set +a; /opt/erg/bot/erg-ops-bot run status`.
+
+## Server log
+
+Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret values.
+
+- **2026-12-22, Zalo + GitHub Project build.** Pulled `golang:1.24-alpine` on the server (no Go installed) and built
+  from `origin/main` (c310e222) in `/tmp/botinst`: `go vet`, `go test` ok, binary 7.6 MB. Old binary kept as
+  `/opt/erg/bot/erg-ops-bot.prev-2026-12-22`. Ran `install.sh`, service active, `/tmp/botinst` removed.
+  Owner added `BOT_ZALO_TOKEN` to `bot.env` and `ZALO_BOT_TOKEN` to `/opt/erg/ops/docker/.env.production`.
+  Not yet set: `BOT_ZALO_CHAT_ID`, `BOT_ZALO_ALLOWED_USER_IDS` (only `/id` works until then),
+  `BOT_GITHUB_WEBHOOK_SECRET` (`:8790` stays closed until set), `BOT_GITHUB_TOKEN`, tunnel hostname.
+  Undo: `sudo cp /opt/erg/bot/erg-ops-bot.prev-2026-12-22 /opt/erg/bot/erg-ops-bot && sudo systemctl restart erg-ops-bot`.
