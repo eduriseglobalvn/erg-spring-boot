@@ -2,6 +2,8 @@ package com.erg.ergspringboot.elearning.internal.chat;
 
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
+import com.erg.ergspringboot.lms.persistence.ScheduleAccessWindow;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -12,9 +14,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Who may message whom: a student their classmates and the class's teachers (homeroom or assigned), a teacher the
- * students of those classes. Nothing else — students reach IT through bug reports only. Inactive and preview (test)
- * students are on neither side.
+ * Who may message whom: a student their classmates and the class's teachers, a teacher the students of those classes.
+ * Nothing else — students reach IT through bug reports only. Archived classes grant nothing; inactive teachers,
+ * inactive students and preview (test) students are on neither side.
  */
 @Component
 @Transactional(readOnly = true)
@@ -23,12 +25,23 @@ public class ChatAccessPolicy {
     private static final String ACTIVE_STUDENT = "(%1$s.status is null or lower(%1$s.status) in ('active', 'enrolled'))"
             + " and not %1$s.preview";
 
-    /** (academic_class_id, user_id) of every teacher of every class of the tenant; takes the tenant twice. */
+    private static final String OPEN_CLASS = " upper(coalesce(c.status, '')) <> 'ARCHIVED'";
+
+    /**
+     * (academic_class_id, user_id) of everyone who teaches a class: the four sources of
+     * ClassroomRepository.findTeacherClassOptions. Takes the tenant four times, then ScheduleAccessWindow.since().
+     * UNION ALL (callers select distinct) so Postgres can push the class or teacher filter into each branch.
+     */
     private static final String CLASS_TEACHERS = """
-            (select id as academic_class_id, homeroom_teacher_id as user_id from academic_classes
-             where tenant_id = ? and homeroom_teacher_id is not null
-             union
-             select academic_class_id, teacher_user_id from class_teachers where tenant_id = ?) t
+            (select id as academic_class_id, homeroom_teacher_id as user_id from academic_classes where tenant_id = ?
+             union all
+             select academic_class_id, teacher_user_id from class_teachers where tenant_id = ?
+             union all
+             select academic_class_id, assigned_by from lms_assignments where tenant_id = ?
+             union all
+             select e.academic_class_id, l.teacher_user_id from teaching_schedule_events e
+             join teaching_schedule_event_teachers l on l.tenant_id = e.tenant_id and l.event_id = e.id
+             where e.tenant_id = ? and e.status = 'PUBLISHED' and e.end_at >= ?) t
             """;
 
     private static final String ACTIVE_TEACHER = " (u.status is null or lower(u.status) = 'active')";
@@ -38,26 +51,28 @@ public class ChatAccessPolicy {
             from lms_students me
             join academic_classes c on c.tenant_id = me.tenant_id and c.id = me.academic_class_id
             join lms_students s on s.tenant_id = c.tenant_id and s.academic_class_id = c.id
-            where me.tenant_id = ? and me.id = ? and %s and %s
+            where me.tenant_id = ? and me.id = ? and %s and %s and %s
               and s.auth_user_id is not null and s.auth_user_id <> me.auth_user_id
-            """.formatted(ACTIVE_STUDENT.formatted("me"), ACTIVE_STUDENT.formatted("s"));
+            """.formatted(OPEN_CLASS, ACTIVE_STUDENT.formatted("me"), ACTIVE_STUDENT.formatted("s"));
 
     private static final String MY_TEACHERS = """
-            select u.id as user_id, u.full_name as name, 'TEACHER' as role, c.id as class_id, c.name as label
+            select distinct u.id as user_id, u.full_name as name, 'TEACHER' as role, c.id as class_id, c.name as label
             from lms_students me
             join academic_classes c on c.tenant_id = me.tenant_id and c.id = me.academic_class_id
             join %s on t.academic_class_id = c.id
             join users u on u.tenant_id = me.tenant_id and u.id = t.user_id
-            where me.tenant_id = ? and me.id = ? and %s and %s
-            """.formatted(CLASS_TEACHERS, ACTIVE_STUDENT.formatted("me"), ACTIVE_TEACHER);
+            where me.tenant_id = ? and me.id = ? and %s and %s and %s
+            """.formatted(CLASS_TEACHERS, OPEN_CLASS, ACTIVE_STUDENT.formatted("me"), ACTIVE_TEACHER);
 
     private static final String MY_STUDENTS = """
-            select s.auth_user_id as user_id, s.full_name as name, 'STUDENT' as role, c.id as class_id, c.name as label
+            select distinct s.auth_user_id as user_id, s.full_name as name, 'STUDENT' as role, c.id as class_id,
+                   c.name as label
             from %s
             join academic_classes c on c.id = t.academic_class_id
             join lms_students s on s.tenant_id = c.tenant_id and s.academic_class_id = c.id
-            where c.tenant_id = ? and t.user_id = ? and s.auth_user_id is not null and %s
-            """.formatted(CLASS_TEACHERS, ACTIVE_STUDENT.formatted("s"));
+            join users u on u.tenant_id = c.tenant_id and u.id = t.user_id
+            where c.tenant_id = ? and t.user_id = ? and s.auth_user_id is not null and %s and %s and %s
+            """.formatted(CLASS_TEACHERS, OPEN_CLASS, ACTIVE_STUDENT.formatted("s"), ACTIVE_TEACHER);
 
     private static final RowMapper<ChatContact> CONTACT = (rs, row) -> new ChatContact(rs.getString("user_id"),
             rs.getString("name"), rs.getString("role"), rs.getString("class_id"), rs.getString("label"));
@@ -73,11 +88,12 @@ public class ChatAccessPolicy {
     /** One entry per person and shared class. */
     public List<ChatContact> contacts(String tenantId, String userId) {
         StudentIdentity me = identities.byAuthUser(tenantId, userId);
+        OffsetDateTime since = ScheduleAccessWindow.since();
         if (!me.exists()) {
-            return jdbc.query(MY_STUDENTS, CONTACT, tenantId, tenantId, tenantId, userId);
+            return jdbc.query(MY_STUDENTS, CONTACT, tenantId, tenantId, tenantId, tenantId, since, tenantId, userId);
         }
         return jdbc.query(CLASSMATES + " union all " + MY_TEACHERS, CONTACT,
-                tenantId, me.studentId(), tenantId, tenantId, tenantId, me.studentId());
+                tenantId, me.studentId(), tenantId, tenantId, tenantId, tenantId, since, tenantId, me.studentId());
     }
 
     public boolean canDirect(String tenantId, String fromUserId, String toUserId) {
@@ -90,10 +106,11 @@ public class ChatAccessPolicy {
                 .map(ChatContact::academicClassId).findFirst();
     }
 
-    /** Active homeroom and assigned teachers of the class. */
+    /** The active homeroom teacher only: this decides who may read reported private messages. */
     public Set<String> homeroomTeacherIds(String tenantId, String academicClassId) {
-        return new LinkedHashSet<>(jdbc.queryForList("select u.id from " + CLASS_TEACHERS
-                + " join users u on u.tenant_id = ? and u.id = t.user_id where t.academic_class_id = ? and"
-                + ACTIVE_TEACHER, String.class, tenantId, tenantId, tenantId, academicClassId));
+        return new LinkedHashSet<>(jdbc.queryForList("select u.id from academic_classes c"
+                + " join users u on u.tenant_id = c.tenant_id and u.id = c.homeroom_teacher_id"
+                + " where c.tenant_id = ? and c.id = ? and" + OPEN_CLASS + " and" + ACTIVE_TEACHER,
+                String.class, tenantId, academicClassId));
     }
 }
