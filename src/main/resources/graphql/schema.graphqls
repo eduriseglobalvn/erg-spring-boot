@@ -349,7 +349,7 @@ type ClassLeaderboard { classId: String!, className: String, enabled: Boolean!, 
 type ClassLeaderboardEntry { rank: Int, studentId: String!, studentName: String, xp: Int!, streakDays: Int!, rankChange: Int, isViewer: Boolean!, "Rank gained since yesterday (>0 = moved up); null when unranked yesterday" rankDelta: Int, submittedInPeriod: Int!, xpToday: Int!, "Tier of the student; null without a tier or when hidden from others" tierKey: String, division: Int, "Frame worn; null when none or hidden" frameKey: String, hidden: Boolean!, "Holds a Thách đấu seat of the school + grade; false when hidden from others" challenger: Boolean!, "Cao thủ in seat 11-50 of the school + grade (Đại cao thủ)" grandmaster: Boolean! }
 """rank/size in the requested scope (size = students listed); gradeRank/gradeSize in the whole grade; xpToNextRank: XP to pass the student above, null at rank 1"""
 type LeaderboardMe { rank: Int, size: Int!, xp: Int!, gradeRank: Int, gradeSize: Int!, xpToNextRank: Int, nextRankName: String }
-type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean!, "Khối of the class, e.g. 6" grade: String }
+type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean!, "Khối of the class, e.g. 6" grade: String, "School year, e.g. 2026-2027; tells two classes of one name apart" academicYear: String }
 """startsOn: yyyy-MM-dd; the season resets at 00:00 Vietnam time of that day"""
 type RankReset { startsOn: String!, name: String, announcement: String }
 """startsAt, endsAt: ISO date-times; positive XP x multiplier in [startsAt, endsAt); 1 is a notice only"""

@@ -139,7 +139,7 @@ public final class StudentEngagementResponses {
     }
 
     /** grade: the class's khối (null when unset), for the teacher's grade filter (BUG-099). */
-    public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled, String grade) {
+    public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled, String grade, String academicYear) {
     }
 
     /** Dates are ISO yyyy-MM-dd strings (the schema has no Date scalar). */
