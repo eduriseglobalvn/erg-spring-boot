@@ -134,6 +134,17 @@ class ChatServiceIntegrationTest {
     }
 
     @Test
+    void presenceHiddenDefaultsToFalseAndFollowsTheSetting() {
+        jdbc.update("delete from chat_user_settings");
+
+        assertThat(chat.presenceHidden(A)).isFalse();
+        chat.setPresenceHidden(A, true);
+        assertThat(chat.presenceHidden(A)).isTrue();
+        assertThat(chat.presenceHidden(B)).isFalse();
+        assertThat(chat.presenceHidden(new ChatActor("other", "a", false))).isFalse();
+    }
+
+    @Test
     void openDirectTwiceReturnsSameConversation() {
         ConversationView first = chat.openDirect(A, "b");
         ConversationView second = chat.openDirect(B, "a");

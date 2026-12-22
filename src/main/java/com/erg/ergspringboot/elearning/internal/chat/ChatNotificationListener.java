@@ -72,16 +72,18 @@ public class ChatNotificationListener {
             List<Recipient> participants = recipients(event.tenantId(), event.conversationId());
             List<Recipient> audience = new ArrayList<>(participants.stream()
                     .filter(r -> event.recipientUserIds().contains(r.userId())).toList());
-            if (participants.stream().noneMatch(r -> "STAFF".equals(r.role()))
-                    && isSupportTicket(event.tenantId(), event.conversationId())) {
+            boolean picked = participants.stream().anyMatch(r -> "STAFF".equals(r.role()));
+            boolean unclaimed = !picked && isSupportTicket(event.tenantId(), event.conversationId());
+            Set<String> staff = picked || unclaimed ? supportStaff(event.tenantId()) : Set.of();
+            if (unclaimed) {
                 // No supporter has picked the ticket up yet: everyone who could should hear of it.
-                supportStaff(event.tenantId()).forEach(id -> audience.add(new Recipient(id, "STAFF")));
+                staff.forEach(id -> audience.add(new Recipient(id, "STAFF")));
             }
             for (Recipient to : audience) {
                 if (to.userId().equals(sender)
                         || presence.isOnline(event.tenantId(), to.userId())
                         // A STAFF row outlives the permission: a revoked supporter must not get previews.
-                        || "STAFF".equals(to.role()) && !supportStaff(event.tenantId()).contains(to.userId())
+                        || "STAFF".equals(to.role()) && !staff.contains(to.userId())
                         || notifiedAt.putIfAbsent(new Pair(event.conversationId(), to.userId()), now) != null) {
                     continue;
                 }

@@ -9,6 +9,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
@@ -66,6 +67,24 @@ public class ChatGraphQlController {
     public List<ConversationView> chatSupportQueue(@Argument String tenantId, @Argument String status,
                                                    @Argument String assigneeUserId, @Argument String cursor) {
         return chat.supportQueue(actor(tenantId), status, assigneeUserId, cursor);
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "chatSupportContext")
+    @ElearningSupportQueueManage
+    public String chatSupportContext(@Argument String tenantId, @Argument String conversationId) {
+        return chat.supportContext(actor(tenantId), conversationId);
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "chatSupportStaff")
+    @ElearningSupportQueueManage
+    public List<SupportStaffView> chatSupportStaff(@Argument String tenantId) {
+        return chat.supportStaff(actor(tenantId));
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "chatMyPresenceHidden")
+    @ElearningChatAccess
+    public boolean chatMyPresenceHidden(@Argument String tenantId) {
+        return chat.presenceHidden(actor(tenantId));
     }
 
     /** The module narrows reports to support staff and the homeroom teacher. */

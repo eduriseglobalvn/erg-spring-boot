@@ -14,6 +14,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
@@ -34,6 +35,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Support queue and reported messages: who may see a report, its context, and ticket status changes. */
@@ -70,7 +72,7 @@ class ChatModerationServiceIntegrationTest {
         jdbc = new JdbcTemplate(new DriverManagerDataSource(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
 
-        for (String id : new String[] {"a", "b", "t1", "t2", "t3", "it"}) {
+        for (String id : new String[] {"a", "b", "t1", "t2", "t3", "it", "boss"}) {
             jdbc.update("insert into users (id, created_at, updated_at, tenant_id, full_name, email, status)"
                     + " values (?, now(), now(), 't', ?, ?, 'ACTIVE')", id, "Name " + id, id + "@x.test");
         }
@@ -171,6 +173,28 @@ class ChatModerationServiceIntegrationTest {
         assertThat(moderation.supportQueue(IT, "OPEN", null, null)).extracting(ConversationView::id).containsExactly(id);
         assertThat(moderation.updateSupport(IT, id, null, "boss").assigneeUserId()).isEqualTo("boss");
         assertThat(moderation.updateSupport(IT, id, null, "it").assigneeUserId()).isEqualTo("it");
+    }
+
+    @Test
+    void supportContextIsForSupportStaffOnly() {
+        JsonNode device = JsonMapper.builder().build().readTree("{\"path\":\"/student\"}");
+        String id = chat.createSupport(A, "lỗi", null, device, "s1").id();
+        String bare = chat.createSupport(A, "lỗi", null, null, "s2").id();
+
+        assertThat(JsonMapper.builder().build().readTree(moderation.supportContext(IT, id))).isEqualTo(device);
+        assertThat(moderation.supportContext(IT, bare)).isNull();
+        assertThatThrownBy(() -> moderation.supportContext(A, id)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> moderation.supportContext(new ChatActor("other", "it", true), id))
+                .isInstanceOf(ResourceNotFoundException.class);
+        String direct = chat.openDirect(A, "b").id();
+        assertThatThrownBy(() -> moderation.supportContext(IT, direct)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void supportStaffListsHoldersAndSuperAdminsForStaffOnly() {
+        assertThat(moderation.supportStaff(IT)).containsExactly(new SupportStaffView("boss", "Name boss"),
+                new SupportStaffView("it", "Name it"));
+        assertThatThrownBy(() -> moderation.supportStaff(T1)).isInstanceOf(ForbiddenException.class);
     }
 
     @Test

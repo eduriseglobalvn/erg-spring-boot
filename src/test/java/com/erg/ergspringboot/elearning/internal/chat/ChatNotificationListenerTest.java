@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.config.persistence.FlywayConfig;
@@ -202,6 +204,19 @@ class ChatNotificationListenerTest {
             assertThat(n.portal()).isEqualTo("lcms");
             assertThat(n.actionUrl()).isEqualTo("/admin/support?conversation=fresh");
         });
+    }
+
+    @Test
+    void supportStaffAreLookedUpOncePerEvent() {
+        when(users.findActiveUserIdsHoldingPermission(anyString(), anyString(), any()))
+                .thenReturn(List.of("it", "it2"));
+        MessageView first = new MessageView("m1", "fresh", "a", "lỗi", List.of(), List.of(), null, 0, false,
+                Instant.EPOCH);
+
+        commit(new ChatMessageSent("t", "fresh", first, List.of()));
+
+        assertThat(notices.all).hasSize(2);
+        verify(users, times(1)).findActiveUserIdsHoldingPermission(anyString(), anyString(), any());
     }
 
     @Test

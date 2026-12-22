@@ -10,6 +10,7 @@ import com.erg.ergspringboot.authorization.catalog.BusinessRoleCatalog;
 import com.erg.ergspringboot.elearning.ChatOperations;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.elearning.web.ChatGraphQlController;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
 import com.erg.ergspringboot.platform.graphql.GraphQlScalarConfig;
@@ -41,7 +42,8 @@ class ChatSchemaContractTest {
 
     private static final Path SCHEMA = Path.of("src/main/resources/graphql/schema.graphqls");
     private static final List<String> QUERIES = List.of("chatConversations", "chatMessages", "chatContacts",
-            "chatUnreadCount", "chatSupportQueue", "chatReports", "chatReport");
+            "chatUnreadCount", "chatSupportQueue", "chatReports", "chatReport", "chatSupportContext",
+            "chatMyPresenceHidden", "chatSupportStaff");
     private static final List<String> MUTATIONS = List.of("chatOpenDirect", "chatCreateSupport", "chatSend",
             "chatMarkRead", "chatSetHeart", "chatReport", "chatUpdateSupport", "chatResolveReport",
             "chatSetPresenceHidden");
@@ -108,6 +110,15 @@ class ChatSchemaContractTest {
         assertThat(run(graphQl, "mutation { chatSetPresenceHidden(input: {hidden: true}) }"))
                 .isEqualTo(Map.of("chatSetPresenceHidden", true));
         verify(chat).setPresenceHidden(actor, true);
+        when(chat.supportContext(actor, "c")).thenReturn("{\"path\": \"/x\"}");
+        when(chat.presenceHidden(actor)).thenReturn(true);
+        when(chat.supportStaff(actor)).thenReturn(List.of(new SupportStaffView("it", "IT")));
+        assertThat(run(graphQl, """
+                query { elearning { chatSupportContext(conversationId: "c") chatMyPresenceHidden
+                    chatSupportStaff { userId displayName } } }
+                """)).isEqualTo(Map.of("elearning", Map.of("chatSupportContext", "{\"path\": \"/x\"}",
+                        "chatMyPresenceHidden", true,
+                        "chatSupportStaff", List.of(Map.of("userId", "it", "displayName", "IT")))));
     }
 
     private static Object run(DefaultExecutionGraphQlService graphQl, String document) {

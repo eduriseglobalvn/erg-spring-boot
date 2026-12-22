@@ -29,6 +29,10 @@ public final class ChatViews {
     public record AttachmentView(String id, String url, Integer width, Integer height) {
     }
 
+    /** Someone a ticket may be assigned to. */
+    public record SupportStaffView(String userId, String displayName) {
+    }
+
     public record ReportView(String id, String reason, String reporterId, Instant createdAt, String resolvedBy,
             Instant resolvedAt, MessageView message, String conversationId) {
     }

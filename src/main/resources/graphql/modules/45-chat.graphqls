@@ -6,6 +6,11 @@ extend type ElearningQuery {
   chatSupportQueue(tenantId: String, status: String, assigneeUserId: ID, cursor: String): [ChatConversation!]!
   chatReports(tenantId: String, unresolvedOnly: Boolean = true): [ChatReport!]!
   chatReport(tenantId: String, reportId: ID!): ChatReportDetail!
+  "Support staff only: device information of a ticket, a JSON object as text"
+  chatSupportContext(tenantId: String, conversationId: ID!): String
+  "Support staff only: who a ticket may be assigned to"
+  chatSupportStaff(tenantId: String): [ChatSupportStaff!]!
+  chatMyPresenceHidden(tenantId: String): Boolean!
 }
 
 extend type Mutation {
@@ -40,4 +45,5 @@ type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, a
 type ChatAttachment { id: ID!, url: String, width: Int, height: Int }
 type ChatContact { userId: ID!, displayName: String, role: String!, academicClassId: ID, classLabel: String }
 type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID! }
+type ChatSupportStaff { userId: ID!, displayName: String! }
 type ChatReportDetail { report: ChatReport!, context: [ChatMessage!]! }

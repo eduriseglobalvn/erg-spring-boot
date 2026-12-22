@@ -8,6 +8,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -93,6 +94,18 @@ public class ChatOperations {
 
     public void setPresenceHidden(ChatActor actor, boolean hidden) {
         chat.setPresenceHidden(actor, hidden);
+    }
+
+    public boolean presenceHidden(ChatActor actor) {
+        return chat.presenceHidden(actor);
+    }
+
+    public String supportContext(ChatActor staff, String conversationId) {
+        return moderation.supportContext(staff, conversationId);
+    }
+
+    public List<SupportStaffView> supportStaff(ChatActor staff) {
+        return moderation.supportStaff(staff);
     }
 
     public List<ChatContact> contacts(ChatActor actor) {

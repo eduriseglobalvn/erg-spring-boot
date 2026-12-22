@@ -175,6 +175,13 @@ public class ChatService {
                 params(actor), Integer.class);
     }
 
+    @Transactional(readOnly = true)
+    public boolean presenceHidden(ChatActor actor) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from chat_user_settings"
+                + " where tenant_id = ? and user_id = ? and hide_presence)",
+                Boolean.class, actor.tenantId(), actor.userId()));
+    }
+
     @Transactional
     public void setPresenceHidden(ChatActor actor, boolean hidden) {
         int changed = jdbc.update("""

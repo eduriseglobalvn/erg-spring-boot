@@ -3042,3 +3042,51 @@ fields:
     generation-domain: mutation-invalidation
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-chat-v1
+  - coordinate: ElearningQuery.chatSupportContext
+    owner: com.erg.ergspringboot.elearning.web.ChatGraphQlController.chatSupportContext
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 12
+    row-budget: 2000
+    payload-budget-bytes: 1048576
+    selection-scenario: explicit-selection
+    latency-budget-ms: 750
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-chat-v1
+  - coordinate: ElearningQuery.chatSupportStaff
+    owner: com.erg.ergspringboot.elearning.web.ChatGraphQlController.chatSupportStaff
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 12
+    row-budget: 2000
+    payload-budget-bytes: 1048576
+    selection-scenario: explicit-selection
+    latency-budget-ms: 750
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-chat-v1
+  - coordinate: ElearningQuery.chatMyPresenceHidden
+    owner: com.erg.ergspringboot.elearning.web.ChatGraphQlController.chatMyPresenceHidden
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 12
+    row-budget: 2000
+    payload-budget-bytes: 1048576
+    selection-scenario: explicit-selection
+    latency-budget-ms: 750
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-chat-v1

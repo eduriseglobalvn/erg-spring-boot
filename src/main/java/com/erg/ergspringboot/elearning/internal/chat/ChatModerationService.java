@@ -5,6 +5,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
@@ -126,6 +127,29 @@ public class ChatModerationService {
         }
         return chat.conversationsWhere(staff, "where c.tenant_id = :tenantId and c.id = :id",
                 Map.of("id", conversationId)).getFirst();
+    }
+
+    /** The device information of a ticket as JSON text, or null when none was sent. */
+    @Transactional(readOnly = true)
+    public String supportContext(ChatActor staff, String conversationId) {
+        requireStaff(staff);
+        List<String> found = jdbc.query("select support_context::text from chat_conversations"
+                        + " where tenant_id = ? and id = ? and kind = 'SUPPORT'",
+                (rs, row) -> rs.getString(1), staff.tenantId(), conversationId);
+        if (found.isEmpty()) throw new ResourceNotFoundException("Conversation was not found.");
+        return found.getFirst();
+    }
+
+    /** Who a ticket may be assigned to, by name. */
+    @Transactional(readOnly = true)
+    public List<SupportStaffView> supportStaff(ChatActor staff) {
+        requireStaff(staff);
+        Set<String> ids = supportStaffIds(users, staff.tenantId());
+        if (ids.isEmpty()) return List.of();
+        return namedJdbc.query("select id, coalesce(full_name, '') from users"
+                        + " where tenant_id = :tenantId and id in (:ids) order by 2, 1",
+                params(staff).addValue("ids", ids),
+                (rs, row) -> new SupportStaffView(rs.getString(1), rs.getString(2)));
     }
 
     /** Newest first. Refused for anyone who is neither support staff nor a homeroom teacher. */
