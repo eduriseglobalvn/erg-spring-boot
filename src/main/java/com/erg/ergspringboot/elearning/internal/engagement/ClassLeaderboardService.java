@@ -216,7 +216,7 @@ public class ClassLeaderboardService {
     @Transactional(readOnly = true)
     public StudentRankHistoryResponse studentRankHistory(Manager manager, String classId, String studentId) {
         Member member = requireMember(manager, classId, studentId);
-        return ranks.history(manager.tenantId(), member.studentId(), member.fullName());
+        return ranks.history(manager.tenantId(), member.studentId(), member.fullName(), true);
     }
 
     /** The member of a class the manager may open; {@code studentId} null checks the class only and returns null. */

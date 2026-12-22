@@ -1414,7 +1414,7 @@ input MarkStudentAnnouncementReadInput { tenantId: String, announcementId: Strin
 input StudentDiscussionModerationFeedInput { tenantId: String, classId: String!, page: Int, size: Int }
 input SetStudentDiscussionHiddenInput { tenantId: String, targetType: String!, targetId: String!, hidden: Boolean! }
 input SetClassLeaderboardEnabledInput { tenantId: String, classId: String!, enabled: Boolean! }
-input ControlRankSeriesInput { tenantId: String, classId: String!, studentId: String!, action: String!, reason: String! }
+input ControlRankSeriesInput { tenantId: String, classId: String!, studentId: String!, action: String!, reason: String!, "The series the screen shows: a mismatch (double click, stale screen) is refused with a conflict" expectedWins: Int!, expectedLosses: Int! }
 input BackfillRankSeriesInput { tenantId: String, apply: Boolean = false, "One student only (to try it out); omit for every student in a series" studentId: String }
 input RankResetInput { tenantId: String, startsOn: String!, name: String, announcement: String }
 input RankEventInput { tenantId: String, id: ID, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float }

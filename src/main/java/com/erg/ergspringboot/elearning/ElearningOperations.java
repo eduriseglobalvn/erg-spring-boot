@@ -66,8 +66,9 @@ public class ElearningOperations {
         this.rankSeries = rankSeries;
     }
 
-    public RankSeriesStateResponse controlRankSeries(LeaderboardManager manager, String classId, String studentId, String action, String reason) {
-        return rankSeries.control(manager(manager), classId, studentId, action, reason);
+    public RankSeriesStateResponse controlRankSeries(LeaderboardManager manager, String classId, String studentId, String action, String reason,
+                                                   int expectedWins, int expectedLosses) {
+        return rankSeries.control(manager(manager), classId, studentId, action, reason, expectedWins, expectedLosses);
     }
 
     public RankSeriesBackfillResponse backfillRankSeries(String tenantId, String userId, boolean apply, String studentId) {

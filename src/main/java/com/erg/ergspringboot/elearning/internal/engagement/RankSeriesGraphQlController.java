@@ -28,7 +28,8 @@ public class RankSeriesGraphQlController {
     @MutationMapping
     @ElearningLeaderboardManage
     public RankSeriesStateResponse controlRankSeries(@Argument ControlRankSeriesInput input) {
-        return service.controlRankSeries(manager(input.tenantId()), input.classId(), input.studentId(), input.action(), input.reason());
+        return service.controlRankSeries(manager(input.tenantId()), input.classId(), input.studentId(), input.action(), input.reason(),
+                input.expectedWins(), input.expectedLosses());
     }
 
     @MutationMapping
@@ -47,6 +48,7 @@ public class RankSeriesGraphQlController {
                 accessSupport.isWildcardPrincipal(principal));
     }
 
-    public record ControlRankSeriesInput(String tenantId, String classId, String studentId, String action, String reason) { }
+    public record ControlRankSeriesInput(String tenantId, String classId, String studentId, String action, String reason,
+                                          int expectedWins, int expectedLosses) { }
     public record BackfillRankSeriesInput(String tenantId, Boolean apply, String studentId) { }
 }

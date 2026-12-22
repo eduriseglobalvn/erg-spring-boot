@@ -316,12 +316,16 @@ public class StudentRankReader {
     /** BUG-099: the student's ledger of every season and every tier move, newest first (the caller checked the teacher's scope). */
     @Transactional(readOnly = true)
     public StudentRankHistoryResponse history(String tenantId, String studentId, String name) {
+        return history(tenantId, studentId, name, false);
+    }
+
+    public StudentRankHistoryResponse history(String tenantId, String studentId, String name, boolean teacher) {
         Season season = seasons.at(tenantId, Instant.now());
         MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
         State state = currentState(key, season);
         int[] placement = placement(key, season);
-        List<RankLpChangeResponse> changes = jdbc.query(ALL_CHANGES + "order by c.at desc, c.id desc limit " + HISTORY_LIMIT, key,
-                StudentRankReader::change);
+        List<RankLpChangeResponse> changes = jdbc.query((teacher ? TEACHER_CHANGES : ALL_CHANGES)
+                + "order by c.at desc, c.id desc limit " + HISTORY_LIMIT, key, StudentRankReader::change);
         List<RankMoveResponse> moves = jdbc.query("select * from student_rank_move where tenant_id = :t and student_id = :s order by at desc, id desc limit "
                 + HISTORY_LIMIT, key, (rs, n) -> move(rs));
         return new StudentRankHistoryResponse(studentId, name, state.tier(), state.division(), state.lp(), placement[0], placement[1],
@@ -444,16 +448,22 @@ public class StudentRankReader {
 
     private static final String ALL_CHANGES = """
             select c.id, c.delta, c.reasons, c.assignment_id, coalesce(a.title, pq.title) as title, c.at, c.lp_after, c.tier_key, c.division,
-                   c.kind, c.from_tier, c.run_no, c.correct_count, c.question_count, sc.reason as note, u.full_name as actor_name
+                   c.kind, c.from_tier, c.run_no, c.correct_count, c.question_count, null as note, null as actor_name
             from student_rank_lp_change c
-            left join student_rank_series_control sc on c.kind in ('SERIES_CANCEL', 'SERIES_WIN') and sc.tenant_id = c.tenant_id and sc.id = c.assignment_id
-            left join users u on u.id = sc.actor_id
             left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
             -- A PRACTICE row keeps the attempt id in assignment_id: its title is the quiz's.
             left join lms_attempts pa on c.kind in ('PRACTICE', 'SERIES_BACKFILL') and pa.tenant_id = c.tenant_id and pa.id = c.assignment_id
             left join lms_quizzes pq on pq.tenant_id = pa.tenant_id and pq.id = pa.quiz_id
             where c.tenant_id = :t and c.student_id = :s
             """;
+    /** The teacher's history: also the reason and the name of whoever cancelled or won a series by hand (never shown to the student). */
+    private static final String TEACHER_CHANGES = ALL_CHANGES.replace("null as note, null as actor_name", "sc.reason as note, u.full_name as actor_name")
+            .replace("from student_rank_lp_change c\n", """
+                    from student_rank_lp_change c
+                    left join student_rank_series_control sc on c.kind in ('SERIES_CANCEL', 'SERIES_WIN')
+                        and sc.tenant_id = c.tenant_id and sc.id = c.assignment_id
+                    left join users u on u.id = sc.actor_id and u.tenant_id = c.tenant_id
+                    """);
     private static final String CHANGES = ALL_CHANGES + "and c.season_key = :k\n";
 
     private List<RankLpChangeResponse> recentChanges(MapSqlParameterSource key) {

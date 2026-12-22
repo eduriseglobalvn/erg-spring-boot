@@ -3,6 +3,7 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Change;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Event;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Placement;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Reason;
@@ -209,6 +210,22 @@ class RankSeriesTest {
         assertThatThrownBy(() -> RankSeriesService.decide(null, 0, "WIN")).isInstanceOf(ConflictException.class);
         assertThat(RankSeriesService.decide(SERIES, 0, "CANCEL").series()).isFalse();
         assertThat(RankSeriesService.decide(SERIES, 0, "WIN").seriesWins()).isEqualTo(1);
+    }
+
+    @Test
+    void aStaleScreenOrDoubleClickIsRefusedAndThePlacementWinsSurvive() {
+        RankSeriesService.expect(new State("bk", 1, 1500, true, 1, 0, 0), 1, 0);
+        assertThatThrownBy(() -> RankSeriesService.expect(new State("bk", 1, 1500, true, 1, 0, 0), 0, 0)).isInstanceOf(ConflictException.class);
+        assertThat(new RankSeriesService.Stored(SERIES, 0, 3).settled()).isEqualTo(new Placement(0, 3));
+    }
+
+    @Test
+    void aMissedAndASubmitOfOneAssignmentGetDifferentBackfillKeys() {
+        Change missed = new Change("a1", "MISSED", day(18), 0, List.of(), 0, "bk", 1, null, "bk", 0, null, null);
+        Change submit = new Change("a1", "SUBMIT", day(18), 0, List.of(), 0, "bk", 1, null, "bk", 0, null, null);
+        Change redo = new Change("a1", "REDO", day(18), 0, List.of(), 0, "bk", 1, "att-1", "bk", 2, null, null);
+        assertThat(RankSeriesService.backfillAttempt(missed)).isNotEqualTo(RankSeriesService.backfillAttempt(submit));
+        assertThat(RankSeriesService.backfillAttempt(redo)).isEqualTo("att-1");
     }
 
     @Test
