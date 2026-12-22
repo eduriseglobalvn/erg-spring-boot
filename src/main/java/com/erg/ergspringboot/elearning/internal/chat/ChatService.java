@@ -153,6 +153,12 @@ public class ChatService {
         return views(actor, rows);
     }
 
+    /** "Not found" unless the actor may read the conversation; for the realtime channels. */
+    @Transactional(readOnly = true)
+    public void requireReadable(ChatActor actor, String conversationId) {
+        requireVisible(actor, conversationId);
+    }
+
     /** Oldest first; the page that ends just before {@code beforeMessageId}, or the latest one. */
     @Transactional(readOnly = true)
     public List<MessageView> messages(ChatActor actor, String conversationId, String beforeMessageId, int limit) {

@@ -22,6 +22,7 @@ import com.erg.ergspringboot.lcms.LcmsOperations;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -368,7 +370,30 @@ class ChatServiceIntegrationTest {
         assertThatThrownBy(() -> chat.markRead(revoked, id, messageId)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> chat.setHeart(revoked, messageId, true)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> chat.report(revoked, messageId, "x")).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.requireReadable(revoked, id)).isInstanceOf(ResourceNotFoundException.class);
+        chat.requireReadable(IT, id);
+        chat.requireReadable(A, id);
         assertThat(chat.list(IT, null, null, 30)).extracting(ConversationView::id).containsExactly(id);
+    }
+
+    @Test
+    void presenceSettingsKeepLastSeenWithoutTouchingHidden() {
+        ChatPresenceRegistry registry = new ChatPresenceRegistry(jdbc,
+                new DataSourceTransactionManager(jdbc.getDataSource()), Clock.systemUTC());
+        jdbc.update("insert into chat_user_settings (tenant_id, user_id, hide_presence) values ('t', 'c', true)");
+
+        assertThat(registry.join("t", "c")).isTrue();
+        assertThat(registry.join("t", "c")).isFalse();
+        assertThat(registry.leave("t", "c")).isFalse();
+        assertThat(registry.isOnline("t", "c")).isTrue();
+        assertThat(registry.settings("t", List.of("c", "a")).get("c").lastSeenAt()).isNull();
+        assertThat(registry.leave("t", "c")).isTrue();
+        assertThat(registry.isOnline("t", "c")).isFalse();
+
+        var settings = registry.settings("t", List.of("c", "a"));
+        assertThat(settings.get("c").hidden()).isTrue();
+        assertThat(settings.get("c").lastSeenAt()).isNotNull();
+        assertThat(settings.get("a")).isEqualTo(new ChatPresenceRegistry.Settings(false, null));
     }
 
     @Test

@@ -1,0 +1,245 @@
+package com.erg.ergspringboot.elearning.internal.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.exception.ResourceNotFoundException;
+import com.erg.ergspringboot.platform.realtime.RealtimeChannel.Caller;
+import com.erg.ergspringboot.platform.realtime.RealtimeHub;
+import com.erg.ergspringboot.platform.realtime.RealtimeRejection;
+import com.erg.ergspringboot.platform.realtime.RealtimeSink;
+import com.erg.ergspringboot.platform.realtime.RealtimeSubscription;
+import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import com.erg.ergspringboot.platform.security.MethodAuthorizationEvaluator;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.PlatformTransactionManager;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** The inbox: who is online for whom, and the "new message" nudge. a and b are classmates; x is in another class. */
+class InboxRealtimeChannelTest {
+
+    private final ChatService chat = mock(ChatService.class);
+    private final ChatAccessPolicy policy = mock(ChatAccessPolicy.class);
+    private final MethodAuthorizationEvaluator permissions = mock(MethodAuthorizationEvaluator.class);
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final AtomicLong now = new AtomicLong(1_000_000);
+    private final Clock clock = mock(Clock.class);
+    private final Set<String> hidden = new HashSet<>();
+    private final Set<String> support = new HashSet<>(Set.of("it"));
+    private final List<Runnable> deferred = new ArrayList<>();
+    private final MemoryRegistry registry;
+    private final InboxRealtimeChannel channel;
+
+    InboxRealtimeChannelTest() {
+        when(clock.millis()).thenAnswer(call -> now.get());
+        when(permissions.isAllowedAny(any(), any(String[].class))).thenAnswer(call ->
+                support.contains(((Authentication) call.getArgument(0)).getName()));
+        when(policy.contacts(anyString(), anyString())).thenReturn(List.of());
+        when(policy.contacts("t", "a")).thenReturn(List.of(contact("b")));
+        when(policy.contacts("t", "b")).thenReturn(List.of(contact("a")));
+        registry = new MemoryRegistry(clock, hidden);
+        channel = new InboxRealtimeChannel(registry, chat, policy, permissions, mapper, clock,
+                (task, delayMs) -> deferred.add(task));
+    }
+
+    /** The registry without Postgres. */
+    static final class MemoryRegistry extends ChatPresenceRegistry {
+        private final Map<String, Instant> lastSeen = new HashMap<>();
+        private final Set<String> hidden;
+        private final Clock clock;
+
+        MemoryRegistry(Clock clock, Set<String> hidden) {
+            super(null, mock(PlatformTransactionManager.class), clock);
+            this.clock = clock;
+            this.hidden = hidden;
+        }
+
+        @Override
+        Map<String, Settings> settings(String tenantId, Collection<String> userIds) {
+            return userIds.stream().distinct().collect(Collectors.toMap(id -> id,
+                    id -> new Settings(hidden.contains(id), lastSeen.get(id))));
+        }
+
+        @Override
+        void saveLastSeen(String tenantId, String userId) {
+            lastSeen.put(userId, Instant.ofEpochMilli(clock.millis()));
+        }
+    }
+
+    private static ChatContact contact(String userId) {
+        return new ChatContact(userId, userId, "STUDENT", "9A1", "9A1");
+    }
+
+    private static Caller caller(String userId) {
+        ErgPrincipal principal = ErgPrincipal.authenticated(userId, "sid-" + userId, "t", List.of(), List.of(), List.of(),
+                List.of(), "user", "user", Map.of());
+        return new Caller(principal, new UsernamePasswordAuthenticationToken(userId, "", List.of()));
+    }
+
+    private final class Tab {
+        final List<JsonNode> frames = new ArrayList<>();
+        final RealtimeSubscription subscription;
+
+        Tab(String userId) {
+            RealtimeSink sink = mock(RealtimeSink.class);
+            doAnswer(call -> frames.add(mapper.readTree(call.<String>getArgument(0)))).when(sink).send(anyString());
+            subscription = channel.subscribe(caller(userId), "me", null, sink);
+        }
+
+        List<JsonNode> data(String type) {
+            return frames.stream().filter(f -> f.path("type").asString("").equals(type)).map(f -> f.path("data")).toList();
+        }
+
+        List<String> presence() {
+            return data("presence").stream()
+                    .map(d -> d.path("userId").asString("") + (d.path("online").asBoolean(false) ? "+" : "-")).toList();
+        }
+
+        List<String> snapshot() {
+            List<String> ids = new ArrayList<>();
+            data("snapshot").getFirst().path("online").forEach(n -> ids.add(n.path("userId").asString("")));
+            return ids;
+        }
+    }
+
+    private void later(long ms) {
+        now.addAndGet(ms);
+        List<Runnable> due = new ArrayList<>(deferred);
+        deferred.clear();
+        due.forEach(Runnable::run);
+    }
+
+    @Test
+    void onlyTheMeKeyExists() {
+        assertThatThrownBy(() -> channel.subscribe(caller("a"), "b", null, mock(RealtimeSink.class)))
+                .isInstanceOf(RealtimeRejection.class);
+        assertThat(registry.isOnline("t", "a")).isFalse();
+    }
+
+    @Test
+    void secondTabCloseKeepsUserOnline() {
+        Tab b = new Tab("b");
+        Tab first = new Tab("a");
+        Tab second = new Tab("a");
+        later(1_000);
+
+        first.subscription.onClose();
+        later(1_000);
+        assertThat(b.presence()).containsExactly("a+");
+
+        second.subscription.onClose();
+        later(1_000);
+        assertThat(b.presence()).containsExactly("a+", "a-");
+        assertThat(b.data("presence").getLast().path("lastSeenAt").asString("")).isNotEmpty();
+    }
+
+    @Test
+    void presenceIsSentAtMostOncePerSecondAndEndsOnTheLatestState() {
+        Tab b = new Tab("b");
+        Tab a = new Tab("a");
+        a.subscription.onClose();
+        Tab again = new Tab("a");
+        again.subscription.onClose();
+        assertThat(b.presence()).containsExactly("a+");
+
+        later(1_000);
+        assertThat(b.presence()).containsExactly("a+", "a-");
+    }
+
+    @Test
+    void hiddenUserNeverAppearsOnline() {
+        hidden.add("a");
+        Tab early = new Tab("b");
+        Tab a = new Tab("a");
+        assertThat(a.snapshot()).containsExactly("b");
+        assertThat(new Tab("b").snapshot()).isEmpty();
+        a.subscription.onClose();
+        later(1_000);
+
+        assertThat(early.presence()).isEmpty();
+    }
+
+    @Test
+    void presenceOnlyGoesToContacts() {
+        Tab stranger = new Tab("x");
+        Tab b = new Tab("b");
+        new Tab("a");
+
+        assertThat(b.presence()).containsExactly("a+");
+        assertThat(stranger.presence()).isEmpty();
+        assertThat(stranger.snapshot()).isEmpty();
+    }
+
+    @Test
+    void onlineSupportStaffAreSeenByEveryoneElse() {
+        Tab early = new Tab("x");
+        new Tab("it");
+
+        assertThat(early.presence()).containsExactly("it+");
+        assertThat(new Tab("a").snapshot()).containsExactly("it");
+    }
+
+    private static ChatMessageSent sent(String... recipients) {
+        MessageView message = new MessageView("m1", "c1", "a", "hi", List.of(), List.of(), null, 0, false, Instant.EPOCH);
+        return new ChatMessageSent("t", "c1", message, Arrays.asList(recipients));
+    }
+
+    @Test
+    void inboxGetsConversationFrameOnNewMessage() {
+        Tab a = new Tab("a");
+        Tab b = new Tab("b");
+        Tab stranger = new Tab("x");
+
+        channel.messageSent(sent("b"));
+
+        JsonNode frame = b.data("conversation").getFirst();
+        assertThat(frame.path("conversationId").asString("")).isEqualTo("c1");
+        assertThat(frame.path("lastMessage").path("id").asString("")).isEqualTo("m1");
+        assertThat(frame.path("unreadDelta").asInt(0)).isEqualTo(1);
+        assertThat(a.data("conversation")).isEmpty();
+        assertThat(stranger.data("conversation")).isEmpty();
+    }
+
+    @Test
+    void revokedStaffCannotSubscribeOrReceive() {
+        // As ChatService decides it: the STAFF participant row of "it" counts only while still support staff.
+        doAnswer(call -> {
+            ChatActor actor = call.getArgument(0);
+            if (!actor.supportStaff()) throw new ResourceNotFoundException("Conversation was not found.");
+            return null;
+        }).when(chat).requireReadable(any(), anyString());
+        Tab it = new Tab("it");
+        channel.messageSent(sent("it"));
+        assertThat(it.data("conversation")).hasSize(1);
+
+        support.remove("it");
+        channel.messageSent(sent("it"));
+        ChatRealtimeChannel conversation = new ChatRealtimeChannel(chat, permissions, mock(RealtimeHub.class), clock);
+
+        assertThat(it.data("conversation")).hasSize(1);
+        assertThatThrownBy(() -> conversation.subscribe(caller("it"), "c1", null, mock(RealtimeSink.class)))
+                .isInstanceOf(RealtimeRejection.class);
+    }
+}
