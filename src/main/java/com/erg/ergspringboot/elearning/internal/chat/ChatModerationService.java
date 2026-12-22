@@ -9,10 +9,13 @@ import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
+import com.erg.ergspringboot.users.persistence.UserRepository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -63,15 +67,18 @@ public class ChatModerationService {
     private final ChatService chat;
     private final ChatAccessPolicy policy;
     private final LmsStudentIdentityLookup identities;
+    private final UserRepository users;
     private final ApplicationEventPublisher events;
 
     public ChatModerationService(JdbcTemplate jdbc, ChatService chat, ChatAccessPolicy policy,
-            LmsStudentIdentityLookup identities, ApplicationEventPublisher events) {
+            LmsStudentIdentityLookup identities,
+            UserRepository users, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
         this.chat = chat;
         this.policy = policy;
         this.identities = identities;
+        this.users = users;
         this.events = events;
     }
 
@@ -105,8 +112,7 @@ public class ChatModerationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation was not found."));
         if (assigneeUserId != null) {
             String assignee = assigneeUserId.isBlank() ? null : assigneeUserId;
-            if (assignee != null && jdbc.queryForList("select 1 from users where tenant_id = ? and id = ?",
-                    tenantId, assignee).isEmpty()) {
+            if (assignee != null && !supportStaffIds(users, tenantId).contains(assignee)) {
                 throw new BadRequestException("assigneeUserId is invalid.");
             }
             jdbc.update("update chat_conversations set assignee_user_id = ? where tenant_id = ? and id = ?",
@@ -196,6 +202,15 @@ public class ChatModerationService {
                 .stream().collect(Collectors.toMap(MessageView::id, Function.identity()));
         return rows.stream().map(row -> new ReportView(row.id(), row.reason(), row.reporterId(), row.createdAt(),
                 row.resolvedBy(), row.resolvedAt(), messages.get(row.messageId()), row.conversationId())).toList();
+    }
+
+    /** Active users who may work the support queue. */
+    static Set<String> supportStaffIds(UserRepository users, String tenantId) {
+        Set<String> staff = new TreeSet<>(users.findActiveUserIdsHoldingPermission(tenantId,
+                ChatRealtimeChannel.SUPPORT_PERMISSION, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))));
+        // The super admins hold "*", which the permission lookup does not expand.
+        staff.addAll(users.findActiveUserIdsHoldingRole(tenantId, "system.super_admin"));
+        return staff;
     }
 
     private static void requireStaff(ChatActor actor) {

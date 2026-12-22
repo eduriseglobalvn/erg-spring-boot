@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.elearning;
 
+import com.erg.ergspringboot.elearning.internal.chat.ChatContact;
 import com.erg.ergspringboot.elearning.internal.chat.ChatModerationService;
 import com.erg.ergspringboot.elearning.internal.chat.ChatService;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
@@ -84,5 +85,17 @@ public class ChatOperations {
 
     public void resolveReport(ChatActor actor, String reportId) {
         moderation.resolveReport(actor, reportId);
+    }
+
+    public int unreadCount(ChatActor actor) {
+        return chat.unreadCount(actor);
+    }
+
+    public void setPresenceHidden(ChatActor actor, boolean hidden) {
+        chat.setPresenceHidden(actor, hidden);
+    }
+
+    public List<ChatContact> contacts(ChatActor actor) {
+        return chat.contacts(actor);
     }
 }

@@ -101,6 +101,39 @@ class ChatServiceIntegrationTest {
     }
 
     @Test
+    void unreadCountAddsUpEveryConversationUntilRead() {
+        String direct = chat.openDirect(A, "b").id();
+        send(A, direct, "một");
+        MessageView last = send(A, direct, "hai");
+        String ticket = chat.createSupport(B, "lỗi", null, null, "unread-s").id();
+        chat.send(IT, ticket, "Đang xem", null, null, "unread-r");
+
+        assertThat(chat.unreadCount(B)).isEqualTo(3);
+        assertThat(chat.unreadCount(A)).isZero();
+        chat.markRead(B, direct, last.id());
+        assertThat(chat.unreadCount(B)).isEqualTo(1);
+        send(B, ticket, "vẫn lỗi");
+        assertThat(chat.unreadCount(IT)).as("joined staff count their tickets").isEqualTo(2);
+        assertThat(chat.unreadCount(new ChatActor("t", "it", false))).as("revoked staff see none").isZero();
+    }
+
+    @Test
+    void setPresenceHiddenStoresTheChoiceAndAnnouncesOnlyChanges() {
+        jdbc.update("delete from chat_user_settings");
+
+        chat.setPresenceHidden(A, true);
+        chat.setPresenceHidden(A, true);
+
+        assertThat(jdbc.queryForObject("select hide_presence from chat_user_settings where user_id = 'a'",
+                Boolean.class)).isTrue();
+        assertThat(events).containsExactly(new ChatPresenceHiddenChanged("t", "a", true));
+        chat.setPresenceHidden(A, false);
+        assertThat(jdbc.queryForObject("select hide_presence from chat_user_settings where user_id = 'a'",
+                Boolean.class)).isFalse();
+        assertThat(events).last().isEqualTo(new ChatPresenceHiddenChanged("t", "a", false));
+    }
+
+    @Test
     void openDirectTwiceReturnsSameConversation() {
         ConversationView first = chat.openDirect(A, "b");
         ConversationView second = chat.openDirect(B, "a");

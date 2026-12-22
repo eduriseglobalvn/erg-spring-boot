@@ -35,8 +35,9 @@ import tools.jackson.databind.ObjectMapper;
  * Topic {@code inbox:me}, one per tab; an open one is what "online" means. Frames: {@code snapshot {online}} on
  * subscribe, {@code presence {userId, online, lastSeenAt}} about the subscriber's contacts (and, for anyone who is not
  * support staff, about support staff), and {@code conversation {conversationId, lastMessage, unreadDelta}} for a new
- * message. A user who hides their presence is never announced. Every frame goes to one subscriber's sink: the topic
- * name is the same for everybody, so publishing to it would reach them all.
+ * message. A user who hides their presence is never announced, except as going offline at the moment they hide.
+ * Every frame goes to one subscriber's sink: the topic name is the same for everybody, so publishing to it would reach
+ * them all.
  *
  * <p>shortcut: presence và subscriber chỉ sống trong 1 JVM (như RealtimeHub), nhiều instance backend thì thêm Redis pub/sub sau publish.
  */
@@ -58,6 +59,8 @@ public class InboxRealtimeChannel implements RealtimeChannel {
     private final Deferrer deferrer;
     private final Set<Subscriber> subscribers = ConcurrentHashMap.newKeySet();
     private final Map<String, Gate> gates = new ConcurrentHashMap<>();
+    /** Users who just hid: their next presence frame says "offline" instead of being dropped. */
+    private final Set<String> justHidden = ConcurrentHashMap.newKeySet();
 
     /** Runs a task later off the caller's thread; tests run it by hand. */
     interface Deferrer {
@@ -164,6 +167,21 @@ public class InboxRealtimeChannel implements RealtimeChannel {
         }
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void presenceHiddenChanged(ChatPresenceHiddenChanged event) {
+        String tenantId = event.tenantId();
+        String userId = event.userId();
+        if (!registry.isOnline(tenantId, userId)) return;
+        if (event.hidden()) {
+            justHidden.add(tenantId + ":" + userId);
+        } else {
+            justHidden.remove(tenantId + ":" + userId);
+        }
+        boolean staff = subscribers.stream()
+                .anyMatch(s -> s.support && s.tenantId().equals(tenantId) && s.userId().equals(userId));
+        presenceChanged(tenantId, userId, staff);
+    }
+
     private void leave(Subscriber subscriber) {
         if (!subscribers.remove(subscriber)) return;
         if (registry.leave(subscriber.tenantId(), subscriber.userId())) {
@@ -208,6 +226,7 @@ public class InboxRealtimeChannel implements RealtimeChannel {
     }
 
     private void publishPresence(String tenantId, String userId, boolean staff) {
+        boolean hiding = justHidden.remove(tenantId + ":" + userId);
         List<Subscriber> watchers = subscribers.stream()
                 .filter(s -> s.tenantId().equals(tenantId) && !s.userId().equals(userId)
                         && (s.contacts.contains(userId) || (staff && !s.support)))
@@ -215,8 +234,10 @@ public class InboxRealtimeChannel implements RealtimeChannel {
         if (watchers.isEmpty()) return;
         try {
             ChatPresenceRegistry.Settings settings = registry.settings(tenantId, List.of(userId)).get(userId);
-            if (settings.hidden()) return;
-            Map<String, Object> frame = presence(userId, registry.isOnline(tenantId, userId), settings.lastSeenAt());
+            boolean hidden = settings.hidden();
+            if (hidden && !hiding) return;
+            Map<String, Object> frame = presence(userId, !hidden && registry.isOnline(tenantId, userId),
+                    hidden ? null : settings.lastSeenAt());
             watchers.forEach(watcher -> send(watcher, "presence", frame));
         } catch (RuntimeException failure) {
             LOG.warn("Presence not sent: {}", failure.toString());

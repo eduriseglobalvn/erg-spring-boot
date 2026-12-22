@@ -201,6 +201,51 @@ class InboxRealtimeChannelTest {
         assertThat(new Tab("a").snapshot()).containsExactly("it");
     }
 
+    @Test
+    void hidingWhileOnlineSaysOfflineAtOnceAndShowingAgainSaysOnline() {
+        Tab b = new Tab("b");
+        Tab a = new Tab("a");
+        later(1_000);
+
+        hidden.add("a");
+        channel.presenceHiddenChanged(new ChatPresenceHiddenChanged("t", "a", true));
+        assertThat(b.presence()).containsExactly("a+", "a-");
+        assertThat(b.data("presence").getLast().path("lastSeenAt").isNull()).isTrue();
+
+        later(1_000);
+        a.subscription.onClose();
+        later(1_000);
+        assertThat(b.presence()).as("a hidden user's disconnect is not announced").containsExactly("a+", "a-");
+
+        new Tab("a");
+        hidden.remove("a");
+        channel.presenceHiddenChanged(new ChatPresenceHiddenChanged("t", "a", false));
+        later(1_000);
+        assertThat(b.presence()).containsExactly("a+", "a-", "a+");
+    }
+
+    @Test
+    void hidingWithinASecondOfComingOnlineIsStillAnnounced() {
+        Tab b = new Tab("b");
+        new Tab("a");
+
+        hidden.add("a");
+        channel.presenceHiddenChanged(new ChatPresenceHiddenChanged("t", "a", true));
+        later(1_000);
+
+        assertThat(b.presence()).containsExactly("a+", "a-");
+    }
+
+    @Test
+    void hidingWhileOfflineSaysNothing() {
+        Tab b = new Tab("b");
+
+        hidden.add("a");
+        channel.presenceHiddenChanged(new ChatPresenceHiddenChanged("t", "a", true));
+
+        assertThat(b.presence()).isEmpty();
+    }
+
     private static ChatMessageSent sent(String... recipients) {
         MessageView message = new MessageView("m1", "c1", "a", "hi", List.of(), List.of(), null, 0, false, Instant.EPOCH);
         return new ChatMessageSent("t", "c1", message, Arrays.asList(recipients));

@@ -68,6 +68,16 @@ public class ChatService {
             where m.tenant_id = :tenantId
             """;
 
+    /** The messages of others after the caller's read position, per participant row. */
+    private static final String UNREAD = """
+            from chat_participants p
+            join chat_messages m on m.tenant_id = p.tenant_id and m.conversation_id = p.conversation_id
+              and m.sender_id <> p.user_id
+            left join chat_messages r on r.tenant_id = p.tenant_id and r.id = p.last_read_message_id
+            where p.tenant_id = :tenantId and p.user_id = :userId
+              and (r.id is null or (m.created_at, m.id) > (r.created_at, r.id))
+            """;
+
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ChatAccessPolicy policy;
@@ -151,6 +161,28 @@ public class ChatService {
                 """, params(actor).addValue("kind", wanted).addValue("before", parseCursor(cursor))
                         .addValue("limit", pageSize(limit)), this::mapConversation);
         return views(actor, rows);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatContact> contacts(ChatActor actor) {
+        return policy.contacts(actor.tenantId(), actor.userId());
+    }
+
+    /** Unread messages in all the actor's conversations. */
+    @Transactional(readOnly = true)
+    public int unreadCount(ChatActor actor) {
+        return namedJdbc.queryForObject("select count(*) " + UNREAD + " and (p.role <> 'STAFF' or :staff)",
+                params(actor), Integer.class);
+    }
+
+    @Transactional
+    public void setPresenceHidden(ChatActor actor, boolean hidden) {
+        int changed = jdbc.update("""
+                insert into chat_user_settings (tenant_id, user_id, hide_presence) values (?, ?, ?)
+                on conflict (tenant_id, user_id) do update set hide_presence = excluded.hide_presence
+                  where chat_user_settings.hide_presence <> excluded.hide_presence
+                """, actor.tenantId(), actor.userId(), hidden);
+        if (changed == 1) events.publishEvent(new ChatPresenceHiddenChanged(actor.tenantId(), actor.userId(), hidden));
     }
 
     /** "Not found" unless the actor may read the conversation; for the realtime channels. */
@@ -350,15 +382,9 @@ public class ChatService {
                 + " order by x.conversation_id, x.created_at desc, x.id desc", byId, this::mapMessage)
                 .stream().collect(Collectors.toMap(MessageView::conversationId, Function.identity()));
         Map<String, Integer> unread = new HashMap<>();
-        namedJdbc.query("""
-                select m.conversation_id, count(*) from chat_participants p
-                join chat_messages m on m.tenant_id = p.tenant_id and m.conversation_id = p.conversation_id
-                  and m.sender_id <> p.user_id
-                left join chat_messages r on r.tenant_id = p.tenant_id and r.id = p.last_read_message_id
-                where p.tenant_id = :tenantId and p.user_id = :userId and p.conversation_id in (:ids)
-                  and (r.id is null or (m.created_at, m.id) > (r.created_at, r.id))
-                group by m.conversation_id
-                """, byId, rs -> { unread.put(rs.getString(1), rs.getInt(2)); });
+        namedJdbc.query("select m.conversation_id, count(*) " + UNREAD
+                + " and p.conversation_id in (:ids) group by m.conversation_id",
+                byId, rs -> { unread.put(rs.getString(1), rs.getInt(2)); });
         Set<String> writable = rows.stream().noneMatch(row -> DIRECT.equals(row.kind())) ? Set.of()
                 : policy.contacts(actor.tenantId(), actor.userId()).stream().map(ChatContact::userId)
                         .collect(Collectors.toSet());

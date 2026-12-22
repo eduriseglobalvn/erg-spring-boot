@@ -2,7 +2,9 @@ package com.erg.ergspringboot.elearning.internal.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +19,7 @@ import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
+import com.erg.ergspringboot.users.persistence.UserRepository;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -95,7 +98,11 @@ class ChatModerationServiceIntegrationTest {
         }
         ChatAccessPolicy policy = new ChatAccessPolicy(jdbc, identities);
         chat = new ChatService(jdbc, policy, identities, events::add, JsonMapper.builder().build());
-        moderation = new ChatModerationService(jdbc, chat, policy, identities, events::add);
+        UserRepository users = mock(UserRepository.class);
+        when(users.findActiveUserIdsHoldingPermission(eq("t"), eq("support.ticket.manage"), any()))
+                .thenReturn(List.of("it"));
+        when(users.findActiveUserIdsHoldingRole("t", "system.super_admin")).thenReturn(List.of("boss"));
+        moderation = new ChatModerationService(jdbc, chat, policy, identities, users, events::add);
     }
 
     @BeforeEach
@@ -151,6 +158,19 @@ class ChatModerationServiceIntegrationTest {
         String direct = chat.openDirect(A, "b").id();
         assertThatThrownBy(() -> moderation.updateSupport(IT, direct, "DONE", null))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void onlySupportStaffAndSuperAdminsCanBeAssigned() {
+        String id = chat.createSupport(A, "lỗi", null, null, "s1").id();
+
+        for (String other : new String[] {"a", "t1", "ghost"}) {
+            assertThatThrownBy(() -> moderation.updateSupport(IT, id, "DONE", other))
+                    .as(other).isInstanceOf(BadRequestException.class);
+        }
+        assertThat(moderation.supportQueue(IT, "OPEN", null, null)).extracting(ConversationView::id).containsExactly(id);
+        assertThat(moderation.updateSupport(IT, id, null, "boss").assigneeUserId()).isEqualTo("boss");
+        assertThat(moderation.updateSupport(IT, id, null, "it").assigneeUserId()).isEqualTo("it");
     }
 
     @Test

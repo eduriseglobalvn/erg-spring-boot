@@ -21,6 +21,7 @@ class GraphQlModuleAssemblyContractTest {
                 "30-lms.graphqls",
                 "35-learning-outcomes.graphqls",
                 "40-mutation-social.graphqls",
+                "45-chat.graphqls",
                 "45-school-operations-mutations.graphqls",
                 "50-calendar.graphqls",
                 "55-class-log.graphqls");

@@ -5,13 +5,10 @@ import com.erg.ergspringboot.platform.security.TenantContext;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import com.erg.ergspringboot.utils.IdGenerator;
 import java.time.Clock;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -131,11 +128,7 @@ public class ChatNotificationListener {
     }
 
     private Set<String> supportStaff(String tenantId) {
-        Set<String> staff = new TreeSet<>(users.findActiveUserIdsHoldingPermission(tenantId,
-                ChatRealtimeChannel.SUPPORT_PERMISSION, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))));
-        // The super admins hold "*", which the permission lookup does not expand.
-        staff.addAll(users.findActiveUserIdsHoldingRole(tenantId, "system.super_admin"));
-        return staff;
+        return ChatModerationService.supportStaffIds(users, tenantId);
     }
 
     private void publish(String tenantId, String type, String conversationId, String title, String preview,

@@ -6,13 +6,13 @@ import com.erg.ergspringboot.common.response.ApiResponse;
 import com.erg.ergspringboot.common.response.quiz.MediaResponses.MediaCommitResponse;
 import com.erg.ergspringboot.common.response.quiz.MediaResponses.MediaPresignResponse;
 import com.erg.ergspringboot.elearning.ChatOperations;
+import com.erg.ergspringboot.elearning.authorization.ElearningChatAccess;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.lcms.LcmsOperations;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.platform.web.RequestCorrelation;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,9 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class ElearningMediaController {
 
     private static final long MAX_IMAGE_BYTES = 5_242_880L;
-    private static final String CAN_CHAT = "@methodAuthorization.isAllowedAny(authentication,"
-            + " 'elearning.discussion.write_self', 'support.ticket.manage', '*')";
-
     private final LcmsOperations lcms;
     private final ChatOperations chat;
 
@@ -35,7 +32,7 @@ public class ElearningMediaController {
     }
 
     @PostMapping("/api/v1/elearning/media/presign")
-    @PreAuthorize(CAN_CHAT)
+    @ElearningChatAccess
     public ApiResponse<MediaPresignResponse> presign(@RequestBody MediaPresignRequest body, HttpServletRequest request) {
         if (body.mimeType() == null || !body.mimeType().startsWith("image/")) {
             throw new BadRequestException("only images are allowed");
@@ -53,7 +50,7 @@ public class ElearningMediaController {
     }
 
     @PostMapping("/api/v1/elearning/media/{mediaId}/commit")
-    @PreAuthorize(CAN_CHAT)
+    @ElearningChatAccess
     public ApiResponse<MediaCommitResponse> commit(@PathVariable String mediaId,
             @RequestBody(required = false) MediaCommitRequest body, HttpServletRequest request) {
         UserAccessContext access = UserAccessContext.from(request);
