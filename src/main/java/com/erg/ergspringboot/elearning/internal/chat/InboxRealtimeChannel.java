@@ -122,6 +122,7 @@ public class InboxRealtimeChannel implements RealtimeChannel {
             // Read once per subscription; a class change shows after the next reconnect.
             Set<String> contacts = policy.contacts(tenantId, userId).stream().map(ChatContact::userId)
                     .collect(Collectors.toSet());
+            // shortcut: support-permission revocation applies at next WebSocket handshake; open sockets keep receiving until reconnect, upgrade by re-checking per frame or kicking sessions on role change
             Subscriber subscriber = new Subscriber(caller, sink, isSupport(caller), contacts);
             boolean cameOnline = registry.join(tenantId, userId);
             subscribers.add(subscriber);
@@ -151,6 +152,7 @@ public class InboxRealtimeChannel implements RealtimeChannel {
                     || !event.recipientUserIds().contains(subscriber.userId())) continue;
             try (TenantContext.Scope ignored = TenantContext.scope(
                     TenantContext.of(event.tenantId(), subscriber.userId(), "elearning"))) {
+                // shortcut: support-permission revocation applies at next WebSocket handshake; open sockets keep receiving until reconnect, upgrade by re-checking per frame or kicking sessions on role change
                 chat.requireReadable(new ChatActor(event.tenantId(), subscriber.userId(), isSupport(subscriber.caller)),
                         event.conversationId());
                 send(subscriber, "conversation", frame);

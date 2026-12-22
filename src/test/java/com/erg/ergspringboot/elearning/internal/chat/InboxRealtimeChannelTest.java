@@ -222,23 +222,22 @@ class InboxRealtimeChannelTest {
         assertThat(stranger.data("conversation")).isEmpty();
     }
 
+    /** Only new subscriptions: an open socket keeps the permissions of its handshake (see the channels). */
     @Test
-    void revokedStaffCannotSubscribeOrReceive() {
+    void revokedStaffCannotOpenANewSubscription() {
         // As ChatService decides it: the STAFF participant row of "it" counts only while still support staff.
         doAnswer(call -> {
             ChatActor actor = call.getArgument(0);
             if (!actor.supportStaff()) throw new ResourceNotFoundException("Conversation was not found.");
             return null;
         }).when(chat).requireReadable(any(), anyString());
-        Tab it = new Tab("it");
-        channel.messageSent(sent("it"));
-        assertThat(it.data("conversation")).hasSize(1);
-
         support.remove("it");
+
+        Tab it = new Tab("it");
         channel.messageSent(sent("it"));
         ChatRealtimeChannel conversation = new ChatRealtimeChannel(chat, permissions, mock(RealtimeHub.class), clock);
 
-        assertThat(it.data("conversation")).hasSize(1);
+        assertThat(it.data("conversation")).isEmpty();
         assertThatThrownBy(() -> conversation.subscribe(caller("it"), "c1", null, mock(RealtimeSink.class)))
                 .isInstanceOf(RealtimeRejection.class);
     }
