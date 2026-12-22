@@ -422,14 +422,34 @@ class StudentRankIntegrationTest {
     void aFullShelfTakesNoEggAndSelfStudyWarmsTheFirstOne() {
         practiceQuiz();
         practice("s-b", 1, 9, NOW.minusHours(6));
-        practice("s-b", 1, 10, NOW.minusHours(5)); // a retry warms nothing
+        practice("s-b", 1, 10, NOW.minusHours(5)); // a retry in the same week warms only the 1 answer beyond the best
         entityManager.flush();
-        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(12 + 9);
+        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(12 + 10);
         wallets.myWallet(TENANT, "usr-s-b");
         jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
         wallets.buyEgg(TENANT, "usr-s-b", "egg_random");
         wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
         assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_c")).hasMessageContaining("full");
+    }
+
+    @Test
+    void selfStudyWithoutAnswerRowsUsesTheScoreAndOnlyOldZeroRowsAreToppedUpOnce() {
+        practiceQuiz();
+        jdbc.update("insert into student_pet (tenant_id, student_id, warmth, hatched_at, fed_at) values (?, 's-b', 30, ?, ?)", TENANT,
+                NOW.minusDays(30), NOW.minusDays(30));
+        String fresh = practiceWithoutAnswers("s-b", 1, 7, NOW.minusHours(6));
+        String old = practiceWithoutAnswers("s-b", 2, 6, NOW.minusHours(5));
+        entityManager.flush();
+        // A row the code before the fallback wrote: 0 warmth and no correct count.
+        jdbc.update("insert into student_pet_ledger (id, tenant_id, student_id, assignment_id, kind, at) values ('old-prac', ?, 's-b', ?, 'PRACTICE', ?)",
+                TENANT, old, NOW.minusHours(5));
+        pets.myPet(TENANT, "usr-s-b");
+        pets.myPet(TENANT, "usr-s-b");
+        // The hatched PET's 0 warmth is legitimate for the fresh run: it is marked with its 7 correct answers and never topped up again.
+        assertThat(jdbc.queryForList("select cast(score10 as integer) from student_pet_ledger where tenant_id = ? and assignment_id = ? and kind = 'PRACTICE'",
+                Integer.class, TENANT, fresh)).containsExactly(7);
+        assertThat(jdbc.queryForList("select assignment_id from student_pet_ledger where tenant_id = ? and kind = 'PRACFIX'", String.class, TENANT))
+                .containsExactly(old);
     }
 
     /** The companion's third hungry day is already behind it: the next read settles the leaving. */
@@ -630,6 +650,15 @@ class StudentRankIntegrationTest {
         jdbc.update("update lms_attempts set quiz_id = 'qz-self', quiz_version_id = 'qz-self-v1', policy_snapshot = cast(? as jsonb) where id = ?",
                 "{\"part\": " + part + "}", id);
         answers(id, correct);
+    }
+
+    /** A self-study hand-in of 10 questions scored {@code correct}/10 with no per-answer rows. */
+    private String practiceWithoutAnswers(String studentId, int part, int correct, OffsetDateTime submittedAt) {
+        String id = attempt(studentId, null, correct, submittedAt);
+        entityManager.flush();
+        jdbc.update("update lms_attempts set quiz_id = 'qz-self', quiz_version_id = 'qz-self-v1', policy_snapshot = cast(? as jsonb) where id = ?",
+                "{\"part\": " + part + "}", id);
+        return id;
     }
 
     /** 10 answers of {@link #practiceQuiz}, {@code correct} of them right. */

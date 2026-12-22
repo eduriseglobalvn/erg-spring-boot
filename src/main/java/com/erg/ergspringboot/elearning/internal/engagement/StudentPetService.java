@@ -118,10 +118,14 @@ public class StudentPetService {
         List<Event> events = new ArrayList<>(jdbc.query(StudentRankService.FACTS, facts, (rs, n) -> event(rs)).stream()
                 .filter(e -> !written.contains(e.assignmentId() + "|" + e.kind()) && !written.contains(e.assignmentId() + "|SUBMIT"))
                 .toList());
-        // Self-study fills the egg too: the first run of each part, as the wallet counts it.
-        jdbc.query(StudentRankService.WALLET_PRACTICES, facts, (rs, n) -> rs.getBoolean("retry") ? null
-                        : Event.practice(rs.getString("assignment_id"), instant(rs, "at"), rs.getInt("correct_count"))).stream()
-                .filter(e -> e != null && !written.contains(e.assignmentId() + "|PRACTICE")).forEach(events::add);
+        // Self-study fills the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
+        List<PracticeRun> runs = jdbc.query(StudentRankService.WALLET_PRACTICES, facts, (rs, n) -> new PracticeRun(
+                rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
+                practiceCorrect(rs), rs.getLong("answer_count") == 0));
+        // Self-study written with 0 before the score fallback existed: topped up once (PRACFIX).
+        Set<String> zeroWritten = new HashSet<>(jdbc.queryForList("select assignment_id from student_pet_ledger where tenant_id = :t "
+                + "and student_id = :s and kind = 'PRACTICE' and warmth_delta = 0 and score10 is null and assignment_id is not null", key, String.class));
+        practiceEvents(runs, zeroWritten).stream().filter(e -> !written.contains(e.assignmentId() + "|" + e.kind())).forEach(events::add);
         // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
         events.removeIf(e -> RankSeasons.paused(pauses, e.at()));
@@ -433,7 +437,7 @@ public class StudentPetService {
                 select l.id, l.kind, l.assignment_id, a.title, l.warmth_delta, l.growth_delta, l.seeds_delta, l.bonus_pct, l.at, l.streak
                 from student_pet_ledger l
                 left join lms_assignments a on a.tenant_id = l.tenant_id and a.id = l.assignment_id
-                where l.tenant_id = :t and l.student_id = :s and (l.kind <> 'PRACTICE' or l.warmth_delta > 0)
+                where l.tenant_id = :t and l.student_id = :s and (l.kind not in ('PRACTICE', 'PRACFIX') or l.warmth_delta > 0)
                 order by l.at desc, l.id desc limit %d
                 """.formatted(RECENT), key, (rs, n) -> new PetEventResponse(rs.getString("id"), rs.getString("kind"), rs.getString("assignment_id"),
                 rs.getString("title"), rs.getInt("warmth_delta"), rs.getInt("growth_delta"), rs.getInt("seeds_delta"), rs.getInt("bonus_pct"),
@@ -451,6 +455,42 @@ public class StudentPetService {
         return new HashSet<>(jdbc.queryForList(OPEN_DAYS, new MapSqlParameterSource(key.getValues()).addValue("from", from).addValue("to", to)
                 .addValue("zone", LeaderboardXp.ZONE.getId()).addValue("states", LmsStatePolicy.completedAttemptStates())
                 .addValue("dueOnly", dueOnly), LocalDate.class));
+    }
+
+    /** A self-study hand-in: part = quiz|part; noAnswers: no per-answer rows, so its correct count is the score fallback. */
+    record PracticeRun(String attemptId, Instant at, String part, int correct, boolean noAnswers) { }
+
+    /**
+     * One PRACTICE event per run. A retry adds only the correct answers beyond the best earlier run of the same part in the same
+     * local week (Monday start, like the rank's weekly self-study reset), so repeating a part cannot be farmed.
+     * shortcut: a run earlier than the season window is unseen, so a retry just after a season start may count in full.
+     */
+    static List<Event> practiceEvents(List<PracticeRun> runs, Set<String> zeroWritten) {
+        java.util.Map<String, Integer> best = new java.util.HashMap<>();
+        List<Event> events = new ArrayList<>();
+        List<PracticeRun> ordered = runs.stream()
+                .sorted(java.util.Comparator.comparing(PracticeRun::at).thenComparing(PracticeRun::attemptId)).toList();
+        for (PracticeRun r : ordered) {
+            LocalDate week = r.at().atZone(LeaderboardXp.ZONE).toLocalDate()
+                    .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            String key = r.part() + "|" + week;
+            int before = best.getOrDefault(key, 0);
+            best.put(key, Math.max(before, r.correct()));
+            // A part's first run of the week counts whole; a retry only what beats it.
+            if (r.correct() <= before) continue;
+            // Only a run without answer rows can have been written as 0 by the old code; its top-up has its own key.
+            events.add(r.noAnswers() && zeroWritten.contains(r.attemptId())
+                    ? new Event(r.attemptId(), "PRACFIX", r.at(), 0, false, false, r.correct() - before)
+                    : Event.practice(r.attemptId(), r.at(), r.correct() - before));
+        }
+        return events;
+    }
+
+    /** Correct answers of a practice row, with the assigned work's fallback (score x questions) when there are no answer rows. */
+    static int practiceCorrect(ResultSet rs) throws SQLException {
+        double percent = rs.getDouble("percent");
+        double score10 = StudentRankService.score10(null, null, rs.wasNull() ? null : percent);
+        return StudentRankService.correct(rs.getLong("answer_count"), rs.getLong("correct_count"), rs.getInt("total_questions"), score10);
     }
 
     private static LocalDate min(LocalDate a, LocalDate b) {
@@ -480,8 +520,10 @@ public class StudentPetService {
         // A streak row has no assignment: one per student and local day.
         String id = streak ? StudentRankService.id(t, s, "pet", "streak", PetEngine.day(event.at()).toString())
                 : StudentRankService.id(t, s, "pet", event.assignmentId(), event.kind());
+        // score10 of a self-study row holds the correct answers it was written for: rows written before the score fallback have it null.
+        Double score = submit ? Double.valueOf(event.score10()) : event.kind().startsWith("PRAC") ? Double.valueOf(event.correct()) : null;
         return new MapSqlParameterSource(key.getValues()).addValue("id", id)
-                .addValue("assignment", event.assignmentId()).addValue("kind", event.kind()).addValue("score", submit ? event.score10() : null)
+                .addValue("assignment", event.assignmentId()).addValue("kind", event.kind()).addValue("score", score)
                 .addValue("late", event.late()).addValue("early", event.early()).addValue("warmth", row.warmthDelta())
                 .addValue("growth", row.growthDelta()).addValue("seeds", row.seedsDelta()).addValue("bonus", row.bonusPct())
                 .addValue("at", offset(event.at())).addValue("streak", streak ? row.streak() : null);

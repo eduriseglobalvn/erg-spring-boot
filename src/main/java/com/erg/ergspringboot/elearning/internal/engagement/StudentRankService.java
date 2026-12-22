@@ -175,7 +175,7 @@ public class StudentRankService {
 
     private static String practices(String dayPartition) {
         return """
-            select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry, p.quiz_id, p.part,
+            select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry, p.quiz_id, p.part, p.percent,
                    p.run, (p.n = 1 or p.percent > p.best_before) as better, coalesce(p.best_before, 0) / 100.0 as best_before,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
                     where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as correct_count,
@@ -542,8 +542,9 @@ public class StudentRankService {
 
     /** Correct answers of a {@link #FACTS} or {@link #REDOS} hand-in; without graded answers the score ratio of the question count stands in. */
     static int correct(ResultSet rs, double score10) throws SQLException {
-        return rs.getLong("answer_count") > 0 ? (int) rs.getLong("correct_count") : (int) Math.floor(score10 / 10 * rs.getInt("total_questions") + 1e-9);
+        return correct(rs.getLong("answer_count"), rs.getLong("correct_count"), rs.getInt("total_questions"), score10);
     }
+    static int correct(long rows, long right, int total, double score10) { return rows > 0 ? (int) right : (int) Math.floor(score10 / 10 * total + 1e-9); }
 
     static MapSqlParameterSource factParams(String tenantId, String studentId, OffsetDateTime from, OffsetDateTime to) {
         return new MapSqlParameterSource("tenantId", tenantId).addValue("studentId", studentId).addValue("from", from)
