@@ -121,8 +121,11 @@ public class StudentPetService {
         // Self-study fills the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
         List<PracticeRun> runs = jdbc.query(StudentRankService.WALLET_PRACTICES, facts, (rs, n) -> new PracticeRun(
                 rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
-                practiceCorrect(rs)));
-        practiceEvents(runs).stream().filter(e -> !written.contains(e.assignmentId() + "|PRACTICE")).forEach(events::add);
+                practiceCorrect(rs), rs.getLong("answer_count") == 0));
+        // Self-study written with 0 before the score fallback existed: topped up once (PRACFIX).
+        Set<String> zeroWritten = new HashSet<>(jdbc.queryForList("select assignment_id from student_pet_ledger where tenant_id = :t "
+                + "and student_id = :s and kind = 'PRACTICE' and warmth_delta = 0 and assignment_id is not null", key, String.class));
+        practiceEvents(runs, zeroWritten).stream().filter(e -> !written.contains(e.assignmentId() + "|" + e.kind())).forEach(events::add);
         // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
         events.removeIf(e -> RankSeasons.paused(pauses, e.at()));
@@ -454,15 +457,15 @@ public class StudentPetService {
                 .addValue("dueOnly", dueOnly), LocalDate.class));
     }
 
-    /** A self-study hand-in: part = quiz|part. */
-    record PracticeRun(String attemptId, Instant at, String part, int correct) { }
+    /** A self-study hand-in: part = quiz|part; noAnswers: no per-answer rows, so its correct count is the score fallback. */
+    record PracticeRun(String attemptId, Instant at, String part, int correct, boolean noAnswers) { }
 
     /**
      * One PRACTICE event per run. A retry adds only the correct answers beyond the best earlier run of the same part in the same
      * local week (Monday start, like the rank's weekly self-study reset), so repeating a part cannot be farmed.
      * shortcut: a run earlier than the season window is unseen, so a retry just after a season start may count in full.
      */
-    static List<Event> practiceEvents(List<PracticeRun> runs) {
+    static List<Event> practiceEvents(List<PracticeRun> runs, Set<String> zeroWritten) {
         java.util.Map<String, Integer> best = new java.util.HashMap<>();
         List<Event> events = new ArrayList<>();
         List<PracticeRun> ordered = runs.stream()
@@ -474,13 +477,17 @@ public class StudentPetService {
             int before = best.getOrDefault(key, 0);
             best.put(key, Math.max(before, r.correct()));
             // A part's first run of the week counts whole; a retry only what beats it.
-            if (r.correct() > before) events.add(Event.practice(r.attemptId(), r.at(), r.correct() - before));
+            if (r.correct() <= before) continue;
+            // Only a run without answer rows can have been written as 0 by the old code; its top-up has its own key.
+            events.add(r.noAnswers() && zeroWritten.contains(r.attemptId())
+                    ? new Event(r.attemptId(), "PRACFIX", r.at(), 0, false, false, r.correct() - before)
+                    : Event.practice(r.attemptId(), r.at(), r.correct() - before));
         }
         return events;
     }
 
     /** Correct answers of a practice row, with the assigned work's fallback (score x questions) when there are no answer rows. */
-    private static int practiceCorrect(ResultSet rs) throws SQLException {
+    static int practiceCorrect(ResultSet rs) throws SQLException {
         double percent = rs.getDouble("percent");
         double score10 = StudentRankService.score10(null, null, rs.wasNull() ? null : percent);
         return StudentRankService.correct(rs.getLong("answer_count"), rs.getLong("correct_count"), rs.getInt("total_questions"), score10);
