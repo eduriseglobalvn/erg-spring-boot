@@ -471,14 +471,17 @@ public class StudentRankReader {
     }
 
     private static RankLpChangeResponse change(ResultSet rs, int row) throws SQLException {
-        RankEngine.Rules rules = RankEngine.Rules.at(rs.getObject("at", OffsetDateTime.class).toInstant());
+        Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
+        RankEngine.Rules rules = RankEngine.Rules.at(at);
+        boolean v3 = !at.isBefore(RankEngine.V3_START); // V3 has no retry steps and no tier multiplier to explain
         Integer run = (Integer) rs.getObject("run_no");
         String fromTier = rs.getString("from_tier");
         return new RankLpChangeResponse(rs.getString("id"), rs.getInt("delta"),
                 RankEngine.parseReasons(rs.getString("reasons")).stream().map(r -> new RankLpReasonResponse(r.reason(), r.delta())).toList(),
                 rs.getString("assignment_id"), rs.getString("title"), time(rs, "at"), rs.getInt("lp_after"), rs.getString("tier_key"),
                 (Integer) rs.getObject("division"), rs.getString("kind"), run, (Integer) rs.getObject("correct_count"),
-                (Integer) rs.getObject("question_count"), run == null ? null : rules.retryPct(run), fromTier == null ? null : rules.tierPct(fromTier),
+                (Integer) rs.getObject("question_count"), run == null || v3 ? null : rules.retryPct(run),
+                fromTier == null || v3 ? null : rules.tierPct(fromTier),
                 rs.getString("note"), rs.getString("actor_name"));
     }
 

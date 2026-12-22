@@ -33,8 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The student's coins and gems (V234, {@link WalletEngine}). Like the rank and PET ledgers the wallet ledger is final: each read
- * appends the hand-ins not written yet, from the rank's own facts ({@link StudentRankService#FACTS} for first hand-ins,
- * {@link StudentRankService#REDOS} for improving redos, {@link StudentRankService#WALLET_PRACTICES} for self-study), so coins never
+ * appends the hand-ins not written yet, from the rank's own facts ({@link RankFacts#FACTS} for first hand-ins,
+ * {@link RankFacts#REDOS} for improving redos, {@link RankFacts#WALLET_PRACTICES} for self-study), so coins never
  * disagree with the rank. Buying locks the wallet row.
  */
 @Service
@@ -197,9 +197,9 @@ public class StudentWalletService {
 
         MapSqlParameterSource params = StudentRankService.factParams(tenantId, studentId, OffsetDateTime.ofInstant(from, LeaderboardXp.ZONE),
                 season.end().toOffsetDateTime());
-        List<Earned> events = new ArrayList<>(jdbc.query(StudentRankService.FACTS, params, (rs, n) -> earned(rs, null)));
-        events.addAll(jdbc.query(StudentRankService.REDOS, params, (rs, n) -> rs.getBoolean("improved") ? earned(rs, rs.getString("attempt_id")) : null));
-        events.addAll(jdbc.query(StudentRankService.WALLET_PRACTICES, params, (rs, n) -> rs.getBoolean("better") ? practice(rs) : null));
+        List<Earned> events = new ArrayList<>(jdbc.query(RankFacts.FACTS, params, (rs, n) -> earned(rs, null)));
+        events.addAll(jdbc.query(RankFacts.REDOS, params, (rs, n) -> rs.getBoolean("improved") ? earned(rs, rs.getString("attempt_id")) : null));
+        events.addAll(jdbc.query(RankFacts.WALLET_PRACTICES, params, (rs, n) -> rs.getBoolean("better") ? practice(rs) : null));
         events.removeIf(e -> e == null || e.at().isBefore(from));
         events.sort(Comparator.comparing(Earned::at).thenComparing(Earned::kind));
         List<String> assignmentIds = events.stream().map(Earned::assignmentId).filter(Objects::nonNull).distinct().toList();

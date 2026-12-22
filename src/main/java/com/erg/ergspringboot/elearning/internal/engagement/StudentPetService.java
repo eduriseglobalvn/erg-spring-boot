@@ -22,6 +22,7 @@ import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -58,7 +59,7 @@ public class StudentPetService {
 
     /**
      * Local days in [from, to] on which the student had open work: an assignment of theirs with a due date, open by the day's end,
-     * not due before the day, and not handed in by the day's end. Same recipients rule as {@link StudentRankService#FACTS}.
+     * not due before the day, and not handed in by the day's end. Same recipients rule as {@link RankFacts#FACTS}.
      * With :dueOnly only the day the work falls due counts (owner 17/12/2026: the streak breaks on a missed due day, not on
      * days before it); the PET's hunger still counts every open day.
      */
@@ -85,9 +86,11 @@ public class StudentPetService {
     private final LmsStudentIdentityLookup identities;
     private final NamedParameterJdbcTemplate jdbc;
     private final RankSeasons seasons;
+    private final Clock clock;
 
-    public StudentPetService(LmsStudentIdentityLookup identities, JdbcTemplate jdbc) {
+    public StudentPetService(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, Clock clock) {
         this.identities = identities;
+        this.clock = clock;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.seasons = new RankSeasons(jdbc);
     }
@@ -115,11 +118,11 @@ public class StudentPetService {
                 + "where tenant_id = :t and student_id = :s and assignment_id is not null", key, (rs, n) -> rs.getString(1)));
         MapSqlParameterSource facts = StudentRankService.factParams(tenantId, studentId, season.start().toOffsetDateTime(),
                 season.end().toOffsetDateTime());
-        List<Event> events = new ArrayList<>(jdbc.query(StudentRankService.FACTS, facts, (rs, n) -> event(rs)).stream()
+        List<Event> events = new ArrayList<>(jdbc.query(RankFacts.FACTS, facts, (rs, n) -> event(rs)).stream()
                 .filter(e -> !written.contains(e.assignmentId() + "|" + e.kind()) && !written.contains(e.assignmentId() + "|SUBMIT"))
                 .toList());
         // Self-study fills the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
-        List<PracticeRun> runs = jdbc.query(StudentRankService.WALLET_PRACTICES, facts, (rs, n) -> new PracticeRun(
+        List<PracticeRun> runs = jdbc.query(RankFacts.WALLET_PRACTICES, facts, (rs, n) -> new PracticeRun(
                 rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
                 practiceCorrect(rs), rs.getLong("answer_count") == 0));
         // Self-study written with 0 before the score fallback existed: topped up once (PRACFIX).
@@ -129,7 +132,7 @@ public class StudentPetService {
         // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
         events.removeIf(e -> RankSeasons.paused(pauses, e.at()));
-        LocalDate yesterday = LocalDate.now(LeaderboardXp.ZONE).minusDays(1);
+        LocalDate yesterday = LocalDate.now(clock.withZone(LeaderboardXp.ZONE)).minusDays(1);
         // A hatched PET without a settled day (written before V219 or by hand) starts counting today.
         LocalDate hungerDay = stored.hungerDay() == null ? yesterday : stored.hungerDay();
         if (events.isEmpty() && !(start.hatched() && hungerDay.isBefore(yesterday))) return;
@@ -167,7 +170,7 @@ public class StudentPetService {
         }
         List<SqlParameterSource> ledger = new ArrayList<>(result.rows().stream().map(row -> ledgerRow(key, row)).toList());
         boolean leaves = state.hatched() && hunger.hungryDays() >= PetEngine.LEAVE_AFTER_DAYS;
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (leaves) {
             // Ledger stays final: the leaving is a row that takes the warmth and growth back to a new egg.
             ledger.add(new MapSqlParameterSource(key.getValues())
@@ -240,7 +243,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse myPet(String tenantId, String userId) {
         String studentId = requireStudent(tenantId, userId);
-        append(tenantId, studentId, Season.at(Instant.now()));
+        append(tenantId, studentId, Season.at(clock.instant()));
         return read(tenantId, studentId);
     }
 
@@ -266,7 +269,7 @@ public class StudentPetService {
                     hunger_day = greatest(hunger_day, cast(:day as date)), updated_at = now()
                 where tenant_id = :t and student_id = :s
                 """, new MapSqlParameterSource(key.getValues()).addValue("species", firstPick ? species : PetEngine.hatch(egg, DRAW))
-                .addValue("name", trimmed).addValue("day", LocalDate.now(LeaderboardXp.ZONE).minusDays(1)));
+                .addValue("name", trimmed).addValue("day", LocalDate.now(clock.withZone(LeaderboardXp.ZONE)).minusDays(1)));
         return read(tenantId, studentId);
     }
 
@@ -283,7 +286,8 @@ public class StudentPetService {
         int held = jdbc.queryForObject("select count(*) " + ROW + " and hatched_at is null", key, Integer.class)
                 + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (held >= PetEngine.EGG_SLOTS) throw new ConflictException("The egg slots are full.");
-        Egg egg = weekly ? PetEngine.weeklyEgg(LocalDate.now(LeaderboardXp.ZONE)) : rarity == null ? PetEngine.randomEgg(DRAW) : PetEngine.egg(rarity, DRAW);
+        Egg egg = weekly ? PetEngine.weeklyEgg(LocalDate.now(clock.withZone(LeaderboardXp.ZONE)))
+                : rarity == null ? PetEngine.randomEgg(DRAW) : PetEngine.egg(rarity, DRAW);
         PetEggResponse added = new PetEggResponse(UUID.randomUUID().toString(), egg.element(), egg.rarity(), 0, PetEngine.need(egg.rarity()), false);
         jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (:id, :t, :s, :element, :rarity, :need)",
                 new MapSqlParameterSource(key.getValues()).addValue("id", added.id()).addValue("element", added.element())
@@ -295,7 +299,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse incubateEgg(String tenantId, String userId, String eggId) {
         String studentId = requireStudent(tenantId, userId);
-        append(tenantId, studentId, Season.at(Instant.now()));
+        append(tenantId, studentId, Season.at(clock.instant()));
         MapSqlParameterSource key = key(tenantId, studentId).addValue("id", eggId);
         if (jdbc.queryForList("select 1 " + ROW + " and hatched_at is not null", key).isEmpty()) {
             throw new ConflictException("The current egg hatches first.");
@@ -328,14 +332,14 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse swap(String tenantId, String userId) {
         String studentId = requireStudent(tenantId, userId);
-        append(tenantId, studentId, Season.at(Instant.now()));
+        append(tenantId, studentId, Season.at(clock.instant()));
         MapSqlParameterSource key = key(tenantId, studentId);
         MapSqlParameterSource companion = jdbc.query("select * " + ROW + " and hatched_at is not null and species is not null for update", key,
                 rs -> !rs.next() ? null : new MapSqlParameterSource(key.getValues()).addValue("species", rs.getString("species"))
                         .addValue("name", rs.getString("name")).addValue("growth", rs.getInt("growth"))
                         .addValue("hatchedAt", rs.getObject("hatched_at", OffsetDateTime.class)).addValue("fullness", rs.getInt("fullness"))
                         .addValue("sad", rs.getBoolean("sad")));
-        if (companion == null || !wake(key, LocalDate.now(LeaderboardXp.ZONE).minusDays(1))) {
+        if (companion == null || !wake(key, LocalDate.now(clock.withZone(LeaderboardXp.ZONE)).minusDays(1))) {
             throw new ConflictException("There are not two PETs to swap.");
         }
         jdbc.update("""
@@ -358,7 +362,7 @@ public class StudentPetService {
     public StudentPetResponse feed(String tenantId, String userId) {
         String studentId = requireStudent(tenantId, userId);
         MapSqlParameterSource key = key(tenantId, studentId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         int[] pet = jdbc.query("select fullness, seeds " + ROW + " and hatched_at is not null for update", key,
                 rs -> rs.next() ? new int[] {rs.getInt(1), rs.getInt(2)} : null);
         if (pet == null) throw new ConflictException("The PET is not hatched yet.");
@@ -380,7 +384,7 @@ public class StudentPetService {
 
     private StudentPetResponse read(String tenantId, String studentId) {
         MapSqlParameterSource key = key(tenantId, studentId);
-        LocalDate today = LocalDate.now(LeaderboardXp.ZONE);
+        LocalDate today = LocalDate.now(clock.withZone(LeaderboardXp.ZONE));
         String weeklyElement = PetEngine.weeklyEgg(today).element();
         int weeklyDaysLeft = 8 - today.getDayOfWeek().getValue();
         StudentPetResponse pet = jdbc.query("select * " + ROW, key, rs -> {
