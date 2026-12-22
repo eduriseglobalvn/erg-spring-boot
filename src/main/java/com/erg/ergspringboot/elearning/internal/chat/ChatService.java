@@ -36,6 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * DIRECT conversations (who may write: {@link ChatAccessPolicy}) and SUPPORT tickets (the requester and support staff).
  * A participant reads their conversation; support staff also read every SUPPORT one. Everyone else gets "not found".
+ * A STAFF participant row counts only while the caller is still support staff.
  */
 @Service
 public class ChatService {
@@ -137,6 +138,7 @@ public class ChatService {
         // shortcut: a timestamp-only cursor skips rows sharing the page's last microsecond; add the id if that happens.
         List<ConversationRow> rows = namedJdbc.query(CONVERSATION_SELECT + """
                 join chat_participants p on p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId
+                  and (p.role <> 'STAFF' or :staff)
                 where c.tenant_id = :tenantId and (cast(:kind as varchar) is null or c.kind = :kind)
                   and (cast(:before as timestamptz) is null or c.last_message_at < :before)
                 order by c.last_message_at desc, c.id desc limit :limit
@@ -307,8 +309,9 @@ public class ChatService {
         List<ConversationRow> rows = namedJdbc.query(CONVERSATION_SELECT + """
                 where c.tenant_id = :tenantId and c.id = :id and ((c.kind = 'SUPPORT' and :staff) or exists (
                     select 1 from chat_participants p
-                    where p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId))
-                """, params(actor).addValue("id", conversationId).addValue("staff", actor.supportStaff()),
+                    where p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId
+                      and (p.role <> 'STAFF' or :staff)))
+                """, params(actor).addValue("id", conversationId),
                 this::mapConversation);
         if (rows.isEmpty()) throw new ResourceNotFoundException("Conversation was not found.");
         return rows.getFirst();
@@ -401,7 +404,8 @@ public class ChatService {
     }
 
     private static MapSqlParameterSource params(ChatActor actor) {
-        return new MapSqlParameterSource("tenantId", actor.tenantId()).addValue("userId", actor.userId());
+        return new MapSqlParameterSource("tenantId", actor.tenantId()).addValue("userId", actor.userId())
+                .addValue("staff", actor.supportStaff());
     }
 
     private ConversationRow mapConversation(ResultSet rs, int rowNumber) throws SQLException {

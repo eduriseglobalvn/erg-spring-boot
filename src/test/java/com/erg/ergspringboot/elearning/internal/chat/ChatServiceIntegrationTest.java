@@ -249,6 +249,23 @@ class ChatServiceIntegrationTest {
     }
 
     @Test
+    void revokedStaffLosesAccessToSupportThread() {
+        String id = chat.createSupport(A, "lỗi", null, null, "s1").id();
+        String messageId = chat.send(IT, id, "Đang xem", null, null, "r1").id();
+        ChatActor revoked = new ChatActor("t", "it", false);
+
+        assertThat(chat.list(revoked, null, null, 30)).isEmpty();
+        assertThatThrownBy(() -> chat.messages(revoked, id, null, 30)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> send(revoked, id, "x")).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.send(revoked, id, "Đang xem", null, null, "r1"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.markRead(revoked, id, messageId)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.setHeart(revoked, messageId, true)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.report(revoked, messageId, "x")).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(chat.list(IT, null, null, 30)).extracting(ConversationView::id).containsExactly(id);
+    }
+
+    @Test
     void heartToggleIsIdempotent() {
         String id = chat.openDirect(A, "b").id();
         String messageId = send(A, id, "hay").id();
