@@ -26754,6 +26754,75 @@
         ]
       }
     },
+    "/api/v1/elearning/media/presign": {
+      "post": {
+        "operationId": "presign_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaPresignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMediaPresignResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "elearning-media-controller"
+        ]
+      }
+    },
+    "/api/v1/elearning/media/{mediaId}/commit": {
+      "post": {
+        "operationId": "commit_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mediaId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaCommitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMediaCommitResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "elearning-media-controller"
+        ]
+      }
+    },
     "/api/v1/enterprise-connectors": {
       "get": {
         "operationId": "connectors",
