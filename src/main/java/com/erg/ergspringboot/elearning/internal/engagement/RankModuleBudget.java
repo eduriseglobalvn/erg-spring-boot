@@ -33,19 +33,19 @@ final class RankModuleBudget {
             Object[] t = topics.get(e);
             if (t == null || "MISSED".equals(e.kind())) return e;
             Integer module = t[0] == null ? null : moduleQuestions.get((String) t[0]);
-            return e.withTopic(RankEngine.topicXp(e.total(), module), (double) t[1]);
+            return e.withTopic(RankTopicXp.topicXp(e.total(), module), (double) t[1]);
         });
     }
 
     /** The XP a whole hand-in of {@code quizId} is worth under Rank V3: its questions' share of the Module's, or the fallback when unknown. */
     int topicXp(String tenantId, String quizId) {
-        if (quizId == null) return RankEngine.TOPIC_XP_FALLBACK;
+        if (quizId == null) return RankTopicXp.TOPIC_XP_FALLBACK;
         Integer total = jdbc.queryForObject("""
                 select count(vq.id) from quiz_versions v join quiz_version_questions vq on vq.quiz_version_id = v.id
                 where v.tenant_id = :t and v.quiz_id = :q and v.is_active
                 """, new MapSqlParameterSource("t", tenantId).addValue("q", quizId), Integer.class);
-        int xp = RankEngine.topicXp(total, moduleQuestions(tenantId, List.of(quizId)).get(quizId));
-        return xp > 0 ? xp : RankEngine.TOPIC_XP_FALLBACK;
+        int xp = RankTopicXp.topicXp(total, moduleQuestions(tenantId, List.of(quizId)).get(quizId));
+        return xp > 0 ? xp : RankTopicXp.TOPIC_XP_FALLBACK;
     }
 
     /**

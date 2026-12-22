@@ -40,7 +40,9 @@ public class StudentRankJob {
      * RankEngine.V2_START into the new, larger divisions and drop students.
      */
     static final String REPLAY = "xp-v8";
-    /** wallet-v3: owner 22/12/2026, coins lost to the old rushed rule topped up. wallet-v2: owner 15/12/2026, retries written under the per-answer rule topped up to 90% of a first hand-in.
+    /**
+     * wallet-v3: owner 22/12/2026, coins lost to the old rushed rule topped up.
+     * wallet-v2: owner 15/12/2026, retries written under the per-answer rule topped up to 90% of a first hand-in.
      * wallet-v1: owner 13/12/2026, coins backfilled from 1/9 for every student, not only those who open the shop. */
     static final String WALLET_REPLAY = "wallet-v3";
     /** redo-backfill-v1: owner 18/12/2026, redos from 1/12 the old rule paid 0 made up once (StudentRankService.backfillRedos). */

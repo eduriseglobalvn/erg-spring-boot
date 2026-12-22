@@ -237,7 +237,7 @@ public class StudentRankService {
             String attemptId = (String) row.get("attempt_id");
             Event event = facts.get(assignmentId + "|" + row.get("kind") + (attemptId == null ? "" : "|" + attemptId));
             if (event == null || event.score10() < RankEngine.RUSHED_BELOW && RankEngine.tooFast(event.taken(), event.total())) continue;
-            int xp = RankEngine.rushedCost(RankEngine.parseReasons((String) row.get("reasons")), event.at(), (Integer) row.get("run_no"),
+            int xp = RankTopicXp.rushedCost(RankEngine.parseReasons((String) row.get("reasons")), event.at(), (Integer) row.get("run_no"),
                     (String) row.get("from_tier"));
             if (xp <= 0) continue;
             State after = RankEngine.move(state, xp, false, false);
@@ -361,9 +361,9 @@ public class StudentRankService {
                 """, new MapSqlParameterSource("t", tenantId).addValue("name", name).addValue("k", season.key()).addValue("n", students));
     }
 
-    /** What the ledger paid so far, for rank v4 (see {@link RankEngine.Paid}). */
-    private RankEngine.Paid paid(MapSqlParameterSource key, Map<String, String> work) {
-        RankEngine.Paid paid = new RankEngine.Paid(work, new java.util.HashMap<>(), new HashSet<>(), new HashSet<>());
+    /** What the ledger paid so far, for rank v4 (see {@link RankTopicXp.Paid}). */
+    private RankTopicXp.Paid paid(MapSqlParameterSource key, Map<String, String> work) {
+        RankTopicXp.Paid paid = new RankTopicXp.Paid(work, new java.util.HashMap<>(), new HashSet<>(), new HashSet<>());
         jdbc.query("""
                 select assignment_id, kind, delta, reasons, at from student_rank_lp_change
                 where tenant_id = :t and student_id = :s and season_key = :k and assignment_id is not null
