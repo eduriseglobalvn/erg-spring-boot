@@ -22,6 +22,12 @@ class ElearningBoundaryTest {
                 .satisfies(constructor -> assertThat(constructor.getParameterTypes())
                         .containsExactly(ElearningOperations.class, StudentTierOperations.class, StudentQuestionThreadOperations.class,
                                 com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport.class));
+        assertThat(com.erg.ergspringboot.elearning.web.ChatGraphQlController.class.getConstructors())
+                .singleElement()
+                .satisfies(constructor -> assertThat(constructor.getParameterTypes())
+                        .containsExactly(ChatOperations.class,
+                                com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport.class,
+                                tools.jackson.databind.ObjectMapper.class));
     }
 
     @Test

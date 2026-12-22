@@ -1,0 +1,475 @@
+package com.erg.ergspringboot.elearning.internal.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.erg.ergspringboot.common.request.quiz.MediaRequests.MediaPresignRequest;
+import com.erg.ergspringboot.common.response.quiz.MediaResponses.MediaPresignResponse;
+import com.erg.ergspringboot.config.persistence.FlywayConfig;
+import com.erg.ergspringboot.elearning.ChatOperations;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.AttachmentView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.web.ElearningMediaController;
+import com.erg.ergspringboot.exception.BadRequestException;
+import com.erg.ergspringboot.exception.ForbiddenException;
+import com.erg.ergspringboot.exception.ResourceNotFoundException;
+import com.erg.ergspringboot.lcms.LcmsOperations;
+import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
+import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
+import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Conversations and messages: who may read and write, idempotency, limits, read state, hearts, reports, events. */
+@Testcontainers(disabledWithoutDocker = true)
+class ChatServiceIntegrationTest {
+
+    @Container
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine")
+            .withDatabaseName("erg_chat")
+            .withUsername("erg_owner")
+            .withPassword("erg_owner");
+
+    static final ChatActor A = new ChatActor("t", "a", false);
+    static final ChatActor B = new ChatActor("t", "b", false);
+    static final ChatActor C = new ChatActor("t", "c", false);
+    static final ChatActor IT = new ChatActor("t", "it", true);
+
+    static JdbcTemplate jdbc;
+    static ChatService chat;
+    static final List<Object> events = new ArrayList<>();
+
+    @BeforeAll
+    static void seed() {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/postgres")
+                .configuration(FlywayConfig.SESSION_LEVEL_LOCK)
+                .load()
+                .migrate();
+        jdbc = new JdbcTemplate(new DriverManagerDataSource(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
+
+        for (String id : new String[] {"a", "b", "c", "t1", "it"}) {
+            jdbc.update("insert into users (id, created_at, updated_at, tenant_id, full_name, email, status)"
+                    + " values (?, now(), now(), 't', ?, ?, 'ACTIVE')", id, "Name " + id, id + "@x.test");
+        }
+        jdbc.update("insert into education_units (id, created_at, updated_at, tenant_id, name)"
+                + " values ('school', now(), now(), 't', 'School')");
+        for (String[] room : new String[][] {{"9A1", "t1"}, {"9A2", null}}) {
+            jdbc.update("insert into academic_classes (id, created_at, updated_at, tenant_id, school_id, name, status,"
+                    + " homeroom_teacher_id) values (?, now(), now(), 't', 'school', ?, 'ACTIVE', ?)",
+                    room[0], "Lớp " + room[0], room[1]);
+        }
+        LmsStudentIdentityLookup identities = mock(LmsStudentIdentityLookup.class);
+        when(identities.byAuthUser(anyString(), anyString())).thenReturn(StudentIdentity.NONE);
+        for (String[] student : new String[][] {{"a", "9A1"}, {"b", "9A1"}, {"c", "9A2"}}) {
+            jdbc.update("insert into lms_students (id, created_at, updated_at, tenant_id, academic_class_id, auth_user_id,"
+                    + " full_name, status, preview) values (?, now(), now(), 't', ?, ?, ?, 'ACTIVE', false)",
+                    "s-" + student[0], student[1], student[0], "HS " + student[0]);
+            when(identities.byAuthUser("t", student[0])).thenReturn(new StudentIdentity(
+                    "s-" + student[0], student[0], student[1], null, "HS " + student[0], "ACTIVE"));
+        }
+        chat = new ChatService(jdbc, new ChatAccessPolicy(jdbc, identities), identities, events::add, JsonMapper.builder().build());
+    }
+
+    @BeforeEach
+    void clean() {
+        jdbc.update("delete from chat_conversations");
+        jdbc.update("delete from media_assets");
+        jdbc.update("update lms_students set academic_class_id = '9A1' where id = 's-b'");
+        events.clear();
+    }
+
+    @Test
+    void unreadCountAddsUpEveryConversationUntilRead() {
+        String direct = chat.openDirect(A, "b").id();
+        send(A, direct, "một");
+        MessageView last = send(A, direct, "hai");
+        String ticket = chat.createSupport(B, "lỗi", null, null, "unread-s").id();
+        chat.send(IT, ticket, "Đang xem", null, null, "unread-r");
+
+        assertThat(chat.unreadCount(B)).isEqualTo(3);
+        assertThat(chat.unreadCount(A)).isZero();
+        chat.markRead(B, direct, last.id());
+        assertThat(chat.unreadCount(B)).isEqualTo(1);
+        send(B, ticket, "vẫn lỗi");
+        assertThat(chat.unreadCount(IT)).as("joined staff count their tickets").isEqualTo(2);
+        assertThat(chat.unreadCount(new ChatActor("t", "it", false))).as("revoked staff see none").isZero();
+    }
+
+    @Test
+    void setPresenceHiddenStoresTheChoiceAndAnnouncesOnlyChanges() {
+        jdbc.update("delete from chat_user_settings");
+
+        chat.setPresenceHidden(A, true);
+        chat.setPresenceHidden(A, true);
+
+        assertThat(jdbc.queryForObject("select hide_presence from chat_user_settings where user_id = 'a'",
+                Boolean.class)).isTrue();
+        assertThat(events).containsExactly(new ChatPresenceHiddenChanged("t", "a", true));
+        chat.setPresenceHidden(A, false);
+        assertThat(jdbc.queryForObject("select hide_presence from chat_user_settings where user_id = 'a'",
+                Boolean.class)).isFalse();
+        assertThat(events).last().isEqualTo(new ChatPresenceHiddenChanged("t", "a", false));
+    }
+
+    @Test
+    void presenceHiddenDefaultsToFalseAndFollowsTheSetting() {
+        jdbc.update("delete from chat_user_settings");
+
+        assertThat(chat.presenceHidden(A)).isFalse();
+        chat.setPresenceHidden(A, true);
+        assertThat(chat.presenceHidden(A)).isTrue();
+        assertThat(chat.presenceHidden(B)).isFalse();
+        assertThat(chat.presenceHidden(new ChatActor("other", "a", false))).isFalse();
+    }
+
+    @Test
+    void openDirectTwiceReturnsSameConversation() {
+        ConversationView first = chat.openDirect(A, "b");
+        ConversationView second = chat.openDirect(B, "a");
+
+        assertThat(second.id()).isEqualTo(first.id());
+        assertThat(first.kind()).isEqualTo("DIRECT");
+        assertThat(first.title()).isEqualTo("Name b");
+        assertThat(second.title()).isEqualTo("Name a");
+        assertThat(first.supportStatus()).isNull();
+        assertThat(first.readOnly()).isFalse();
+        assertThat(first.participants()).extracting("userId", "role")
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("a", "STUDENT"),
+                        org.assertj.core.groups.Tuple.tuple("b", "STUDENT"));
+        assertThat(jdbc.queryForObject("select direct_key from chat_conversations", String.class)).isEqualTo("a:b");
+        assertThat(chat.openDirect(A, "t1").participants()).filteredOn(p -> p.userId().equals("t1"))
+                .extracting("role").containsExactly("TEACHER");
+    }
+
+    @Test
+    void openDirectAcrossClassesForbidden() {
+        assertThatThrownBy(() -> chat.openDirect(A, "c")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> chat.openDirect(A, "it")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> chat.openDirect(A, "a")).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void sendWithSameIdempotencyKeyReturnsSameMessage() {
+        String id = chat.openDirect(A, "b").id();
+        MessageView first = chat.send(A, id, "  chào  ", null, null, "k1");
+        MessageView again = chat.send(A, id, "chào", null, null, "k1");
+
+        assertThat(again).isEqualTo(first);
+        assertThat(first.body()).isEqualTo("chào");
+        assertThat(count("chat_messages")).isEqualTo(1);
+        assertThat(events).hasSize(1);
+        String other = chat.openDirect(A, "t1").id();
+        assertThatThrownBy(() -> chat.send(A, other, "x", null, null, "k1")).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void sendAfterClassChangeIsReadOnly() {
+        String id = chat.openDirect(A, "b").id();
+        String messageId = send(A, id, "trước").id();
+        jdbc.update("update lms_students set academic_class_id = '9A2' where id = 's-b'");
+
+        assertThatThrownBy(() -> send(A, id, "sau")).isInstanceOf(ForbiddenException.class).hasMessage("CHAT_READ_ONLY");
+        assertThatThrownBy(() -> chat.setHeart(B, messageId, true)).hasMessage("CHAT_READ_ONLY");
+        assertThat(chat.messages(A, id, null, 30)).extracting(MessageView::body).containsExactly("trước");
+        assertThat(chat.list(A, "DIRECT", null, 30)).singleElement().extracting(ConversationView::readOnly).isEqualTo(true);
+    }
+
+    @Test
+    void blankBodyWithoutAttachmentRejected() {
+        String id = chat.openDirect(A, "b").id();
+        assertThatThrownBy(() -> send(A, id, "  \n ")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> chat.send(A, id, "x", List.of("1", "2", "3", "4"), null, "k"))
+                .isInstanceOf(BadRequestException.class);
+        media("img", "t", "a", "committed", "image/png");
+        assertThat(chat.send(A, id, null, List.of("img"), null, "k2").attachmentIds()).containsExactly("img");
+    }
+
+    @Test
+    void sendRejectsAttachmentOfOtherUser() {
+        String id = chat.openDirect(A, "b").id();
+        media("mine", "t", "a", "committed", "image/png");
+        media("theirs", "t", "b", "committed", "image/png");
+        media("pending", "t", "a", "pending", "image/png");
+        media("pdf", "t", "a", "committed", "application/pdf");
+        media("foreign", "other", "a", "committed", "image/png");
+        events.clear();
+
+        for (String bad : new String[] {"theirs", "pending", "pdf", "foreign", "missing"}) {
+            assertThatThrownBy(() -> chat.send(A, id, "x", List.of("mine", bad), null, "k-" + bad))
+                    .as(bad).isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> chat.createSupport(A, "x", List.of(bad), null, "s-" + bad))
+                    .as(bad).isInstanceOf(BadRequestException.class);
+        }
+        assertThat(count("chat_messages")).isZero();
+        assertThat(count("chat_conversations")).isEqualTo(1);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void sentAttachmentsCarryUrlAndSizeInOrderWithoutDuplicates() {
+        String id = chat.openDirect(A, "b").id();
+        media("two", "t", "a", "committed", "image/png");
+        media("one", "t", "a", "committed", "image/jpeg");
+        jdbc.update("update media_assets set width = 4, height = 3 where id = 'two'");
+
+        MessageView sent = chat.send(A, id, null, List.of("two", "one", "two"), null, "k");
+
+        assertThat(sent.attachmentIds()).containsExactly("two", "one");
+        assertThat(sent.attachments()).containsExactly(
+                new AttachmentView("two", "/blob/two", 4, 3), new AttachmentView("one", "/blob/one", null, null));
+        assertThat(chat.messages(B, id, null, 30)).extracting(MessageView::attachments).containsExactly(sent.attachments());
+    }
+
+    @Test
+    void ownsUploadOnlyForTheUploaderInTheTenant() {
+        media("up", "t", "a", "pending", "image/png");
+
+        chat.requireOwnUpload(A, "up");
+        assertThatThrownBy(() -> chat.requireOwnUpload(B, "up")).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.requireOwnUpload(new ChatActor("other", "a", false), "up"))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void sendAcceptsImageDedupedFromAnotherUpload() {
+        String id = chat.openDirect(A, "b").id();
+        media("shared", "t", "a", "committed", "image/png");
+
+        presignDeduped(B, "shared");
+        presignDeduped(B, "shared");
+        presignDeduped(A, "shared");
+
+        assertThat(chat.send(B, id, null, List.of("shared"), null, "k").attachmentIds()).containsExactly("shared");
+        assertThat(jdbc.queryForList("select user_id from chat_media_grants", String.class)).containsExactly("b");
+    }
+
+    @Test
+    void sendRejectsAnothersImageWithoutPresign() {
+        String id = chat.openDirect(A, "b").id();
+        media("shared", "t", "a", "committed", "image/png");
+        presignDeduped(C, "shared");
+
+        assertThatThrownBy(() -> chat.send(B, id, null, List.of("shared"), null, "k"))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    /** The presign endpoint as LCMS answers it when the bytes already exist. */
+    private static void presignDeduped(ChatActor actor, String mediaId) {
+        LcmsOperations lcms = mock(LcmsOperations.class);
+        MediaPresignRequest body = new MediaPresignRequest("a".repeat(64), "image/png", 10L, "x.png");
+        when(lcms.presignMedia(actor.tenantId(), actor.userId(), body))
+                .thenReturn(MediaPresignResponse.deduped(mediaId, "/blob/" + mediaId));
+        ErgPrincipal principal = mock(ErgPrincipal.class);
+        when(principal.userId()).thenReturn(actor.userId());
+        when(principal.tenantId()).thenReturn(actor.tenantId());
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+        try {
+            new ElearningMediaController(lcms, new ChatOperations(chat, null))
+                    .presign(body, new MockHttpServletRequest());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private static void media(String id, String tenantId, String uploader, String status, String mimeType) {
+        jdbc.update("insert into media_assets (id, created_at, updated_at, tenant_id, sha256, url, mime_type, status,"
+                + " uploaded_by) values (?, now(), now(), ?, ?, ?, ?, ?, ?)",
+                id, tenantId, id, "/blob/" + id, mimeType, status, uploader);
+    }
+
+    @Test
+    void bodyOver4000Rejected() {
+        String id = chat.openDirect(A, "b").id();
+        assertThatThrownBy(() -> send(A, id, "x".repeat(4001))).isInstanceOf(BadRequestException.class);
+        assertThat(send(A, id, "x".repeat(4000)).body()).hasSize(4000);
+    }
+
+    @Test
+    void twentyFirstMessageInAMinuteRejected() {
+        String id = chat.openDirect(A, "b").id();
+        chat.send(A, id, "1", null, null, "first");
+        for (int i = 2; i <= 20; i++) send(A, id, String.valueOf(i));
+
+        assertThatThrownBy(() -> send(A, id, "21")).hasMessage("CHAT_RATE_LIMITED");
+        assertThatThrownBy(() -> chat.createSupport(A, "lỗi", null, null, "s")).hasMessage("CHAT_RATE_LIMITED");
+        assertThat(chat.send(A, id, "1", null, null, "first").body()).isEqualTo("1"); // a retry is not a new message
+        assertThat(send(B, id, "ok").body()).isEqualTo("ok");
+    }
+
+    @Test
+    void unreadCountDropsAfterMarkRead() {
+        String id = chat.openDirect(A, "b").id();
+        MessageView one = send(A, id, "1");
+        MessageView two = send(A, id, "2");
+        assertThat(unread(B, id)).isEqualTo(2);
+        assertThat(unread(A, id)).isZero();
+        events.clear();
+
+        chat.markRead(B, id, one.id());
+        assertThat(unread(B, id)).isEqualTo(1);
+        chat.markRead(B, id, two.id());
+        chat.markRead(B, id, one.id()); // never moves backwards
+        assertThat(unread(B, id)).isZero();
+        assertThat(events).containsExactly(new ChatMessageRead("t", id, "b", one.id()),
+                new ChatMessageRead("t", id, "b", two.id()));
+        assertThat(chat.list(B, null, null, 30).getFirst().participants()).filteredOn(p -> p.userId().equals("b"))
+                .extracting("lastReadMessageId").containsExactly(two.id());
+        String other = chat.openDirect(B, "t1").id();
+        assertThatThrownBy(() -> chat.markRead(B, other, one.id())).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void messagesAndListPageBackwards() {
+        String older = chat.openDirect(A, "t1").id();
+        String id = chat.openDirect(A, "b").id();
+        send(A, id, "1");
+        String second = send(B, id, "2").id();
+        send(A, id, "3");
+
+        assertThat(chat.messages(A, id, null, 2)).extracting(MessageView::body).containsExactly("2", "3");
+        assertThat(chat.messages(A, id, second, 2)).extracting(MessageView::body).containsExactly("1");
+        List<ConversationView> page = chat.list(A, null, null, 1);
+        assertThat(page).extracting(ConversationView::id).containsExactly(id);
+        assertThat(page.getFirst().lastMessage().body()).isEqualTo("3");
+        assertThat(chat.list(A, null, page.getFirst().lastMessageAt().toString(), 1))
+                .extracting(ConversationView::id).containsExactly(older);
+    }
+
+    @Test
+    void nonParticipantGetsNotFound() {
+        String id = chat.openDirect(A, "b").id();
+        String messageId = send(A, id, "riêng").id();
+
+        for (ChatActor stranger : List.of(C, IT, new ChatActor("other", "a", true))) {
+            assertThatThrownBy(() -> chat.messages(stranger, id, null, 30)).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> send(stranger, id, "x")).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> chat.markRead(stranger, id, messageId)).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> chat.setHeart(stranger, messageId, true)).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> chat.report(stranger, messageId, "x")).isInstanceOf(ResourceNotFoundException.class);
+            assertThat(chat.list(stranger, null, null, 30)).isEmpty();
+        }
+    }
+
+    @Test
+    void staffReplyToSupportAssignsAndMovesToInProgress() {
+        var context = JsonMapper.builder().build().createObjectNode().put("path", "/learn");
+        ConversationView ticket = chat.createSupport(A, "Không nộp được bài", null, context, "s1");
+        assertThat(chat.createSupport(A, "Không nộp được bài", null, context, "s1").id()).isEqualTo(ticket.id());
+        assertThat(count("chat_conversations")).isEqualTo(1);
+        assertThat(ticket.kind()).isEqualTo("SUPPORT");
+        assertThat(ticket.participants()).extracting("role").containsExactly("STUDENT");
+        assertThat(ticket.title()).isEqualTo("Hỗ trợ IT");
+        assertThat(ticket.supportStatus()).isEqualTo("OPEN");
+        assertThat(ticket.lastMessage().body()).isEqualTo("Không nộp được bài");
+        assertThat(jdbc.queryForObject("select support_context ->> 'path' from chat_conversations", String.class))
+                .isEqualTo("/learn");
+        send(A, ticket.id(), "thêm");
+        assertThat(chat.list(A, "SUPPORT", null, 30).getFirst().supportStatus()).isEqualTo("OPEN");
+
+        events.clear();
+        send(IT, ticket.id(), "Đang xem");
+        send(IT, ticket.id(), "Vẫn đang xem");
+        assertThat(events).filteredOn(ChatSupportStatusChanged.class::isInstance)
+                .containsExactly(new ChatSupportStatusChanged("t", ticket.id(), "IN_PROGRESS", "a", "it"));
+
+        ConversationView seen = chat.list(IT, "SUPPORT", null, 30).getFirst();
+        assertThat(seen.supportStatus()).isEqualTo("IN_PROGRESS");
+        assertThat(seen.assigneeUserId()).isEqualTo("it");
+        assertThat(seen.title()).isEqualTo("Name a");
+        assertThat(seen.participants()).filteredOn(p -> p.userId().equals("it")).extracting("role").containsExactly("STAFF");
+    }
+
+    @Test
+    void revokedStaffLosesAccessToSupportThread() {
+        String id = chat.createSupport(A, "lỗi", null, null, "s1").id();
+        String messageId = chat.send(IT, id, "Đang xem", null, null, "r1").id();
+        ChatActor revoked = new ChatActor("t", "it", false);
+
+        assertThat(chat.list(revoked, null, null, 30)).isEmpty();
+        assertThatThrownBy(() -> chat.messages(revoked, id, null, 30)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> send(revoked, id, "x")).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.send(revoked, id, "Đang xem", null, null, "r1"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.markRead(revoked, id, messageId)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.setHeart(revoked, messageId, true)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.report(revoked, messageId, "x")).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.requireReadable(revoked, id)).isInstanceOf(ResourceNotFoundException.class);
+        chat.requireReadable(IT, id);
+        chat.requireReadable(A, id);
+        assertThat(chat.list(IT, null, null, 30)).extracting(ConversationView::id).containsExactly(id);
+    }
+
+    @Test
+    void heartToggleIsIdempotent() {
+        String id = chat.openDirect(A, "b").id();
+        String messageId = send(A, id, "hay").id();
+        events.clear();
+
+        chat.setHeart(B, messageId, true);
+        MessageView hearted = chat.setHeart(B, messageId, true);
+        assertThat(hearted.heartCount()).isEqualTo(1);
+        assertThat(hearted.heartedByMe()).isTrue();
+        assertThat(chat.messages(A, id, null, 30).getFirst().heartedByMe()).isFalse();
+        chat.setHeart(B, messageId, false);
+        assertThat(chat.setHeart(B, messageId, false).heartCount()).isZero();
+        assertThat(events).containsExactly(new ChatReactionChanged("t", id, messageId, "b", 1, true),
+                new ChatReactionChanged("t", id, messageId, "b", 0, false));
+    }
+
+    @Test
+    void reportRecordsOneOpenRowPerReporter() {
+        String id = chat.openDirect(A, "b").id();
+        String messageId = send(A, id, "xấu").id();
+
+        chat.report(B, messageId, " nói tục ");
+        chat.report(B, messageId, "nói tục");
+
+        assertThat(jdbc.queryForList("select reporter_id || ':' || reason from chat_message_reports", String.class))
+                .containsExactly("b:nói tục");
+        assertThatThrownBy(() -> chat.report(B, messageId, " ")).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void sendPublishesChatMessageSentToOtherParticipantsOnly() {
+        String id = chat.openDirect(A, "b").id();
+        MessageView sent = send(A, id, "chào");
+
+        assertThat(events).containsExactly(new ChatMessageSent("t", id, sent, List.of("b")));
+    }
+
+    private static MessageView send(ChatActor actor, String conversationId, String body) {
+        return chat.send(actor, conversationId, body, null, null, UUID.randomUUID().toString());
+    }
+
+    private static int unread(ChatActor actor, String conversationId) {
+        return chat.list(actor, null, null, 30).stream().filter(c -> c.id().equals(conversationId))
+                .findFirst().orElseThrow().unreadCount();
+    }
+
+    private static int count(String table) {
+        return jdbc.queryForObject("select count(*) from " + table, Integer.class);
+    }
+}

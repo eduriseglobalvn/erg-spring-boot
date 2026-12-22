@@ -1,0 +1,49 @@
+extend type ElearningQuery {
+  chatConversations(tenantId: String, kind: String, cursor: String): [ChatConversation!]!
+  chatMessages(tenantId: String, conversationId: ID!, before: ID, limit: Int): [ChatMessage!]!
+  chatContacts(tenantId: String): [ChatContact!]!
+  chatUnreadCount(tenantId: String): Int!
+  chatSupportQueue(tenantId: String, status: String, assigneeUserId: ID, cursor: String): [ChatConversation!]!
+  chatReports(tenantId: String, unresolvedOnly: Boolean = true): [ChatReport!]!
+  chatReport(tenantId: String, reportId: ID!): ChatReportDetail!
+  "Support staff only: device information of a ticket, a JSON object as text"
+  chatSupportContext(tenantId: String, conversationId: ID!): String
+  "Support staff only: who a ticket may be assigned to"
+  chatSupportStaff(tenantId: String): [ChatSupportStaff!]!
+  chatMyPresenceHidden(tenantId: String): Boolean!
+}
+
+extend type Mutation {
+  chatOpenDirect(input: ChatOpenDirectInput!): ChatConversation!
+  chatCreateSupport(input: ChatCreateSupportInput!): ChatConversation!
+  chatSend(input: ChatSendInput!): ChatMessage!
+  chatMarkRead(input: ChatMarkReadInput!): Boolean!
+  chatSetHeart(input: ChatSetHeartInput!): ChatMessage!
+  chatReport(input: ChatReportInput!): Boolean!
+  "A null status or assigneeUserId leaves it alone; a blank assigneeUserId unassigns"
+  chatUpdateSupport(input: ChatUpdateSupportInput!): ChatConversation!
+  chatResolveReport(input: ChatResolveReportInput!): Boolean!
+  chatSetPresenceHidden(input: ChatSetPresenceHiddenInput!): Boolean!
+}
+
+input ChatOpenDirectInput { tenantId: String, userId: ID! }
+"context: JSON object with device information"
+input ChatCreateSupportInput { tenantId: String, body: String, attachmentIds: [String!], context: String, idempotencyKey: String! }
+"link: JSON object, e.g. a discussion card"
+input ChatSendInput { tenantId: String, conversationId: ID!, body: String, attachmentIds: [String!], link: String, idempotencyKey: String! }
+input ChatMarkReadInput { tenantId: String, conversationId: ID!, messageId: ID! }
+input ChatSetHeartInput { tenantId: String, messageId: ID!, on: Boolean! }
+input ChatReportInput { tenantId: String, messageId: ID!, reason: String! }
+input ChatUpdateSupportInput { tenantId: String, conversationId: ID!, status: String, assigneeUserId: ID }
+input ChatResolveReportInput { tenantId: String, reportId: ID! }
+input ChatSetPresenceHiddenInput { tenantId: String, hidden: Boolean! }
+
+"kind: DIRECT or SUPPORT; supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
+type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String! }
+type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID }
+type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String! }
+type ChatAttachment { id: ID!, url: String, width: Int, height: Int }
+type ChatContact { userId: ID!, displayName: String, role: String!, academicClassId: ID, classLabel: String }
+type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID! }
+type ChatSupportStaff { userId: ID!, displayName: String! }
+type ChatReportDetail { report: ChatReport!, context: [ChatMessage!]! }

@@ -13,6 +13,7 @@ const MODULES = [
   ["30-lms.graphqls", "LMS/LCMS workspaces and shared DTOs"],
   ["35-learning-outcomes.graphqls", "learning paths, competencies and certificates"],
   ["40-mutation-social.graphqls", "mutation and learner collaboration inputs"],
+  ["45-chat.graphqls", "direct messages and IT support tickets"],
   ["45-school-operations-mutations.graphqls", "school operations command mutations"],
   ["50-calendar.graphqls", "calendar bounded context"],
   ["55-class-log.graphqls", "electronic class log and lesson reports"],

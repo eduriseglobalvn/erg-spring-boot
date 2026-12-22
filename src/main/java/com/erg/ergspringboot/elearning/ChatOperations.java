@@ -1,0 +1,114 @@
+package com.erg.ergspringboot.elearning;
+
+import com.erg.ergspringboot.elearning.internal.chat.ChatContact;
+import com.erg.ergspringboot.elearning.internal.chat.ChatModerationService;
+import com.erg.ergspringboot.elearning.internal.chat.ChatService;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+
+/** Module entry point of Tin nhắn (direct chat and IT support tickets). */
+@Service
+public class ChatOperations {
+
+    private final ChatService chat;
+
+    private final ChatModerationService moderation;
+
+    public ChatOperations(ChatService chat, ChatModerationService moderation) {
+        this.chat = chat;
+        this.moderation = moderation;
+    }
+
+    public ConversationView openDirect(ChatActor actor, String otherUserId) {
+        return chat.openDirect(actor, otherUserId);
+    }
+
+    public ConversationView createSupport(ChatActor actor, String body, List<String> attachmentIds, JsonNode context,
+                                          String idempotencyKey) {
+        return chat.createSupport(actor, body, attachmentIds, context, idempotencyKey);
+    }
+
+    public List<ConversationView> list(ChatActor actor, String kind, String cursor, int limit) {
+        return chat.list(actor, kind, cursor, limit);
+    }
+
+    public List<MessageView> messages(ChatActor actor, String conversationId, String beforeMessageId, int limit) {
+        return chat.messages(actor, conversationId, beforeMessageId, limit);
+    }
+
+    public MessageView send(ChatActor actor, String conversationId, String body, List<String> attachmentIds, JsonNode link,
+                            String idempotencyKey) {
+        return chat.send(actor, conversationId, body, attachmentIds, link, idempotencyKey);
+    }
+
+    public void requireOwnUpload(ChatActor actor, String mediaId) {
+        chat.requireOwnUpload(actor, mediaId);
+    }
+
+    public void grantDedupedUpload(ChatActor actor, String mediaId) {
+        chat.grantDedupedUpload(actor, mediaId);
+    }
+
+    public void markRead(ChatActor actor, String conversationId, String messageId) {
+        chat.markRead(actor, conversationId, messageId);
+    }
+
+    public MessageView setHeart(ChatActor actor, String messageId, boolean on) {
+        return chat.setHeart(actor, messageId, on);
+    }
+
+    public void report(ChatActor actor, String messageId, String reason) {
+        chat.report(actor, messageId, reason);
+    }
+
+    public List<ConversationView> supportQueue(ChatActor staff, String status, String assigneeUserId, String cursor) {
+        return moderation.supportQueue(staff, status, assigneeUserId, cursor);
+    }
+
+    public ConversationView updateSupport(ChatActor staff, String conversationId, String status, String assigneeUserId) {
+        return moderation.updateSupport(staff, conversationId, status, assigneeUserId);
+    }
+
+    public List<ReportView> reports(ChatActor actor, boolean unresolvedOnly) {
+        return moderation.reports(actor, unresolvedOnly);
+    }
+
+    public ReportDetail reportDetail(ChatActor actor, String reportId) {
+        return moderation.reportDetail(actor, reportId);
+    }
+
+    public void resolveReport(ChatActor actor, String reportId) {
+        moderation.resolveReport(actor, reportId);
+    }
+
+    public int unreadCount(ChatActor actor) {
+        return chat.unreadCount(actor);
+    }
+
+    public void setPresenceHidden(ChatActor actor, boolean hidden) {
+        chat.setPresenceHidden(actor, hidden);
+    }
+
+    public boolean presenceHidden(ChatActor actor) {
+        return chat.presenceHidden(actor);
+    }
+
+    public String supportContext(ChatActor staff, String conversationId) {
+        return moderation.supportContext(staff, conversationId);
+    }
+
+    public List<SupportStaffView> supportStaff(ChatActor staff) {
+        return moderation.supportStaff(staff);
+    }
+
+    public List<ChatContact> contacts(ChatActor actor) {
+        return chat.contacts(actor);
+    }
+}
