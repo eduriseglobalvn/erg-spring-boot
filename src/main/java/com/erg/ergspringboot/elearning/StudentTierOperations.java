@@ -10,6 +10,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.WalletEventResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankHistoryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.TierTableRowResponse;
@@ -150,6 +151,10 @@ public class StudentTierOperations {
 
     public StudentWalletResponse myWallet(String tenantId, String userId) {
         return wallets.myWallet(tenantId, userId);
+    }
+
+    public List<WalletEventResponse> myWalletHistory(String tenantId, String userId) {
+        return wallets.myWalletHistory(tenantId, userId);
     }
 
     public StudentWalletResponse buyPetItem(String tenantId, String userId, String item) {

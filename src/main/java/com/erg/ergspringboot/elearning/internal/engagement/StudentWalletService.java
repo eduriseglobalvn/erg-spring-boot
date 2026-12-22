@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StudentWalletService {
 
     static final int RECENT = 20;
+    static final int HISTORY = 3000;
 
     private static final String ROW = "from student_wallet where tenant_id = :t and student_id = :s";
 
@@ -71,6 +72,14 @@ public class StudentWalletService {
         String studentId = requireStudent(tenantId, userId);
         append(tenantId, studentId);
         return read(tenantId, studentId);
+    }
+
+    /** The viewer's whole wallet history, newest first; the refund rows carry the hand-in's own time. */
+    @Transactional
+    public List<WalletEventResponse> myWalletHistory(String tenantId, String userId) {
+        String studentId = requireStudent(tenantId, userId);
+        append(tenantId, studentId);
+        return events(tenantId, studentId, HISTORY);
     }
 
     /** The job's hook: one student's wallet brought up to date without them opening it, so teachers see the real balance. */
@@ -350,18 +359,26 @@ public class StudentWalletService {
                 """, new MapSqlParameterSource(key.getValues()).addValue("day", LocalDate.now(LeaderboardXp.ZONE)), Integer.class);
         List<String> owned = jdbc.queryForList("select item from student_pet_item where tenant_id = :t and student_id = :s order by bought_at, item",
                 key, String.class);
-        List<WalletEventResponse> recent = jdbc.query("""
-                select l.id, l.kind, coalesce(a.title, q.title) as title, l.item, l.coins_delta, l.gems_delta, l.at
+        return new StudentWalletResponse((Integer) wallet[0], (Integer) wallet[1], today == null ? 0 : today, WalletEngine.DAILY_CAP, owned,
+                worn((String) wallet[2]), events(tenantId, studentId, RECENT));
+    }
+
+    private List<WalletEventResponse> events(String tenantId, String studentId, int limit) {
+        return jdbc.query("""
+                select l.id, l.kind, l.assignment_id, l.attempt_id, coalesce(a.title, q.title) as title, l.item, l.coins_delta, l.gems_delta, l.at
                 from student_wallet_ledger l
                 left join lms_assignments a on a.tenant_id = l.tenant_id and a.id = l.assignment_id
                 left join lms_attempts pa on pa.tenant_id = l.tenant_id and pa.id = l.attempt_id and l.kind in ('PRACTICE', 'PRACFIX')
                 left join lms_quizzes q on q.tenant_id = pa.tenant_id and q.id = pa.quiz_id
                 where l.tenant_id = :t and l.student_id = :s
-                order by l.at desc, l.id desc limit %d
-                """.formatted(RECENT), key, (rs, n) -> new WalletEventResponse(rs.getString("id"), rs.getString("kind"), rs.getString("title"),
-                rs.getString("item"), rs.getInt("coins_delta"), rs.getInt("gems_delta"), offset(instant(rs, "at")).toString()));
-        return new StudentWalletResponse((Integer) wallet[0], (Integer) wallet[1], today == null ? 0 : today, WalletEngine.DAILY_CAP, owned,
-                worn((String) wallet[2]), recent);
+                order by l.at desc, l.id desc limit :limit
+                """, key(tenantId, studentId).addValue("limit", limit), (rs, n) -> {
+            // A rushed refund is stored with the hand-in's kind (it counts toward that day's cap); only its id tells it apart.
+            String refund = StudentRankService.id(tenantId, studentId, "wallet", "RUSHFIX", rs.getString("assignment_id"), rs.getString("attempt_id"));
+            return new WalletEventResponse(rs.getString("id"), refund.equals(rs.getString("id")) ? "RUSHFIX" : rs.getString("kind"),
+                    rs.getString("title"), rs.getString("item"), rs.getInt("coins_delta"), rs.getInt("gems_delta"),
+                    offset(instant(rs, "at")).toString());
+        });
     }
 
     /** The stored outfit as a list. */

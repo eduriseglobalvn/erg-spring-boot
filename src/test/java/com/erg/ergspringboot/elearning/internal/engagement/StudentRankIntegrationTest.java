@@ -823,5 +823,12 @@ class StudentRankIntegrationTest {
         assertThat(jdbc.queryForObject(coins, Integer.class, TENANT, "f1")).isEqualTo(15);
         assertThat(jdbc.queryForObject(coins, Integer.class, TENANT, "f2")).isZero();
         assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(before);
+        // The refund has its own label, and the history goes past the 20 rows the wallet carries.
+        assertThat(wallets.myWalletHistory(TENANT, "usr-s-b")).filteredOn(row -> row.kind().equals("RUSHFIX")).singleElement()
+                .satisfies(row -> assertThat(row.coinsDelta()).isEqualTo(15));
+        jdbc.update("insert into student_wallet_ledger (id, tenant_id, student_id, kind, coins_delta, gems_delta, day, at) "
+                + "select 'old-' || n, ?, 's-b', 'BUY', 0, 0, date '2026-10-01', timestamptz '2026-10-01 10:00+07' from generate_series(1, 25) n", TENANT);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").recent()).hasSize(20);
+        assertThat(wallets.myWalletHistory(TENANT, "usr-s-b")).filteredOn(row -> row.id().startsWith("old-")).hasSize(25);
     }
 }
