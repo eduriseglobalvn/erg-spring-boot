@@ -5,6 +5,8 @@ import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.Attempt;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,7 +61,10 @@ final class AttemptDeadlinePolicy {
         return deadline != null && now.isAfter(deadline.plus(submitGrace));
     }
 
-    void ensureOpen(Assignment a, OffsetDateTime now) { if (a.getStartAt() != null && now.isBefore(a.getStartAt())) throw new BadRequestException("assignment has not started"); if (a.getDueAt() != null && now.isAfter(a.getDueAt())) throw new BadRequestException("assignment is past due"); }
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter OPEN_TIME = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
+
+    void ensureOpen(Assignment a, OffsetDateTime now) { if (a.getStartAt() != null && now.isBefore(a.getStartAt())) throw new BadRequestException("Bài này chưa đến giờ mở. Mở lúc " + OPEN_TIME.format(a.getStartAt().atZoneSameInstant(VIETNAM)) + "."); if (a.getDueAt() != null && now.isAfter(a.getDueAt())) throw new BadRequestException("Bài này đã hết hạn nộp."); }
 
     boolean isPastDue(Assignment a, OffsetDateTime now) { return a.getDueAt() != null && now.isAfter(a.getDueAt()); }
 
