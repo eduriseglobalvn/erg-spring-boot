@@ -43,7 +43,8 @@ class ChatAccessPolicyIntegrationTest {
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
 
         for (String id : new String[] {"a", "b", "c", "d", "gone", "preview", "t1", "t2", "idle", "assigner", "cal",
-                "past", "draft", "outsider"}) {
+                "past", "draft", "outsider",
+                "admin", "e"}) {
             jdbc.update("insert into users (id, created_at, updated_at, tenant_id, full_name, email, status)"
                     + " values (?, now(), now(), 't', ?, ?, 'ACTIVE')", id, "Name " + id, id + "@x.test");
         }
@@ -61,7 +62,15 @@ class ChatAccessPolicyIntegrationTest {
                 + " values ('subject', now(), now(), 't', 'MATH', 'Math')");
         jdbc.update("insert into teaching_schedule_batches (id, tenant_id, school_id, apply_from, repeat_weeks)"
                 + " values ('batch', 't', 'school', current_date, 1)");
+        // Both role stores count; past, draft and outsider are teachers so only the rule under test blocks them.
+        for (String teacher : new String[] {"assigner", "past", "draft", "outsider"}) {
+            jdbc.update("insert into user_roles (user_id, role_id) values (?, 'role_lms_teacher')", teacher);
+        }
+        roleAssignment("cal", "role_lms_teacher", false);
+        roleAssignment("admin", "role_lms_teacher", true); // revoked: no longer a teacher
         assignment("t", "hw", "9A1", "assigner");
+        assignment("t", "hw-admin", "9A1", "admin");
+        event("t", "e-admin", "9A1", "admin", "PUBLISHED", 0);
         event("t", "e-cal", "9A2", "cal", "PUBLISHED", 0);
         event("t", "e-past", "9A2", "past", "PUBLISHED", 60);
         event("t", "e-draft", "9A2", "draft", "DRAFT", 0);
@@ -81,6 +90,7 @@ class ChatAccessPolicyIntegrationTest {
         student(identities, "gone", "9A1", "INACTIVE", false);
         student(identities, "preview", "9A1", "ACTIVE", true);
         student(identities, "d", "9A9", "ACTIVE", false);
+        student(identities, "e", "9A9", "ACTIVE", false);
         policy = new ChatAccessPolicy(jdbc, identities);
     }
 
@@ -92,6 +102,12 @@ class ChatAccessPolicyIntegrationTest {
     private static void classTeacher(String tenant, String classId, String teacher) {
         jdbc.update("insert into class_teachers (id, created_at, updated_at, tenant_id, academic_class_id, teacher_user_id)"
                 + " values (?, now(), now(), ?, ?, ?)", tenant + classId + teacher, tenant, classId, teacher);
+    }
+
+    private static void roleAssignment(String user, String role, boolean revoked) {
+        jdbc.update("insert into user_role_assignments (id, tenant_id, user_id, role_id, scope_type, assigned_by, revoked_at)"
+                + " values (?, 't', ?, ?, 'TENANT', ?, case when ? then now() end)",
+                "ra-" + user, user, role, user, revoked);
     }
 
     private static void assignment(String tenant, String id, String classId, String teacher) {
@@ -164,6 +180,7 @@ class ChatAccessPolicyIntegrationTest {
     void archivedClassGrantsNothing() {
         assertNoMessaging("t1", "d");
         assertNoMessaging("t2", "d");
+        assertThat(policy.canDirect("t", "e", "d")).isFalse();
         assertThat(policy.contacts("t", "d")).isEmpty();
     }
 
@@ -175,6 +192,13 @@ class ChatAccessPolicyIntegrationTest {
         }
         assertNoMessaging("past", "c");
         assertNoMessaging("draft", "c");
+    }
+
+    @Test
+    void assigningOrTeachingALessonWithoutATeacherRoleGrantsNothing() {
+        assertNoMessaging("admin", "a");
+        assertThat(policy.contacts("t", "a")).extracting(ChatContact::userId).doesNotContain("admin");
+        assertThat(policy.contacts("t", "admin")).isEmpty();
     }
 
     @Test

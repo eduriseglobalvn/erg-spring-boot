@@ -28,8 +28,23 @@ public class ChatAccessPolicy {
     private static final String OPEN_CLASS = " upper(coalesce(c.status, '')) <> 'ARCHIVED'";
 
     /**
+     * Whether user %1$s holds a teacher role in tenant %2$s, in either role store: the SQL form of
+     * UserRepository.findCalendarTeachersByTenant.
+     */
+    private static final String HOLDS_TEACHER_ROLE = """
+            exists (select 1 from user_roles r
+                    where r.user_id = %1$s and r.role_id in ('role_lms_teacher', 'role_lms_subject_teacher')
+                    union all
+                    select 1 from user_role_assignments ra
+                    where ra.user_id = %1$s and ra.tenant_id = %2$s
+                      and ra.role_id in ('role_lms_teacher', 'role_lms_subject_teacher')
+                      and ra.revoked_at is null and (ra.expires_at is null or ra.expires_at > current_timestamp))
+            """;
+
+    /**
      * (academic_class_id, user_id) of everyone who teaches a class: the four sources of
-     * ClassroomRepository.findTeacherClassOptions. Takes the tenant four times, then ScheduleAccessWindow.since().
+     * ClassroomRepository.findTeacherClassOptions. Homework assigners and lesson teachers also need a teacher role
+     * (admins create both); homeroom and class_teachers are explicit designations. Takes the tenant four times, then ScheduleAccessWindow.since().
      * UNION ALL (callers select distinct) so Postgres can push the class or teacher filter into each branch.
      */
     private static final String CLASS_TEACHERS = """
@@ -37,12 +52,13 @@ public class ChatAccessPolicy {
              union all
              select academic_class_id, teacher_user_id from class_teachers where tenant_id = ?
              union all
-             select academic_class_id, assigned_by from lms_assignments where tenant_id = ?
+             select a.academic_class_id, a.assigned_by from lms_assignments a where a.tenant_id = ? and %s
              union all
              select e.academic_class_id, l.teacher_user_id from teaching_schedule_events e
              join teaching_schedule_event_teachers l on l.tenant_id = e.tenant_id and l.event_id = e.id
-             where e.tenant_id = ? and e.status = 'PUBLISHED' and e.end_at >= ?) t
-            """;
+             where e.tenant_id = ? and e.status = 'PUBLISHED' and e.end_at >= ? and %s) t
+            """.formatted(HOLDS_TEACHER_ROLE.formatted("a.assigned_by", "a.tenant_id"),
+                    HOLDS_TEACHER_ROLE.formatted("l.teacher_user_id", "e.tenant_id"));
 
     private static final String ACTIVE_TEACHER = " (u.status is null or lower(u.status) = 'active')";
 
