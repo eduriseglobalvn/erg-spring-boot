@@ -190,7 +190,7 @@ public final class StudentEngagementResponses {
 
     public record RankLpChangeResponse(String id, int delta, List<RankLpReasonResponse> reasons, String assignmentId, String assignmentTitle,
                                        String at, int lpAfter, String tierKey, Integer division, String kind, Integer run,
-                                       Integer correctCount, Integer questionCount, Integer retryPct, Integer tierPct) {
+                                       Integer correctCount, Integer questionCount, Integer retryPct, Integer tierPct, String note, String actorName) {
     }
 
     public record RankMoveResponse(String id, String kind, String fromKey, Integer fromDivision, String toKey, Integer toDivision, String at) {

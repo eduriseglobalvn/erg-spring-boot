@@ -43,7 +43,11 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * #272, owner 22/12/2026. A teacher (of the class) or admin cancels a student's promotion series or counts one win by hand, with a
@@ -63,8 +67,13 @@ public class RankSeriesService {
     private final StudentRankService ranks;
     private final ClassLeaderboardService leaderboard;
     private final RankSeasons seasons;
+    /** One transaction per student of the make-up: a failing student rolls back only itself and no lock outlives its own replay. */
+    private final TransactionTemplate perStudent;
 
-    public RankSeriesService(JdbcTemplate jdbc, StudentRankService ranks, ClassLeaderboardService leaderboard, RankSeasons seasons) {
+    public RankSeriesService(JdbcTemplate jdbc, StudentRankService ranks, ClassLeaderboardService leaderboard, RankSeasons seasons,
+            PlatformTransactionManager transactions) {
+        this.perStudent = new TransactionTemplate(transactions);
+        this.perStudent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.ranks = ranks;
         this.leaderboard = leaderboard;
@@ -76,11 +85,8 @@ public class RankSeriesService {
     /** CANCEL: the series ends as a lost one (half a division of XP); WIN: one more win, the second promotes. The reason is required. */
     @Transactional
     public RankSeriesStateResponse control(Manager manager, String classId, String studentId, String action, String reason) {
-        String act = action == null ? "" : action.trim().toUpperCase(Locale.ROOT);
-        if (!act.equals("CANCEL") && !act.equals("WIN")) throw new BadRequestException("action must be CANCEL or WIN.");
-        String why = reason == null ? "" : reason.trim();
-        if (why.isEmpty()) throw new BadRequestException("A reason is required.");
-        if (why.length() > 500) throw new BadRequestException("The reason is at most 500 characters.");
+        String act = action(action);
+        String why = reason(reason);
         Member member = leaderboard.requireMember(manager, classId, studentId);
         String tenantId = manager.tenantId();
         Instant now = Instant.now();
@@ -89,12 +95,8 @@ public class RankSeriesService {
         Season season = seasons.at(tenantId, now);
         MapSqlParameterSource key = key(tenantId, member.studentId(), season);
         Stored stored = stored(key, true);
-        if (stored == null || stored.state().tier() == null || stored.placementLeft() > 0) {
-            throw new ConflictException("The student has no rank yet.");
-        }
-        State before = stored.state();
-        if (!before.series()) throw new ConflictException("The student is not in a promotion series.");
-        State after = act.equals("CANCEL") ? cancelled(before) : RankEngine.move(before, 0, true, true);
+        State before = stored == null ? null : stored.state();
+        State after = decide(before, stored == null ? 0 : stored.placementLeft(), act);
         boolean promoted = !Objects.equals(after.tier(), before.tier());
 
         String controlId = UUID.randomUUID().toString();
@@ -122,6 +124,26 @@ public class RankSeriesService {
                 after.seriesWins(), after.seriesLosses(), after.seriesGamesLeft(), promoted);
     }
 
+    static String action(String action) {
+        String act = action == null ? "" : action.trim().toUpperCase(Locale.ROOT);
+        if (!act.equals("CANCEL") && !act.equals("WIN")) throw new BadRequestException("action must be CANCEL or WIN.");
+        return act;
+    }
+
+    static String reason(String reason) {
+        String why = reason == null ? "" : reason.trim();
+        if (why.isEmpty()) throw new BadRequestException("A reason is required.");
+        if (why.length() > 500) throw new BadRequestException("The reason is at most 500 characters.");
+        return why;
+    }
+
+    /** The series after a teacher's {@code act}; the student must have a rank and be in a series. */
+    static State decide(State before, int placementLeft, String act) {
+        if (before == null || before.tier() == null || placementLeft > 0) throw new ConflictException("The student has no rank yet.");
+        if (!before.series()) throw new ConflictException("The student is not in a promotion series.");
+        return act.equals("CANCEL") ? cancelled(before) : RankEngine.move(before, 0, true, true);
+    }
+
     /** A cancelled series ends like a lost one: back to half a division of XP, out of the series. */
     static State cancelled(State series) {
         return new State(series.tier(), series.division(), RankEngine.divisionXp(series.tier()) / 2, false, 0, 0, series.shield());
@@ -130,21 +152,24 @@ public class RankSeriesService {
     // ---- make-up from 17/12 ----
 
     /** Admin: the students in a series this season ({@code studentId} null = the whole tenant), replayed; written only when {@code apply}. */
-    @Transactional
     public RankSeriesBackfillResponse backfill(String tenantId, String actorId, boolean apply, String studentId) {
         Instant now = Instant.now();
         Season season = seasons.at(tenantId, now);
-        List<String[]> candidates = jdbc.query("""
+        List<String[]> candidates = perStudent.execute(status -> jdbc.query("""
                 select r.student_id, s.full_name from student_rank r
                 left join lms_students s on s.tenant_id = r.tenant_id and s.id = r.student_id
                 where r.tenant_id = :t and r.season_key = :k and r.in_series and r.tier_key is not null
                   and (cast(:sid as varchar) is null or r.student_id = cast(:sid as varchar))
                 order by s.full_name, r.student_id
                 """, new MapSqlParameterSource("t", tenantId).addValue("k", season.key()).addValue("sid", studentId),
-                (rs, n) -> new String[] {rs.getString(1), rs.getString(2)});
+                (rs, n) -> new String[] {rs.getString(1), rs.getString(2)}));
         List<RankSeriesBackfillStudentResponse> items = new ArrayList<>();
         for (String[] candidate : candidates) {
-            items.add(one(tenantId, actorId, season, candidate[0], candidate[1], apply, now));
+            try {
+                items.add(perStudent.execute(status -> one(tenantId, actorId, season, candidate[0], candidate[1], apply, now, status)));
+            } catch (RuntimeException failed) {
+                items.add(skipped(candidate[0], candidate[1], "ERROR", "Replay failed: " + failed.getClass().getSimpleName(), null));
+            }
         }
         int changed = (int) items.stream().filter(i -> "CHANGED".equals(i.status())).count();
         int xp = items.stream().mapToInt(RankSeriesBackfillStudentResponse::xp).sum();
@@ -153,20 +178,23 @@ public class RankSeriesService {
     }
 
     private RankSeriesBackfillStudentResponse one(String tenantId, String actorId, Season season, String studentId, String name,
-            boolean apply, Instant now) {
+            boolean apply, Instant now, TransactionStatus transaction) {
         MapSqlParameterSource key = key(tenantId, studentId, season);
+        // A dry run does exactly what apply does (pending facts included) and rolls it back, so both show the same result.
+        if (!apply) transaction.setRollbackOnly();
+        ranks.recompute(tenantId, studentId, now); // locks the row and writes the pending facts first
+        // Checked once the row is locked: two applies at the same time cannot both pass.
         if (!jdbc.queryForList("select 1 from student_rank_series_backfill where tenant_id = :t and student_id = :s and season_key = :k "
                 + "and name = '" + BACKFILL + "'", key).isEmpty()) {
             return skipped(studentId, name, "ALREADY_APPLIED", "The make-up was already applied to this student.", null);
         }
-        if (apply) ranks.recompute(tenantId, studentId, now); // locks the row and writes the pending facts first
         Plan plan = plan(tenantId, studentId, season);
         if (plan.note() != null) return skipped(studentId, name, "SKIPPED", plan.note(), plan);
         if (!plan.changed()) return skipped(studentId, name, "NO_CHANGE", null, plan);
         List<RankSeriesGameResponse> games = games(tenantId, plan);
         List<RankSeriesCreditResponse> credits = credits(tenantId, plan);
         int xp = plan.credits().stream().mapToInt(Credit::xp).sum();
-        if (apply) write(tenantId, actorId, season, studentId, plan, xp);
+        if (apply) write(tenantId, actorId, season, studentId, plan, xp, now);
         return new RankSeriesBackfillStudentResponse(studentId, name, "CHANGED", null, snapshot(plan.stored()), snapshot(plan.result().state()), xp,
                 games, credits);
     }
@@ -184,10 +212,10 @@ public class RankSeriesService {
             return Plan.note(stored == null ? null : stored.state(), "The student is not in a promotion series.");
         }
         List<Row> rows = jdbc.query("""
-                select id, assignment_id, kind, attempt_id, delta, tier_key, division, lp_after, at from student_rank_lp_change
+                select id, assignment_id, kind, attempt_id, delta, tier_key, division, lp_after, at, reasons from student_rank_lp_change
                 where tenant_id = :t and student_id = :s and season_key = :k order by at, id
                 """, key, (rs, n) -> new Row(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6),
-                (Integer) rs.getObject(7), rs.getInt(8), rs.getObject(9, OffsetDateTime.class).toInstant()));
+                (Integer) rs.getObject(7), rs.getInt(8), rs.getObject(9, OffsetDateTime.class).toInstant(), rs.getString(10)));
         return replay(stored.state(), rows, ranks.events(tenantId, studentId, season), seasons.boosts(tenantId));
     }
 
@@ -213,10 +241,14 @@ public class RankSeriesService {
                 if ("MISSED".equals(row.kind())) missed.add(row.assignmentId());
                 if ("PRACTICE".equals(row.kind())) practiced.merge(row.at().atZone(LeaderboardXp.ZONE).toLocalDate(), row.delta(), Integer::sum);
             }
+            // Self-studies the ledger already counted as a game (the job ran the new rule after the deploy) stay games, won or lost.
+            Set<String> counted = rows.stream().skip(anchor + 1L).filter(r -> "PRACTICE".equals(r.kind()) && r.reasons() != null
+                    && (r.reasons().contains("SERIES_WIN") || r.reasons().contains("SERIES_LOSS"))).map(Row::assignmentId).collect(Collectors.toSet());
             State start0 = new State(now.tier(), now.division(), full, true, 0, 0, 0);
-            Result old = RankEngine.run(start0, Placement.NONE, boosts, missed, practiced, events, PracticeGames.OFF);
-            if (!sameSeries(old.state(), now)) continue; // this entry is not where the stored series began
-            Result fresh = RankEngine.run(start0, Placement.NONE, boosts, missed, practiced, events, PracticeGames.WINS_ONLY);
+            Result old = RankEngine.run(start0, Placement.NONE, boosts, missed, practiced, events, PracticeGames.OFF, counted);
+            // This entry is not where the stored series began, or the hand-ins do not explain the stored XP: leave the student alone.
+            if (!sameSeries(old.state(), now) || old.state().lp() != now.lp()) continue;
+            Result fresh = RankEngine.run(start0, Placement.NONE, boosts, missed, practiced, events, PracticeGames.WINS_ONLY, counted);
             return new Plan(now, old, fresh, start0, full, null);
         }
         return Plan.note(now, "The stored series does not match a replay of its hand-ins; left as it is.");
@@ -227,7 +259,7 @@ public class RankSeriesService {
                 && a.seriesWins() == b.seriesWins() && a.seriesLosses() == b.seriesLosses();
     }
 
-    private void write(String tenantId, String actorId, Season season, String studentId, Plan plan, int xp) {
+    private void write(String tenantId, String actorId, Season season, String studentId, Plan plan, int xp, Instant now) {
         MapSqlParameterSource key = key(tenantId, studentId, season);
         List<SqlParameterSource> changeRows = new ArrayList<>();
         for (Credit credit : plan.credits()) {
@@ -237,7 +269,8 @@ public class RankSeriesService {
             String id = change.attemptId() == null
                     ? StudentRankService.id(tenantId, studentId, season.key(), change.assignmentId(), "SERIES_BACKFILL")
                     : StudentRankService.id(tenantId, studentId, season.key(), change.assignmentId(), "SERIES_BACKFILL", change.attemptId());
-            changeRows.add(StudentRankService.changeRow(key, id, change.assignmentId(), "SERIES_BACKFILL", credit.xp(), reasons, change.lpAfter(),
+            // delta 0: the XP counted for the board and the week when the work was done; the make-up XP lives in the reason only.
+            changeRows.add(StudentRankService.changeRow(key, id, change.assignmentId(), "SERIES_BACKFILL", 0, reasons, change.lpAfter(),
                     change.tier(), change.division(), change.at()).addValue("attempt", change.attemptId()));
         }
         jdbc.batchUpdate(INSERT_CHANGE, changeRows.toArray(SqlParameterSource[]::new));
@@ -245,7 +278,7 @@ public class RankSeriesService {
         for (Move move : plan.newMoves()) {
             moveRows.add(StudentRankService.moveRow(key, StudentRankService.id(tenantId, studentId, season.key(), "series-backfill-move",
                     move.at().toString(), move.toKey(), String.valueOf(move.toDivision())), move.kind(), move.fromKey(), move.fromDivision(),
-                    move.toKey(), move.toDivision(), move.at()));
+                    move.toKey(), move.toDivision(), now)); // now: the student sees the promotion as news
         }
         jdbc.batchUpdate(INSERT_MOVE, moveRows.toArray(SqlParameterSource[]::new));
         State after = plan.result().state();
@@ -338,7 +371,7 @@ public class RankSeriesService {
     private record Stored(State state, int placementLeft) { }
 
     record Row(String id, String assignmentId, String kind, String attemptId, int delta, String tier, Integer division, int lpAfter,
-                       Instant at) {
+                       Instant at, String reasons) {
         String factKey() {
             return assignmentId + "|" + kind + (attemptId == null ? "" : "|" + attemptId);
         }

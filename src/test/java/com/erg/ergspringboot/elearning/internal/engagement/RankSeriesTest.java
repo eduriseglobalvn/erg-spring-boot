@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Event;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Placement;
@@ -9,6 +10,8 @@ import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Result;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.State;
 import com.erg.ergspringboot.elearning.internal.engagement.RankSeriesService.Plan;
 import com.erg.ergspringboot.elearning.internal.engagement.RankSeriesService.Row;
+import com.erg.ergspringboot.exception.BadRequestException;
+import com.erg.ergspringboot.exception.ConflictException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -101,9 +104,13 @@ class RankSeriesTest {
     private static final Instant ENTERED = Instant.parse("2026-12-17T02:00:00Z");
 
     private static List<Row> ledger(Event... events) {
+        return ledger("PRACTICE:50", events);
+    }
+
+    private static List<Row> ledger(String practiceReasons, Event... events) {
         List<Row> rows = new ArrayList<>();
-        rows.add(new Row("r0", "a0", "SUBMIT", null, 100, "bk", 1, 1500, ENTERED)); // the hand-in that filled division I: the series starts
-        for (Event event : events) rows.add(new Row("r-" + event.assignmentId(), event.assignmentId(), "PRACTICE", null, 50, "bk", 1, 1500, event.at()));
+        rows.add(new Row("r0", "a0", "SUBMIT", null, 100, "bk", 1, 1500, ENTERED, "ACCURACY:100")); // the hand-in that filled division I: the series starts
+        for (Event event : events) rows.add(new Row("r-" + event.assignmentId(), event.assignmentId(), "PRACTICE", null, 50, "bk", 1, 1500, event.at(), practiceReasons));
         return rows;
     }
 
@@ -147,7 +154,7 @@ class RankSeriesTest {
         // After the write: the stored state is the fresh one and the credit rows are in the ledger.
         List<Row> written = new ArrayList<>(rows);
         first.credits().forEach(credit -> written.add(new Row("b-" + credit.change().assignmentId(), credit.change().assignmentId(), "SERIES_BACKFILL",
-                null, credit.xp(), credit.change().tier(), credit.change().division(), credit.change().lpAfter(), credit.change().at())));
+                null, credit.xp(), credit.change().tier(), credit.change().division(), credit.change().lpAfter(), credit.change().at(), "SERIES_BACKFILL:" + credit.xp())));
         Plan second = RankSeriesService.replay(first.result().state(), written, List.of(a, b, c), List.of());
         assertThat(second.note()).isNotNull();
 
@@ -156,8 +163,52 @@ class RankSeriesTest {
         assertThat(one.result().state()).isEqualTo(new State("bk", 1, 1500, true, 1, 0, 0));
         List<Row> oneWritten = new ArrayList<>(ledger(a));
         one.credits().forEach(credit -> oneWritten.add(new Row("b-1", credit.change().assignmentId(), "SERIES_BACKFILL", null, credit.xp(), "bk", 1, 1500,
-                credit.change().at())));
+                credit.change().at(), "SERIES_BACKFILL:" + credit.xp())));
         assertThat(RankSeriesService.replay(one.result().state(), oneWritten, List.of(a), List.of()).note()).isNotNull();
+    }
+
+    @Test
+    void aSelfStudyTheJobAlreadyCountedAfterTheDeployStaysAGameEvenWhenLost() {
+        Event a = practice("p18", day(18), 4); // the new rule ran first: a loss, 0-1 stored
+        Event b = practice("p19", day(19), 9);
+        Event c = practice("p20", day(20), 9);
+        List<Row> rows = ledger("PRACTICE:50,SERIES_LOSS:0", a);
+        rows.addAll(ledger(b, c).subList(1, 3));
+        Plan plan = RankSeriesService.replay(new State("bk", 1, 1500, true, 0, 1, 0), rows, List.of(a, b, c), List.of());
+        assertThat(plan.note()).isNull();
+        // The real loss stays; the two wins after it promote (2 wins before 2 losses).
+        assertThat(plan.result().state().tier()).isEqualTo("kc");
+        // Without the marker the stored 0-1 cannot be explained: left alone.
+        assertThat(RankSeriesService.replay(new State("bk", 1, 1500, true, 0, 1, 0), ledger(a, b, c), List.of(a, b, c), List.of()).note()).isNotNull();
+    }
+
+    @Test
+    void aStoredXpTheHandInsDoNotExplainIsLeftAlone() {
+        Event a = practice("p18", day(18), 9);
+        assertThat(RankSeriesService.replay(new State("bk", 1, 1400, true, 1, 0, 0), ledger(a), List.of(a), List.of()).note()).isNotNull();
+    }
+
+    @Test
+    void theVietnamDayDecidesWhichSelfStudyIsTheFirst() {
+        // 23:30 on 18/12 and 00:30 on 19/12 Vietnam time are two days, so two games (two wins promote).
+        Result split = run(SERIES, Map.of(), practice("p1", Instant.parse("2026-12-18T16:30:00Z"), 9), practice("p2", Instant.parse("2026-12-18T17:30:00Z"), 9));
+        assertThat(split.state().tier()).isEqualTo("kc");
+        // 22:30 and 23:30 on 18/12 are one day: one game.
+        Result same = run(SERIES, Map.of(), practice("p1", Instant.parse("2026-12-18T15:30:00Z"), 9), practice("p2", Instant.parse("2026-12-18T16:30:00Z"), 9));
+        assertThat(same.state().seriesWins()).isEqualTo(1);
+    }
+
+    @Test
+    void theTeacherActionNeedsAReasonAndASeriesAndCancelsOrWins() {
+        assertThatThrownBy(() -> RankSeriesService.reason("  ")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> RankSeriesService.reason(null)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> RankSeriesService.action("PAUSE")).isInstanceOf(BadRequestException.class);
+        assertThat(RankSeriesService.action(" win ")).isEqualTo("WIN");
+        assertThat(RankSeriesService.reason(" Bài giấy ")).isEqualTo("Bài giấy");
+        assertThatThrownBy(() -> RankSeriesService.decide(State.of("bk", 1, 10), 0, "WIN")).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> RankSeriesService.decide(null, 0, "WIN")).isInstanceOf(ConflictException.class);
+        assertThat(RankSeriesService.decide(SERIES, 0, "CANCEL").series()).isFalse();
+        assertThat(RankSeriesService.decide(SERIES, 0, "WIN").seriesWins()).isEqualTo(1);
     }
 
     @Test

@@ -409,6 +409,7 @@ public class StudentRankReader {
             String id = rs.getString(1);
             weekXp.merge(id, rs.getInt(2), Integer::sum);
             for (RankEngine.Reason reason : RankEngine.parseReasons(rs.getString(3))) {
+                if ("SERIES_BACKFILL".equals(reason.reason())) continue; // already counted when the work was done: not this week's XP
                 int[] sum = reasons.computeIfAbsent(id, key -> new java.util.LinkedHashMap<>()).computeIfAbsent(reason.reason(), key -> new int[2]);
                 sum[0]++;
                 sum[1] += reason.delta();
@@ -443,8 +444,10 @@ public class StudentRankReader {
 
     private static final String ALL_CHANGES = """
             select c.id, c.delta, c.reasons, c.assignment_id, coalesce(a.title, pq.title) as title, c.at, c.lp_after, c.tier_key, c.division,
-                   c.kind, c.from_tier, c.run_no, c.correct_count, c.question_count
+                   c.kind, c.from_tier, c.run_no, c.correct_count, c.question_count, sc.reason as note, u.full_name as actor_name
             from student_rank_lp_change c
+            left join student_rank_series_control sc on c.kind in ('SERIES_CANCEL', 'SERIES_WIN') and sc.tenant_id = c.tenant_id and sc.id = c.assignment_id
+            left join users u on u.id = sc.actor_id
             left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
             -- A PRACTICE row keeps the attempt id in assignment_id: its title is the quiz's.
             left join lms_attempts pa on c.kind in ('PRACTICE', 'SERIES_BACKFILL') and pa.tenant_id = c.tenant_id and pa.id = c.assignment_id
@@ -465,7 +468,8 @@ public class StudentRankReader {
                 RankEngine.parseReasons(rs.getString("reasons")).stream().map(r -> new RankLpReasonResponse(r.reason(), r.delta())).toList(),
                 rs.getString("assignment_id"), rs.getString("title"), time(rs, "at"), rs.getInt("lp_after"), rs.getString("tier_key"),
                 (Integer) rs.getObject("division"), rs.getString("kind"), run, (Integer) rs.getObject("correct_count"),
-                (Integer) rs.getObject("question_count"), run == null ? null : rules.retryPct(run), fromTier == null ? null : rules.tierPct(fromTier));
+                (Integer) rs.getObject("question_count"), run == null ? null : rules.retryPct(run), fromTier == null ? null : rules.tierPct(fromTier),
+                rs.getString("note"), rs.getString("actor_name"));
     }
 
     /** The newest move of the season after the last acknowledged one. */

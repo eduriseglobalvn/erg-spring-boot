@@ -306,17 +306,18 @@ final class RankEngine {
      */
     static Result run(State start, Placement placement, List<Boost> boosts, Set<String> missedBefore,
             Map<LocalDate, Integer> practicedBefore, List<Event> events) {
-        return run(start, placement, boosts, missedBefore, practicedBefore, events, PracticeGames.ON);
+        return run(start, placement, boosts, missedBefore, practicedBefore, events, PracticeGames.ON, Set.of());
     }
 
     /**
      * Whether the first self-study of a Vietnam day is a series game: OFF is the rule before #272 (to replay what was stored),
      * WINS_ONLY the make-up (a self-study under 8 is not held against the student afterwards), ON the rule from now on.
+     * {@code practiceCounted}: self-studies the ledger already marks as a series game (SERIES_WIN / SERIES_LOSS): always a game.
      */
     enum PracticeGames { OFF, WINS_ONLY, ON }
 
     static Result run(State start, Placement placement, List<Boost> boosts, Set<String> missedBefore,
-            Map<LocalDate, Integer> practicedBefore, List<Event> events, PracticeGames practiceGames) {
+            Map<LocalDate, Integer> practicedBefore, List<Event> events, PracticeGames practiceGames, Set<String> practiceCounted) {
         List<Event> ordered = new ArrayList<>(events.stream().filter(e -> !e.at().isBefore(RANK_START)
                 && !("MISSED".equals(e.kind()) && e.at().isBefore(PENALTY_START))).toList());
         ordered.sort((a, b) -> a.at().compareTo(b.at()) != 0 ? a.at().compareTo(b.at())
@@ -336,8 +337,8 @@ final class RankEngine {
             List<Reason> reasons = new ArrayList<>();
             boolean practiceGame = "PRACTICE".equals(event.kind())
                     && practiceDays.add(event.at().atZone(LeaderboardXp.ZONE).toLocalDate())
-                    && practiceGames != PracticeGames.OFF && !event.at().isBefore(PRACTICE_GAMES_START)
-                    && (practiceGames == PracticeGames.ON || event.score10() >= SERIES_WIN_SCORE);
+                    && (practiceCounted.contains(event.assignmentId()) || practiceGames != PracticeGames.OFF
+                    && !event.at().isBefore(PRACTICE_GAMES_START) && (practiceGames == PracticeGames.ON || event.score10() >= SERIES_WIN_SCORE));
             if (!event.better()) {
                 reasons.add(new Reason("NOT_BETTER", 0));
                 if (practiceGame && placement.left() == 0 && state.series()) {
