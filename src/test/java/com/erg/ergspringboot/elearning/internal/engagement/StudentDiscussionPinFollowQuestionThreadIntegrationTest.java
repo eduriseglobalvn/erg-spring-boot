@@ -148,11 +148,13 @@ class StudentDiscussionPinFollowQuestionThreadIntegrationTest {
     @Test
     void studentAsksTeacherAboutAQuestionAndTheTeacherAnswers() {
         seedQuiz("qa", true, true);
+        jdbc.update("update users set gender = ? where id = ?", "male", TEACHER_USER);
         StudentQuestionThreadService service = threadService(STUDENT_USER);
         AskCommand ask = new AskCommand("ask-1", "asg-qa", 2, "2x + 5 = 13", "x = 9", "Em không hiểu câu này ạ", List.of("img-1"));
 
         QuestionThreadResponse thread = service.ask(new Actor(tenantId, STUDENT_USER, false), ask);
 
+        assertThat(thread.teacherGender()).isEqualTo("male");
         assertThat(thread.status()).isEqualTo("OPEN");
         assertThat(thread.teacherId()).isEqualTo(TEACHER_USER);
         assertThat(thread.questionIndex()).isEqualTo(2);
@@ -163,6 +165,7 @@ class StudentDiscussionPinFollowQuestionThreadIntegrationTest {
         assertThat(thread.messages().getFirst().mine()).isTrue();
         assertThat(service.ask(new Actor(tenantId, STUDENT_USER, false), ask).id()).isEqualTo(thread.id());
         assertThat(service.list(new Actor(tenantId, TEACHER_USER, false), true, "OPEN")).extracting(QuestionThreadResponse::id).contains(thread.id());
+        assertThat(service.list(new Actor(tenantId, STUDENT_USER, false), false, null)).extracting(QuestionThreadResponse::teacherGender).contains("male");
         assertThat(service.list(new Actor(tenantId, STRANGER_TEACHER, false), true, null)).isEmpty();
         assertThat(events).hasSize(1);
         assertNotice("QUESTION_ASKED", TEACHER_USER, "lms", "/teacher/discussion?view=questions&thread=" + thread.id());

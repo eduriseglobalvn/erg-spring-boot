@@ -162,7 +162,9 @@ public final class StudentDashboardResponses {
             /** Set while a "Kiểm tra" result is held back (BUG-098): every score field above is null until then. */
             OffsetDateTime resultsAvailableAt,
             /** When the teacher gave the assignment: its creation time, or the open time if that is later. */
-            OffsetDateTime assignedAt
+            OffsetDateTime assignedAt,
+            /** When students may start; null = open from creation. */
+            OffsetDateTime startAt
     ) {
     }
 

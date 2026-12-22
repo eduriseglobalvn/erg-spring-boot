@@ -65,9 +65,20 @@ class LmsAttemptRulesTest {
 
         assertThatThrownBy(() -> service.start("student-1", startRequest(), null, access()))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("past due");
+                .hasMessageContaining("hết hạn nộp");
 
         verify(fixture.attempts, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void startAttemptSaysInVietnameseWhenTheAssignmentOpens() {
+        Assignment assignment = assignment();
+        assignment.setStartAt(OffsetDateTime.parse("2099-12-08T05:41:00Z"));
+        when(fixture.assignments.findByTenantIdAndId("erg", "assignment-1")).thenReturn(Optional.of(assignment));
+
+        assertThatThrownBy(() -> service.start("student-1", startRequest(), null, access()))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Bài này chưa đến giờ mở. Mở lúc 12:41 08/12/2099.");
     }
 
     @Test

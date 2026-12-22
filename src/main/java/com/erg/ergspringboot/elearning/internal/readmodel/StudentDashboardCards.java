@@ -111,7 +111,8 @@ final class StudentDashboardCards {
                 latestHandedIn,
                 shown ? p.bestPercent() : null,
                 hold,
-                assignedAt(p)
+                assignedAt(p),
+                p.startAt()
         );
     }
 
