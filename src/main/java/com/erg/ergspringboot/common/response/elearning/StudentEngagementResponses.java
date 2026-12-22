@@ -89,8 +89,8 @@ public final class StudentEngagementResponses {
      */
     public record QuestionThreadResponse(String id, String assignmentId, String assignmentTitle, String subjectName,
                                          String className, int questionIndex, String questionPrompt, String studentAnswerText,
-                                         String correctAnswerText, String teacherId, String teacherName, String studentName,
-                                         String status, OffsetDateTime lastMessageAt, String lastMessagePreview,
+                                         String correctAnswerText, String teacherId, String teacherName,
+                                         String teacherGender, String studentName, String status, OffsetDateTime lastMessageAt, String lastMessagePreview,
                                          List<QuestionMessageResponse> messages, boolean unread) {
     }
 

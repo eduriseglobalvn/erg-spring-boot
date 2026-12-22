@@ -151,7 +151,7 @@ public class StudentQuestionThreadService {
             boolean unread = studentSide && teacherAt != null && (t.studentReadAt() == null || teacherAt.isAfter(t.studentReadAt()));
             return new QuestionThreadResponse(t.id(), t.assignmentId(), t.assignmentTitle(), t.subjectName(), t.className(),
                     t.questionIndex(), t.questionPrompt(), t.studentAnswerText(), correct.get(t.id()), t.teacherId(),
-                    t.teacherName(), t.studentName(), t.status(), t.lastMessageAt(), previews.get(t.id()), List.of(), unread);
+                    t.teacherName(), t.teacherGender(), t.studentName(), t.status(), t.lastMessageAt(), previews.get(t.id()), List.of(), unread);
         }).toList();
     }
 
@@ -239,7 +239,7 @@ public class StudentQuestionThreadService {
         String correct = !studentSide || answersVisible(actor.tenantId(), t) ? correctAnswerText(actor.tenantId(), t) : null;
         return new QuestionThreadResponse(t.id(), t.assignmentId(), t.assignmentTitle(), t.subjectName(), t.className(),
                 t.questionIndex(), t.questionPrompt(), t.studentAnswerText(), correct, t.teacherId(), t.teacherName(),
-                t.studentName(), t.status(), t.lastMessageAt(), preview, withMessages ? messages : List.of(), unread);
+                t.teacherGender(), t.studentName(), t.status(), t.lastMessageAt(), preview, withMessages ? messages : List.of(), unread);
     }
 
     /** The quiz lets learners see answers after submitting ({@code settings.showAnswersAfterSubmit}) and this student handed in. */
@@ -327,7 +327,7 @@ public class StudentQuestionThreadService {
             select t.id, t.student_id, t.student_user_id, t.teacher_id, t.assignment_id, t.question_index, t.question_prompt,
                    t.student_answer_text, t.status, t.last_message_at, t.student_read_at,
                    coalesce(a.title, '') assignment_title, coalesce(s.name, '') subject_name, coalesce(c.name, '') class_name,
-                   coalesce(tu.full_name, '') teacher_name, coalesce(su.full_name, '') student_name
+                   coalesce(tu.full_name, '') teacher_name, tu.gender teacher_gender, coalesce(su.full_name, '') student_name
             from student_question_threads t
             left join lms_assignments a on a.id = t.assignment_id and a.tenant_id = t.tenant_id
             left join curriculum_subjects s on s.id = a.subject_id and s.tenant_id = t.tenant_id
@@ -342,7 +342,8 @@ public class StudentQuestionThreadService {
                 rs.getString("question_prompt"), rs.getString("student_answer_text"), rs.getString("status"),
                 rs.getObject("last_message_at", OffsetDateTime.class), rs.getObject("student_read_at", OffsetDateTime.class),
                 rs.getString("assignment_title"),
-                rs.getString("subject_name"), rs.getString("class_name"), rs.getString("teacher_name"), rs.getString("student_name"));
+                rs.getString("subject_name"), rs.getString("class_name"), rs.getString("teacher_name"), rs.getString("teacher_gender"),
+                rs.getString("student_name"));
     }
 
     private void requireText(String value, String field, int maxLength) {
@@ -373,5 +374,5 @@ public class StudentQuestionThreadService {
     private record ThreadRow(String id, String studentId, String studentUserId, String teacherId, String assignmentId,
                              int questionIndex, String questionPrompt, String studentAnswerText, String status,
                              OffsetDateTime lastMessageAt, OffsetDateTime studentReadAt, String assignmentTitle, String subjectName, String className,
-                             String teacherName, String studentName) { }
+                             String teacherName, String teacherGender, String studentName) { }
 }
