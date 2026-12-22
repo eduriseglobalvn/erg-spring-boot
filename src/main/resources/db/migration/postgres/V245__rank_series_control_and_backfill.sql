@@ -43,3 +43,5 @@ create policy student_rank_series_backfill_tenant_isolation on student_rank_seri
            or tenant_id = nullif((select current_setting('app.tenant_id', true)), ''))
     with check ((select current_setting('app.maintenance_mode', true)) = 'true'
            or tenant_id = nullif((select current_setting('app.tenant_id', true)), ''));
+
+create index student_rank_series_backfill_tenant on student_rank_series_backfill (tenant_id, season_key, student_id);

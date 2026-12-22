@@ -4,12 +4,12 @@ import static com.erg.ergspringboot.elearning.internal.engagement.StudentRankSer
 import static com.erg.ergspringboot.elearning.internal.engagement.StudentRankService.INSERT_MOVE;
 import static com.erg.ergspringboot.elearning.internal.engagement.StudentRankService.ROW;
 
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesBackfillResponse;
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesBackfillStudentResponse;
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesCreditResponse;
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesGameResponse;
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesSnapshotResponse;
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesStateResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesBackfillResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesBackfillStudentResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesCreditResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesGameResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesSnapshotResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesStateResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.ClassLeaderboardService.Manager;
 import com.erg.ergspringboot.elearning.internal.engagement.ClassLeaderboardService.Member;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Change;

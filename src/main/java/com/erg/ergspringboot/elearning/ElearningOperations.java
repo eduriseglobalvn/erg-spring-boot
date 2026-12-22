@@ -1,7 +1,7 @@
 package com.erg.ergspringboot.elearning;
 
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesBackfillResponse;
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesStateResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesBackfillResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesStateResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.AnnouncementReadResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;

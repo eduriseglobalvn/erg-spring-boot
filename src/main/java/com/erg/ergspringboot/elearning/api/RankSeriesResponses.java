@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.common.response.elearning;
+package com.erg.ergspringboot.elearning.api;
 
 import java.util.List;
 

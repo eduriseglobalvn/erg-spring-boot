@@ -1,7 +1,7 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesBackfillResponse;
-import com.erg.ergspringboot.common.response.elearning.RankSeriesResponses.RankSeriesStateResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesBackfillResponse;
+import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesStateResponse;
 import com.erg.ergspringboot.elearning.ElearningOperations;
 import com.erg.ergspringboot.elearning.api.ElearningCommands.LeaderboardManager;
 import com.erg.ergspringboot.elearning.authorization.ElearningLeaderboardManage;
