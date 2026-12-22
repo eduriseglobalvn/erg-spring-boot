@@ -118,10 +118,11 @@ public class StudentPetService {
         List<Event> events = new ArrayList<>(jdbc.query(StudentRankService.FACTS, facts, (rs, n) -> event(rs)).stream()
                 .filter(e -> !written.contains(e.assignmentId() + "|" + e.kind()) && !written.contains(e.assignmentId() + "|SUBMIT"))
                 .toList());
-        // Self-study fills the egg too: the first run of each part, as the wallet counts it.
-        jdbc.query(StudentRankService.WALLET_PRACTICES, facts, (rs, n) -> rs.getBoolean("retry") ? null
-                        : Event.practice(rs.getString("assignment_id"), instant(rs, "at"), rs.getInt("correct_count"))).stream()
-                .filter(e -> e != null && !written.contains(e.assignmentId() + "|PRACTICE")).forEach(events::add);
+        // Self-study fills the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
+        List<PracticeRun> runs = jdbc.query(StudentRankService.WALLET_PRACTICES, facts, (rs, n) -> new PracticeRun(
+                rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
+                StudentRankService.practiceCorrect(rs)));
+        practiceEvents(runs).stream().filter(e -> !written.contains(e.assignmentId() + "|PRACTICE")).forEach(events::add);
         // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
         events.removeIf(e -> RankSeasons.paused(pauses, e.at()));
@@ -451,6 +452,28 @@ public class StudentPetService {
         return new HashSet<>(jdbc.queryForList(OPEN_DAYS, new MapSqlParameterSource(key.getValues()).addValue("from", from).addValue("to", to)
                 .addValue("zone", LeaderboardXp.ZONE.getId()).addValue("states", LmsStatePolicy.completedAttemptStates())
                 .addValue("dueOnly", dueOnly), LocalDate.class));
+    }
+
+    /** A self-study hand-in: part = quiz|part. */
+    record PracticeRun(String attemptId, Instant at, String part, int correct) { }
+
+    /**
+     * One PRACTICE event per run. A retry adds only the correct answers beyond the best earlier run of the same part in the same
+     * local week (Monday start, like the rank's weekly self-study reset), so repeating a part cannot be farmed.
+     * shortcut: a run earlier than the season window is unseen, so a retry just after a season start may count in full.
+     */
+    static List<Event> practiceEvents(List<PracticeRun> runs) {
+        java.util.Map<String, Integer> best = new java.util.HashMap<>();
+        List<Event> events = new ArrayList<>();
+        for (PracticeRun r : runs.stream().sorted(java.util.Comparator.comparing(PracticeRun::at).thenComparing(PracticeRun::attemptId)).toList()) {
+            LocalDate week = r.at().atZone(LeaderboardXp.ZONE).toLocalDate().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            String key = r.part() + "|" + week;
+            int before = best.getOrDefault(key, 0);
+            best.put(key, Math.max(before, r.correct()));
+            // A part's first run of the week counts whole; a retry only what beats it.
+            if (r.correct() > before) events.add(Event.practice(r.attemptId(), r.at(), r.correct() - before));
+        }
+        return events;
     }
 
     private static LocalDate min(LocalDate a, LocalDate b) {
