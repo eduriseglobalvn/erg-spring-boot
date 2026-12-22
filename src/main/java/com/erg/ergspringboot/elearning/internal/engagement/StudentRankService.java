@@ -283,7 +283,7 @@ public class StudentRankService {
             }
         }
         List<String> changeIds = new ArrayList<>();
-        for (Change change : result.changes()) {
+        for (Change change : result.changes())
             String id = change.attemptId() == null ? id(tenantId, studentId, season.key(), change.assignmentId(), change.kind())
                     : id(tenantId, studentId, season.key(), change.assignmentId(), change.kind(), change.attemptId());
             changeIds.add(id);
@@ -302,13 +302,9 @@ public class StudentRankService {
         settle(key, created ? start : null, result, seasonStart);
     }
 
-    /**
-     * Opens the frames of the tiers {@code result} reached. The active frame follows the rank: a promotion to a tier never reached
-     * before drops the manual choice (the unlocked frames stay); a replay re-reaching known tiers keeps it.
-     */
+    /** Opens the frames of the tiers reached; a promotion to a tier never reached before drops the manual frame choice. */
     void settle(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
-        boolean newFrame = unlockFrames(key, start, result, seasonStart);
-        if (newFrame && result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()))) {
+        if (unlockFrames(key, start, result, seasonStart) && result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()))) {
             jdbc.update("delete from student_frame_choice where tenant_id = :t and student_id = :s", key);
         }
     }
