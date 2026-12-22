@@ -254,6 +254,17 @@ public class ChatService {
         }
     }
 
+    /** LCMS answered a presign with an existing asset; if it is someone else's, the actor may now attach it too. */
+    @Transactional
+    public void grantDedupedUpload(ChatActor actor, String mediaId) {
+        namedJdbc.update("""
+                insert into chat_media_grants (tenant_id, media_asset_id, user_id)
+                select tenant_id, id, :userId from media_assets
+                where tenant_id = :tenantId and id = :id and uploaded_by is distinct from :userId
+                on conflict do nothing
+                """, params(actor).addValue("id", mediaId));
+    }
+
     /** For {@link ChatModerationService}, which does its own access checks: {@code tail} filters {@code chat_conversations c}. */
     List<ConversationView> conversationsWhere(ChatActor actor, String tail, Map<String, ?> values) {
         return views(actor, namedJdbc.query(CONVERSATION_SELECT + tail, params(actor).addValues(values),
@@ -274,12 +285,14 @@ public class ChatService {
         }
     }
 
-    /** One answer for unknown, foreign, someone else's, unfinished and non-image ids, so ids cannot be probed. */
+    /** One answer for unknown, foreign, ungranted, unfinished and non-image ids, so ids cannot be probed. */
     private void requireOwnImages(ChatActor actor, List<String> ids) {
         if (ids.isEmpty()) return;
         Integer usable = namedJdbc.queryForObject("""
-                select count(*) from media_assets where tenant_id = :tenantId and uploaded_by = :userId and id in (:ids)
-                  and status = 'committed' and mime_type like 'image/%'
+                select count(*) from media_assets a where a.tenant_id = :tenantId and a.id in (:ids)
+                  and a.status = 'committed' and a.mime_type like 'image/%'
+                  and (a.uploaded_by = :userId or exists (select 1 from chat_media_grants g
+                        where g.tenant_id = a.tenant_id and g.media_asset_id = a.id and g.user_id = :userId))
                 """, params(actor).addValue("ids", ids), Integer.class);
         if (usable != ids.size()) throw new BadRequestException("attachmentIds is invalid.");
     }
@@ -426,7 +439,8 @@ public class ChatService {
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.strip().length() > 128) {
             throw new BadRequestException("idempotencyKey must be 1 to 128 characters.");
         }
-        return new Draft(text, attachments, mapper.writeValueAsString(attachments), json(link, "link", 2000), idempotencyKey.strip());
+        return new Draft(text, attachments, mapper.writeValueAsString(attachments), json(link, "link", 2000),
+                idempotencyKey.strip());
     }
 
     /** Client JSON: an object of bounded size, or nothing. */

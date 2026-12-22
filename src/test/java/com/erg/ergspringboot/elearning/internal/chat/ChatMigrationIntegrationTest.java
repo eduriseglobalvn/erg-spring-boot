@@ -36,7 +36,8 @@ class ChatMigrationIntegrationTest {
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
 
         for (String table : List.of("chat_conversations", "chat_participants", "chat_messages",
-                "chat_message_reactions", "chat_message_reports", "chat_user_settings")) {
+                "chat_message_reactions", "chat_message_reports", "chat_user_settings",
+                "chat_media_grants")) {
             assertThat(jdbc.queryForList("select relrowsecurity from pg_class where relname = ?", Boolean.class, table))
                     .as(table).containsExactly(true);
         }

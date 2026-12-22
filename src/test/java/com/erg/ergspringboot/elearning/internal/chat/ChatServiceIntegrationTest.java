@@ -6,16 +6,22 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.erg.ergspringboot.common.request.quiz.MediaRequests.MediaPresignRequest;
+import com.erg.ergspringboot.common.response.quiz.MediaResponses.MediaPresignResponse;
 import com.erg.ergspringboot.config.persistence.FlywayConfig;
+import com.erg.ergspringboot.elearning.ChatOperations;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.AttachmentView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.web.ElearningMediaController;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
+import com.erg.ergspringboot.lcms.LcmsOperations;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
+import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +31,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -197,6 +206,48 @@ class ChatServiceIntegrationTest {
         assertThatThrownBy(() -> chat.requireOwnUpload(B, "up")).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> chat.requireOwnUpload(new ChatActor("other", "a", false), "up"))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void sendAcceptsImageDedupedFromAnotherUpload() {
+        String id = chat.openDirect(A, "b").id();
+        media("shared", "t", "a", "committed", "image/png");
+
+        presignDeduped(B, "shared");
+        presignDeduped(B, "shared");
+        presignDeduped(A, "shared");
+
+        assertThat(chat.send(B, id, null, List.of("shared"), null, "k").attachmentIds()).containsExactly("shared");
+        assertThat(jdbc.queryForList("select user_id from chat_media_grants", String.class)).containsExactly("b");
+    }
+
+    @Test
+    void sendRejectsAnothersImageWithoutPresign() {
+        String id = chat.openDirect(A, "b").id();
+        media("shared", "t", "a", "committed", "image/png");
+        presignDeduped(C, "shared");
+
+        assertThatThrownBy(() -> chat.send(B, id, null, List.of("shared"), null, "k"))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    /** The presign endpoint as LCMS answers it when the bytes already exist. */
+    private static void presignDeduped(ChatActor actor, String mediaId) {
+        LcmsOperations lcms = mock(LcmsOperations.class);
+        MediaPresignRequest body = new MediaPresignRequest("a".repeat(64), "image/png", 10L, "x.png");
+        when(lcms.presignMedia(actor.tenantId(), actor.userId(), body))
+                .thenReturn(MediaPresignResponse.deduped(mediaId, "/blob/" + mediaId));
+        ErgPrincipal principal = mock(ErgPrincipal.class);
+        when(principal.userId()).thenReturn(actor.userId());
+        when(principal.tenantId()).thenReturn(actor.tenantId());
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+        try {
+            new ElearningMediaController(lcms, new ChatOperations(chat, null))
+                    .presign(body, new MockHttpServletRequest());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private static void media(String id, String tenantId, String uploader, String status, String mimeType) {

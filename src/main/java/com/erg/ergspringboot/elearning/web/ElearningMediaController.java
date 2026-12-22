@@ -45,7 +45,11 @@ public class ElearningMediaController {
             throw new BadRequestException("image exceeds 5 MB");
         }
         UserAccessContext access = UserAccessContext.from(request);
-        return ok("Media presign resolved", lcms.presignMedia(access.tenantId(), access.userId(), body), request);
+        MediaPresignResponse response = lcms.presignMedia(access.tenantId(), access.userId(), body);
+        if (response.deduped()) {
+            chat.grantDedupedUpload(new ChatActor(access.tenantId(), access.userId(), false), response.mediaId());
+        }
+        return ok("Media presign resolved", response, request);
     }
 
     @PostMapping("/api/v1/elearning/media/{mediaId}/commit")

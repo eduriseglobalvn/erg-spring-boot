@@ -76,6 +76,16 @@ create table chat_user_settings (
     last_seen_at timestamptz
 );
 
+-- Uploads are deduplicated by content: whoever presigns bytes someone else already uploaded may attach that asset too.
+create table chat_media_grants (
+    primary key (tenant_id, media_asset_id, user_id), -- first: TenantMigrationPolicyContractTest reads only up to the first ")"
+    tenant_id varchar(255) not null,
+    media_asset_id varchar(36) not null,
+    user_id varchar(36) not null,
+    created_at timestamptz not null default now(),
+    foreign key (media_asset_id) references media_assets (id) on delete cascade
+);
+
 alter table chat_conversations enable row level security;
 create policy chat_conversations_tenant_isolation on chat_conversations
     using ((select current_setting('app.maintenance_mode', true)) = 'true'
@@ -113,6 +123,13 @@ create policy chat_message_reports_tenant_isolation on chat_message_reports
 
 alter table chat_user_settings enable row level security;
 create policy chat_user_settings_tenant_isolation on chat_user_settings
+    using ((select current_setting('app.maintenance_mode', true)) = 'true'
+           or tenant_id = nullif((select current_setting('app.tenant_id', true)), ''))
+    with check ((select current_setting('app.maintenance_mode', true)) = 'true'
+           or tenant_id = nullif((select current_setting('app.tenant_id', true)), ''));
+
+alter table chat_media_grants enable row level security;
+create policy chat_media_grants_tenant_isolation on chat_media_grants
     using ((select current_setting('app.maintenance_mode', true)) = 'true'
            or tenant_id = nullif((select current_setting('app.tenant_id', true)), ''))
     with check ((select current_setting('app.maintenance_mode', true)) = 'true'

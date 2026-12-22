@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.erg.ergspringboot.common.request.quiz.MediaRequests.MediaPresignRequest;
+import com.erg.ergspringboot.common.response.quiz.MediaResponses.MediaPresignResponse;
 import com.erg.ergspringboot.elearning.ChatOperations;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.exception.BadRequestException;
@@ -61,6 +62,9 @@ class ElearningMediaControllerTest {
 
     @Test
     void presignAcceptsJpeg() {
+        org.mockito.Mockito.when(lcms.presignMedia("t", "u", body("image/jpeg", 5_242_880L)))
+                .thenReturn(MediaPresignResponse.upload("m", "/put", "key"));
+
         controller.presign(body("image/jpeg", 5_242_880L), request);
 
         verify(lcms).presignMedia("t", "u", body("image/jpeg", 5_242_880L));
@@ -68,7 +72,8 @@ class ElearningMediaControllerTest {
 
     @Test
     void commitOfSomeoneElsesUploadNeverReachesLcms() {
-        doThrow(new ResourceNotFoundException("media asset not found")).when(chat).requireOwnUpload(new ChatActor("t", "u", false), "m");
+        doThrow(new ResourceNotFoundException("media asset not found"))
+                .when(chat).requireOwnUpload(new ChatActor("t", "u", false), "m");
 
         assertThatThrownBy(() -> controller.commit("m", null, request)).isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(lcms);

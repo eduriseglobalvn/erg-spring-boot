@@ -50,6 +50,10 @@ public class ChatOperations {
         chat.requireOwnUpload(actor, mediaId);
     }
 
+    public void grantDedupedUpload(ChatActor actor, String mediaId) {
+        chat.grantDedupedUpload(actor, mediaId);
+    }
+
     public void markRead(ChatActor actor, String conversationId, String messageId) {
         chat.markRead(actor, conversationId, messageId);
     }
