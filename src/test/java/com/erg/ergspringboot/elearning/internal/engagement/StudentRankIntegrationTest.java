@@ -19,9 +19,11 @@ import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -29,14 +31,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * XP rank (V218) against the real schema: hand-in XP, LATE, REDO and MISSED from the LMS tables, the idempotent replay, the
- * grade board with hidden students, and moves shown once. Times are hours before now; {@link #seed} skips the tests in the
- * first ten hours of a season (the only dates where that history cannot fit after {@link RankEngine#RANK_START} / the season start).
+ * grade board with hidden students, and moves shown once. Times are hours before the fixed {@link #NOW} (and the PET reads that
+ * same clock), so the numbers never depend on when the suite runs. They are those of {@link RankEngine#V3_START} on.
  */
 @ActiveProfiles("test")
 @SpringBootTest
@@ -45,7 +50,18 @@ class StudentRankIntegrationTest {
 
     private static final String TENANT = "tenant-rank";
     private static final String CLASS_ID = "class-rank";
-    private static final OffsetDateTime NOW = OffsetDateTime.now(LeaderboardXp.ZONE);
+    /** 10:10 on the day V3 opened, 10 hours after 00:10: the whole history is one VN day under V3, whatever the real time. */
+    private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 22, 10, 10, 0, 0, ZoneOffset.ofHours(7));
+
+    /** The PET reads "today" from the clock; every other rank input is dated from {@link #NOW} above. */
+    @TestConfiguration
+    static class FixedClock {
+        @Bean
+        @Primary
+        Clock rankTestClock() {
+            return Clock.fixed(NOW.toInstant(), LeaderboardXp.ZONE);
+        }
+    }
 
     @Autowired
     private StudentRankService ranks;
@@ -77,12 +93,6 @@ class StudentRankIntegrationTest {
 
     @BeforeEach
     void seed() {
-        // The oldest hand-in is 10 hours old; in the first 10 hours of a season (or of RANK_START) it would not count.
-        assumeTrue(!NOW.minusHours(10).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()),
-                "needs 10 hours of the current counted season behind now");
-        assumeTrue(!NOW.minusHours(10).toInstant().isBefore(RankEngine.V2_START), "the numbers below are those of Rules.V2");
-        // Before 10:00 VN the hand-ins straddle midnight: streaks and daily caps split, so the expected numbers differ.
-        assumeTrue(NOW.minusHours(10).toLocalDate().equals(NOW.toLocalDate()), "needs all hand-ins on one VN day");
         EducationUnit school = new EducationUnit();
         school.setId("school-rank"); school.setTenantId(TENANT); school.setName("Rank School"); school.setType("school");
         entityManager.persist(school);
@@ -113,32 +123,32 @@ class StudentRankIntegrationTest {
 
     @Test
     void handInsLateRedoAndMissedWriteTheLedgerAndTheMoves() {
-        ranks.recompute(TENANT, "s-a", Instant.now());
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
         StudentRankResponse rank = reader.myRank(TENANT, "usr-s-a");
 
-        // From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 +120, p2 +120 -> go 3 / 40, p3 +110 -> 150;
-        // x4 ACCURACY 80 LATE -40 -> 190; the x4 retry at 10/10 (also late) is run 2, worth 80% of its own 60: +48 -> go 2 / 38;
-        // m5 MISSED -100 -> go 3 / 150.
+        // Rules V3, no quiz in the curriculum (topic XP 100): ACCURACY is the topic XP times the accuracy gained over the best before,
+        // plus the topic XP once more at the first 100%. From go 4 / 0 (20 minutes for 10 questions: no speed bonus): p1 100 + 100 + 20
+        // ON_TIME = 220 -> go 3 / 20, p2 +220 -> go 2 / 40, p3 90 + 20 -> 150; x4 at 8/10 80 LATE -40 -> 190; its retry at 10/10 gains 0.2
+        // of the topic and the first 100%: +120 and no ON_TIME or LATE on a redo -> go 1 / 110; m5 MISSED -100 -> go 1 / 10.
         assertThat(rank.tierKey()).isEqualTo("go");
-        assertThat(rank.division()).isEqualTo(3);
-        assertThat(rank.lp()).isEqualTo(150);
+        assertThat(rank.division()).isEqualTo(1);
+        assertThat(rank.lp()).isEqualTo(10);
         assertThat(rank.inSeries()).isFalse();
         assertThat(rank.seriesGamesLeft()).isZero();
-        assertThat(rank.season().key()).isEqualTo(Season.at(Instant.now()).key());
+        assertThat(rank.season().key()).isEqualTo(Season.at(NOW.toInstant()).key());
         assertThat(rank.recentChanges()).hasSize(6);
         assertThat(rank.recentChanges().get(0).reasons()).containsExactly(new RankLpReasonResponse("MISSED", -100));
         assertThat(rank.recentChanges().get(0).assignmentTitle()).isEqualTo("Bài m5");
-        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 100),
-                new RankLpReasonResponse("LATE", -40), new RankLpReasonResponse("REDO", -12));
-        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(48);
-        // What the numbers came from, for the student's own check (these hand-ins have no answer rows to count).
+        assertThat(rank.recentChanges().get(1).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 120));
+        assertThat(rank.recentChanges().get(1).delta()).isEqualTo(120);
+        // What the numbers came from, for the student's own check (no answer rows to count; V3 has no retry or tier percent).
         assertThat(rank.recentChanges().get(1)).extracting("kind", "run", "correctCount", "questionCount", "retryPct", "tierPct")
-                .containsExactly("REDO", 2, null, null, 80, 100);
+                .containsExactly("REDO", 2, null, null, null, null);
         assertThat(rank.recentChanges().get(2).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 80), new RankLpReasonResponse("LATE", -40));
         assertThat(rank.recentChanges().get(2).delta()).isEqualTo(40);
-        assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 100), new RankLpReasonResponse("ON_TIME", 20));
+        assertThat(rank.recentChanges().get(5).reasons()).containsExactly(new RankLpReasonResponse("ACCURACY", 200), new RankLpReasonResponse("ON_TIME", 20));
         assertThat(rank.pendingMove()).isNotNull();
-        assertThat(rank.pendingMove().kind()).isEqualTo("DEMOTED");
+        assertThat(rank.pendingMove().kind()).isEqualTo("PROMOTED");
         assertThat(rank.pendingMove().fromKey()).isEqualTo("go");
         assertThat(rank.pendingMove().toKey()).isEqualTo("go");
         assertThat(jdbc.queryForList("select tier_key from student_frame where tenant_id = ? and student_id = 's-a' order by tier_key", String.class, TENANT))
@@ -151,7 +161,7 @@ class StudentRankIntegrationTest {
         assertThat(reader.acknowledgeMove(TENANT, "usr-s-b", rank.pendingMove().id())).isFalse();
         assertThat(reader.myRank(TENANT, "usr-s-a").pendingMove()).isNull();
         jdbc.update("update lms_assignments set status = 'archived' where tenant_id = ? and id = 'm5'", TENANT);
-        ranks.recompute(TENANT, "s-a", Instant.now());
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
         StudentRankResponse again = reader.myRank(TENANT, "usr-s-a");
         assertThat(again.pendingMove()).isNull();
         assertThat(again.recentChanges()).usingRecursiveComparison().isEqualTo(rank.recentChanges());
@@ -159,8 +169,8 @@ class StudentRankIntegrationTest {
 
     @Test
     void aReplayNeverRefoldsTheSeasonOrMovesTheRank() {
-        Season season = Season.at(Instant.now());
-        job.replay(TENANT, season, Instant.now());
+        Season season = Season.at(NOW.toInstant());
+        job.replay(TENANT, season, NOW.toInstant());
         int lp = jdbc.queryForObject("select lp from student_rank where tenant_id = ? and student_id = 's-a' and season_key = ?",
                 Integer.class, TENANT, season.key());
         // The ledger written under older rules gave 7 XP less than today's rules would: a replay leaves it as written.
@@ -169,7 +179,7 @@ class StudentRankIntegrationTest {
                     where tenant_id = ? and student_id = 's-a' and kind = 'SUBMIT' order by at limit 1)
                 """, TENANT);
         jdbc.update("delete from student_rank_replay where tenant_id = ?", TENANT);
-        job.replay(TENANT, season, Instant.now());
+        job.replay(TENANT, season, NOW.toInstant());
 
         assertThat(jdbc.queryForObject("select count(*) from student_rank_lp_change where tenant_id = ? and kind = 'RULES'",
                 Integer.class, TENANT)).isZero();
@@ -183,7 +193,7 @@ class StudentRankIntegrationTest {
         String worse = attempt("s-a", "p1", 6, NOW.minusHours(1));
         entityManager.flush();
         answers(worse, 6);
-        ranks.recompute(TENANT, "s-a", Instant.now());
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
         assertThat(reader.myRank(TENANT, "usr-s-a").recentChanges()).filteredOn(change -> change.delta() == 0).singleElement()
                 .satisfies(change -> {
                     assertThat(change.reasons()).containsExactly(new RankLpReasonResponse("NOT_BETTER", 0));
@@ -192,18 +202,17 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void theFirstRedoOfADayEarnsEvenAtTheSameScore() {
-        assumeTrue(!NOW.minusDays(1).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()), "needs 2 days of season");
+    void aRedoAtTheSameScoreEarnsNothingUnderV3() {
         assignment("d1", NOW.plusDays(10));
         attempt("s-b", "d1", 10, NOW.minusDays(1)); // perfect first hand-in yesterday
-        attempt("s-b", "d1", 10, NOW.minusHours(2)); // today's first redo, same score: run 2 earns
-        attempt("s-b", "d1", 10, NOW.minusHours(1)); // today's second redo, not above today's best: 0 XP
+        attempt("s-b", "d1", 10, NOW.minusHours(2)); // today's first redo, same score: V3 pays only what was gained, nothing
+        attempt("s-b", "d1", 10, NOW.minusHours(1)); // today's second redo: nothing either
         entityManager.flush();
-        ranks.recompute(TENANT, "s-b", Instant.now());
-        // 10/10 in 20 minutes, no early bonus: 100 + 20 on time = 120 at Gỗ x100%, run 2 is 80% = 96.
+        ranks.recompute(TENANT, "s-b", NOW.toInstant());
+        // V3 pays only the accuracy gained over the best before, so a redo at the same score earns 0 (the daily rule ended at V3_START).
         assertThat(reader.myRank(TENANT, "usr-s-b").recentChanges()).filteredOn(change -> "Bài d1".equals(change.assignmentTitle())
                 && "REDO".equals(change.kind())).extracting(change -> change.run() + ":" + change.delta())
-                .containsExactlyInAnyOrder("2:96", "3:0");
+                .containsExactlyInAnyOrder("2:0", "3:0");
         // Coins keep the old rule: only a redo above the all-time best pays.
         wallets.myWallet(TENANT, "usr-s-b");
         assertThat(walletRows("s-b")).extracting(row -> row.get("kind")).doesNotContain("REDO");
@@ -211,7 +220,7 @@ class StudentRankIntegrationTest {
 
     @Test
     void decemberRedosThePastRulePaidZeroAreMadeUpOnce() {
-        Season season = Season.at(Instant.now());
+        Season season = Season.at(NOW.toInstant());
         OffsetDateTime first = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, NOW.getOffset());
         assumeTrue(!first.toInstant().isBefore(season.countedFrom().toInstant()), "needs 9/12 inside the counted season");
         assignment("r1", NOW.plusDays(10));
@@ -219,7 +228,7 @@ class StudentRankIntegrationTest {
         attempt("s-b", "r1", 10, first.plusDays(1)); // the day's first redo at the same score: the past rule paid 0, now owed
         attempt("s-b", "r1", 10, first.plusDays(1).plusHours(1)); // the day's second redo: owed nothing
         entityManager.flush();
-        ranks.recompute(TENANT, "s-b", Instant.now());
+        ranks.recompute(TENANT, "s-b", NOW.toInstant());
 
         int made = ranks.backfillRedos(TENANT, "s-b", season);
         assertThat(made).isPositive();
@@ -239,16 +248,16 @@ class StudentRankIntegrationTest {
 
     @Test
     void theSweepFindsMissedDeadlinesAndTheReplayIsIdempotent() {
-        Season season = Season.at(Instant.now());
-        assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b", "s-h");
+        Season season = Season.at(NOW.toInstant());
+        assertThat(ranks.pending(TENANT, season, NOW.toInstant(), StudentRankJob.SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b", "s-h");
 
-        assertThat(job.replay(TENANT, season, Instant.now())).isEqualTo(3);
+        assertThat(job.replay(TENANT, season, NOW.toInstant())).isEqualTo(3);
         List<Map<String, Object>> first = ledger();
-        assertThat(job.replay(TENANT, season, Instant.now())).isEqualTo(3);
+        assertThat(job.replay(TENANT, season, NOW.toInstant())).isEqualTo(3);
         assertThat(ledger()).isEqualTo(first);
         assertThat(jdbc.queryForObject("select students from student_rank_replay where tenant_id = ? and name = ?", Integer.class,
                 TENANT, StudentRankJob.REPLAY)).isEqualTo(3);
-        assertThat(ranks.pending(TENANT, season, Instant.now(), StudentRankJob.SWEEP_DAYS)).isEmpty();
+        assertThat(ranks.pending(TENANT, season, NOW.toInstant(), StudentRankJob.SWEEP_DAYS)).isEmpty();
         // The replay also opened the wallet of each student with a hand-in; the wallet replay covers every student and marks it.
         assertThat(jdbc.queryForObject("select count(*) from student_wallet where tenant_id = ?", Integer.class, TENANT)).isGreaterThanOrEqualTo(3);
         int students = jdbc.queryForObject("select count(*) from lms_students where tenant_id = ?", Integer.class, TENANT);
@@ -275,14 +284,14 @@ class StudentRankIntegrationTest {
         jdbc.update("update lms_attempts set late = true where id = ?", early);
 
         // Awaiting review: neither a SUBMIT nor a MISSED for r6.
-        ranks.recompute(TENANT, "s-a", Instant.now());
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
         assertThat(kinds("s-a", "r6")).isEmpty();
         // The late flag is ignored: e7 was handed in before its due date.
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'e7'",
                 String.class, TENANT)).doesNotContain("LATE");
 
         jdbc.update("update lms_attempts set status = 'graded' where id = ?", review);
-        ranks.recompute(TENANT, "s-a", Instant.now());
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
         assertThat(kinds("s-a", "r6")).containsExactly("SUBMIT");
     }
 
@@ -291,15 +300,15 @@ class StudentRankIntegrationTest {
         student("s-n", "Nam");
         entityManager.flush();
         jdbc.update("update lms_students set created_at = ? where tenant_id = ? and id = 's-n'", NOW.minusHours(1), TENANT);
-        assertThat(ranks.pending(TENANT, Season.at(Instant.now()), Instant.now(), StudentRankJob.SWEEP_DAYS)).doesNotContain("s-n");
-        ranks.recompute(TENANT, "s-n", Instant.now());
+        assertThat(ranks.pending(TENANT, Season.at(NOW.toInstant()), NOW.toInstant(), StudentRankJob.SWEEP_DAYS)).doesNotContain("s-n");
+        ranks.recompute(TENANT, "s-n", NOW.toInstant());
         assertThat(jdbc.queryForObject("select count(*) from student_rank_lp_change where tenant_id = ? and student_id = 's-n'",
                 Integer.class, TENANT)).isZero();
     }
 
     @Test
     void challengerHasExactlyTenSeatsEvenWithTies() {
-        Season season = Season.at(Instant.now());
+        Season season = Season.at(NOW.toInstant());
         for (int i = 0; i < 11; i++) student("s-c" + i, "Cao " + i);
         entityManager.flush();
         for (int i = 0; i < 11; i++) {
@@ -322,15 +331,15 @@ class StudentRankIntegrationTest {
         assertThat(egg.recent()).hasSize(5);
         assertThat(egg.streakDays()).hasSize(1);
 
-        // An's PET hatched long ago. b8 (10/10, on time, early): +100 ACCURACY +20 ON_TIME and 3% of it at stage 1.
+        // An's PET hatched long ago. b8 (10/10, on time, early): +200 ACCURACY (V3: topic 100 + 100 at the first 100%) +20 ON_TIME and 3% of 220 at stage 1.
         assignment("b8", NOW.plusDays(2));
         attempt("s-a", "b8", 10, NOW.minusHours(6));
         entityManager.flush();
         jdbc.update("insert into student_pet (tenant_id, student_id, warmth, hatched_at, fed_at) values (?, 's-a', 30, ?, ?)", TENANT,
                 NOW.minusDays(30), NOW.minusDays(30));
-        ranks.recompute(TENANT, "s-a", Instant.now());
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
-                String.class, TENANT)).isEqualTo("ACCURACY:100,ON_TIME:20,PET_BONUS:4");
+                String.class, TENANT)).isEqualTo("ACCURACY:200,ON_TIME:20,PET_BONUS:7");
         // EXP is the first hand-in's score x 2: p1 20, p2 20, p3 18, b8 20 and x4 16; then m5 MISSED makes it sad and -20% full.
         StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
         assertThat(pet).extracting(StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct, StudentPetResponse::seeds,
@@ -465,8 +474,8 @@ class StudentRankIntegrationTest {
 
     @Test
     void theGradeBoardHidesHiddenStudentsAndMarksChallengers() {
-        Season season = Season.at(Instant.now());
-        job.replay(TENANT, season, Instant.now());
+        Season season = Season.at(NOW.toInstant());
+        job.replay(TENANT, season, NOW.toInstant());
         // An go 3 / 150, Hạnh go 4 / 50 (80 x 3 -> go 3 / 40, MISSED -> go 4 / 150, MISSED -> 50), Bình go 4 / 0.
         List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-a", null, null);
         assertThat(board).extracting(RankBoardEntryResponse::studentId).containsExactly("s-a", "s-b");
@@ -492,7 +501,7 @@ class StudentRankIntegrationTest {
 
     @Test
     void classAndSystemScopesNarrowOrWidenTheGradeBoard() {
-        job.replay(TENANT, Season.at(Instant.now()), Instant.now());
+        job.replay(TENANT, Season.at(NOW.toInstant()), NOW.toInstant());
         // Bình moves to the same grade in another school: gone from An's class and school boards, still on the system board.
         EducationUnit other = new EducationUnit();
         other.setId("school-other"); other.setTenantId(TENANT); other.setName("Other School"); other.setType("school");
@@ -581,7 +590,6 @@ class StudentRankIntegrationTest {
 
     @Test
     void theDailyCapHoldsOnEachPastDay() {
-        assumeTrue(!NOW.minusDays(3).toInstant().isBefore(Season.at(NOW.toInstant()).countedFrom().toInstant()), "needs 3 days of season");
         // Bình: four perfect early hand-ins three days ago (4 x 33, capped at 100 that day) plus today's 3 x 11.
         for (int k = 1; k <= 4; k++) {
             assignment("h" + k, NOW.plusDays(10));
