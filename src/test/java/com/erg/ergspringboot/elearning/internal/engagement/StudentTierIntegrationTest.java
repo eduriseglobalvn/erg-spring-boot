@@ -155,6 +155,8 @@ class StudentTierIntegrationTest {
         assertThat(leaderboard.forStudent(TENANT, "usr-s-an", null, "COURSE", "CLASS").entries())
                 .filteredOn(entry -> entry.isViewer()).singleElement().satisfies(entry -> assertThat(entry.frameKey()).isNull());
         assertThat(reader.selectFrame(TENANT, "usr-s-an", tier).selected()).isEqualTo(tier);
+        // Picking the current tier's frame is no choice: it must not stay behind when the student moves up.
+        assertThat(jdbc.queryForObject("select count(*) from student_frame_choice where tenant_id = ?", Integer.class, TENANT)).isZero();
     }
 
     @Test
