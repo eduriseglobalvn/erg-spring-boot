@@ -297,7 +297,7 @@ type MyTier { tierKey: String, division: Int, gradeRank: Int, gradeSize: Int, co
 "division 1..4, null for ct; lp: XP in the division (0..XP per division: go 100, sat 150, dong 200, bac 300, vang 400, bk 500, kc 600; ct uncapped); series fields: the promotion series once division 1 is full"
 type StudentRank { tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, challenger: Boolean!, gradeRank: Int, gradeSize: Int!, shieldRemaining: Int!, "Placement games left after a reset (5 at the start)" placementRemaining: Int!, "Placement games won (at least 80% correct)" placementWins: Int!, "The next reset the admin set, if any" nextReset: RankReset, "Events running now or still to come" events: [RankEvent!]!, season: RankSeason!, "Newest first, at most 20" recentChanges: [RankLpChange!]!, "Unseen tier or division change" pendingMove: RankMove, "The admin paused the rank: hide the board, nothing is gained or lost" paused: Boolean! }
 type RankSeason { key: String!, label: String!, startsOn: String!, endsOn: String! }
-type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int, "SUBMIT, MISSED, REDO, PRACTICE, SEASON_RESET or a rule change" kind: String!, "How many times the work was done, this one included; null on rows from before 17/12/2026" run: Int, correctCount: Int, questionCount: Int, "Percent of a first hand-in this run earns" retryPct: Int, "Percent the tier earned at" tierPct: Int }
+type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentId: String, assignmentTitle: String, at: String!, lpAfter: Int!, tierKey: String, division: Int, "SUBMIT, MISSED, REDO, PRACTICE, SEASON_RESET, SERIES_BACKFILL (delta 0: the make-up XP is the SERIES_BACKFILL reason), SERIES_CANCEL, SERIES_WIN or a rule change" kind: String!, "How many times the work was done, this one included; null on rows from before 17/12/2026" run: Int, correctCount: Int, questionCount: Int, "Percent of a first hand-in this run earns" retryPct: Int, "Percent the tier earned at" tierPct: Int, "Reason a teacher gave for a manual series CANCEL or WIN (kind SERIES_CANCEL / SERIES_WIN)" note: String, "Who did it" actorName: String }
 "reason: ACCURACY, SPEED, ON_TIME, LATE, RUSHED, MISSED, REDO, PET_BONUS, EVENT_BONUS, SEASON_RESET (takes the XP left, negative delta), PLACEMENT_WIN, PLACEMENT_LOSS, PLACEMENT (no placement game that day) or PLACEMENT_DONE (the placement result); placement rows have delta 0"
 type RankLpReason { reason: String!, delta: Int! }
 "warmth: correct answers 0..hatchWarmth until the hatch (first hand-ins and first self-study runs); eggElement, eggRarity: null on the first egg; firstPick: the next choosePet is the free starter pick (the first egg); stage 1..6 from growth (stageFrom..nextStageAt, null at the last); bonusPct: LP bonus now (0 before the hatch, while sad or under 30% fullness); fullness 0..100 loses 20 each day with open work"
@@ -354,6 +354,17 @@ type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean!,
 type RankReset { startsOn: String!, name: String, announcement: String }
 """startsAt, endsAt: ISO date-times; positive XP x multiplier in [startsAt, endsAt); 1 is a notice only"""
 type RankEvent { id: ID!, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float! }
+"A student's promotion series after a teacher's CANCEL or WIN; promoted: the win was the second and moved the tier up"
+type RankSeriesState { studentId: String!, action: String!, tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, promoted: Boolean! }
+type RankSeriesSnapshot { tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int! }
+"One series game replayed; outcome CONTINUE, PROMOTED or FAILED; seriesWins/seriesLosses are those after the game"
+type RankSeriesGame { assignmentId: String, title: String, kind: String!, at: String!, won: Boolean!, countedBefore: Boolean!, seriesWins: Int!, seriesLosses: Int!, outcome: String! }
+"XP of one assignment or self-study the series cap swallowed; reason is the line to show in the XP history"
+type RankSeriesCredit { assignmentId: String, title: String, kind: String!, at: String!, xp: Int!, reason: String! }
+"status CHANGED, NO_CHANGE, ALREADY_APPLIED, SKIPPED or ERROR (note says why)"
+type RankSeriesBackfillStudent { studentId: String!, name: String, status: String!, note: String, before: RankSeriesSnapshot, after: RankSeriesSnapshot, xp: Int!, games: [RankSeriesGame!]!, credits: [RankSeriesCredit!]! }
+type RankSeriesBackfill { applied: Boolean!, from: String!, students: Int!, changed: Int!, totalXp: Int!, items: [RankSeriesBackfillStudent!]! }
+
 type RankSettings { resets: [RankReset!]!, events: [RankEvent!]!, "The admin paused the rank (no XP gained or lost)" rankPaused: Boolean!, "The admin paused the PET (hidden, nothing gained or lost)" petPaused: Boolean! }
 type StudentRankHistory { studentId: String!, name: String, tierKey: String, division: Int, lp: Int!, placementRemaining: Int!, placementWins: Int!, season: RankSeason!, "Newest first, every season, at most 3000" changes: [RankLpChange!]!, "Newest first" moves: [RankMove!]! }
 input StudentRankHistoryInput { tenantId: String, classId: String!, studentId: String! }
@@ -1315,6 +1326,10 @@ type Mutation {
   deleteRankEvent(id: ID!, tenantId: String): Boolean!
   "scope: RANK or PET. Pausing opens a window from now; nothing in it is gained or lost, and resuming charges nothing back."
   setRankPause(scope: String!, paused: Boolean!, tenantId: String): RankSettings!
+  "Teacher of the class or admin (#272): action CANCEL ends the student's promotion series as a lost one, WIN counts one win by hand (the second promotes). reason is required and kept"
+  controlRankSeries(input: ControlRankSeriesInput!): RankSeriesState!
+  "Tenant-wide admin (#272): make-up of the series stuck since 17/12/2026. apply false (the default) is a dry run that writes nothing; apply true is idempotent"
+  backfillRankSeries(input: BackfillRankSeriesInput): RankSeriesBackfill!
   "Teacher asks the system staff; kind: HOW_TO, XP or BUG. studentId and assignmentId need the classId they belong to"
   createSupportTicket(input: CreateSupportTicketInput!): SupportTicket!
   "Its author or the support staff; a reply from the author opens a closed ticket again"
@@ -1399,6 +1414,8 @@ input MarkStudentAnnouncementReadInput { tenantId: String, announcementId: Strin
 input StudentDiscussionModerationFeedInput { tenantId: String, classId: String!, page: Int, size: Int }
 input SetStudentDiscussionHiddenInput { tenantId: String, targetType: String!, targetId: String!, hidden: Boolean! }
 input SetClassLeaderboardEnabledInput { tenantId: String, classId: String!, enabled: Boolean! }
+input ControlRankSeriesInput { tenantId: String, classId: String!, studentId: String!, action: String!, reason: String!, "The series the screen shows: a mismatch (double click, stale screen) is refused with a conflict" expectedWins: Int!, expectedLosses: Int! }
+input BackfillRankSeriesInput { tenantId: String, apply: Boolean = false, "One student only (to try it out); omit for every student in a series" studentId: String }
 input RankResetInput { tenantId: String, startsOn: String!, name: String, announcement: String }
 input RankEventInput { tenantId: String, id: ID, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float }
 input SetMyLeaderboardHiddenInput { tenantId: String, hidden: Boolean! }

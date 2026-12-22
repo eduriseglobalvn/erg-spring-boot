@@ -84,6 +84,11 @@ final class RankEngine {
     static final int SERIES_WINS = 2;
     /** A series game is won with a score of at least this (out of 10). */
     static final double SERIES_WIN_SCORE = 8;
+    /**
+     * Owner, 22/12/2026 (#272): from 17/12 the first self-study of a Vietnam day is a series game too (a first hand-in of an
+     * assignment always was), so a student without new work is not stuck at 0-0.
+     */
+    static final Instant PRACTICE_GAMES_START = LocalDate.of(2026, 12, 17).atStartOfDay(LeaderboardXp.ZONE).toInstant();
 
     /** {@code lp}: XP; {@code series}: in a promotion series with {@code seriesWins}/{@code seriesLosses} so far. */
     record State(String tier, Integer division, int lp, boolean series, int seriesWins, int seriesLosses, int shield) {
@@ -301,6 +306,18 @@ final class RankEngine {
      */
     static Result run(State start, Placement placement, List<Boost> boosts, Set<String> missedBefore,
             Map<LocalDate, Integer> practicedBefore, List<Event> events) {
+        return run(start, placement, boosts, missedBefore, practicedBefore, events, PracticeGames.ON, Set.of());
+    }
+
+    /**
+     * Whether the first self-study of a Vietnam day is a series game: OFF is the rule before #272 (to replay what was stored),
+     * WINS_ONLY the make-up (a self-study under 8 is not held against the student afterwards), ON the rule from now on.
+     * {@code practiceCounted}: self-studies the ledger already marks as a series game (SERIES_WIN / SERIES_LOSS): always a game.
+     */
+    enum PracticeGames { OFF, WINS_ONLY, ON }
+
+    static Result run(State start, Placement placement, List<Boost> boosts, Set<String> missedBefore,
+            Map<LocalDate, Integer> practicedBefore, List<Event> events, PracticeGames practiceGames, Set<String> practiceCounted) {
         List<Event> ordered = new ArrayList<>(events.stream().filter(e -> !e.at().isBefore(RANK_START)
                 && !("MISSED".equals(e.kind()) && e.at().isBefore(PENALTY_START))).toList());
         ordered.sort((a, b) -> a.at().compareTo(b.at()) != 0 ? a.at().compareTo(b.at())
@@ -313,11 +330,22 @@ final class RankEngine {
         reached.add(state.tier());
         Set<String> missed = new HashSet<>(missedBefore);
         Map<LocalDate, Integer> practiced = new HashMap<>(practicedBefore);
+        // Days that already had a self-study row: the first one of a day is the series game (even one that earns nothing).
+        Set<LocalDate> practiceDays = new HashSet<>(practicedBefore.keySet());
         for (Event event : ordered) {
             State before = state;
             List<Reason> reasons = new ArrayList<>();
+            boolean practiceGame = "PRACTICE".equals(event.kind())
+                    && practiceDays.add(event.at().atZone(LeaderboardXp.ZONE).toLocalDate())
+                    && (practiceCounted.contains(event.assignmentId()) || practiceGames != PracticeGames.OFF
+                    && !event.at().isBefore(PRACTICE_GAMES_START) && (practiceGames == PracticeGames.ON || event.score10() >= SERIES_WIN_SCORE));
             if (!event.better()) {
                 reasons.add(new Reason("NOT_BETTER", 0));
+                if (practiceGame && placement.left() == 0 && state.series()) {
+                    boolean won = event.score10() >= SERIES_WIN_SCORE;
+                    reasons.add(new Reason(won ? "SERIES_WIN" : "SERIES_LOSS", 0));
+                    state = move(state, 0, true, won);
+                }
             } else if (placement.left() > 0) {
                 boolean wasMissed = missed.contains(event.assignmentId());
                 if ("MISSED".equals(event.kind())) missed.add(event.assignmentId());
@@ -332,7 +360,7 @@ final class RankEngine {
                     }
                 }
             } else {
-                state = apply(state, event, missed, practiced, multiplier(boosts, event.at()), reasons);
+                state = apply(state, event, missed, practiced, multiplier(boosts, event.at()), reasons, practiceGame);
             }
             int delta = reasons.stream().mapToInt(Reason::delta).sum();
             changes.add(new Change(event.assignmentId(), event.kind(), event.at(), delta, List.copyOf(reasons), state.lp(), state.tier(),
@@ -366,6 +394,12 @@ final class RankEngine {
 
     /** One event; appends its reasons (they sum to the XP delta). {@code multiplier}: of an admin event, its extra XP is EVENT_BONUS. */
     static State apply(State state, Event event, Set<String> missed, Map<LocalDate, Integer> practiced, double multiplier, List<Reason> reasons) {
+        return apply(state, event, missed, practiced, multiplier, reasons, false);
+    }
+
+    /** {@code practiceGame}: this self-study is the student's first of its Vietnam day, so a series game. */
+    static State apply(State state, Event event, Set<String> missed, Map<LocalDate, Integer> practiced, double multiplier, List<Reason> reasons,
+            boolean practiceGame) {
         boolean wasMissed = missed.contains(event.assignmentId());
         Rules rules = Rules.at(event.at());
         boolean v3 = !event.at().isBefore(V3_START);
@@ -410,8 +444,10 @@ final class RankEngine {
         if (gained > 0 && boost > 0) reasons.add(new Reason("EVENT_BONUS", boost));
         int delta = sum(reasons);
         // A series game: a first hand-in or a missed deadline; a redo or a hand-in after its MISSED is not a new game.
-        boolean game = !"REDO".equals(event.kind()) && !"PRACTICE".equals(event.kind()) && !wasMissed;
-        boolean won = "SUBMIT".equals(event.kind()) && event.score10() >= SERIES_WIN_SCORE;
+        boolean game = practiceGame || !"REDO".equals(event.kind()) && !"PRACTICE".equals(event.kind()) && !wasMissed;
+        boolean won = ("SUBMIT".equals(event.kind()) || practiceGame) && event.score10() >= SERIES_WIN_SCORE;
+        // Marks the game in the history (0 XP), so the student and the teacher see why the series moved.
+        if (game && state.series()) reasons.add(new Reason(won ? "SERIES_WIN" : "SERIES_LOSS", 0));
         return move(state, delta, game, won);
     }
 

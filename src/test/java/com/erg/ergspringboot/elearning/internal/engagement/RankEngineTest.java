@@ -385,9 +385,11 @@ class RankEngineTest {
         assertThat(result.changes().getFirst().reasons()).containsExactly(
                 new Reason("PRACTICE", 120), new Reason("TIER_BONUS", 42), new Reason("DAILY_CAP", -112));
 
-        // Not a series game: wins and losses stay, XP stays capped at the division.
+        // #272: the first self-study of a day is a series game: a win of 1-0 promotes, the day's second one is no game and XP stays capped.
         State inSeries = new State("bk", 1, 1500, true, 1, 0, 0);
-        assertThat(RankEngine.run(inSeries, List.of(Event.practice("p1", at(0), 10, 10, null, 1, true))).state()).isEqualTo(inSeries);
+        assertThat(RankEngine.run(inSeries, List.of(Event.practice("p1", at(0), 10, 10, null, 1, true))).state().tier()).isEqualTo("kc");
+        assertThat(RankEngine.run(inSeries, Set.of(), Map.of(day, 10), List.of(Event.practice("p1", at(0), 10, 10, null, 1, true))).state())
+                .isEqualTo(inSeries);
     }
 
     @Test

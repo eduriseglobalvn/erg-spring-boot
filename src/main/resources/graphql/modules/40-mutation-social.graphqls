@@ -39,6 +39,10 @@ type Mutation {
   deleteRankEvent(id: ID!, tenantId: String): Boolean!
   "scope: RANK or PET. Pausing opens a window from now; nothing in it is gained or lost, and resuming charges nothing back."
   setRankPause(scope: String!, paused: Boolean!, tenantId: String): RankSettings!
+  "Teacher of the class or admin (#272): action CANCEL ends the student's promotion series as a lost one, WIN counts one win by hand (the second promotes). reason is required and kept"
+  controlRankSeries(input: ControlRankSeriesInput!): RankSeriesState!
+  "Tenant-wide admin (#272): make-up of the series stuck since 17/12/2026. apply false (the default) is a dry run that writes nothing; apply true is idempotent"
+  backfillRankSeries(input: BackfillRankSeriesInput): RankSeriesBackfill!
   "Teacher asks the system staff; kind: HOW_TO, XP or BUG. studentId and assignmentId need the classId they belong to"
   createSupportTicket(input: CreateSupportTicketInput!): SupportTicket!
   "Its author or the support staff; a reply from the author opens a closed ticket again"
@@ -123,6 +127,8 @@ input MarkStudentAnnouncementReadInput { tenantId: String, announcementId: Strin
 input StudentDiscussionModerationFeedInput { tenantId: String, classId: String!, page: Int, size: Int }
 input SetStudentDiscussionHiddenInput { tenantId: String, targetType: String!, targetId: String!, hidden: Boolean! }
 input SetClassLeaderboardEnabledInput { tenantId: String, classId: String!, enabled: Boolean! }
+input ControlRankSeriesInput { tenantId: String, classId: String!, studentId: String!, action: String!, reason: String!, "The series the screen shows: a mismatch (double click, stale screen) is refused with a conflict" expectedWins: Int!, expectedLosses: Int! }
+input BackfillRankSeriesInput { tenantId: String, apply: Boolean = false, "One student only (to try it out); omit for every student in a series" studentId: String }
 input RankResetInput { tenantId: String, startsOn: String!, name: String, announcement: String }
 input RankEventInput { tenantId: String, id: ID, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float }
 input SetMyLeaderboardHiddenInput { tenantId: String, hidden: Boolean! }
