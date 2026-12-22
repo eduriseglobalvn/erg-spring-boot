@@ -124,7 +124,7 @@ public class StudentPetService {
                 practiceCorrect(rs), rs.getLong("answer_count") == 0));
         // Self-study written with 0 before the score fallback existed: topped up once (PRACFIX).
         Set<String> zeroWritten = new HashSet<>(jdbc.queryForList("select assignment_id from student_pet_ledger where tenant_id = :t "
-                + "and student_id = :s and kind = 'PRACTICE' and warmth_delta = 0 and assignment_id is not null", key, String.class));
+                + "and student_id = :s and kind = 'PRACTICE' and warmth_delta = 0 and correct is null and assignment_id is not null", key, String.class));
         practiceEvents(runs, zeroWritten).stream().filter(e -> !written.contains(e.assignmentId() + "|" + e.kind())).forEach(events::add);
         // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
@@ -174,13 +174,13 @@ public class StudentPetService {
                     .addValue("id", StudentRankService.id(tenantId, studentId, "pet", "left", state.hatchedAt().toString()))
                     .addValue("assignment", null).addValue("kind", "LEFT").addValue("score", null).addValue("late", false)
                     .addValue("early", false).addValue("warmth", -state.warmth()).addValue("growth", -state.growth()).addValue("seeds", 0)
-                    .addValue("bonus", 0).addValue("at", offset(now)).addValue("streak", null));
+                    .addValue("bonus", 0).addValue("at", offset(now)).addValue("streak", null).addValue("correct", null));
         }
         jdbc.batchUpdate("""
                 insert into student_pet_ledger (id, tenant_id, student_id, assignment_id, kind, score10, late, early, warmth_delta,
-                    growth_delta, seeds_delta, bonus_pct, at, streak)
+                    growth_delta, seeds_delta, bonus_pct, at, streak, correct)
                 values (:id, :t, :s, :assignment, :kind, :score, :late, :early, :warmth, :growth, :seeds, :bonus, cast(:at as timestamptz),
-                    cast(:streak as integer))
+                    cast(:streak as integer), cast(:correct as integer))
                 """, ledger.toArray(SqlParameterSource[]::new));
         jdbc.update("""
                 update student_pet set warmth = :warmth, hatched_at = cast(:hatchedAt as timestamptz), growth = :growth, seeds = :seeds,
@@ -437,7 +437,7 @@ public class StudentPetService {
                 select l.id, l.kind, l.assignment_id, a.title, l.warmth_delta, l.growth_delta, l.seeds_delta, l.bonus_pct, l.at, l.streak
                 from student_pet_ledger l
                 left join lms_assignments a on a.tenant_id = l.tenant_id and a.id = l.assignment_id
-                where l.tenant_id = :t and l.student_id = :s and (l.kind <> 'PRACTICE' or l.warmth_delta > 0)
+                where l.tenant_id = :t and l.student_id = :s and (l.kind not in ('PRACTICE', 'PRACFIX') or l.warmth_delta > 0)
                 order by l.at desc, l.id desc limit %d
                 """.formatted(RECENT), key, (rs, n) -> new PetEventResponse(rs.getString("id"), rs.getString("kind"), rs.getString("assignment_id"),
                 rs.getString("title"), rs.getInt("warmth_delta"), rs.getInt("growth_delta"), rs.getInt("seeds_delta"), rs.getInt("bonus_pct"),
@@ -524,7 +524,9 @@ public class StudentPetService {
                 .addValue("assignment", event.assignmentId()).addValue("kind", event.kind()).addValue("score", submit ? event.score10() : null)
                 .addValue("late", event.late()).addValue("early", event.early()).addValue("warmth", row.warmthDelta())
                 .addValue("growth", row.growthDelta()).addValue("seeds", row.seedsDelta()).addValue("bonus", row.bonusPct())
-                .addValue("at", offset(event.at())).addValue("streak", streak ? row.streak() : null);
+                .addValue("at", offset(event.at())).addValue("streak", streak ? row.streak() : null)
+                // What the row was written for, apart from the egg cap: marks a self-study row as written by the fallback-aware code.
+                .addValue("correct", event.kind().startsWith("PRAC") ? event.correct() : null);
     }
 
     private String requireStudent(String tenantId, String userId) {
