@@ -82,7 +82,7 @@ class ChatNotificationListenerTest {
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
         jdbc = new JdbcTemplate(source);
         transactions = new DataSourceTransactionManager(source);
-        for (String id : new String[] {"a", "b", "it"}) {
+        for (String id : new String[] {"a", "b", "it", "it2"}) {
             jdbc.update("insert into users (id, created_at, updated_at, tenant_id, full_name, email, status)"
                     + " values (?, now(), now(), 't', ?, ?, 'ACTIVE')", id, "Name " + id, id + "@x.test");
         }
@@ -90,6 +90,10 @@ class ChatNotificationListenerTest {
                 + " values ('t', 'ticket', 'SUPPORT', 'OPEN', 'a')");
         jdbc.update("insert into chat_participants (tenant_id, conversation_id, user_id, role) values"
                 + " ('t', 'ticket', 'a', 'STUDENT'), ('t', 'ticket', 'it', 'STAFF')");
+        jdbc.update("insert into chat_conversations (tenant_id, id, kind, support_status, created_by)"
+                + " values ('t', 'fresh', 'SUPPORT', 'OPEN', 'a')");
+        jdbc.update("insert into chat_participants (tenant_id, conversation_id, user_id, role)"
+                + " values ('t', 'fresh', 'a', 'STUDENT')");
     }
 
     @BeforeEach
@@ -136,6 +140,7 @@ class ChatNotificationListenerTest {
             assertThat(n.actorId()).isEqualTo("it");
             assertThat(n.recipientUserIds()).containsExactly("a");
             assertThat(n.portal()).isEqualTo("elearning");
+            assertThat(n.actionUrl()).isEqualTo("/student?tab=messages&conversation=ticket");
         });
     }
 
@@ -161,6 +166,7 @@ class ChatNotificationListenerTest {
         commit(message("a", "bốn", "it"));
         assertThat(notices.all).extracting(ElearningNotice::preview).containsExactly("một", "ba", "bốn");
         assertThat(notices.all.getLast().portal()).isEqualTo("lcms");
+        assertThat(notices.all.getLast().actionUrl()).isEqualTo("/admin/support?conversation=ticket");
     }
 
     @Test
@@ -177,6 +183,25 @@ class ChatNotificationListenerTest {
         commit(message("a", "lỗi", "it"));
 
         assertThat(notices.all).isEmpty();
+    }
+
+    @Test
+    void newSupportTicketNotifiesOfflineSupportStaff() {
+        // The requester holds the permission too: the sender is still not told.
+        when(users.findActiveUserIdsHoldingPermission(anyString(), anyString(), any()))
+                .thenReturn(List.of("a", "it", "it2"));
+        presence.join("t", "it2");
+        MessageView first = new MessageView("m1", "fresh", "a", "lỗi", List.of(), List.of(), null, 0, false,
+                Instant.EPOCH);
+
+        commit(new ChatMessageSent("t", "fresh", first, List.of()));
+        commit(new ChatMessageSent("t", "fresh", first, List.of()));
+
+        assertThat(notices.all).singleElement().satisfies(n -> {
+            assertThat(n.recipientUserIds()).containsExactly("it");
+            assertThat(n.portal()).isEqualTo("lcms");
+            assertThat(n.actionUrl()).isEqualTo("/admin/support?conversation=fresh");
+        });
     }
 
     @Test

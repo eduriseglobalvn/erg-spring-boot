@@ -7,8 +7,11 @@ import com.erg.ergspringboot.utils.IdGenerator;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -69,11 +72,19 @@ public class ChatNotificationListener {
             String preview = event.message().body().isBlank() ? "Đã gửi ảnh" : preview(event.message().body());
             long now = clock.millis();
             notifiedAt.values().removeIf(at -> now - at >= QUIET_MS);
-            for (Recipient to : recipients(event.tenantId(), event.conversationId())) {
-                if (to.userId().equals(sender) || !event.recipientUserIds().contains(to.userId())
+            List<Recipient> participants = recipients(event.tenantId(), event.conversationId());
+            List<Recipient> audience = new ArrayList<>(participants.stream()
+                    .filter(r -> event.recipientUserIds().contains(r.userId())).toList());
+            if (participants.stream().noneMatch(r -> "STAFF".equals(r.role()))
+                    && isSupportTicket(event.tenantId(), event.conversationId())) {
+                // No supporter has picked the ticket up yet: everyone who could should hear of it.
+                supportStaff(event.tenantId()).forEach(id -> audience.add(new Recipient(id, "STAFF")));
+            }
+            for (Recipient to : audience) {
+                if (to.userId().equals(sender)
                         || presence.isOnline(event.tenantId(), to.userId())
                         // A STAFF row outlives the permission: a revoked supporter must not get previews.
-                        || "STAFF".equals(to.role()) && !isSupport(event.tenantId(), to.userId())
+                        || "STAFF".equals(to.role()) && !supportStaff(event.tenantId()).contains(to.userId())
                         || notifiedAt.putIfAbsent(new Pair(event.conversationId(), to.userId()), now) != null) {
                     continue;
                 }
@@ -114,22 +125,39 @@ public class ChatNotificationListener {
                 tenantId, conversationId);
     }
 
-    private boolean isSupport(String tenantId, String userId) {
-        return users.findActiveUserIdsHoldingPermission(tenantId, ChatRealtimeChannel.SUPPORT_PERMISSION,
-                        LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))).contains(userId)
-                // The super admins hold "*", which the permission lookup does not expand.
-                || users.findActiveUserIdsHoldingRole(tenantId, "system.super_admin").contains(userId);
+    private boolean isSupportTicket(String tenantId, String conversationId) {
+        return !jdbc.queryForList("select 1 from chat_conversations where tenant_id = ? and id = ? and kind = 'SUPPORT'",
+                tenantId, conversationId).isEmpty();
+    }
+
+    private Set<String> supportStaff(String tenantId) {
+        Set<String> staff = new TreeSet<>(users.findActiveUserIdsHoldingPermission(tenantId,
+                ChatRealtimeChannel.SUPPORT_PERMISSION, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))));
+        // The super admins hold "*", which the permission lookup does not expand.
+        staff.addAll(users.findActiveUserIdsHoldingRole(tenantId, "system.super_admin"));
+        return staff;
     }
 
     private void publish(String tenantId, String type, String conversationId, String title, String preview,
             String actorId, Recipient to) {
-        String portal = switch (to.role()) {
-            case "STUDENT" -> "elearning";
-            case "STAFF" -> "lcms";
-            default -> "lms";
-        };
+        String portal;
+        String url;
+        switch (to.role()) {
+            case "STUDENT" -> {
+                portal = "elearning";
+                url = "/student?tab=messages&conversation=";
+            }
+            case "STAFF" -> {
+                portal = "lcms";
+                url = "/admin/support?conversation=";
+            }
+            default -> {
+                portal = "lms";
+                url = "/teacher/messages?conversation=";
+            }
+        }
         events.publishEvent(new ElearningNotice("chat:" + IdGenerator.newId(), tenantId, type, "chat_conversation",
-                conversationId, title, preview, actorId, List.of(to.userId()), portal, null));
+                conversationId, title, preview, actorId, List.of(to.userId()), portal, url + conversationId));
     }
 
     /** At most {@value #PREVIEW_MAX} chars, never cutting a surrogate pair (emoji) in half. */
