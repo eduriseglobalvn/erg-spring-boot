@@ -369,12 +369,28 @@ fields:
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.myWallet
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.myWallet
+    owner: com.erg.ergspringboot.elearning.web.StudentWalletGraphQlController.myWallet
     auth: tenant-and-permission
     classification: persistent-read
     risk: bounded-read
     statement-budget: 40
     row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.myWalletHistory
+    owner: com.erg.ergspringboot.elearning.web.StudentWalletGraphQlController.myWalletHistory
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 40
+    row-budget: 6000
     payload-budget-bytes: 262144
     selection-scenario: explicit-selection
     latency-budget-ms: 500
@@ -929,7 +945,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.buyPetItem
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.buyPetItem
+    owner: com.erg.ergspringboot.elearning.web.StudentWalletGraphQlController.buyPetItem
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write
@@ -945,7 +961,7 @@ fields:
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.wearPetItems
-    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.wearPetItems
+    owner: com.erg.ergspringboot.elearning.web.StudentWalletGraphQlController.wearPetItems
     auth: tenant-and-permission
     classification: persistent-write
     risk: bounded-write

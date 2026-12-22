@@ -280,6 +280,8 @@ type ElearningQuery {
   myPet(tenantId: String): StudentPet!
   "The student's coins and gems, brought up to date with the hand-ins and self-study since the last read (counted from 01/09/2026)"
   myWallet(tenantId: String): StudentWallet!
+  "The student's whole wallet history, newest first, at most 3000. RUSHFIX and PRACFIX rows are refunds, dated by their hand-in"
+  myWalletHistory(tenantId: String): [WalletEvent!]!
   "The student's colour scheme (light, sepia, mint, dim, warm, night, forest, plum or system); light when never picked"
   myTheme(tenantId: String): String!
   "Cutoffs of the student's own grade for weekStart (default: the latest update)"
