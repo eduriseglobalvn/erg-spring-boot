@@ -180,7 +180,7 @@ rest:
       state-owner: postgresql-and-redis-state
       cache-policy: none
       pagination-policy: required-for-collections
-    - route: POST /api/v1/elearning/media/presign => com.erg.ergspringboot.controller.elearning.ElearningMediaController.presign
+    - route: POST /api/v1/elearning/media/presign => com.erg.ergspringboot.elearning.web.ElearningMediaController.presign
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000
@@ -188,7 +188,7 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
-    - route: POST /api/v1/elearning/media/{mediaId}/commit => com.erg.ergspringboot.controller.elearning.ElearningMediaController.commit
+    - route: POST /api/v1/elearning/media/{mediaId}/commit => com.erg.ergspringboot.elearning.web.ElearningMediaController.commit
       classification: persistent-write
       statement-budget: 25
       row-budget: 1000

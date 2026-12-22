@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.controller.elearning;
+package com.erg.ergspringboot.elearning.web;
 
 import com.erg.ergspringboot.common.request.quiz.MediaRequests.MediaCommitRequest;
 import com.erg.ergspringboot.common.request.quiz.MediaRequests.MediaPresignRequest;
@@ -6,6 +6,7 @@ import com.erg.ergspringboot.common.response.ApiResponse;
 import com.erg.ergspringboot.common.response.quiz.MediaResponses.MediaCommitResponse;
 import com.erg.ergspringboot.common.response.quiz.MediaResponses.MediaPresignResponse;
 import com.erg.ergspringboot.elearning.ChatOperations;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.lcms.LcmsOperations;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
@@ -53,7 +54,7 @@ public class ElearningMediaController {
             @RequestBody(required = false) MediaCommitRequest body, HttpServletRequest request) {
         UserAccessContext access = UserAccessContext.from(request);
         // LCMS commit is tenant-wide; without this a student could rewrite the size of anyone's asset.
-        chat.requireOwnUpload(access.tenantId(), access.userId(), mediaId);
+        chat.requireOwnUpload(new ChatActor(access.tenantId(), access.userId(), false), mediaId);
         MediaCommitRequest resolved = new MediaCommitRequest(mediaId,
                 body == null ? null : body.width(), body == null ? null : body.height());
         return ok("Media committed", lcms.commitMedia(access.tenantId(), resolved), request);

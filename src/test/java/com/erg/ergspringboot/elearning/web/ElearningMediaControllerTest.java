@@ -1,4 +1,4 @@
-package com.erg.ergspringboot.controller.elearning;
+package com.erg.ergspringboot.elearning.web;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.erg.ergspringboot.common.request.quiz.MediaRequests.MediaPresignRequest;
 import com.erg.ergspringboot.elearning.ChatOperations;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lcms.LcmsOperations;
@@ -67,7 +68,7 @@ class ElearningMediaControllerTest {
 
     @Test
     void commitOfSomeoneElsesUploadNeverReachesLcms() {
-        doThrow(new ResourceNotFoundException("media asset not found")).when(chat).requireOwnUpload("t", "u", "m");
+        doThrow(new ResourceNotFoundException("media asset not found")).when(chat).requireOwnUpload(new ChatActor("t", "u", false), "m");
 
         assertThatThrownBy(() -> controller.commit("m", null, request)).isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(lcms);
