@@ -344,6 +344,26 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void daiCaoThuHoldsTheSeats11To50AlsoOnTheClassBoard() {
+        Season season = Season.at(NOW.toInstant());
+        for (int i = 10; i < 61; i++) student("s-c" + i, "Cao " + i);
+        entityManager.flush();
+        for (int i = 10; i < 61; i++) { // s-c10 is seat 1, s-c60 seat 51
+            jdbc.update("insert into student_rank (tenant_id, student_id, season_key, tier_key, lp) values (?, ?, ?, 'ct', ?)",
+                    TENANT, "s-c" + i, season.key(), 1000 - i);
+        }
+        for (String scope : new String[] {null, "CLASS"}) {
+            List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-c60", 200, scope);
+            assertThat(board).filteredOn(RankBoardEntryResponse::grandmaster).hasSize(40)
+                    .first().extracting(RankBoardEntryResponse::studentId).isEqualTo("s-c20");
+            assertThat(board.getLast()).extracting(RankBoardEntryResponse::studentId, RankBoardEntryResponse::challenger,
+                    RankBoardEntryResponse::grandmaster).containsExactly("s-c60", false, false);
+        }
+        assertThat(reader.myRank(TENANT, "usr-s-c20").grandmaster()).isTrue();
+        assertThat(reader.myRank(TENANT, "usr-s-c19").grandmaster()).isFalse();
+    }
+
+    @Test
     void theEggFillsWithCorrectAnswersAndAHatchedPetAddsItsBonusToTheRank() {
         // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (4 correct answers and 2 seeds each, one streak
         // day), then x4 and m5 MISSED (nothing on an egg).

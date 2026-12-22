@@ -135,7 +135,7 @@ public final class StudentEngagementResponses {
                                                 int streakDays, Integer rankChange, boolean isViewer,
                                                 Integer rankDelta, int submittedInPeriod, int xpToday,
                                                 String tierKey, Integer division, String frameKey, boolean hidden,
-                                                boolean challenger) {
+                                                boolean challenger, boolean grandmaster) {
     }
 
     /** grade: the class's khối (null when unset), for the teacher's grade filter (BUG-099). */
@@ -201,7 +201,8 @@ public final class StudentEngagementResponses {
                                       int seriesGamesLeft, boolean challenger, Integer gradeRank,
                                       int gradeSize, int shieldRemaining, RankSeasonResponse season, List<RankLpChangeResponse> recentChanges,
                                       RankMoveResponse pendingMove, int placementRemaining, int placementWins,
-                                      RankResetResponse nextReset, List<RankEventResponse> events, boolean paused) {
+                                      RankResetResponse nextReset, List<RankEventResponse> events, boolean paused,
+                                      boolean grandmaster) {
     }
 
     /** A rank reset set by the admin (BUG-100): a new season starts on startsOn (yyyy-MM-dd, Vietnam day) with 5 placement games. */
@@ -224,7 +225,8 @@ public final class StudentEngagementResponses {
 
     /** hidden: a student who hid their name, shown to others without name, id, frame, school or class. */
     public record RankBoardEntryResponse(int rank, String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
-                                         boolean isViewer, String frameKey, String schoolName, String className, boolean hidden) {
+                                         boolean isViewer, String frameKey, String schoolName, String className, boolean hidden,
+                                         boolean grandmaster) {
     }
 
     /**
@@ -259,7 +261,8 @@ public final class StudentEngagementResponses {
     /** A class member's rank this season, with this week's XP, reasons and latest move (teacher view; hidden students included). */
     public record ClassRankStudentResponse(String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
                                            Integer gradeRank, int gradeSize, int weekXp, List<RankReasonCountResponse> weekReasons,
-                                           RankMoveResponse weekMove, boolean inSeries, int seriesWins, int seriesLosses) {
+                                           RankMoveResponse weekMove, boolean inSeries, int seriesWins, int seriesLosses,
+                                           boolean grandmaster) {
     }
 
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {
