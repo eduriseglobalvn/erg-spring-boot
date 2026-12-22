@@ -41,6 +41,7 @@ import tools.jackson.databind.ObjectMapper;
 class InboxRealtimeChannelTest {
 
     private final ChatService chat = mock(ChatService.class);
+    private final ChatModerationService moderation = mock(ChatModerationService.class);
     private final ChatAccessPolicy policy = mock(ChatAccessPolicy.class);
     private final MethodAuthorizationEvaluator permissions = mock(MethodAuthorizationEvaluator.class);
     private final ObjectMapper mapper = new ObjectMapper();
@@ -60,7 +61,7 @@ class InboxRealtimeChannelTest {
         when(policy.contacts("t", "a")).thenReturn(List.of(contact("b")));
         when(policy.contacts("t", "b")).thenReturn(List.of(contact("a")));
         registry = new MemoryRegistry(clock, hidden);
-        channel = new InboxRealtimeChannel(registry, chat, policy, permissions, mapper, clock,
+        channel = new InboxRealtimeChannel(registry, chat, moderation, policy, permissions, mapper, clock,
                 (task, delayMs) -> deferred.add(task));
     }
 
@@ -93,7 +94,11 @@ class InboxRealtimeChannelTest {
     }
 
     private static Caller caller(String userId) {
-        ErgPrincipal principal = ErgPrincipal.authenticated(userId, "sid-" + userId, "t", List.of(), List.of(), List.of(),
+        return caller("t", userId);
+    }
+
+    private static Caller caller(String tenantId, String userId) {
+        ErgPrincipal principal = ErgPrincipal.authenticated(userId, "sid-" + userId, tenantId, List.of(), List.of(), List.of(),
                 List.of(), "user", "user", Map.of());
         return new Caller(principal, new UsernamePasswordAuthenticationToken(userId, "", List.of()));
     }
@@ -103,9 +108,13 @@ class InboxRealtimeChannelTest {
         final RealtimeSubscription subscription;
 
         Tab(String userId) {
+            this("t", userId);
+        }
+
+        Tab(String tenantId, String userId) {
             RealtimeSink sink = mock(RealtimeSink.class);
             doAnswer(call -> frames.add(mapper.readTree(call.<String>getArgument(0)))).when(sink).send(anyString());
-            subscription = channel.subscribe(caller(userId), "me", null, sink);
+            subscription = channel.subscribe(caller(tenantId, userId), "me", null, sink);
         }
 
         List<JsonNode> data(String type) {
@@ -265,6 +274,64 @@ class InboxRealtimeChannelTest {
         assertThat(frame.path("unreadDelta").asInt(0)).isEqualTo(1);
         assertThat(a.data("conversation")).isEmpty();
         assertThat(stranger.data("conversation")).isEmpty();
+    }
+
+    private static ChatMessageSent sentBy(String sender, String... recipients) {
+        MessageView message = new MessageView("m1", "c1", sender, "hi", List.of(), List.of(), null, 0, false, Instant.EPOCH);
+        return new ChatMessageSent("t", "c1", message, Arrays.asList(recipients));
+    }
+
+    /** A student writes into a ticket nobody has picked up: the support queue refreshes for staff of that tenant only. */
+    @Test
+    void unclaimedTicketNudgesSupportStaffOfTheSameTenant() {
+        support.add("it2");
+        when(moderation.unclaimedTicketAudience("t", "c1")).thenReturn(Set.of("it", "it2"));
+        Tab it = new Tab("it");
+        Tab it2 = new Tab("it2");
+        Tab otherTenantIt = new Tab("t2", "it");
+        Tab classmate = new Tab("b");
+        Tab stranger = new Tab("x");
+        Tab teacher = new Tab("teacher");
+
+        channel.messageSent(sent());
+
+        for (Tab staff : List.of(it, it2)) {
+            JsonNode frame = staff.data("conversation").getFirst();
+            assertThat(frame.path("conversationId").asString("")).isEqualTo("c1");
+            assertThat(frame.path("unreadDelta").asInt(-1)).as("not a participant: nothing unread").isZero();
+        }
+        assertThat(otherTenantIt.data("conversation")).isEmpty();
+        assertThat(classmate.data("conversation")).isEmpty();
+        assertThat(stranger.data("conversation")).isEmpty();
+        assertThat(teacher.data("conversation")).isEmpty();
+    }
+
+    @Test
+    void claimedTicketOnlyReachesItsParticipants() {
+        support.add("it2");
+        when(moderation.unclaimedTicketAudience("t", "c1")).thenReturn(Set.of());
+        Tab handler = new Tab("it");
+        Tab other = new Tab("it2");
+
+        channel.messageSent(sent("it"));
+
+        assertThat(handler.data("conversation")).singleElement()
+                .satisfies(f -> assertThat(f.path("unreadDelta").asInt(0)).isEqualTo(1));
+        assertThat(other.data("conversation")).isEmpty();
+    }
+
+    @Test
+    void senderAndParticipantsGetNoDuplicateFrame() {
+        support.add("it2");
+        when(moderation.unclaimedTicketAudience("t", "c1")).thenReturn(Set.of("it", "it2"));
+        Tab sender = new Tab("it");
+        Tab recipient = new Tab("it2");
+
+        channel.messageSent(sentBy("it", "it2"));
+
+        assertThat(sender.data("conversation")).isEmpty();
+        assertThat(recipient.data("conversation")).singleElement()
+                .satisfies(f -> assertThat(f.path("unreadDelta").asInt(0)).isEqualTo(1));
     }
 
     /** Only new subscriptions: an open socket keeps the permissions of its handshake (see the channels). */

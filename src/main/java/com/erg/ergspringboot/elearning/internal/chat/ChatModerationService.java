@@ -228,6 +228,17 @@ public class ChatModerationService {
                 row.resolvedBy(), row.resolvedAt(), messages.get(row.messageId()), row.conversationId())).toList();
     }
 
+    /** Who should hear of a new message in this conversation as a queue item: all support staff while it is a ticket
+     *  nobody has picked up (no STAFF participant, as ChatNotificationListener decides it), otherwise nobody. */
+    Set<String> unclaimedTicketAudience(String tenantId, String conversationId) {
+        boolean unclaimed = !jdbc.queryForList("""
+                select 1 from chat_conversations c where c.tenant_id = ? and c.id = ? and c.kind = 'SUPPORT'
+                  and not exists (select 1 from chat_participants p where p.tenant_id = c.tenant_id
+                                    and p.conversation_id = c.id and p.role = 'STAFF')
+                """, tenantId, conversationId).isEmpty();
+        return unclaimed ? supportStaffIds(users, tenantId) : Set.of();
+    }
+
     /** Active users who may work the support queue. */
     static Set<String> supportStaffIds(UserRepository users, String tenantId) {
         Set<String> staff = new TreeSet<>(users.findActiveUserIdsHoldingPermission(tenantId,
