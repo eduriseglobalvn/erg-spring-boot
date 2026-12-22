@@ -210,7 +210,7 @@ public class StudentRankReader {
         // drop the field with a schema change.
         List<String> ids = assignments.selfPracticeQuizIds(tenantId, student.toStudent(tenantId));
         if (ids.isEmpty()) {
-            return new SelfPracticeCatalogResponse(0, RankEngine.PRACTICE_DAILY_CAP,
+            return new SelfPracticeCatalogResponse(0, RankTopicXp.PRACTICE_DAILY_CAP,
                     earned == null ? 0 : earned, List.of());
         }
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("ids", ids);
@@ -249,7 +249,7 @@ public class StudentRankReader {
             return new SelfPracticeQuizResponse(rs.getString("id"), rs.getString("title"), rs.getString("subject_name"),
                     rs.getString("level_name"), rs.getString("topic_name"), questions, parts);
         });
-        return new SelfPracticeCatalogResponse(0, RankEngine.PRACTICE_DAILY_CAP,
+        return new SelfPracticeCatalogResponse(0, RankTopicXp.PRACTICE_DAILY_CAP,
                 earned == null ? 0 : earned, quizzes);
     }
 
@@ -371,11 +371,13 @@ public class StudentRankReader {
         int deadlineXp = late ? rules.late() : rules.onTime();
         int run = facts.handIns() + 1;
         if (!Instant.now().isBefore(RankEngine.V3_START)) {
-            return v3Preview(tenantId, facts.quizId(), run, facts.best(), rules, deadlineXp, facts.limit(), facts.dueAt());
+            boolean bonusPaid = !jdbc.queryForList("select 1 from student_rank_lp_change where tenant_id = :t and student_id = :s "
+                    + "and assignment_id = :a and reasons like '%BONUS_90:%' limit 1", params).isEmpty();
+            return v3Preview(tenantId, facts.quizId(), bonusPaid, run, facts.best(), rules, deadlineXp, facts.limit(), facts.dueAt());
         }
         Season season = seasons.at(tenantId, Instant.now());
         int tierPct = rules.tierPct(currentState(params.addValue("k", season.key()), season).tier());
-        int gained = RankEngine.retryXp(rules, rules.accuracy() + rules.speed() + (run > 1 || !late ? deadlineXp : 0), run);
+        int gained = RankTopicXp.retryXp(rules, rules.accuracy() + rules.speed() + (run > 1 || !late ? deadlineXp : 0), run);
         int max = (int) Math.round(gained * tierPct / 100.0) + (run == 1 && late ? deadlineXp : 0);
         return new AssignmentXpPreviewResponse(run == 1, rules.accuracy(), rules.speed(),
                 (int) Math.round(RankEngine.SPEED_MIN_ACCURACY * 100), facts.limit(), (int) RankEngine.EXPECTED_PER_QUESTION.toSeconds(),
@@ -384,13 +386,14 @@ public class StudentRankReader {
     }
 
     /**
-     * Rank V3: a 100% hand-in earns the topic's XP over the best so far plus the topic's XP once at the first 100% (no tier multiplier, no retry
-     * steps); only a first hand-in adds speed and on-time (or the late penalty). retryPct and tierPct are 100: nothing scales the XP.
+     * Rank V3: a 100% hand-in earns the topic's XP over the best so far plus the topic's XP once (at the first 100%, from V4
+     * at the first 90%; no tier multiplier, no retry steps); only a first hand-in adds speed and on-time (or the late penalty). retryPct and tierPct
+     * are 100: nothing scales the XP.
      */
-    private AssignmentXpPreviewResponse v3Preview(String tenantId, String quizId, int run, double best, RankEngine.Rules rules, int deadlineXp,
-            Integer limit, OffsetDateTime dueAt) {
+    private AssignmentXpPreviewResponse v3Preview(String tenantId, String quizId, boolean bonusPaid, int run, double best, RankEngine.Rules rules,
+            int deadlineXp, Integer limit, OffsetDateTime dueAt) {
         int topic = budget.topicXp(tenantId, quizId);
-        int accuracy = (int) Math.round(topic * (1 - Math.min(1, best))) + (best < 1 ? topic : 0);
+        int accuracy = (int) Math.round(topic * (1 - Math.min(1, best))) + (best < 1 && !bonusPaid ? topic : 0);
         boolean first = run == 1;
         int speed = first ? rules.speed() : 0;
         int deadline = first ? deadlineXp : 0;

@@ -49,10 +49,10 @@ class RankEngineTest {
     void v3PaysTheTopicShareOnceThenOnlyTheGainAndOneMoreFullAtTheFirstHundredPercent() {
         Instant v3 = Instant.parse("2026-12-22T03:00:00Z");
         // A 209-question topic of an 836-question Module: a quarter of 1500 XP.
-        int topic = RankEngine.topicXp(209, 836);
+        int topic = RankTopicXp.topicXp(209, 836);
         assertThat(topic).isEqualTo(375);
-        assertThat(RankEngine.topicXp(null, 836)).isZero();
-        assertThat(RankEngine.topicXp(10, 0)).isZero();
+        assertThat(RankTopicXp.topicXp(null, 836)).isZero();
+        assertThat(RankTopicXp.topicXp(10, 0)).isZero();
 
         // First hand-in at 60%: the topic share of the accuracy, plus the first-hand-in bonuses, no tier multiplier.
         Event first = Event.submit("a1", v3, 6, 0.6, null, null, false, false).withTopic(topic, 0);
@@ -60,18 +60,18 @@ class RankEngineTest {
                 .containsExactly(new Reason("ACCURACY", 225), new Reason("ON_TIME", 20));
         // Redo at 80%: only the 20% gained; again at 80%: nothing; at 100%: the 20% gained plus one full topic.
         Event redo = Event.submit("a1", v3.plusSeconds(60), 8, 0.8, null, null, false, false);
-        assertThat(RankEngine.topicGain(redo.asRetry("x2", 2, true).withTopic(topic, 0.6))).isEqualTo(75);
-        assertThat(RankEngine.topicGain(redo.asRetry("x3", 3, true).withTopic(topic, 0.8))).isZero();
+        assertThat(RankTopicXp.topicGain(redo.asRetry("x2", 2, true).withTopic(topic, 0.6))).isEqualTo(75);
+        assertThat(RankTopicXp.topicGain(redo.asRetry("x3", 3, true).withTopic(topic, 0.8))).isZero();
         Event full = Event.submit("a1", v3.plusSeconds(120), 10, 1, null, null, false, false).asRetry("x4", 4, true);
-        assertThat(RankEngine.topicGain(full.withTopic(topic, 0.8))).isEqualTo(75 + 375);
+        assertThat(RankTopicXp.topicGain(full.withTopic(topic, 0.8))).isEqualTo(75 + 375);
         // After a 100% nothing more.
-        assertThat(RankEngine.topicGain(full.withTopic(topic, 1))).isZero();
+        assertThat(RankTopicXp.topicGain(full.withTopic(topic, 1))).isZero();
         // Tự ôn: the same, with the best of the week (the query resets it each week).
         Event practice = Event.practice("p1", v3, 10, 10, null, 1, true).withTopic(topic, 0);
         assertThat(RankEngine.run(State.of("bk", 2, 0), List.of(practice)).changes().getFirst().reasons())
                 .containsExactly(new Reason("PRACTICE", 750));
         // An unknown topic falls back to a small fixed share.
-        assertThat(RankEngine.topicGain(Event.practice("p2", v3, 5, 10, null, 1, true))).isEqualTo(50);
+        assertThat(RankTopicXp.topicGain(Event.practice("p2", v3, 5, 10, null, 1, true))).isEqualTo(50);
     }
 
     @Test
@@ -112,7 +112,7 @@ class RankEngineTest {
             assertThat(change.run()).isEqualTo(2);
             assertThat(change.fromTier()).isEqualTo("bac");
         });
-        assertThat(List.of(RankEngine.retryXp(V2, 150, 1), RankEngine.retryXp(V2, 150, 2), RankEngine.retryXp(V2, 150, 3), RankEngine.retryXp(V2, 150, 9)))
+        assertThat(List.of(RankTopicXp.retryXp(V2, 150, 1), RankTopicXp.retryXp(V2, 150, 2), RankTopicXp.retryXp(V2, 150, 3), RankTopicXp.retryXp(V2, 150, 9)))
                 .containsExactly(150, 120, 105, 105);
 
         // A late, rushed, low retry never takes XP away: 20 - 40 - 20 = -40 becomes 0.
@@ -365,15 +365,15 @@ class RankEngineTest {
 
     @Test
     void selfPracticeEarnsAnOnTimeHandInScaledByCorrectAnswersUpTo1000ADay() {
-        assertThat(RankEngine.PRACTICE_DAILY_CAP).isEqualTo(1000); // every tier (BUG-035)
+        assertThat(RankTopicXp.PRACTICE_DAILY_CAP).isEqualTo(1000); // every tier (BUG-035)
         // (accuracy + on time + speed) x correct / total: what an assignment at full marks earns, by the share of correct answers.
-        assertThat(RankEngine.practiceXp(V1, Event.practice("p", at(0), 7, 10, null, 1, true))).isEqualTo(42);
-        assertThat(RankEngine.practiceXp(V2, Event.practice("p", at(0), 10, 10, null, 1, true))).isEqualTo(120);
-        assertThat(RankEngine.practiceXp(V2, Event.practice("p", at(0), 7, 10, null, 1, true))).isEqualTo(84);
-        assertThat(RankEngine.practiceXp(V2, Event.practice("p", at(0), 0, 10, null, 1, true))).isZero();
-        assertThat(RankEngine.practiceXp(V2, Event.practice("p", at(0), 3, 0, null, 1, true))).isZero();
+        assertThat(RankTopicXp.practiceXp(V1, Event.practice("p", at(0), 7, 10, null, 1, true))).isEqualTo(42);
+        assertThat(RankTopicXp.practiceXp(V2, Event.practice("p", at(0), 10, 10, null, 1, true))).isEqualTo(120);
+        assertThat(RankTopicXp.practiceXp(V2, Event.practice("p", at(0), 7, 10, null, 1, true))).isEqualTo(84);
+        assertThat(RankTopicXp.practiceXp(V2, Event.practice("p", at(0), 0, 10, null, 1, true))).isZero();
+        assertThat(RankTopicXp.practiceXp(V2, Event.practice("p", at(0), 3, 0, null, 1, true))).isZero();
         // 10 questions expect 10 minutes; done in 2: speed round(30 x 0.8) = 24.
-        assertThat(RankEngine.practiceXp(V2, Event.practice("p", at(0), 10, 10, Duration.ofMinutes(2), 1, true))).isEqualTo(144);
+        assertThat(RankTopicXp.practiceXp(V2, Event.practice("p", at(0), 10, 10, Duration.ofMinutes(2), 1, true))).isEqualTo(144);
 
         // 100%, 80%, then 70% of the first run, however often it is done.
         assertThat(RankEngine.run(RankEngine.fresh(), List.of(
@@ -466,5 +466,76 @@ class RankEngineTest {
 
     private static Instant at(int hour) {
         return T0.plusSeconds(hour * 3600L);
+    }
+
+    // ---- rank v4 (22/12/2026, #304-#305) ----
+
+    private static final Instant V4 = RankEngine.V4_START.plusSeconds(36_000);
+
+    private static Result v4(State start, RankTopicXp.Paid paid, Event... events) {
+        return RankEngine.run(start, RankEngine.Placement.NONE, List.of(), Set.of(), Map.of(), List.of(events), RankEngine.PracticeGames.ON,
+                Set.of(), paid);
+    }
+
+    private static RankTopicXp.Paid paid(Map<String, String> work) {
+        return new RankTopicXp.Paid(work, Map.of(), Set.of(), Set.of());
+    }
+
+    @Test
+    void v4RushedIsUnderThreeSecondsAQuestionAndBelowFive() {
+        assertThat(RankEngine.tooFast(java.time.Duration.ofSeconds(90), 22)).isFalse(); // 1:30 for 22 questions is fine
+        assertThat(RankEngine.tooFast(java.time.Duration.ofSeconds(65), 22)).isTrue();
+        assertThat(RankEngine.tooFast(java.time.Duration.ofSeconds(66), 22)).isFalse();
+        assertThat(v4(State.of("bac", 2, 100), RankTopicXp.Paid.NONE, Event.submit("a1", V4, 4.9, false, true)).changes().getFirst().reasons())
+                .contains(new Reason("RUSHED", -20));
+        assertThat(v4(State.of("bac", 2, 100), RankTopicXp.Paid.NONE, Event.submit("a1", V4, 5, false, true)).changes().getFirst().reasons())
+                .noneMatch(r -> r.reason().equals("RUSHED"));
+    }
+
+    @Test
+    void v4BonusIsPaidOncePerAssignmentFromNinetyPercent() {
+        Event first = Event.submit("a1", V4, 8.9, false, false).withTopic(100, 0);
+        Event ninety = Event.submit("a1", V4.plusSeconds(60), 9, false, false).asRetry("x2", 2, true).withTopic(100, 0.89);
+        Event full = Event.submit("a1", V4.plusSeconds(120), 10, false, false).asRetry("x3", 3, true).withTopic(100, 0.9);
+        Result result = v4(State.of("bk", 2, 0), RankTopicXp.Paid.NONE, first, ninety, full);
+        assertThat(result.changes()).extracting(Change::delta).containsExactly(89 + 20, 1 + 100, 10);
+        // Paid in an earlier append: never again. A 100% before v4 was paid by v3; a 95% was not, so it can still earn it.
+        assertThat(v4(State.of("bk", 2, 0), new RankTopicXp.Paid(Map.of(), Map.of(), Set.of("a1"), Set.of()), full).changes().getFirst().delta()).isEqualTo(10);
+        assertThat(v4(State.of("bk", 2, 0), RankTopicXp.Paid.NONE, full.withTopic(100, 1)).changes().getFirst().delta()).isZero();
+        assertThat(v4(State.of("bk", 2, 0), RankTopicXp.Paid.NONE, full.withTopic(100, 0.95)).changes().getFirst().delta()).isEqualTo(105);
+    }
+
+    @Test
+    void v4SelfStudyHasNoBonusAndTheCutOffPartIsStillOwedTheNextDay() {
+        Map<String, String> work = Map.of("p1", "q|1", "p2", "q|1", "p3", "q|1", "p4", "q|1");
+        Event capped = Event.practice("p1", V4, 10, 10, null, 1, true).withTopic(1200, 0);
+        Event sameDay = Event.practice("p2", V4.plusSeconds(60), 10, 10, null, 2, false).withTopic(1200, 1);
+        Event nextDay = Event.practice("p3", V4.plusSeconds(86_400), 10, 10, null, 3, false).withTopic(1200, 1);
+        Event again = Event.practice("p4", V4.plusSeconds(86_460), 10, 10, null, 4, false).withTopic(1200, 1);
+        Result result = v4(State.of("bk", 4, 0), paid(work), capped, sameDay, nextDay, again);
+        assertThat(result.changes()).extracting(Change::delta).containsExactly(1000, 0, 200, 0);
+        assertThat(result.changes().get(2).reasons()).containsExactly(new Reason("PRACTICE_REST", 200));
+        assertThat(result.changes().get(3).reasons()).containsExactly(new Reason("NOT_BETTER", 0));
+    }
+
+    @Test
+    void v4AMemorisedSelfStudyIsNoSeriesGameButABetterOneLaterThatDayIs() {
+        State series = new State("bk", 1, 1500, true, 1, 0, 0);
+        Event known = Event.practice("p1", V4, 10, 10, null, 5, false).withTopic(100, 1);
+        RankTopicXp.Paid all = new RankTopicXp.Paid(Map.of("p1", "q|1", "p2", "q|2"),
+                Map.of("q|1|2026-12-21", 100), Set.of(), Set.of());
+        assertThat(v4(series, all, known).state()).isEqualTo(series);
+        Event better = Event.practice("p2", V4.plusSeconds(60), 9, 10, null, 1, true).withTopic(100, 0);
+        assertThat(v4(series, all, known, better).state().tier()).isEqualTo("lb");
+    }
+
+    @Test
+    void theRefundIsWhatTheRushedPenaltyCost() {
+        Instant v2 = RankEngine.V2_START.plusSeconds(3600);
+        assertThat(RankTopicXp.rushedCost(List.of(new Reason("ACCURACY", 68), new Reason("ON_TIME", 20), new Reason("RUSHED", -20)), v2, 1, "go")).isEqualTo(20);
+        // Third run at Bạch kim: 70% of 20, times 175%.
+        assertThat(RankTopicXp.rushedCost(List.of(new Reason("ACCURACY", 80), new Reason("ON_TIME", 20), new Reason("RUSHED", -20),
+                new Reason("REDO", -24), new Reason("TIER_BONUS", 42)), v2, 3, "bk")).isEqualTo(25);
+        assertThat(RankTopicXp.rushedCost(List.of(new Reason("ACCURACY", 80)), v2, 1, "go")).isZero();
     }
 }

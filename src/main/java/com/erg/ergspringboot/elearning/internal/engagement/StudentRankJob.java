@@ -40,11 +40,15 @@ public class StudentRankJob {
      * RankEngine.V2_START into the new, larger divisions and drop students.
      */
     static final String REPLAY = "xp-v8";
-    /** wallet-v2: owner 15/12/2026, retries written under the per-answer rule topped up to 90% of a first hand-in.
+    /**
+     * wallet-v3: owner 22/12/2026, coins lost to the old rushed rule topped up.
+     * wallet-v2: owner 15/12/2026, retries written under the per-answer rule topped up to 90% of a first hand-in.
      * wallet-v1: owner 13/12/2026, coins backfilled from 1/9 for every student, not only those who open the shop. */
-    static final String WALLET_REPLAY = "wallet-v2";
+    static final String WALLET_REPLAY = "wallet-v3";
     /** redo-backfill-v1: owner 18/12/2026, redos from 1/12 the old rule paid 0 made up once (StudentRankService.backfillRedos). */
     static final String REDO_BACKFILL = "redo-backfill-v1";
+    /** rushed-refund-v1: owner 22/12/2026 (#304), penalties the v4 rule would not give are paid back once, after V4_START. */
+    static final String RUSHED_REFUND = "rushed-refund-v1";
     /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
     static final int SWEEP_DAYS = 7;
     private static final Logger log = LoggerFactory.getLogger(StudentRankJob.class);
@@ -97,11 +101,14 @@ public class StudentRankJob {
         List<String> unreplayed;
         List<String> walletless;
         List<String> redoOwed;
+        List<String> rushedOwed;
         List<String> tenants;
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
             unreplayed = ranks.tenantsWithoutReplay(REPLAY);
             walletless = ranks.tenantsWithoutReplay(WALLET_REPLAY);
             redoOwed = ranks.tenantsWithoutReplay(REDO_BACKFILL);
+            // Only once the old rule has ended, so its last day is covered too.
+            rushedOwed = now.isBefore(RankEngine.V4_START) ? List.of() : ranks.tenantsWithoutReplay(RUSHED_REFUND);
             tenants = ranks.tenants();
         }
         int done = 0;
@@ -118,7 +125,8 @@ public class StudentRankJob {
             }
         }
         // After the pending appends, so the make-up row starts from an up-to-date rank.
-        for (String tenantId : redoOwed) backfillRedos(tenantId, seasonOf(tenantId, now), now);
+        for (String tenantId : redoOwed) makeUp(tenantId, REDO_BACKFILL, seasonOf(tenantId, now), now, ranks::backfillRedos);
+        for (String tenantId : rushedOwed) makeUp(tenantId, RUSHED_REFUND, seasonOf(tenantId, now), now, ranks::refundRushed);
         if (done > 0) log.info("STUDENT_RANK_SWEEP replayedTenants={} students={}", unreplayed.size(), done);
         return done;
     }
@@ -169,8 +177,12 @@ public class StudentRankJob {
         return done;
     }
 
-    /** Pays each student of the tenant the redo make-up once; the row id is fixed, so a rerun after a failure adds nothing twice. */
-    int backfillRedos(String tenantId, Season season, Instant now) {
+    interface MakeUp {
+        int pay(String tenantId, String studentId, Season season);
+    }
+
+    /** Pays each student of the tenant the make-up {@code name} once; its row ids are fixed, so a rerun after a failure adds nothing twice. */
+    int makeUp(String tenantId, String name, Season season, Instant now, MakeUp makeUp) {
         int students = 0;
         int xp = 0;
         int failed = 0;
@@ -178,17 +190,17 @@ public class StudentRankJob {
             for (String studentId : ranks.studentsOf(tenantId, season)) {
                 try {
                     ranks.recompute(tenantId, studentId, now);
-                    int added = ranks.backfillRedos(tenantId, studentId, season);
+                    int added = makeUp.pay(tenantId, studentId, season);
                     if (added > 0) students++;
                     xp += added;
                 } catch (RuntimeException error) {
                     failed++;
-                    log.warn("Redo backfill failed for student {} of tenant {}: {}", studentId, tenantId, error.getMessage());
+                    log.warn("Rank make-up {} failed for student {} of tenant {}: {}", name, studentId, tenantId, error.getMessage());
                 }
             }
-            ranks.markReplayed(tenantId, REDO_BACKFILL, season, students);
+            ranks.markReplayed(tenantId, name, season, students);
         }
-        log.info("Redo backfill for tenant {}: {} student(s) got {} XP, {} failed", tenantId, students, xp, failed);
+        log.info("Rank make-up {} for tenant {}: {} student(s) got {} XP, {} failed", name, tenantId, students, xp, failed);
         return students;
     }
 

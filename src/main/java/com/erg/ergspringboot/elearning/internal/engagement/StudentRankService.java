@@ -94,7 +94,8 @@ public class StudentRankService {
                 key, (rs, n) -> rs.getString(1)));
         Set<String> missed = written.stream().filter(w -> w.endsWith("|MISSED")).map(w -> w.substring(0, w.indexOf('|'))).collect(Collectors.toSet());
         // A MISSED after the SUBMIT was written is late news about a counted assignment: skip it (pending() does the same).
-        List<Event> events = events(tenantId, studentId, season).stream().filter(e -> !written.contains(factKey(e))
+        Map<String, String> work = new java.util.HashMap<>();
+        List<Event> events = events(tenantId, studentId, season, work).stream().filter(e -> !written.contains(factKey(e))
                 && ("REDO".equals(e.kind()) || !written.contains(e.assignmentId() + "|SUBMIT"))).toList();
         if (!created && events.isEmpty()) return;
         Map<LocalDate, Integer> practiced = new java.util.HashMap<>();
@@ -104,7 +105,8 @@ public class StudentRankService {
                 """, key, rs -> {
             practiced.put(rs.getObject(1, LocalDate.class), rs.getInt(2));
         });
-        Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId), missed, practiced, events);
+        Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId), missed, practiced, events, RankEngine.PracticeGames.ON,
+                Set.of(), paid(key, work));
 
         List<SqlParameterSource> changeRows = new ArrayList<>();
         List<SqlParameterSource> moveRows = new ArrayList<>();
@@ -198,6 +200,62 @@ public class StudentRankService {
         }
         saveState(key, after, placement[0]);
         return total;
+    }
+
+    /**
+     * Gives back, once per hand-in as its own RUSHED_REFUND row, the RUSHED penalty of the season's hand-ins that rank v4 does not
+     * call rushed (owner, 22/12/2026, #304). Adds only. Returns the XP added.
+     */
+    @Transactional
+    public int refundRushed(String tenantId, String studentId, Season season) {
+        MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", studentId).addValue("k", season.key());
+        Placement[] placement = {Placement.NONE};
+        State state = jdbc.query("select tier_key, division, lp, in_series, series_wins, series_losses, shield_remaining, placement_left, "
+                + "placement_wins " + ROW + " for update", key, rs -> {
+                    if (!rs.next()) return null;
+                    placement[0] = new Placement(rs.getInt(8), rs.getInt(9));
+                    return new State(rs.getString(1), (Integer) rs.getObject(2), rs.getInt(3), rs.getBoolean(4), rs.getInt(5),
+                            rs.getInt(6), rs.getInt(7));
+                });
+        if (state == null || state.tier() == null) return 0;
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                select c.id, c.assignment_id, c.kind, c.attempt_id, c.reasons, c.run_no, c.from_tier, c.at from student_rank_lp_change c
+                where c.tenant_id = :t and c.student_id = :s and c.season_key = :k and c.reasons like '%RUSHED:%'
+                  and c.kind in ('SUBMIT', 'REDO') and c.at < cast(:v4 as timestamptz)
+                  and not exists (select 1 from student_rank_lp_change r where r.tenant_id = :t and r.student_id = :s and r.season_key = :k
+                                  and r.kind = 'RUSHED_REFUND' and r.assignment_id = c.assignment_id
+                                  and r.attempt_id is not distinct from c.attempt_id)
+                order by c.at, c.id
+                """, new MapSqlParameterSource(key.getValues()).addValue("v4", OffsetDateTime.ofInstant(RankEngine.V4_START, LeaderboardXp.ZONE)));
+        if (rows.isEmpty()) return 0;
+        Map<String, Event> facts = new java.util.HashMap<>();
+        for (Event event : events(tenantId, studentId, season)) facts.put(factKey(event), event);
+        int added = 0;
+        Instant now = Instant.now();
+        for (Map<String, Object> row : rows) {
+            String assignmentId = (String) row.get("assignment_id");
+            String attemptId = (String) row.get("attempt_id");
+            Event event = facts.get(assignmentId + "|" + row.get("kind") + (attemptId == null ? "" : "|" + attemptId));
+            if (event == null || event.score10() < RankEngine.RUSHED_BELOW && RankEngine.tooFast(event.taken(), event.total())) continue;
+            int xp = RankTopicXp.rushedCost(RankEngine.parseReasons((String) row.get("reasons")), event.at(), (Integer) row.get("run_no"),
+                    (String) row.get("from_tier"));
+            if (xp <= 0) continue;
+            State after = RankEngine.move(state, xp, false, false);
+            String id = id(tenantId, studentId, season.key(), assignmentId, "RUSHED_REFUND", attemptId);
+            jdbc.update(INSERT_CHANGE, changeRow(key, id, assignmentId, "RUSHED_REFUND", xp, "RUSHED_REFUND:" + xp, after.lp(), after.tier(),
+                    after.division(), now).addValue("attempt", attemptId));
+            if (RankEngine.position(state.tier(), state.division()) != RankEngine.position(after.tier(), after.division())) {
+                RankEngine.Move move = new RankEngine.Move("PROMOTED", state.tier(), state.division(), after.tier(), after.division(), now, 0);
+                jdbc.update(INSERT_MOVE, moveRow(key, id(id, "move"), move.kind(), move.fromKey(), move.fromDivision(), move.toKey(),
+                        move.toDivision(), now));
+                settle(key, null, new Result(after, List.of(new Change(assignmentId, "RUSHED_REFUND", now, xp, List.of(), after.lp(), after.tier(),
+                        after.division(), attemptId, state.tier(), 0, null, null)), List.of(move), Set.of(after.tier()), placement[0]), now);
+            }
+            state = after;
+            added += xp;
+        }
+        saveState(key, state, placement[0]);
+        return added;
     }
 
     static final String INSERT_CHANGE = """
@@ -303,7 +361,34 @@ public class StudentRankService {
                 """, new MapSqlParameterSource("t", tenantId).addValue("name", name).addValue("k", season.key()).addValue("n", students));
     }
 
+    /** What the ledger paid so far, for rank v4 (see {@link RankTopicXp.Paid}). */
+    private RankTopicXp.Paid paid(MapSqlParameterSource key, Map<String, String> work) {
+        RankTopicXp.Paid paid = new RankTopicXp.Paid(work, new java.util.HashMap<>(), new HashSet<>(), new HashSet<>());
+        jdbc.query("""
+                select assignment_id, kind, delta, reasons, at from student_rank_lp_change
+                where tenant_id = :t and student_id = :s and season_key = :k and assignment_id is not null
+                  and (kind = 'PRACTICE' or reasons like '%BONUS_90:%')
+                """, key, rs -> {
+            List<RankEngine.Reason> reasons = RankEngine.parseReasons(rs.getString("reasons"));
+            String id = rs.getString("assignment_id");
+            if (!"PRACTICE".equals(rs.getString("kind"))) {
+                paid.bonus().add(id);
+                return;
+            }
+            Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
+            int event = reasons.stream().filter(r -> "EVENT_BONUS".equals(r.reason())).mapToInt(RankEngine.Reason::delta).sum();
+            paid.paid().merge(paid.weekKey(id, at), rs.getInt("delta") - event, Integer::sum);
+            if (reasons.stream().anyMatch(r -> "PRACTICE".equals(r.reason()))) paid.gameDays().add(at.atZone(LeaderboardXp.ZONE).toLocalDate());
+        });
+        return paid;
+    }
+
     List<Event> events(String tenantId, String studentId, Season season) {
+        return events(tenantId, studentId, season, new java.util.HashMap<>());
+    }
+
+    /** {@code work} is filled with the quiz and part of each self-study attempt. */
+    private List<Event> events(String tenantId, String studentId, Season season, Map<String, String> work) {
         Map<String, Integer> bonus = new java.util.HashMap<>();
         jdbc.query("""
                 select assignment_id, bonus_pct from student_pet_ledger
@@ -318,7 +403,10 @@ public class StudentRankService {
                 tag(topics, rs, event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0)), 0)));
         events.addAll(jdbc.query(RankFacts.REDOS, params, (rs, n) -> tag(topics, rs,
                 event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better")), rs.getDouble("best_before"))));
-        events.addAll(jdbc.query(RankFacts.PRACTICES, params, (rs, n) -> tag(topics, rs, practiceEvent(rs), rs.getDouble("best_before"))));
+        events.addAll(jdbc.query(RankFacts.PRACTICES, params, (rs, n) -> {
+            work.put(rs.getString("assignment_id"), rs.getString("quiz_id") + "|" + rs.getInt("part"));
+            return tag(topics, rs, practiceEvent(rs), rs.getDouble("best_before"));
+        }));
         budget.price(tenantId, events, topics);
         // An admin pause (exam weeks): nothing in it counts, now or after it ends; a MISSED counts by its deadline, 15 minutes before.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
@@ -360,9 +448,10 @@ public class StudentRankService {
         // flag and would otherwise count as wrong. Without graded answers the score ratio stands alone.
         double accuracy = answers > 0 && total > 0 ? Math.min(1, Math.max((double) rs.getLong("correct_count") / total, score10 / 10))
                 : score10 / 10;
-        Event event = Event.submit(assignmentId, at, score10, accuracy, startedAt == null ? null : java.time.Duration.between(startedAt, at),
-                RankEngine.expectedTime(limitMinutes, questionCount), rs.getBoolean("late"),
-                RankEngine.rushedTime(startedAt, at, limitMinutes, questionCount));
+        java.time.Duration taken = startedAt == null ? null : java.time.Duration.between(startedAt, at);
+        Event event = Event.submit(assignmentId, at, score10, accuracy, taken, RankEngine.expectedTime(limitMinutes, questionCount),
+                rs.getBoolean("late"), at.isBefore(RankEngine.V4_START) ? RankEngine.rushedTime(startedAt, at, limitMinutes, questionCount)
+                        : RankEngine.tooFast(taken, total));
         return answers > 0 && total > 0 ? event.withAnswers((int) rs.getLong("correct_count"), total) : event;
     }
 
