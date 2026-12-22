@@ -40,7 +40,8 @@ final class StudentDashboardAssignmentQuery {
                 (select max(best.percent) from Attempt best
                     where best.tenantId = assignment.tenantId and best.assignmentId = assignment.id
                       and best.studentId = :studentId and lower(best.status) in :completedStates),
-                assignment.startAt
+                assignment.startAt,
+                assignment.createdAt
             )
             from Assignment assignment
             left join Quiz quiz

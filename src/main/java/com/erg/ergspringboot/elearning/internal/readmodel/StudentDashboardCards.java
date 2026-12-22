@@ -110,8 +110,15 @@ final class StudentDashboardCards {
                 pastDue,
                 latestHandedIn,
                 shown ? p.bestPercent() : null,
-                hold
+                hold,
+                assignedAt(p)
         );
+    }
+
+    /** Creation time, or the open time when the teacher scheduled it later; null when neither is known. */
+    static OffsetDateTime assignedAt(StudentDashboardAssignmentProjection p) {
+        if (p.createdAt() == null) return p.startAt();
+        return p.startAt() != null && p.startAt().isAfter(p.createdAt()) ? p.startAt() : p.createdAt();
     }
 
     /** When a "Kiểm tra" score becomes visible to the learner, while that is still ahead (BUG-098); else null. */

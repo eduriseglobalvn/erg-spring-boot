@@ -483,6 +483,8 @@ type StudentDashboardAssignmentCard {
   bestScorePercent: Float
   "ISO-8601 time a Kiểm tra result becomes visible; while set, every score field above is null (BUG-098)"
   resultsAvailableAt: String
+  "When the teacher gave the assignment (ISO-8601): creation time, or the open time if later; null when unknown"
+  assignedAt: String
 }
 
 type StudentDashboardNextAction {
