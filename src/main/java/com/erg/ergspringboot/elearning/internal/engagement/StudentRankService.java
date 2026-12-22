@@ -138,10 +138,10 @@ public class StudentRankService {
         settle(key, created ? start : null, result, seasonStart);
     }
 
-    /** Opens the frames of the tiers reached; a new tier's promotion drops the manual frame choice. */
+    /** Opens the frames of the tiers reached; any change of tier drops the manual frame choice, so the frame follows the rank. */
     void settle(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
-        boolean promoted = result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()));
-        if (unlockFrames(key, start, result, seasonStart) && promoted) {
+        unlockFrames(key, start, result, seasonStart);
+        if (start != null || result.moves().stream().anyMatch(m -> !m.toKey().equals(m.fromKey()))) {
             jdbc.update("delete from student_frame_choice where tenant_id = :t and student_id = :s", key);
         }
     }
@@ -332,7 +332,7 @@ public class StudentRankService {
             OffsetDateTime started = rs.getObject("started_at", OffsetDateTime.class);
             int questions = rs.getInt("total_questions");
             int total = questions > 0 ? questions : rs.getInt("answer_count");
-            return Event.practice(rs.getString("assignment_id"), at, rs.getInt("correct_count"), total,
+            return Event.practice(rs.getString("assignment_id"), at, StudentPetService.practiceCorrect(rs), total,
                     started == null ? null : java.time.Duration.between(started.toInstant(), at),
                     // Before V2_START a run counted per day.
                     at.isBefore(RankEngine.V2_START) ? rs.getBoolean("retry") ? 2 : 1 : rs.getInt("run"), rs.getBoolean("better"));
@@ -398,9 +398,8 @@ public class StudentRankService {
 
     /**
      * A frame opens the first time its tier is reached (V140 student_frame, kept for good); {@code start} only for a new season row.
-     * Returns whether a frame opened now.
      */
-    private boolean unlockFrames(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
+    private void unlockFrames(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
         Map<String, Instant> firstReached = new LinkedHashMap<>();
         if (start != null) firstReached.put(start.tier(), seasonStart);
         for (Change change : result.changes()) {
@@ -411,11 +410,10 @@ public class StudentRankService {
             return (SqlParameterSource) new MapSqlParameterSource(key.getValues()).addValue("tier", entry.getKey())
                     .addValue("day", day).addValue("year", StudentTierService.schoolYear(day));
         }).toList();
-        int[] added = jdbc.batchUpdate("""
+        jdbc.batchUpdate("""
                 insert into student_frame (tenant_id, student_id, tier_key, unlocked_at, school_year) values (:t, :s, :tier, :day, :year)
                 on conflict (tenant_id, student_id, tier_key) do nothing
                 """, rows.toArray(SqlParameterSource[]::new));
-        return java.util.Arrays.stream(added).anyMatch(n -> n > 0);
     }
 
     static MapSqlParameterSource changeRow(MapSqlParameterSource key, String id, String assignmentId, String kind, int delta,

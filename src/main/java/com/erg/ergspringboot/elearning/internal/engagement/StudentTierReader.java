@@ -123,7 +123,7 @@ public class StudentTierReader {
         return frames(tenantId, student.studentId());
     }
 
-    /** {@code tierKey} null = "Không dùng". A frame that is not unlocked is refused. */
+    /** {@code tierKey} null = "Không dùng"; the current tier = no choice, the frame follows the rank. A locked frame is refused. */
     @Transactional
     public MyFramesResponse selectFrame(String tenantId, String userId, String tierKey) {
         StudentIdentity student = requireStudent(tenantId, userId);
@@ -134,10 +134,14 @@ public class StudentTierReader {
                     Map.of("t", tenantId, "s", student.studentId(), "k", key), Integer.class);
             if (unlocked == null || unlocked == 0) throw new BadRequestException("This frame is not unlocked yet.");
         }
-        jdbc.update("""
+        MapSqlParameterSource choice = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("k", key)
+                .addValue("season", service.seasonKey(tenantId));
+        boolean current = key != null && !jdbc.queryForList("select 1 from student_rank where tenant_id = :t and student_id = :s "
+                + "and season_key = :season and tier_key = :k", choice).isEmpty();
+        jdbc.update(current ? "delete from student_frame_choice where tenant_id = :t and student_id = :s" : """
                 insert into student_frame_choice (tenant_id, student_id, tier_key, updated_at) values (:t, :s, :k, now())
                 on conflict (tenant_id, student_id) do update set tier_key = excluded.tier_key, updated_at = now()
-                """, new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("k", key));
+                """, choice);
         evictStudent(tenantId, userId, true);
         return frames(tenantId, student.studentId());
     }

@@ -202,6 +202,37 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void repeatedSelfStudyPaysOnlyWhatBeatsTheWeeksBestOfThePart() {
+        practiceQuiz();
+        practice("s-b", 1, 6, NOW.minusHours(6)); // topic XP 100 (module unknown): 60
+        practice("s-b", 1, 6, NOW.minusHours(5)); // same score again: nothing
+        practice("s-b", 1, 10, NOW.minusHours(4)); // 40 more, and 100 for the first 100%
+        practice("s-b", 1, 10, NOW.minusHours(3)); // spamming a perfect part: nothing
+        practice("s-b", 1, 10, NOW.minusHours(2));
+        String noRows = practiceWithoutAnswers("s-b", 2, 7, NOW.minusHours(1)); // no answer rows: the score stands in
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", NOW.toInstant());
+        assertThat(jdbc.queryForList("select delta from student_rank_lp_change where tenant_id = ? and student_id = 's-b' and kind = 'PRACTICE' order by at",
+                Integer.class, TENANT)).containsExactly(60, 0, 140, 0, 0, 70);
+        assertThat(kinds("s-b", noRows)).containsExactly("PRACTICE");
+    }
+
+    @Test
+    void aTierChangeDropsTheChosenFrameEvenWhenTheNewFrameWasOpenBefore() {
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
+        var key = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("t", TENANT).addValue("s", "s-a");
+        for (String tier : List.of("sat", "go")) {
+            jdbc.update("insert into student_frame (tenant_id, student_id, tier_key, unlocked_at, school_year) values (?, 's-a', ?, current_date, '2026') on conflict do nothing",
+                    TENANT, tier);
+        }
+        jdbc.update("insert into student_frame_choice (tenant_id, student_id, tier_key) values (?, 's-a', 'go')", TENANT);
+        var up = new RankEngine.Move("PROMOTED", "go", 1, "sat", 4, NOW.toInstant(), 0);
+        ranks.settle(key, null, new RankEngine.Result(RankEngine.State.of("sat", 4, 0), List.of(), List.of(up), java.util.Set.of("sat"),
+                RankEngine.Placement.NONE), NOW.toInstant());
+        assertThat(jdbc.queryForObject("select count(*) from student_frame_choice where tenant_id = ?", Integer.class, TENANT)).isZero();
+    }
+
+    @Test
     void theXpPreviewFollowsV3ForAFirstHandInAndForARetry() {
         assignment("v1", NOW.plusDays(10)); // no hand-in yet: topic XP 100 (module unknown), speed and on-time on top
         assignment("v2", NOW.plusDays(10));
