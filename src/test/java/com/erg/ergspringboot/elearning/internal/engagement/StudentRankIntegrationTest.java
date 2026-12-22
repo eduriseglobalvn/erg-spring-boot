@@ -202,6 +202,28 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theXpPreviewFollowsV3ForAFirstHandInAndForARetry() {
+        assignment("v1", NOW.plusDays(10)); // no hand-in yet: topic XP 100 (module unknown), speed and on-time on top
+        assignment("v2", NOW.plusDays(10));
+        attempt("s-b", "v2", 6, NOW.minusHours(1)); // best 60%: a retry can still earn 100 * 0.4 + 100 at the first 100%
+        assignment("v3", NOW.plusDays(10));
+        attempt("s-b", "v3", 10, NOW.minusHours(1)); // already 100%: nothing left to earn
+        entityManager.flush();
+        var first = reader.assignmentXpPreview(TENANT, "usr-s-b", "v1");
+        var retry = reader.assignmentXpPreview(TENANT, "usr-s-b", "v2");
+        var done = reader.assignmentXpPreview(TENANT, "usr-s-b", "v3");
+        assertThat(first.counts()).isTrue();
+        assertThat(first.accuracyXp()).isEqualTo(200);
+        assertThat(first.maxXp()).isEqualTo(200 + first.speedXp() + first.deadlineXp());
+        assertThat(retry.counts()).isTrue();
+        assertThat(retry.maxXp()).isEqualTo(140);
+        assertThat(retry.speedXp()).isZero();
+        assertThat(done.counts()).isFalse();
+        assertThat(done.maxXp()).isZero();
+        assertThat(List.of(first.retryPct(), first.tierPct(), retry.retryPct(), retry.tierPct())).containsOnly(100);
+    }
+
+    @Test
     void aRedoAtTheSameScoreEarnsNothingUnderV3() {
         assignment("d1", NOW.plusDays(10));
         attempt("s-b", "d1", 10, NOW.minusDays(1)); // perfect first hand-in yesterday

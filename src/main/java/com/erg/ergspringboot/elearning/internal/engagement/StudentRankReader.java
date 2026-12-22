@@ -86,12 +86,14 @@ public class StudentRankReader {
     private final NamedParameterJdbcTemplate jdbc;
     private final LmsAssignmentAccessPolicy assignments;
     private final RankSeasons seasons;
+    private final RankModuleBudget budget;
 
     public StudentRankReader(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, LmsAssignmentAccessPolicy assignments, RankSeasons seasons) {
         this.identities = identities;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.assignments = assignments;
         this.seasons = seasons;
+        this.budget = new RankModuleBudget(this.jdbc);
     }
 
     @Transactional(readOnly = true)
@@ -346,19 +348,25 @@ public class StudentRankReader {
     public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId);
-        record Facts(OffsetDateTime dueAt, Integer limit, int handIns) { }
+        record Facts(OffsetDateTime dueAt, Integer limit, int handIns, String quizId, double best) { }
         Facts facts = jdbc.query("""
-                select a.due_at, a.max_duration_minutes,
+                select a.due_at, a.max_duration_minutes, a.quiz_id,
+                       (select coalesce(max(case when x.max_score > 0 then coalesce(x.score, 0) / x.max_score else coalesce(x.percent, 0) / 100 end), 0)
+                        from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
+                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as best,
                        (select count(*) from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
                                and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as hand_ins
                 from lms_assignments a where a.tenant_id = :t and a.id = :a
                 """, params, rs -> rs.next() ? new Facts(rs.getObject("due_at", OffsetDateTime.class),
-                (Integer) rs.getObject("max_duration_minutes"), rs.getInt("hand_ins")) : null);
+                (Integer) rs.getObject("max_duration_minutes"), rs.getInt("hand_ins"), rs.getString("quiz_id"), rs.getDouble("best")) : null);
         if (facts == null) throw new ResourceNotFoundException("Assignment was not found.");
         boolean late = facts.dueAt() != null && Instant.now().isAfter(facts.dueAt().toInstant());
         RankEngine.Rules rules = RankEngine.Rules.at(Instant.now());
         int deadlineXp = late ? rules.late() : rules.onTime();
         int run = facts.handIns() + 1;
+        if (!Instant.now().isBefore(RankEngine.V3_START)) {
+            return v3Preview(tenantId, facts.quizId(), run, facts.best(), rules, deadlineXp, facts.limit(), facts.dueAt());
+        }
         Season season = seasons.at(tenantId, Instant.now());
         int tierPct = rules.tierPct(currentState(params.addValue("k", season.key()), season).tier());
         int gained = RankEngine.retryXp(rules, rules.accuracy() + rules.speed() + (run > 1 || !late ? deadlineXp : 0), run);
@@ -367,6 +375,22 @@ public class StudentRankReader {
                 (int) Math.round(RankEngine.SPEED_MIN_ACCURACY * 100), facts.limit(), (int) RankEngine.EXPECTED_PER_QUESTION.toSeconds(),
                 deadlineXp, facts.dueAt() == null ? null : facts.dueAt().atZoneSameInstant(LeaderboardXp.ZONE).toOffsetDateTime().toString(),
                 max, rules.retryPct(run), tierPct);
+    }
+
+    /**
+     * Rank V3: a 100% hand-in earns the topic's XP over the best so far plus the topic's XP once at the first 100% (no tier multiplier, no retry
+     * steps); only a first hand-in adds speed and on-time (or the late penalty). retryPct and tierPct are 100: nothing scales the XP.
+     */
+    private AssignmentXpPreviewResponse v3Preview(String tenantId, String quizId, int run, double best, RankEngine.Rules rules, int deadlineXp,
+            Integer limit, OffsetDateTime dueAt) {
+        int topic = budget.topicXp(tenantId, quizId);
+        int accuracy = (int) Math.round(topic * (1 - Math.min(1, best))) + (best < 1 ? topic : 0);
+        boolean first = run == 1;
+        int speed = first ? rules.speed() : 0;
+        int deadline = first ? deadlineXp : 0;
+        return new AssignmentXpPreviewResponse(first || accuracy > 0, accuracy, speed, (int) Math.round(RankEngine.SPEED_MIN_ACCURACY * 100), limit,
+                (int) RankEngine.EXPECTED_PER_QUESTION.toSeconds(), deadline,
+                dueAt == null ? null : dueAt.atZoneSameInstant(LeaderboardXp.ZONE).toOffsetDateTime().toString(), accuracy + speed + deadline, 100, 100);
     }
 
     /** The viewer's ledger rows of one assignment this season (SUBMIT, MISSED, REDO), newest first: the result screen's XP breakdown. */
