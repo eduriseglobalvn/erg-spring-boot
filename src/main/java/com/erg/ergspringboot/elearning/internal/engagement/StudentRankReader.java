@@ -447,7 +447,7 @@ public class StudentRankReader {
             from student_rank_lp_change c
             left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
             -- A PRACTICE row keeps the attempt id in assignment_id: its title is the quiz's.
-            left join lms_attempts pa on c.kind = 'PRACTICE' and pa.tenant_id = c.tenant_id and pa.id = c.assignment_id
+            left join lms_attempts pa on c.kind in ('PRACTICE', 'SERIES_BACKFILL') and pa.tenant_id = c.tenant_id and pa.id = c.assignment_id
             left join lms_quizzes pq on pq.tenant_id = pa.tenant_id and pq.id = pa.quiz_id
             where c.tenant_id = :t and c.student_id = :s
             """;

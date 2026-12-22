@@ -204,7 +204,7 @@ public class StudentRankService {
             """.formatted(dayPartition);
     }
 
-    private static final String ROW ="from student_rank where tenant_id = :t and student_id = :s and season_key = :k";
+    static final String ROW ="from student_rank where tenant_id = :t and student_id = :s and season_key = :k";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final StudentPetService pets;
@@ -299,9 +299,15 @@ public class StudentRankService {
         jdbc.batchUpdate(INSERT_CHANGE, changeRows.toArray(SqlParameterSource[]::new));
         jdbc.batchUpdate(INSERT_MOVE, moveRows.toArray(SqlParameterSource[]::new));
         saveState(key, result.state(), result.placement());
-        boolean newFrame = unlockFrames(key, created ? start : null, result, seasonStart);
-        // The active frame follows the rank: a promotion to a tier never reached before drops the manual choice (the unlocked
-        // frames stay); a replay re-reaching known tiers keeps it.
+        settle(key, created ? start : null, result, seasonStart);
+    }
+
+    /**
+     * Opens the frames of the tiers {@code result} reached. The active frame follows the rank: a promotion to a tier never reached
+     * before drops the manual choice (the unlocked frames stay); a replay re-reaching known tiers keeps it.
+     */
+    void settle(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
+        boolean newFrame = unlockFrames(key, start, result, seasonStart);
         if (newFrame && result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()))) {
             jdbc.update("delete from student_frame_choice where tenant_id = :t and student_id = :s", key);
         }
@@ -361,18 +367,18 @@ public class StudentRankService {
         return total;
     }
 
-    private static final String INSERT_CHANGE = """
+    static final String INSERT_CHANGE = """
             insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after,
                 tier_key, division, at, attempt_id, from_tier, run_no, correct_count, question_count)
             values (:id, :t, :s, :k, :assignment, :kind, :delta, :reasons, :lp, :tier, :division, cast(:at as timestamptz),
                 cast(:attempt as varchar), cast(:fromTier as varchar), cast(:run as integer), cast(:correct as integer), cast(:total as integer))
             """;
-    private static final String INSERT_MOVE = """
+    static final String INSERT_MOVE = """
             insert into student_rank_move (id, tenant_id, student_id, season_key, kind, from_key, from_division, to_key, to_division, at)
             values (:id, :t, :s, :k, :kind, :fromKey, :fromDivision, :toKey, :toDivision, cast(:at as timestamptz))
             """;
 
-    private void saveState(MapSqlParameterSource key, State state, Placement placement) {
+    void saveState(MapSqlParameterSource key, State state, Placement placement) {
         jdbc.update("""
                 update student_rank set tier_key = :tier, division = :division, lp = :lp, in_series = :series,
                     series_wins = :wins, series_losses = :losses, shield_remaining = :shield, placement_left = :placementLeft,
@@ -464,7 +470,7 @@ public class StudentRankService {
                 """, new MapSqlParameterSource("t", tenantId).addValue("name", name).addValue("k", season.key()).addValue("n", students));
     }
 
-    private List<Event> events(String tenantId, String studentId, Season season) {
+    List<Event> events(String tenantId, String studentId, Season season) {
         Map<String, Integer> bonus = new java.util.HashMap<>();
         jdbc.query("""
                 select assignment_id, bonus_pct from student_pet_ledger
@@ -575,7 +581,7 @@ public class StudentRankService {
         return java.util.Arrays.stream(added).anyMatch(n -> n > 0);
     }
 
-    private static MapSqlParameterSource changeRow(MapSqlParameterSource key, String id, String assignmentId, String kind, int delta,
+    static MapSqlParameterSource changeRow(MapSqlParameterSource key, String id, String assignmentId, String kind, int delta,
             String reasons, int lpAfter, String tier, Integer division, Instant at) {
         return new MapSqlParameterSource(key.getValues()).addValue("id", id).addValue("assignment", assignmentId).addValue("kind", kind)
                 .addValue("attempt", null).addValue("fromTier", null).addValue("run", null).addValue("correct", null).addValue("total", null)
@@ -583,7 +589,7 @@ public class StudentRankService {
                 .addValue("division", division).addValue("at", OffsetDateTime.ofInstant(at, LeaderboardXp.ZONE));
     }
 
-    private static SqlParameterSource moveRow(MapSqlParameterSource key, String id, String kind, String fromKey, Integer fromDivision,
+    static SqlParameterSource moveRow(MapSqlParameterSource key, String id, String kind, String fromKey, Integer fromDivision,
             String toKey, Integer toDivision, Instant at) {
         return new MapSqlParameterSource(key.getValues()).addValue("id", id).addValue("kind", kind).addValue("fromKey", fromKey)
                 .addValue("fromDivision", fromDivision).addValue("toKey", toKey).addValue("toDivision", toDivision)

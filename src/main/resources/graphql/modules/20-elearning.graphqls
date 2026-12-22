@@ -117,6 +117,17 @@ type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean!,
 type RankReset { startsOn: String!, name: String, announcement: String }
 """startsAt, endsAt: ISO date-times; positive XP x multiplier in [startsAt, endsAt); 1 is a notice only"""
 type RankEvent { id: ID!, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float! }
+"A student's promotion series after a teacher's CANCEL or WIN; promoted: the win was the second and moved the tier up"
+type RankSeriesState { studentId: String!, action: String!, tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, promoted: Boolean! }
+type RankSeriesSnapshot { tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int! }
+"One series game replayed; outcome CONTINUE, PROMOTED or FAILED; seriesWins/seriesLosses are those after the game"
+type RankSeriesGame { assignmentId: String, title: String, kind: String!, at: String!, won: Boolean!, countedBefore: Boolean!, seriesWins: Int!, seriesLosses: Int!, outcome: String! }
+"XP of one assignment or self-study the series cap swallowed; reason is the line to show in the XP history"
+type RankSeriesCredit { assignmentId: String, title: String, kind: String!, at: String!, xp: Int!, reason: String! }
+"status CHANGED, NO_CHANGE, ALREADY_APPLIED or SKIPPED (note says why)"
+type RankSeriesBackfillStudent { studentId: String!, name: String, status: String!, note: String, before: RankSeriesSnapshot, after: RankSeriesSnapshot, xp: Int!, games: [RankSeriesGame!]!, credits: [RankSeriesCredit!]! }
+type RankSeriesBackfill { applied: Boolean!, from: String!, students: Int!, changed: Int!, totalXp: Int!, items: [RankSeriesBackfillStudent!]! }
+
 type RankSettings { resets: [RankReset!]!, events: [RankEvent!]!, "The admin paused the rank (no XP gained or lost)" rankPaused: Boolean!, "The admin paused the PET (hidden, nothing gained or lost)" petPaused: Boolean! }
 type StudentRankHistory { studentId: String!, name: String, tierKey: String, division: Int, lp: Int!, placementRemaining: Int!, placementWins: Int!, season: RankSeason!, "Newest first, every season, at most 3000" changes: [RankLpChange!]!, "Newest first" moves: [RankMove!]! }
 input StudentRankHistoryInput { tenantId: String, classId: String!, studentId: String! }
