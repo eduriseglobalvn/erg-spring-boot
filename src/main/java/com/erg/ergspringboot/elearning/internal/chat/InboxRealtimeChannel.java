@@ -52,6 +52,7 @@ public class InboxRealtimeChannel implements RealtimeChannel {
 
     private final ChatPresenceRegistry registry;
     private final ChatService chat;
+    private final ChatModerationService moderation;
     private final ChatAccessPolicy policy;
     private final MethodAuthorizationEvaluator permissions;
     private final ObjectMapper mapper;
@@ -93,15 +94,17 @@ public class InboxRealtimeChannel implements RealtimeChannel {
     private record Gate(long sentAt, boolean pending) { }
 
     @Autowired // two constructors: Spring needs to be told which one
-    public InboxRealtimeChannel(ChatPresenceRegistry registry, ChatService chat, ChatAccessPolicy policy,
-            MethodAuthorizationEvaluator permissions, ObjectMapper mapper) {
-        this(registry, chat, policy, permissions, mapper, Clock.systemUTC(), scheduler());
+    public InboxRealtimeChannel(ChatPresenceRegistry registry, ChatService chat, ChatModerationService moderation,
+            ChatAccessPolicy policy, MethodAuthorizationEvaluator permissions, ObjectMapper mapper) {
+        this(registry, chat, moderation, policy, permissions, mapper, Clock.systemUTC(), scheduler());
     }
 
-    InboxRealtimeChannel(ChatPresenceRegistry registry, ChatService chat, ChatAccessPolicy policy,
-            MethodAuthorizationEvaluator permissions, ObjectMapper mapper, Clock clock, Deferrer deferrer) {
+    InboxRealtimeChannel(ChatPresenceRegistry registry, ChatService chat, ChatModerationService moderation,
+            ChatAccessPolicy policy, MethodAuthorizationEvaluator permissions, ObjectMapper mapper, Clock clock,
+            Deferrer deferrer) {
         this.registry = registry;
         this.chat = chat;
+        this.moderation = moderation;
         this.policy = policy;
         this.permissions = permissions;
         this.mapper = mapper;
@@ -146,14 +149,22 @@ public class InboxRealtimeChannel implements RealtimeChannel {
         }
     }
 
-    /** The {@code conversation} nudge to recipients who may still read it (a revoked STAFF participant may not). */
+    /**
+     * The {@code conversation} nudge to recipients who may still read it (a revoked STAFF participant may not), and,
+     * while a ticket is unclaimed, to the tenant's support staff so their queue refreshes. Those are not participants:
+     * nothing is unread for them, so their {@code unreadDelta} is 0.
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void messageSent(ChatMessageSent event) {
-        Map<String, Object> frame = Map.of("conversationId", event.conversationId(), "lastMessage", event.message(),
-                "unreadDelta", 1);
+        String sender = event.message().senderId();
+        Set<String> queue = subscribers.stream().anyMatch(s -> s.support && s.tenantId().equals(event.tenantId()))
+                ? queueAudience(event) : Set.of();
         for (Subscriber subscriber : subscribers) {
-            if (!subscriber.tenantId().equals(event.tenantId())
-                    || !event.recipientUserIds().contains(subscriber.userId())) continue;
+            if (!subscriber.tenantId().equals(event.tenantId()) || subscriber.userId().equals(sender)) continue;
+            boolean recipient = event.recipientUserIds().contains(subscriber.userId());
+            if (!recipient && !queue.contains(subscriber.userId())) continue;
+            Map<String, Object> frame = Map.of("conversationId", event.conversationId(),
+                    "lastMessage", event.message(), "unreadDelta", recipient ? 1 : 0);
             try (TenantContext.Scope ignored = TenantContext.scope(
                     TenantContext.of(event.tenantId(), subscriber.userId(), "elearning"))) {
                 // shortcut: support-permission revocation applies at next WebSocket handshake;
@@ -164,6 +175,17 @@ public class InboxRealtimeChannel implements RealtimeChannel {
             } catch (ResourceNotFoundException revoked) {
                 LOG.debug("Inbox frame withheld: recipient may no longer read {}", event.conversationId());
             }
+        }
+    }
+
+    private Set<String> queueAudience(ChatMessageSent event) {
+        try (TenantContext.Scope ignored = TenantContext.scope(
+                TenantContext.of(event.tenantId(), event.message().senderId(), "elearning"))) {
+            return moderation.unclaimedTicketAudience(event.tenantId(), event.conversationId());
+        } catch (RuntimeException failure) {
+            // The 30 s poll of the queue still catches it.
+            LOG.warn("Support queue nudge not sent: {}", failure.toString());
+            return Set.of();
         }
     }
 
