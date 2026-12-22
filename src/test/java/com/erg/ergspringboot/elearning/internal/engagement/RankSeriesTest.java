@@ -48,7 +48,7 @@ class RankSeriesTest {
         assertThat(first.changes().get(1).reasons()).doesNotContain(new Reason("SERIES_WIN", 0));
 
         Result second = run(SERIES, Map.of(), practice("p1", day(18), 9), practice("p3", day(19), 8));
-        assertThat(second.state().tier()).isEqualTo("kc");
+        assertThat(second.state().tier()).isEqualTo("lb");
         assertThat(second.moves()).hasSize(1);
     }
 
@@ -95,7 +95,7 @@ class RankSeriesTest {
         assertThat(RankSeriesService.cancelled(oneWin)).isEqualTo(new State("bk", 1, RankEngine.divisionXp("bk") / 2, false, 0, 0, 0));
         assertThat(RankEngine.move(SERIES, 0, true, true)).isEqualTo(oneWin);
         State promoted = RankEngine.move(oneWin, 0, true, true);
-        assertThat(promoted.tier()).isEqualTo("kc");
+        assertThat(promoted.tier()).isEqualTo("lb");
         assertThat(promoted.series()).isFalse();
         assertThat(promoted.shield()).isEqualTo(RankEngine.SHIELD_GAMES);
     }
@@ -124,7 +124,7 @@ class RankSeriesTest {
 
         assertThat(plan.note()).isNull();
         assertThat(plan.changed()).isTrue();
-        assertThat(plan.result().state().tier()).isEqualTo("kc");
+        assertThat(plan.result().state().tier()).isEqualTo("lb");
         assertThat(plan.newMoves()).hasSize(1);
         // The two winning games get a row of their own (0 XP: the promotion resets the bar); the XP after it comes back per assignment.
         assertThat(plan.credits()).extracting(c2 -> c2.change().assignmentId()).containsExactly("p18", "p19", "p20");
@@ -140,7 +140,7 @@ class RankSeriesTest {
         Event c = practice("p20", day(20), 9);
         Plan plan = RankSeriesService.replay(SERIES, ledger(a, b, c), List.of(a, b, c), List.of());
         // 18/12 is no game (a loss would not count back), 19/12 and 20/12 win: promoted on the 20th.
-        assertThat(plan.result().state().tier()).isEqualTo("kc");
+        assertThat(plan.result().state().tier()).isEqualTo("lb");
         assertThat(plan.credits()).extracting(c2 -> c2.change().assignmentId()).doesNotContain("p18");
     }
 
@@ -178,7 +178,7 @@ class RankSeriesTest {
         Plan plan = RankSeriesService.replay(new State("bk", 1, 1500, true, 0, 1, 0), rows, List.of(a, b, c), List.of());
         assertThat(plan.note()).isNull();
         // The real loss stays; the two wins after it promote (2 wins before 2 losses).
-        assertThat(plan.result().state().tier()).isEqualTo("kc");
+        assertThat(plan.result().state().tier()).isEqualTo("lb");
         // Without the marker the stored 0-1 cannot be explained: left alone.
         assertThat(RankSeriesService.replay(new State("bk", 1, 1500, true, 0, 1, 0), ledger(a, b, c), List.of(a, b, c), List.of()).note()).isNotNull();
     }
@@ -193,7 +193,7 @@ class RankSeriesTest {
     void theVietnamDayDecidesWhichSelfStudyIsTheFirst() {
         // 23:30 on 18/12 and 00:30 on 19/12 Vietnam time are two days, so two games (two wins promote).
         Result split = run(SERIES, Map.of(), practice("p1", Instant.parse("2026-12-18T16:30:00Z"), 9), practice("p2", Instant.parse("2026-12-18T17:30:00Z"), 9));
-        assertThat(split.state().tier()).isEqualTo("kc");
+        assertThat(split.state().tier()).isEqualTo("lb");
         // 22:30 and 23:30 on 18/12 are one day: one game.
         Result same = run(SERIES, Map.of(), practice("p1", Instant.parse("2026-12-18T15:30:00Z"), 9), practice("p2", Instant.parse("2026-12-18T16:30:00Z"), 9));
         assertThat(same.state().seriesWins()).isEqualTo(1);

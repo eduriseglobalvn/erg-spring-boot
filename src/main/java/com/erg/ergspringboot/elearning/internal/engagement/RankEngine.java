@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 final class RankEngine {
 
     /** Low to high; ct has no divisions. */
-    static final List<String> LADDER = List.of("go", "sat", "dong", "bac", "vang", "bk", "kc", "ct");
+    static final List<String> LADDER = List.of("go", "sat", "dong", "bac", "vang", "bk", "lb", "kc", "ct");
     static final String TOP = "ct";
     /** Hand-ins before this moment (00:00 01/09/2026, start of HK1, Vietnam time) do not count (owner, 08/12/2026: bù XP cả học kỳ). */
     static final Instant RANK_START = LocalDate.of(2026, 9, 1).atStartOfDay(LeaderboardXp.ZONE).toInstant();
@@ -33,9 +33,11 @@ final class RankEngine {
      */
     static final Instant PENALTY_START = LocalDate.of(2026, 12, 7).atStartOfDay(LeaderboardXp.ZONE).toInstant();
     /** XP one division takes (Rank v2): higher tiers take longer; ct has no divisions and keeps adding up. */
-    static final Map<String, Integer> DIVISION_XP = Map.of("go", 200, "sat", 300, "dong", 450, "bac", 700, "vang", 1000, "bk", 1500, "kc", 2200);
+    static final Map<String, Integer> DIVISION_XP =
+            Map.of("go", 200, "sat", 300, "dong", 450, "bac", 700, "vang", 1000, "bk", 1500, "lb", 2200, "kc", 3000);
     /** Percent of the base XP a hand-in earns at each tier (owner, 16/12/2026): higher tiers earn more and need still more. */
-    static final Map<String, Integer> TIER_PCT = Map.of("go", 100, "sat", 110, "dong", 120, "bac", 135, "vang", 150, "bk", 175, "kc", 200, "ct", 200);
+    static final Map<String, Integer> TIER_PCT =
+            Map.of("go", 100, "sat", 110, "dong", 120, "bac", 135, "vang", 150, "bk", 175, "lb", 185, "kc", 200, "ct", 200);
     /** The rules of 16/12/2026 count for hand-ins from here on (owner: "chỉ từ nay về sau"); V239 moved the XP bars to the new divisions. */
     static final Instant V2_START = LocalDate.of(2026, 12, 17).atStartOfDay(LeaderboardXp.ZONE).toInstant();
     /** From here on the first redo of a VN day earns even when it does not beat the best, like self-study (owner, 18/12/2026). */
@@ -69,7 +71,6 @@ final class RankEngine {
         }
     }
     static final int SHIELD_GAMES = 3;
-    static final int CHALLENGER_SEATS = 10;
     /** A deadline becomes MISSED this long after it passed (the sweep's period); a hand-in before that is only LATE. */
     static final Duration MISSED_AFTER = Duration.ofMinutes(15);
 
@@ -559,11 +560,7 @@ final class RankEngine {
             boolean leavesTier = TOP.equals(tier) || division == 4;
             if (shielded && leavesTier || "go".equals(tier) && division == 4) {
                 lp = 0;
-            } else if (TOP.equals(tier)) {
-                tier = "kc";
-                division = 1;
-                lp = divisionXp(tier) * 3 / 4;
-            } else if (division < 4) {
+            } else if (!TOP.equals(tier) && division < 4) {
                 division++;
                 lp = divisionXp(tier) * 3 / 4;
             } else {

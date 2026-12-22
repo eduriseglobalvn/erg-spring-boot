@@ -25,7 +25,8 @@ final class TierMath {
 
     /** Highest first. */
     static final List<TierDef> TIERS = List.of(
-            new TierDef("ct", "Top 3%", 3), new TierDef("kc", "3–12%", 12), new TierDef("bk", "12–25%", 25),
+            new TierDef("ct", "Top 3%", 3), new TierDef("kc", "3–7%", 7), new TierDef("lb", "7–12%", 12),
+            new TierDef("bk", "12–25%", 25),
             new TierDef("vang", "25–45%", 45), new TierDef("bac", "45–65%", 65), new TierDef("dong", "65–82%", 82),
             new TierDef("sat", "82–94%", 94), new TierDef("go", "6% cuối", 100));
 

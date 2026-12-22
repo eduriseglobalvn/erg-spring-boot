@@ -50,8 +50,15 @@ public class StudentRankReader {
 
     /** The ranked students of a school + grade in the season, competition-ranked by (tier, division, LP). Hidden ones keep their seat. */
     private static final String BOARD = board("c.school_id = :school and c.grade = :grade");
-    /** The viewer's class only (owner, 08/12/2026: "Rank lớp"). */
-    private static final String CLASS_BOARD = board("c.id = (select v.academic_class_id from lms_students v where v.tenant_id = :t and v.id = :s)");
+    /** The viewer's class only (owner, 08/12/2026: "Rank lớp"); ranked inside the class, seats stay those of the school + grade. */
+    private static final String CLASS_BOARD = BOARD.replaceFirst("with board as", "with grade_board as") + """
+            , board as (
+                select student_id, full_name, tier_key, division, lp, hidden, frame_key, class_name, school_name, seat,
+                       rank() over (order by rank) as rank, count(*) over () as size
+                from grade_board
+                where class_id = (select v.academic_class_id from lms_students v where v.tenant_id = :t and v.id = :s)
+            )
+            """;
     /** The grade in every school of the tenant ("Xếp hạng hệ thống"); Thách đấu seats stay per school. */
     private static final String SYSTEM_BOARD = board("c.grade = :grade");
     /** Cao thủ of a grade in every school of the tenant, ranked by XP (Cao thủ has no divisions). */
@@ -62,9 +69,9 @@ public class StudentRankReader {
             with board as (
                 select r.student_id, s.full_name, r.tier_key, r.division, r.lp, coalesce(s.leaderboard_hidden, false) as hidden,
                        case when fc.student_id is not null then fc.tier_key else r.tier_key end as frame_key,
-                       c.name as class_name, u.name as school_name,
+                       c.id as class_id, c.name as class_name, u.name as school_name,
                        rank() over (order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0), r.lp desc) as rank,
-                       -- Challenger has exactly CHALLENGER_SEATS seats per school + grade: ties are broken by student id.
+                       -- Challenger has exactly RankSeats.CHALLENGER_SEATS seats per school + grade: ties are broken by student id.
                        row_number() over (partition by c.school_id order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0),
                                           r.lp desc, r.student_id) as seat,
                        count(*) over () as size
@@ -116,12 +123,11 @@ public class StudentRankReader {
                 seat = row[1];
             }
         }
-        boolean challenger = RankEngine.TOP.equals(state.tier()) && seat != null && seat <= RankEngine.CHALLENGER_SEATS;
         int[] placement = placement(key, season);
         return new StudentRankResponse(state.tier(), state.division(), state.lp(), state.series(), state.seriesWins(),
-                state.seriesLosses(), state.seriesGamesLeft(), challenger, gradeRank, gradeSize, state.shield(), season(season),
+                state.seriesLosses(), state.seriesGamesLeft(), RankSeats.challenger(state.tier(), seat), gradeRank, gradeSize, state.shield(), season(season),
                 recentChanges(key), pendingMove(key), placement[0], placement[1], nextReset(tenantId), events(tenantId, true),
-                seasons.pausedNow(tenantId, RankSeasons.RANK));
+                seasons.pausedNow(tenantId, RankSeasons.RANK), RankSeats.grandmaster(state.tier(), seat));
     }
 
     /**
@@ -456,13 +462,14 @@ public class StudentRankReader {
             State state = states.get(id);
             int[] place = board.get(id);
             String tier = state == null ? null : state.tier();
+            Integer seat = place == null ? null : place[1];
             result.add(new ClassRankStudentResponse(id, name, tier, state == null ? null : state.division(), state == null ? 0 : state.lp(),
-                    RankEngine.TOP.equals(tier) && place != null && place[1] <= RankEngine.CHALLENGER_SEATS,
+                    RankSeats.challenger(tier, seat),
                     place == null ? null : place[0], place == null ? 0 : place[2], weekXp.getOrDefault(id, 0),
                     reasons.getOrDefault(id, Map.of()).entrySet().stream()
                             .map(e -> new RankReasonCountResponse(e.getKey(), e.getValue()[0], e.getValue()[1])).toList(),
                     moves.get(id), state != null && state.series(), state == null ? 0 : state.seriesWins(),
-                    state == null ? 0 : state.seriesLosses()));
+                    state == null ? 0 : state.seriesLosses(), RankSeats.grandmaster(tier, seat)));
         });
         return result;
     }
@@ -530,15 +537,16 @@ public class StudentRankReader {
         String tier = rs.getString("tier_key");
         int rank = rs.getInt("rank");
         boolean viewer = viewerId.equals(rs.getString("student_id"));
-        boolean challenger = RankEngine.TOP.equals(tier) && rs.getInt("seat") <= RankEngine.CHALLENGER_SEATS;
+        boolean challenger = RankSeats.challenger(tier, rs.getInt("seat"));
+        boolean grandmaster = RankSeats.grandmaster(tier, rs.getInt("seat"));
         if (rs.getBoolean("hidden") && !viewer) {
             // Nothing that identifies the student: the id is replaced by a key unique within the board.
             return new RankBoardEntryResponse(rank, "hidden-" + row, "", tier, (Integer) rs.getObject("division"),
-                    rs.getInt("lp"), challenger, false, null, null, null, true);
+                    rs.getInt("lp"), challenger, false, null, null, null, true, grandmaster);
         }
         return new RankBoardEntryResponse(rank, rs.getString("student_id"), rs.getString("full_name"), tier, (Integer) rs.getObject("division"),
                 rs.getInt("lp"), challenger, viewer, rs.getString("frame_key"), rs.getString("school_name"), rs.getString("class_name"),
-                rs.getBoolean("hidden"));
+                rs.getBoolean("hidden"), grandmaster);
     }
 
     private static RankSeasonResponse season(Season season) {

@@ -114,7 +114,7 @@ class StudentTierIntegrationTest {
         assertThat(cuong.submittedCount()).isEqualTo(2);
 
         List<TierTableRowResponse> table = reader.tierTable(TENANT, "usr-s-an", null);
-        assertThat(table).hasSize(8);
+        assertThat(table).hasSize(9);
         assertThat(table.stream().mapToInt(TierTableRowResponse::seats).sum()).isEqualTo(2);
         assertThatThrownBy(() -> reader.tierTable(TENANT, "usr-s-an", "not-a-date")).isInstanceOf(BadRequestException.class);
     }

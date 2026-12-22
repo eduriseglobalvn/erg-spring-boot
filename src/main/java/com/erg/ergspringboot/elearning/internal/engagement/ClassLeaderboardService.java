@@ -390,7 +390,8 @@ public class ClassLeaderboardService {
                     submitted.getOrDefault(member.studentId(), 0),
                     Math.max(0, xp - yesterdayXp.getOrDefault(member.studentId(), 0)),
                     tier == null ? null : tier.tierKey(), tier == null ? null : tier.division(),
-                    tier == null ? null : tier.frameKey(), member.hidden(), tier != null && tier.challenger()));
+                    tier == null ? null : tier.frameKey(), member.hidden(), tier != null && tier.challenger(),
+                    tier != null && tier.grandmaster()));
         }
         return entries;
     }
@@ -405,7 +406,8 @@ public class ClassLeaderboardService {
         entries.set(index, new ClassLeaderboardEntryResponse(own.rank(), own.studentId(), own.studentName(), own.xp(),
                 own.streakDays(), own.rankChange(), true, own.rankDelta(), own.submittedInPeriod(), own.xpToday(),
                 tier == null ? null : tier.tierKey(), tier == null ? null : tier.division(),
-                tier == null ? null : tier.frameKey(), own.hidden(), tier != null && tier.challenger()));
+                tier == null ? null : tier.frameKey(), own.hidden(), tier != null && tier.challenger(),
+                tier != null && tier.grandmaster()));
         return entries;
     }
 
@@ -474,7 +476,7 @@ public class ClassLeaderboardService {
     public record Manager(String tenantId, String userId, boolean tenantWide) { }
 
     /** Tier shown next to a student (null fields when untiered or no frame is worn). */
-    record Tier(String tierKey, Integer division, String frameKey, boolean challenger) { }
+    record Tier(String tierKey, Integer division, String frameKey, boolean challenger, boolean grandmaster) { }
 
     record Member(String studentId, String fullName, String authUserId, boolean hidden) { }
 
