@@ -62,7 +62,7 @@ class StudentPetPracticeTest {
 
     @Test
     void walletTopUpOwesOnlyTheGainOverWhatWasWritten() {
-        StudentWalletService.Earned run = new StudentWalletService.Earned("PRACTICE", null, "q|1", "a1", at(22, 8), 12, 6.0, false, false, false, true);
+        StudentWalletService.Earned run = new StudentWalletService.Earned("PRACTICE", null, "q|1", "a1", at(22, 8), 12, 6.0, false, false, false, true, false);
         int owed = StudentWalletService.practiceTopUp(run, 0, 0);
         assertThat(owed).isPositive();
         // Once the top-up is written the ledger shows 12 correct: nothing more is owed, and no coins are ever taken.
@@ -70,6 +70,6 @@ class StudentPetPracticeTest {
         assertThat(StudentWalletService.practiceTopUp(run, 10_000, 0)).isZero();
         // A run with answer rows that was graded again is not the bug: no top-up.
         assertThat(StudentWalletService.practiceTopUp(new StudentWalletService.Earned("PRACTICE", null, "q|1", "a1", at(22, 8), 12, 6.0,
-                false, false, false, false), 0, 0)).isZero();
+                false, false, false, false, false), 0, 0)).isZero();
     }
 }

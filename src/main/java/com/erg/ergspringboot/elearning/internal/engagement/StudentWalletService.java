@@ -63,7 +63,7 @@ public class StudentWalletService {
 
     /** best: what a retry is compared with (the assignment, or quiz|part of a self-study); retry: a REDO or a self-study retry. */
     record Earned(String kind, String assignmentId, String best, String attemptId, Instant at, int correct, double score10,
-                          boolean late, boolean rushed, boolean retry, boolean noAnswers) { }
+                          boolean late, boolean rushed, boolean retry, boolean noAnswers, boolean wasRushed) { }
 
     /** The viewer's wallet, brought up to date first. */
     @Transactional
@@ -216,6 +216,18 @@ public class StudentWalletService {
             Integer old = written.get(id);
             if (old != null && !e.retry()) {
                 // A self-study first run written with fewer correct answers (the 0 of a run without answer rows): topped up once, adding only.
+                // Owner 22/12/2026 (#304): coins a hand-in lost to the old, wider rushed rule, paid once.
+                if (e.wasRushed() && old == 0 && practiceTopUp(e, old, writtenCorrect.getOrDefault(id, Integer.MAX_VALUE)) == 0) {
+                    String refund = StudentRankService.id(tenantId, studentId, "wallet", "RUSHFIX", e.assignmentId(), e.attemptId());
+                    LocalDate rushedDay = PetEngine.day(e.at());
+                    int owed = written.containsKey(refund) ? 0 : WalletEngine.capped(WalletEngine.first(e.correct(), e.score10(),
+                            withDue.contains(e.assignmentId()) && !e.late(), false), perDay.getOrDefault(rushedDay, 0));
+                    if (owed <= 0) continue;
+                    perDay.merge(rushedDay, owed, Integer::sum);
+                    coins += owed;
+                    insert(key, refund, e.kind(), e.assignmentId(), e.attemptId(), e.correct(), owed, 0, rushedDay, e.at());
+                    continue;
+                }
                 if (!"PRACTICE".equals(e.kind())) continue;
                 String fix = StudentRankService.id(tenantId, studentId, "wallet", "PRACFIX", e.assignmentId(), e.attemptId());
                 int raw = practiceTopUp(e, old, writtenCorrect.getOrDefault(id, Integer.MAX_VALUE));
@@ -302,10 +314,16 @@ public class StudentWalletService {
         double score10 = StudentRankService.score10(score == null ? null : ((Number) score).doubleValue(),
                 max == null ? null : ((Number) max).doubleValue(), percent == null ? null : ((Number) percent).doubleValue());
         int correct = StudentRankService.correct(rs, score10);
-        boolean rushed = score10 < 8 && RankEngine.rushedTime(startedAt, at, limit == null ? null : limit.intValue(), total);
+        boolean rushed = rushed(startedAt, at, total, score10);
+        boolean wasRushed = !rushed && score10 < 8 && RankEngine.rushedTime(startedAt, at, limit == null ? null : limit.intValue(), total);
         String assignmentId = rs.getString("assignment_id");
         return new Earned(attemptId == null ? "EARN" : "REDO", assignmentId, assignmentId, attemptId, at, correct, score10,
-                rs.getBoolean("late"), rushed, attemptId != null, false);
+                rs.getBoolean("late"), rushed, attemptId != null, false, wasRushed);
+    }
+
+    /** The rank's rushed rule of v4 for every hand-in, old ones too: the coins they lost to the wider rule are topped up. */
+    private static boolean rushed(Instant startedAt, Instant at, Integer total, double score10) {
+        return score10 < RankEngine.RUSHED_BELOW && startedAt != null && RankEngine.tooFast(java.time.Duration.between(startedAt, at), total);
     }
 
     /** A self-study hand-in (PRACTICES rows carry the attempt id in assignment_id): a first hand-in without the early bonus. */
@@ -315,9 +333,11 @@ public class StudentWalletService {
         int total = questions > 0 ? questions : (int) rs.getLong("answer_count");
         int correct = StudentPetService.practiceCorrect(rs);
         double score10 = total > 0 ? Math.min(10, 10.0 * correct / total) : 0;
-        boolean rushed = score10 < 8 && RankEngine.rushedTime(instant(rs, "started_at"), at, null, total);
+        Instant startedAt = instant(rs, "started_at");
+        boolean rushed = rushed(startedAt, at, total, score10);
+        boolean wasRushed = !rushed && score10 < 8 && RankEngine.rushedTime(startedAt, at, null, total);
         return new Earned("PRACTICE", null, rs.getString("quiz_id") + "|" + rs.getInt("part"), rs.getString("assignment_id"), at,
-                correct, score10, false, rushed, rs.getBoolean("retry"), rs.getLong("answer_count") == 0);
+                correct, score10, false, rushed, rs.getBoolean("retry"), rs.getLong("answer_count") == 0, wasRushed);
     }
 
     private StudentWalletResponse read(String tenantId, String studentId) {

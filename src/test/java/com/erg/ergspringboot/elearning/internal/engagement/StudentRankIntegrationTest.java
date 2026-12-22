@@ -792,4 +792,36 @@ class StudentRankIntegrationTest {
         entityManager.persist(attempt);
         return attempt.getId();
     }
+
+    @Test
+    void aPenaltyTheNewRushedRuleWouldNotGiveIsPaidBackOnceInXpAndCoins() {
+        practiceQuiz();
+        OffsetDateTime at = OffsetDateTime.of(2026, 12, 18, 10, 0, 0, 0, NOW.getOffset());
+        Season season = Season.at(NOW.toInstant());
+        for (String id : List.of("f1", "f2")) assignment(id, NOW.plusDays(10));
+        String fair = attempt("s-b", "f1", 6, at); // 10 questions in 90 s: rushed under 15 s a question, fine under 3 s
+        String mashed = attempt("s-b", "f2", 2, at.plusHours(1)); // 20 s and 2/10: still rushed
+        entityManager.flush();
+        jdbc.update("update lms_attempts set started_at = submitted_at - interval '90 seconds' where id = ?", fair);
+        jdbc.update("update lms_attempts set started_at = submitted_at - interval '20 seconds' where id = ?", mashed);
+        answers(fair, 6);
+        answers(mashed, 2);
+        ranks.recompute(TENANT, "s-b", NOW.toInstant());
+        String rushed = "select assignment_id from student_rank_lp_change where tenant_id = ? and student_id = 's-b' and reasons like '%RUSHED:%' order by 1";
+        assertThat(jdbc.queryForList(rushed, String.class, TENANT)).containsExactly("f1", "f2");
+
+        assertThat(ranks.refundRushed(TENANT, "s-b", season)).isEqualTo(20);
+        assertThat(ranks.refundRushed(TENANT, "s-b", season)).isZero();
+        assertThat(kinds("s-b", "f1")).contains("RUSHED_REFUND");
+        assertThat(kinds("s-b", "f2")).doesNotContain("RUSHED_REFUND");
+
+        // Coins the way the old rule left them: 0 for both. Only the fair one gets its 6 x 2 + 3 early, once.
+        wallets.myWallet(TENANT, "usr-s-b");
+        jdbc.update("update student_wallet_ledger set coins_delta = 0 where tenant_id = ? and student_id = 's-b' and assignment_id in ('f1', 'f2')", TENANT);
+        int before = wallets.myWallet(TENANT, "usr-s-b").coins();
+        String coins = "select coalesce(sum(coins_delta), 0) from student_wallet_ledger where tenant_id = ? and student_id = 's-b' and assignment_id = ?";
+        assertThat(jdbc.queryForObject(coins, Integer.class, TENANT, "f1")).isEqualTo(15);
+        assertThat(jdbc.queryForObject(coins, Integer.class, TENANT, "f2")).isZero();
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(before);
+    }
 }

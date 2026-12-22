@@ -467,4 +467,75 @@ class RankEngineTest {
     private static Instant at(int hour) {
         return T0.plusSeconds(hour * 3600L);
     }
+
+    // ---- rank v4 (22/12/2026, #304-#305) ----
+
+    private static final Instant V4 = RankEngine.V4_START.plusSeconds(36_000);
+
+    private static Result v4(State start, RankEngine.Paid paid, Event... events) {
+        return RankEngine.run(start, RankEngine.Placement.NONE, List.of(), Set.of(), Map.of(), List.of(events), RankEngine.PracticeGames.ON,
+                Set.of(), paid);
+    }
+
+    private static RankEngine.Paid paid(Map<String, String> work) {
+        return new RankEngine.Paid(work, Map.of(), Set.of(), Set.of());
+    }
+
+    @Test
+    void v4RushedIsUnderThreeSecondsAQuestionAndBelowFive() {
+        assertThat(RankEngine.tooFast(java.time.Duration.ofSeconds(90), 22)).isFalse(); // 1:30 for 22 questions is fine
+        assertThat(RankEngine.tooFast(java.time.Duration.ofSeconds(65), 22)).isTrue();
+        assertThat(RankEngine.tooFast(java.time.Duration.ofSeconds(66), 22)).isFalse();
+        assertThat(v4(State.of("bac", 2, 100), RankEngine.Paid.NONE, Event.submit("a1", V4, 4.9, false, true)).changes().getFirst().reasons())
+                .contains(new Reason("RUSHED", -20));
+        assertThat(v4(State.of("bac", 2, 100), RankEngine.Paid.NONE, Event.submit("a1", V4, 5, false, true)).changes().getFirst().reasons())
+                .noneMatch(r -> r.reason().equals("RUSHED"));
+    }
+
+    @Test
+    void v4BonusIsPaidOncePerAssignmentFromNinetyPercent() {
+        Event first = Event.submit("a1", V4, 8.9, false, false).withTopic(100, 0);
+        Event ninety = Event.submit("a1", V4.plusSeconds(60), 9, false, false).asRetry("x2", 2, true).withTopic(100, 0.89);
+        Event full = Event.submit("a1", V4.plusSeconds(120), 10, false, false).asRetry("x3", 3, true).withTopic(100, 0.9);
+        Result result = v4(State.of("bk", 2, 0), RankEngine.Paid.NONE, first, ninety, full);
+        assertThat(result.changes()).extracting(Change::delta).containsExactly(89 + 20, 1 + 100, 10);
+        // Paid in an earlier append: never again. A 100% before v4 was paid by v3; a 95% was not, so it can still earn it.
+        assertThat(v4(State.of("bk", 2, 0), new RankEngine.Paid(Map.of(), Map.of(), Set.of("a1"), Set.of()), full).changes().getFirst().delta()).isEqualTo(10);
+        assertThat(v4(State.of("bk", 2, 0), RankEngine.Paid.NONE, full.withTopic(100, 1)).changes().getFirst().delta()).isZero();
+        assertThat(v4(State.of("bk", 2, 0), RankEngine.Paid.NONE, full.withTopic(100, 0.95)).changes().getFirst().delta()).isEqualTo(105);
+    }
+
+    @Test
+    void v4SelfStudyHasNoBonusAndTheCutOffPartIsStillOwedTheNextDay() {
+        Map<String, String> work = Map.of("p1", "q|1", "p2", "q|1", "p3", "q|1", "p4", "q|1");
+        Event capped = Event.practice("p1", V4, 10, 10, null, 1, true).withTopic(1200, 0);
+        Event sameDay = Event.practice("p2", V4.plusSeconds(60), 10, 10, null, 2, false).withTopic(1200, 1);
+        Event nextDay = Event.practice("p3", V4.plusSeconds(86_400), 10, 10, null, 3, false).withTopic(1200, 1);
+        Event again = Event.practice("p4", V4.plusSeconds(86_460), 10, 10, null, 4, false).withTopic(1200, 1);
+        Result result = v4(State.of("bk", 4, 0), paid(work), capped, sameDay, nextDay, again);
+        assertThat(result.changes()).extracting(Change::delta).containsExactly(1000, 0, 200, 0);
+        assertThat(result.changes().get(2).reasons()).containsExactly(new Reason("PRACTICE_REST", 200));
+        assertThat(result.changes().get(3).reasons()).containsExactly(new Reason("NOT_BETTER", 0));
+    }
+
+    @Test
+    void v4AMemorisedSelfStudyIsNoSeriesGameButABetterOneLaterThatDayIs() {
+        State series = new State("bk", 1, 1500, true, 1, 0, 0);
+        Event known = Event.practice("p1", V4, 10, 10, null, 5, false).withTopic(100, 1);
+        RankEngine.Paid all = new RankEngine.Paid(Map.of("p1", "q|1", "p2", "q|2"),
+                Map.of("q|1|2026-12-21", 100), Set.of(), Set.of());
+        assertThat(v4(series, all, known).state()).isEqualTo(series);
+        Event better = Event.practice("p2", V4.plusSeconds(60), 9, 10, null, 1, true).withTopic(100, 0);
+        assertThat(v4(series, all, known, better).state().tier()).isEqualTo("lb");
+    }
+
+    @Test
+    void theRefundIsWhatTheRushedPenaltyCost() {
+        Instant v2 = RankEngine.V2_START.plusSeconds(3600);
+        assertThat(RankEngine.rushedCost(List.of(new Reason("ACCURACY", 68), new Reason("ON_TIME", 20), new Reason("RUSHED", -20)), v2, 1, "go")).isEqualTo(20);
+        // Third run at Bạch kim: 70% of 20, times 175%.
+        assertThat(RankEngine.rushedCost(List.of(new Reason("ACCURACY", 80), new Reason("ON_TIME", 20), new Reason("RUSHED", -20),
+                new Reason("REDO", -24), new Reason("TIER_BONUS", 42)), v2, 3, "bk")).isEqualTo(25);
+        assertThat(RankEngine.rushedCost(List.of(new Reason("ACCURACY", 80)), v2, 1, "go")).isZero();
+    }
 }
