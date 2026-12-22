@@ -8,7 +8,7 @@ statement, row, payload, state-owner, cache and pagination metadata. The existin
 `RequestMappingHandlerMapping`; a new production mapping therefore fails CI until it is
 explicitly inventoried.
 
-REST route count: `349`
+REST route count: `351`
 
 GraphQL mapped field count: `45`
 
@@ -46,6 +46,7 @@ that the declared count is exact, and that all GraphQL fields are owned below.
 | `com.erg.ergspringboot.controller.crm` | `crm` | `canonical` | authenticated + CRM permission; tenant-scoped |
 | `com.erg.ergspringboot.controller.curriculum` | `curriculum` | `canonical` | authenticated + curriculum permission; canonical prefix is `/api/v1/curriculum` |
 | `com.erg.ergspringboot.controller.documents` | `documents` | `canonical` | authenticated + document permission; tenant ownership required |
+| `com.erg.ergspringboot.controller.elearning` | `elearning` | `canonical` | authenticated + chat permission; tenant-scoped; commit limited to the uploader |
 | `com.erg.ergspringboot.controller.engagement` | `crm` | `canonical` | public read only where explicitly configured; mutations authenticated and tenant-scoped |
 | `com.erg.ergspringboot.controller.lcms` | `lcms` | `canonical` | authenticated + authoring permission; tenant/school scope |
 | `com.erg.ergspringboot.controller.learningcontent` | `learningcontent` | `canonical` | authenticated + content permission; `/api` aliases remain under deprecation policy |

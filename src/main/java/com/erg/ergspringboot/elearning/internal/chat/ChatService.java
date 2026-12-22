@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.elearning.internal.chat;
 
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.AttachmentView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
@@ -55,6 +56,10 @@ public class ChatService {
     private static final String MESSAGE_SELECT = """
             select m.id, m.conversation_id, m.sender_id, m.body, m.attachment_ids::text attachment_ids, m.link::text link,
                    m.created_at,
+                   (select coalesce(json_agg(json_build_object('id', a.id, 'url', a.url, 'width', a.width,
+                            'height', a.height) order by x.ord), '[]')::text
+                      from jsonb_array_elements_text(m.attachment_ids) with ordinality x(id, ord)
+                      join media_assets a on a.tenant_id = m.tenant_id and a.id = x.id) attachments,
                    (select count(*) from chat_message_reactions r
                      where r.tenant_id = m.tenant_id and r.message_id = m.id) heart_count,
                    exists (select 1 from chat_message_reactions r
@@ -116,6 +121,7 @@ public class ChatService {
             if (!SUPPORT.equals(row.kind())) throw new BadRequestException("idempotencyKey was already used.");
             return conversation(actor, row.id());
         }
+        requireOwnImages(actor, draft.attachmentIds());
         requireWithinRate(actor);
         String id = IdGenerator.newId();
         jdbc.update("""
@@ -174,6 +180,7 @@ public class ChatService {
             return sent;
         }
         requireWritable(actor, row);
+        requireOwnImages(actor, draft.attachmentIds());
         requireWithinRate(actor);
         if (SUPPORT.equals(row.kind()) && actor.supportStaff() && !actor.userId().equals(row.createdBy())) {
             addParticipant(actor.tenantId(), row.id(), actor.userId(), "STAFF");
@@ -237,6 +244,16 @@ public class ChatService {
                 actor.tenantId(), messageId, actor.userId());
     }
 
+    /** An upload (committed or not) is the actor's to commit only if they presigned it. */
+    @Transactional(readOnly = true)
+    public void requireOwnUpload(ChatActor actor, String mediaId) {
+        if (namedJdbc.queryForList("select id from media_assets"
+                + " where tenant_id = :tenantId and uploaded_by = :userId and id = :id",
+                params(actor).addValue("id", mediaId), String.class).isEmpty()) {
+            throw new ResourceNotFoundException("media asset not found");
+        }
+    }
+
     /** For {@link ChatModerationService}, which does its own access checks: {@code tail} filters {@code chat_conversations c}. */
     List<ConversationView> conversationsWhere(ChatActor actor, String tail, Map<String, ?> values) {
         return views(actor, namedJdbc.query(CONVERSATION_SELECT + tail, params(actor).addValues(values),
@@ -255,6 +272,16 @@ public class ChatService {
         } catch (DateTimeParseException invalid) {
             throw new BadRequestException("cursor is invalid.");
         }
+    }
+
+    /** One answer for unknown, foreign, someone else's, unfinished and non-image ids, so ids cannot be probed. */
+    private void requireOwnImages(ChatActor actor, List<String> ids) {
+        if (ids.isEmpty()) return;
+        Integer usable = namedJdbc.queryForObject("""
+                select count(*) from media_assets where tenant_id = :tenantId and uploaded_by = :userId and id in (:ids)
+                  and status = 'committed' and mime_type like 'image/%'
+                """, params(actor).addValue("ids", ids), Integer.class);
+        if (usable != ids.size()) throw new BadRequestException("attachmentIds is invalid.");
     }
 
     private MessageView append(ChatActor actor, String conversationId, Draft draft) {
@@ -387,7 +414,7 @@ public class ChatService {
 
     private Draft draft(String body, List<String> attachmentIds, JsonNode link, String idempotencyKey) {
         String text = body == null ? "" : body.strip();
-        List<String> attachments = attachmentIds == null ? List.of() : attachmentIds;
+        List<String> attachments = attachmentIds == null ? List.of() : attachmentIds.stream().distinct().toList();
         if (text.isEmpty() && attachments.isEmpty()) throw new BadRequestException("A message needs text or an image.");
         if (text.length() > MAX_BODY) throw new BadRequestException("body exceeds " + MAX_BODY + " characters.");
         if (attachments.size() > MAX_ATTACHMENTS) {
@@ -399,7 +426,7 @@ public class ChatService {
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.strip().length() > 128) {
             throw new BadRequestException("idempotencyKey must be 1 to 128 characters.");
         }
-        return new Draft(text, mapper.writeValueAsString(attachments), json(link, "link", 2000), idempotencyKey.strip());
+        return new Draft(text, attachments, mapper.writeValueAsString(attachments), json(link, "link", 2000), idempotencyKey.strip());
     }
 
     /** Client JSON: an object of bounded size, or nothing. */
@@ -429,6 +456,7 @@ public class ChatService {
         String link = rs.getString("link");
         return new MessageView(rs.getString("id"), rs.getString("conversation_id"), rs.getString("sender_id"),
                 rs.getString("body"), mapper.readValue(rs.getString("attachment_ids"), new TypeReference<List<String>>() { }),
+                mapper.readValue(rs.getString("attachments"), new TypeReference<List<AttachmentView>>() { }),
                 link == null ? null : mapper.readTree(link), rs.getInt("heart_count"), rs.getBoolean("hearted"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
@@ -436,5 +464,5 @@ public class ChatService {
     private record ConversationRow(String id, String kind, String supportStatus, String assigneeUserId, String createdBy,
             Instant lastMessageAt) { }
 
-    private record Draft(String body, String attachmentsJson, String linkJson, String key) { }
+    private record Draft(String body, List<String> attachmentIds, String attachmentsJson, String linkJson, String key) { }
 }

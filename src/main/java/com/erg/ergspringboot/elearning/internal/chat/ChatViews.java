@@ -23,7 +23,10 @@ public final class ChatViews {
     }
 
     public record MessageView(String id, String conversationId, String senderId, String body, List<String> attachmentIds,
-            JsonNode link, int heartCount, boolean heartedByMe, Instant createdAt) {
+            List<AttachmentView> attachments, JsonNode link, int heartCount, boolean heartedByMe, Instant createdAt) {
+    }
+
+    public record AttachmentView(String id, String url, Integer width, Integer height) {
     }
 
     public record ReportView(String id, String reason, String reporterId, Instant createdAt, String resolvedBy,

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.config.persistence.FlywayConfig;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.AttachmentView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
@@ -85,6 +86,7 @@ class ChatServiceIntegrationTest {
     @BeforeEach
     void clean() {
         jdbc.update("delete from chat_conversations");
+        jdbc.update("delete from media_assets");
         jdbc.update("update lms_students set academic_class_id = '9A1' where id = 's-b'");
         events.clear();
     }
@@ -147,7 +149,60 @@ class ChatServiceIntegrationTest {
         assertThatThrownBy(() -> send(A, id, "  \n ")).isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> chat.send(A, id, "x", List.of("1", "2", "3", "4"), null, "k"))
                 .isInstanceOf(BadRequestException.class);
+        media("img", "t", "a", "committed", "image/png");
         assertThat(chat.send(A, id, null, List.of("img"), null, "k2").attachmentIds()).containsExactly("img");
+    }
+
+    @Test
+    void sendRejectsAttachmentOfOtherUser() {
+        String id = chat.openDirect(A, "b").id();
+        media("mine", "t", "a", "committed", "image/png");
+        media("theirs", "t", "b", "committed", "image/png");
+        media("pending", "t", "a", "pending", "image/png");
+        media("pdf", "t", "a", "committed", "application/pdf");
+        media("foreign", "other", "a", "committed", "image/png");
+        events.clear();
+
+        for (String bad : new String[] {"theirs", "pending", "pdf", "foreign", "missing"}) {
+            assertThatThrownBy(() -> chat.send(A, id, "x", List.of("mine", bad), null, "k-" + bad))
+                    .as(bad).isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> chat.createSupport(A, "x", List.of(bad), null, "s-" + bad))
+                    .as(bad).isInstanceOf(BadRequestException.class);
+        }
+        assertThat(count("chat_messages")).isZero();
+        assertThat(count("chat_conversations")).isEqualTo(1);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void sentAttachmentsCarryUrlAndSizeInOrderWithoutDuplicates() {
+        String id = chat.openDirect(A, "b").id();
+        media("two", "t", "a", "committed", "image/png");
+        media("one", "t", "a", "committed", "image/jpeg");
+        jdbc.update("update media_assets set width = 4, height = 3 where id = 'two'");
+
+        MessageView sent = chat.send(A, id, null, List.of("two", "one", "two"), null, "k");
+
+        assertThat(sent.attachmentIds()).containsExactly("two", "one");
+        assertThat(sent.attachments()).containsExactly(
+                new AttachmentView("two", "/blob/two", 4, 3), new AttachmentView("one", "/blob/one", null, null));
+        assertThat(chat.messages(B, id, null, 30)).extracting(MessageView::attachments).containsExactly(sent.attachments());
+    }
+
+    @Test
+    void ownsUploadOnlyForTheUploaderInTheTenant() {
+        media("up", "t", "a", "pending", "image/png");
+
+        chat.requireOwnUpload(A, "up");
+        assertThatThrownBy(() -> chat.requireOwnUpload(B, "up")).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> chat.requireOwnUpload(new ChatActor("other", "a", false), "up"))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    private static void media(String id, String tenantId, String uploader, String status, String mimeType) {
+        jdbc.update("insert into media_assets (id, created_at, updated_at, tenant_id, sha256, url, mime_type, status,"
+                + " uploaded_by) values (?, now(), now(), ?, ?, ?, ?, ?, ?)",
+                id, tenantId, id, "/blob/" + id, mimeType, status, uploader);
     }
 
     @Test

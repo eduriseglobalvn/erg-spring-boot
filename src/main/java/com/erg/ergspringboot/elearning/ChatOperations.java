@@ -46,6 +46,10 @@ public class ChatOperations {
         return chat.send(actor, conversationId, body, attachmentIds, link, idempotencyKey);
     }
 
+    public void requireOwnUpload(String tenantId, String userId, String mediaId) {
+        chat.requireOwnUpload(new ChatActor(tenantId, userId, false), mediaId);
+    }
+
     public void markRead(ChatActor actor, String conversationId, String messageId) {
         chat.markRead(actor, conversationId, messageId);
     }
