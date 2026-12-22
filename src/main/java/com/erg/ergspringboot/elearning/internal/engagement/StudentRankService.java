@@ -542,16 +542,7 @@ public class StudentRankService {
     static int correct(ResultSet rs, double score10) throws SQLException {
         return correct(rs.getLong("answer_count"), rs.getLong("correct_count"), rs.getInt("total_questions"), score10);
     }
-
-    static int correct(long answerCount, long correctCount, int totalQuestions, double score10) {
-        return answerCount > 0 ? (int) correctCount : (int) Math.floor(score10 / 10 * totalQuestions + 1e-9);
-    }
-
-    /** Correct answers of a {@link #PRACTICES} / {@link #WALLET_PRACTICES} row, with the same fallback; the row carries percent, not score. */
-    static int practiceCorrect(ResultSet rs) throws SQLException {
-        double percent = rs.getDouble("percent");
-        return correct(rs, score10(null, null, rs.wasNull() ? null : percent));
-    }
+    static int correct(long rows, long right, int total, double score10) { return rows > 0 ? (int) right : (int) Math.floor(score10 / 10 * total + 1e-9); }
 
     static MapSqlParameterSource factParams(String tenantId, String studentId, OffsetDateTime from, OffsetDateTime to) {
         return new MapSqlParameterSource("tenantId", tenantId).addValue("studentId", studentId).addValue("from", from)

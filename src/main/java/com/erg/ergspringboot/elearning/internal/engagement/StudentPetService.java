@@ -121,7 +121,7 @@ public class StudentPetService {
         // Self-study fills the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
         List<PracticeRun> runs = jdbc.query(StudentRankService.WALLET_PRACTICES, facts, (rs, n) -> new PracticeRun(
                 rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
-                StudentRankService.practiceCorrect(rs)));
+                practiceCorrect(rs)));
         practiceEvents(runs).stream().filter(e -> !written.contains(e.assignmentId() + "|PRACTICE")).forEach(events::add);
         // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
@@ -465,8 +465,11 @@ public class StudentPetService {
     static List<Event> practiceEvents(List<PracticeRun> runs) {
         java.util.Map<String, Integer> best = new java.util.HashMap<>();
         List<Event> events = new ArrayList<>();
-        for (PracticeRun r : runs.stream().sorted(java.util.Comparator.comparing(PracticeRun::at).thenComparing(PracticeRun::attemptId)).toList()) {
-            LocalDate week = r.at().atZone(LeaderboardXp.ZONE).toLocalDate().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        List<PracticeRun> ordered = runs.stream()
+                .sorted(java.util.Comparator.comparing(PracticeRun::at).thenComparing(PracticeRun::attemptId)).toList();
+        for (PracticeRun r : ordered) {
+            LocalDate week = r.at().atZone(LeaderboardXp.ZONE).toLocalDate()
+                    .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
             String key = r.part() + "|" + week;
             int before = best.getOrDefault(key, 0);
             best.put(key, Math.max(before, r.correct()));
@@ -474,6 +477,13 @@ public class StudentPetService {
             if (r.correct() > before) events.add(Event.practice(r.attemptId(), r.at(), r.correct() - before));
         }
         return events;
+    }
+
+    /** Correct answers of a practice row, with the assigned work's fallback (score x questions) when there are no answer rows. */
+    private static int practiceCorrect(ResultSet rs) throws SQLException {
+        double percent = rs.getDouble("percent");
+        double score10 = StudentRankService.score10(null, null, rs.wasNull() ? null : percent);
+        return StudentRankService.correct(rs.getLong("answer_count"), rs.getLong("correct_count"), rs.getInt("total_questions"), score10);
     }
 
     private static LocalDate min(LocalDate a, LocalDate b) {
