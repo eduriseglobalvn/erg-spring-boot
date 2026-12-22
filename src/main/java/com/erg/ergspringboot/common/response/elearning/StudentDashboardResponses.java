@@ -160,7 +160,9 @@ public final class StudentDashboardResponses {
             /** Best handed-in attempt, 0-100 (the score that counts); scorePercent is the latest. */
             Double bestScorePercent,
             /** Set while a "Kiểm tra" result is held back (BUG-098): every score field above is null until then. */
-            OffsetDateTime resultsAvailableAt
+            OffsetDateTime resultsAvailableAt,
+            /** When the teacher gave the assignment: its creation time, or the open time if that is later. */
+            OffsetDateTime assignedAt
     ) {
     }
 

@@ -40,8 +40,26 @@ public record StudentDashboardAssignmentProjection(
         /** Best handed-in percent of this student for the assignment: the score that counts. */
         Double bestPercent,
         /** Assignment open time: with the duration it ends a "Kiểm tra" window that has no due date (BUG-098). */
-        OffsetDateTime startAt
+        OffsetDateTime startAt,
+        /** When the assignment was created; with startAt it gives the "assigned at" time of the student list. */
+        OffsetDateTime createdAt
 ) {
+    /** Projection without a creation time (tests, fallbacks). */
+    public StudentDashboardAssignmentProjection(String assignmentId, String academicClassId, String quizId, String subjectId,
+            String subjectName, String title, OffsetDateTime dueAt, String status, OffsetDateTime assignmentUpdatedAt,
+            String latestAttemptId, String latestAttemptStatus, Double latestAttemptPercent,
+            OffsetDateTime latestAttemptSubmittedAt, OffsetDateTime latestAttemptUpdatedAt,
+            Double handedInPercent, OffsetDateTime handedInAt, Integer maxDurationMinutes, String teacherName, String kind,
+            Integer questionCount, Long attemptCount, Double handedInScore, Double handedInMaxScore,
+            Integer handedInTotalQuestions, Boolean handedInLate, Integer latestAnsweredCount, Integer latestTotalQuestions,
+            Long handedInCorrectCount, Double bestPercent, OffsetDateTime startAt) {
+        this(assignmentId, academicClassId, quizId, subjectId, subjectName, title, dueAt, status, assignmentUpdatedAt,
+                latestAttemptId, latestAttemptStatus, latestAttemptPercent, latestAttemptSubmittedAt, latestAttemptUpdatedAt,
+                handedInPercent, handedInAt, maxDurationMinutes, teacherName, kind, questionCount, attemptCount, handedInScore,
+                handedInMaxScore, handedInTotalQuestions, handedInLate, latestAnsweredCount, latestTotalQuestions,
+                handedInCorrectCount, bestPercent, startAt, null);
+    }
+
     public StudentDashboardAssignmentProjection(String assignmentId, String academicClassId, String quizId, String subjectId,
             String subjectName, String title, OffsetDateTime dueAt, String status, OffsetDateTime assignmentUpdatedAt,
             String latestAttemptId, String latestAttemptStatus, Double latestAttemptPercent,
@@ -49,7 +67,7 @@ public record StudentDashboardAssignmentProjection(
             Double handedInPercent, OffsetDateTime handedInAt) {
         this(assignmentId, academicClassId, quizId, subjectId, subjectName, title, dueAt, status, assignmentUpdatedAt,
                 latestAttemptId, latestAttemptStatus, latestAttemptPercent, latestAttemptSubmittedAt, latestAttemptUpdatedAt,
-                handedInPercent, handedInAt, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                handedInPercent, handedInAt, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public StudentDashboardAssignmentProjection(String assignmentId, String academicClassId, String quizId, String subjectId,

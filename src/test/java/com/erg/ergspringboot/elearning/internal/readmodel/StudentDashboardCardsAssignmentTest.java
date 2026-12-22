@@ -94,4 +94,24 @@ class StudentDashboardCardsAssignmentTest {
                 projection(NOW.plusDays(1), latestStatus, null, null, null, "train"), NOW);
         assertThat(card.handedIn()).isEqualTo(handedIn);
     }
+
+    @Test
+    void assignedAtIsCreationTimeOrALaterOpenTime() {
+        OffsetDateTime created = NOW.minusDays(5);
+        StudentDashboardAssignmentProjection base = projection(NOW.plusDays(1), "in_progress", null, null, null, "train");
+        assertThat(StudentDashboardCards.assignedAt(base)).isNull();
+        assertThat(StudentDashboardCards.assignedAt(withTimes(base, null, created))).isEqualTo(created);
+        assertThat(StudentDashboardCards.assignedAt(withTimes(base, created.minusDays(1), created))).isEqualTo(created);
+        assertThat(StudentDashboardCards.assignedAt(withTimes(base, NOW.minusDays(1), created))).isEqualTo(NOW.minusDays(1));
+        assertThat(StudentDashboardCards.toAssignmentCard(withTimes(base, null, created), NOW).assignedAt()).isEqualTo(created);
+    }
+
+    private static StudentDashboardAssignmentProjection withTimes(StudentDashboardAssignmentProjection p, OffsetDateTime startAt, OffsetDateTime createdAt) {
+        return new StudentDashboardAssignmentProjection(p.assignmentId(), p.academicClassId(), p.quizId(), p.subjectId(), p.subjectName(),
+                p.title(), p.dueAt(), p.status(), p.assignmentUpdatedAt(), p.latestAttemptId(), p.latestAttemptStatus(),
+                p.latestAttemptPercent(), p.latestAttemptSubmittedAt(), p.latestAttemptUpdatedAt(), p.handedInPercent(), p.handedInAt(),
+                p.maxDurationMinutes(), p.teacherName(), p.kind(), p.questionCount(), p.attemptCount(), p.handedInScore(),
+                p.handedInMaxScore(), p.handedInTotalQuestions(), p.handedInLate(), p.latestAnsweredCount(), p.latestTotalQuestions(),
+                p.handedInCorrectCount(), p.bestPercent(), startAt, createdAt);
+    }
 }
