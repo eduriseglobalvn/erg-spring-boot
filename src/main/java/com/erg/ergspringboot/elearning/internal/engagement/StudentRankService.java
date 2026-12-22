@@ -205,7 +205,6 @@ public class StudentRankService {
     }
 
     static final String ROW ="from student_rank where tenant_id = :t and student_id = :s and season_key = :k";
-
     private final NamedParameterJdbcTemplate jdbc;
     private final StudentPetService pets;
     private final RankSeasons seasons;
@@ -283,7 +282,7 @@ public class StudentRankService {
             }
         }
         List<String> changeIds = new ArrayList<>();
-        for (Change change : result.changes())
+        for (Change change : result.changes()) {
             String id = change.attemptId() == null ? id(tenantId, studentId, season.key(), change.assignmentId(), change.kind())
                     : id(tenantId, studentId, season.key(), change.assignmentId(), change.kind(), change.attemptId());
             changeIds.add(id);
@@ -302,9 +301,10 @@ public class StudentRankService {
         settle(key, created ? start : null, result, seasonStart);
     }
 
-    /** Opens the frames of the tiers reached; a promotion to a tier never reached before drops the manual frame choice. */
+    /** Opens the frames of the tiers reached; a new tier's promotion drops the manual frame choice. */
     void settle(MapSqlParameterSource key, State start, Result result, Instant seasonStart) {
-        if (unlockFrames(key, start, result, seasonStart) && result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()))) {
+        boolean promoted = result.moves().stream().anyMatch(m -> "PROMOTED".equals(m.kind()) && !m.toKey().equals(m.fromKey()));
+        if (unlockFrames(key, start, result, seasonStart) && promoted) {
             jdbc.update("delete from student_frame_choice where tenant_id = :t and student_id = :s", key);
         }
     }
