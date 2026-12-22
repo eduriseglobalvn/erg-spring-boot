@@ -191,10 +191,15 @@ public class ChatService {
         if (SUPPORT.equals(row.kind()) && actor.supportStaff() && !actor.userId().equals(row.createdBy())) {
             addParticipant(actor.tenantId(), row.id(), actor.userId(), "STAFF");
             jdbc.update("""
-                    update chat_conversations set assignee_user_id = coalesce(assignee_user_id, ?),
-                        support_status = case when support_status = 'OPEN' then 'IN_PROGRESS' else support_status end
+                    update chat_conversations set assignee_user_id = coalesce(assignee_user_id, ?)
                     where tenant_id = ? and id = ?
                     """, actor.userId(), actor.tenantId(), row.id());
+            // Conditional on the row, not on the earlier read: two first replies announce the change once.
+            if (jdbc.update("update chat_conversations set support_status = 'IN_PROGRESS'"
+                    + " where tenant_id = ? and id = ? and support_status = 'OPEN'", actor.tenantId(), row.id()) == 1) {
+                events.publishEvent(new ChatSupportStatusChanged(actor.tenantId(), row.id(), "IN_PROGRESS",
+                        row.createdBy(), actor.userId()));
+            }
         }
         return append(actor, row.id(), draft);
     }

@@ -140,7 +140,7 @@ class ChatModerationServiceIntegrationTest {
 
         assertThat(done.supportStatus()).isEqualTo("DONE");
         assertThat(done.assigneeUserId()).isEqualTo("it");
-        assertThat(events).containsExactly(new ChatSupportStatusChanged("t", id, "DONE", "a"));
+        assertThat(events).containsExactly(new ChatSupportStatusChanged("t", id, "DONE", "a", "it"));
         events.clear();
         assertThat(moderation.updateSupport(IT, id, "DONE", null).assigneeUserId()).isEqualTo("it");
         assertThat(moderation.updateSupport(IT, id, null, "").assigneeUserId()).isNull();

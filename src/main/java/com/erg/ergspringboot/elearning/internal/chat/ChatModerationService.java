@@ -115,7 +115,8 @@ public class ChatModerationService {
         if (wanted != null && !Objects.equals(wanted, ticket.status())) {
             jdbc.update("update chat_conversations set support_status = ? where tenant_id = ? and id = ?",
                     wanted, tenantId, conversationId);
-            events.publishEvent(new ChatSupportStatusChanged(tenantId, conversationId, wanted, ticket.requester()));
+            events.publishEvent(new ChatSupportStatusChanged(tenantId, conversationId, wanted, ticket.requester(),
+                    staff.userId()));
         }
         return chat.conversationsWhere(staff, "where c.tenant_id = :tenantId and c.id = :id",
                 Map.of("id", conversationId)).getFirst();

@@ -345,7 +345,11 @@ class ChatServiceIntegrationTest {
         send(A, ticket.id(), "thêm");
         assertThat(chat.list(A, "SUPPORT", null, 30).getFirst().supportStatus()).isEqualTo("OPEN");
 
+        events.clear();
         send(IT, ticket.id(), "Đang xem");
+        send(IT, ticket.id(), "Vẫn đang xem");
+        assertThat(events).filteredOn(ChatSupportStatusChanged.class::isInstance)
+                .containsExactly(new ChatSupportStatusChanged("t", ticket.id(), "IN_PROGRESS", "a", "it"));
 
         ConversationView seen = chat.list(IT, "SUPPORT", null, 30).getFirst();
         assertThat(seen.supportStatus()).isEqualTo("IN_PROGRESS");
