@@ -24,7 +24,7 @@ class TierMathTest {
 
     @Test
     void seatsFollowTheRoundedCumulativeBandsAndSumToTheGrade() {
-        assertThat(TierMath.seats(128)).containsExactly(4, 11, 17, 26, 25, 22, 15, 8);
+        assertThat(TierMath.seats(128)).containsExactly(4, 5, 6, 17, 26, 25, 22, 15, 8);
         for (int n : new int[] {0, 1, 7, 10, 33, 128, 500}) {
             assertThat(java.util.Arrays.stream(TierMath.seats(n)).sum()).isEqualTo(n);
         }
@@ -37,7 +37,7 @@ class TierMathTest {
         List<Cell> dong = standing.cells().stream().filter(c -> c.tierKey().equals("dong")).toList();
         assertThat(dong).extracting(c -> c.rankTo() - c.rankFrom() + 1).containsExactly(5, 5, 4, 4, 4);
         assertThat(dong).extracting(Cell::division).containsExactly(1, 2, 3, 4, 5);
-        assertThat(dong.getFirst().rankFrom()).isEqualTo(84); // 4+11+17+26+25 seats above
+        assertThat(dong.getFirst().rankFrom()).isEqualTo(84); // 4+5+6+17+26+25 seats above
         Cell ct = standing.cells().getFirst();
         assertThat(ct.tierKey()).isEqualTo("ct");
         assertThat(ct.division()).isNull();
@@ -74,6 +74,7 @@ class TierMathTest {
         State kept = new State("kc", 2, 1, true);
         assertThat(TierMath.next(kept, null)).isEqualTo(kept);
         assertThat(TierMath.position("ct", null)).isGreaterThan(TierMath.position("kc", 1));
-        assertThat(TierMath.position("kc", 5)).isGreaterThan(TierMath.position("bk", 1));
+        assertThat(TierMath.position("kc", 5)).isGreaterThan(TierMath.position("lb", 1));
+        assertThat(TierMath.position("lb", 5)).isGreaterThan(TierMath.position("bk", 1));
     }
 }

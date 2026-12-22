@@ -196,19 +196,21 @@ public class StudentTierService {
             hasChoice.add(rs.getString("student_id"));
             chosen.put(rs.getString("student_id"), rs.getString("tier_key"));
         });
-        Set<String> challengers = current.containsValue(RankEngine.TOP) ? challengers(tenantId, studentIds) : Set.of();
+        Map<String, Integer> seats = current.containsValue(RankEngine.TOP) ? seats(tenantId, studentIds) : Map.of();
         for (String id : studentIds) {
             String frame = hasChoice.contains(id) ? chosen.get(id) : current.get(id);
             if (current.containsKey(id) || frame != null) {
-                result.put(id, new Tier(current.get(id), divisions.get(id), frame, challengers.contains(id)));
+                result.put(id, new Tier(current.get(id), divisions.get(id), frame,
+                        RankSeats.challenger(current.get(id), seats.get(id)), RankSeats.grandmaster(current.get(id), seats.get(id))));
             }
         }
         return result;
     }
 
-    /** Which of the students hold one of the CHALLENGER_SEATS of their school + grade (seat order as StudentRankReader's board). */
-    private Set<String> challengers(String tenantId, Collection<String> studentIds) {
-        return new HashSet<>(jdbc.queryForList("""
+    /** Seat of each Cao thủ among the students, within their school + grade (seat order as StudentRankReader's board). */
+    private Map<String, Integer> seats(String tenantId, Collection<String> studentIds) {
+        Map<String, Integer> result = new HashMap<>();
+        jdbc.query("""
                 with seats as (
                     select r.student_id, row_number() over (partition by c.school_id, c.grade order by r.lp desc, r.student_id) as seat
                     from student_rank r
@@ -220,9 +222,11 @@ public class StudentTierService {
                                                      join academic_classes c2 on c2.tenant_id = s2.tenant_id and c2.id = s2.academic_class_id
                                                      where s2.tenant_id = :t and s2.id in (:ids))
                 )
-                select student_id from seats where student_id in (:ids) and seat <= :seats
+                select student_id, seat from seats where student_id in (:ids)
                 """, Map.of("t", tenantId, "ids", studentIds, "season", seasonKey(tenantId),
-                "top", RankEngine.TOP, "seats", RankEngine.CHALLENGER_SEATS), String.class));
+                "top", RankEngine.TOP),
+                rs -> { result.put(rs.getString("student_id"), rs.getInt("seat")); });
+        return result;
     }
 
     /** "2026-2027" for 1 Sep 2026 - 31 Aug 2027. */

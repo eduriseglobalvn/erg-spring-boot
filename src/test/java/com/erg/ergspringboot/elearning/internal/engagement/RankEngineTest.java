@@ -149,8 +149,10 @@ class RankEngineTest {
         assertThat(series.state()).isEqualTo(new State("bk", 1, 1500, true, 0, 0, 0));
         assertThat(series.state().seriesGamesLeft()).isEqualTo(3);
         assertThat(series.moves()).isEmpty();
-        assertThat(RankEngine.run(State.of("kc", 1, 2100), List.of(submit("a1", 0, 10))).state())
-                .isEqualTo(new State("kc", 1, 2200, true, 0, 0, 0));
+        assertThat(RankEngine.run(State.of("lb", 1, 2100), List.of(submit("a1", 0, 10))).state())
+                .isEqualTo(new State("lb", 1, 2200, true, 0, 0, 0));
+        assertThat(RankEngine.run(State.of("kc", 1, 2900), List.of(submit("a1", 0, 10))).state())
+                .isEqualTo(new State("kc", 1, 3000, true, 0, 0, 0));
         assertThat(RankEngine.run(State.of("ct", null, 400), List.of(submit("a1", 0, 10))).state().lp()).isEqualTo(640); // no cap
     }
 
@@ -178,12 +180,14 @@ class RankEngineTest {
         Result result = RankEngine.run(new State("bk", 1, 1500, true, 0, 0, 0),
                 List.of(submit("a1", 0, 9), submit("a2", 1, 5), submit("a3", 2, 8)));
         assertThat(result.changes()).extracting(Change::lpAfter).containsExactly(1500, 1500, 0); // capped at a full division during the series
-        assertThat(result.changes()).extracting(Change::tier).containsExactly("bk", "bk", "kc");
-        assertThat(result.state()).isEqualTo(new State("kc", 4, 0, false, 0, 0, RankEngine.SHIELD_GAMES));
+        assertThat(result.changes()).extracting(Change::tier).containsExactly("bk", "bk", "lb");
+        assertThat(result.state()).isEqualTo(new State("lb", 4, 0, false, 0, 0, RankEngine.SHIELD_GAMES));
         assertThat(result.moves()).singleElement().satisfies(move -> {
             assertThat(move.kind()).isEqualTo("PROMOTED");
             assertThat(move.changeIndex()).isEqualTo(2);
         });
+        assertThat(RankEngine.run(new State("lb", 1, 100, true, 1, 0, 0), List.of(submit("a1", 0, 10))).state())
+                .extracting(State::tier, State::division, State::lp).containsExactly("kc", 4, 0);
         assertThat(RankEngine.run(new State("kc", 1, 100, true, 1, 0, 0), List.of(submit("a1", 0, 10))).state())
                 .extracting(State::tier, State::division, State::lp).containsExactly("ct", null, 0);
     }
@@ -225,10 +229,12 @@ class RankEngineTest {
     @Test
     void demotionGivesThreeQuartersOfADivisionAndGoFourIsTheFloor() {
         assertThat(RankEngine.divisionXp("go")).isEqualTo(200);
-        assertThat(RankEngine.divisionXp("kc")).isEqualTo(2200);
+        assertThat(RankEngine.LADDER).containsExactly("go", "sat", "dong", "bac", "vang", "bk", "lb", "kc", "ct");
+        assertThat(RankEngine.divisionXp("lb")).isEqualTo(2200);
+        assertThat(RankEngine.divisionXp("kc")).isEqualTo(3000);
         assertThat(RankEngine.run(State.of("bac", 2, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("bac", 3, 525));
         assertThat(RankEngine.run(State.of("bac", 4, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("dong", 1, 337));
-        assertThat(RankEngine.run(State.of("ct", null, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("kc", 1, 1650));
+        assertThat(RankEngine.run(State.of("ct", null, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("kc", 1, 2250));
         assertThat(RankEngine.run(State.of("go", 4, 10), List.of(Event.missed("a1", at(0)))).state()).isEqualTo(State.of("go", 4, 0));
         assertThat(RankEngine.run(State.of("go", 4, 0), List.of(Event.submit("a1", at(0), 0, true, false))).state().lp()).isZero();
     }
@@ -387,7 +393,7 @@ class RankEngineTest {
 
         // #272: the first self-study of a day is a series game: a win of 1-0 promotes, the day's second one is no game and XP stays capped.
         State inSeries = new State("bk", 1, 1500, true, 1, 0, 0);
-        assertThat(RankEngine.run(inSeries, List.of(Event.practice("p1", at(0), 10, 10, null, 1, true))).state().tier()).isEqualTo("kc");
+        assertThat(RankEngine.run(inSeries, List.of(Event.practice("p1", at(0), 10, 10, null, 1, true))).state().tier()).isEqualTo("lb");
         assertThat(RankEngine.run(inSeries, Set.of(), Map.of(day, 10), List.of(Event.practice("p1", at(0), 10, 10, null, 1, true))).state())
                 .isEqualTo(inSeries);
     }

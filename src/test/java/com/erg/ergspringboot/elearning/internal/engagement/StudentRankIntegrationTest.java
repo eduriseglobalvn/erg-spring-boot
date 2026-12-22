@@ -202,6 +202,28 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theXpPreviewFollowsV3ForAFirstHandInAndForARetry() {
+        assignment("v1", NOW.plusDays(10)); // no hand-in yet: topic XP 100 (module unknown), speed and on-time on top
+        assignment("v2", NOW.plusDays(10));
+        attempt("s-b", "v2", 6, NOW.minusHours(1)); // best 60%: a retry can still earn 100 * 0.4 + 100 at the first 100%
+        assignment("v3", NOW.plusDays(10));
+        attempt("s-b", "v3", 10, NOW.minusHours(1)); // already 100%: nothing left to earn
+        entityManager.flush();
+        var first = reader.assignmentXpPreview(TENANT, "usr-s-b", "v1");
+        var retry = reader.assignmentXpPreview(TENANT, "usr-s-b", "v2");
+        var done = reader.assignmentXpPreview(TENANT, "usr-s-b", "v3");
+        assertThat(first.counts()).isTrue();
+        assertThat(first.accuracyXp()).isEqualTo(200);
+        assertThat(first.maxXp()).isEqualTo(200 + first.speedXp() + first.deadlineXp());
+        assertThat(retry.counts()).isTrue();
+        assertThat(retry.maxXp()).isEqualTo(140);
+        assertThat(retry.speedXp()).isZero();
+        assertThat(done.counts()).isFalse();
+        assertThat(done.maxXp()).isZero();
+        assertThat(List.of(first.retryPct(), first.tierPct(), retry.retryPct(), retry.tierPct())).containsOnly(100);
+    }
+
+    @Test
     void aRedoAtTheSameScoreEarnsNothingUnderV3() {
         assignment("d1", NOW.plusDays(10));
         attempt("s-b", "d1", 10, NOW.minusDays(1)); // perfect first hand-in yesterday
@@ -319,6 +341,26 @@ class StudentRankIntegrationTest {
         assertThat(board).hasSize(11).allMatch(entry -> entry.rank() == 1);
         assertThat(board).filteredOn(RankBoardEntryResponse::challenger).hasSize(10);
         assertThat(board.getLast().studentId()).isEqualTo("s-c9"); // ties broken by student id: "s-c10" sorts before "s-c2"
+    }
+
+    @Test
+    void daiCaoThuHoldsTheSeats11To50AlsoOnTheClassBoard() {
+        Season season = Season.at(NOW.toInstant());
+        for (int i = 10; i < 61; i++) student("s-c" + i, "Cao " + i);
+        entityManager.flush();
+        for (int i = 10; i < 61; i++) { // s-c10 is seat 1, s-c60 seat 51
+            jdbc.update("insert into student_rank (tenant_id, student_id, season_key, tier_key, lp) values (?, ?, ?, 'ct', ?)",
+                    TENANT, "s-c" + i, season.key(), 1000 - i);
+        }
+        for (String scope : new String[] {null, "CLASS"}) {
+            List<RankBoardEntryResponse> board = reader.gradeRankBoard(TENANT, "usr-s-c60", 200, scope);
+            assertThat(board).filteredOn(RankBoardEntryResponse::grandmaster).hasSize(40)
+                    .first().extracting(RankBoardEntryResponse::studentId).isEqualTo("s-c20");
+            assertThat(board.getLast()).extracting(RankBoardEntryResponse::studentId, RankBoardEntryResponse::challenger,
+                    RankBoardEntryResponse::grandmaster).containsExactly("s-c60", false, false);
+        }
+        assertThat(reader.myRank(TENANT, "usr-s-c20").grandmaster()).isTrue();
+        assertThat(reader.myRank(TENANT, "usr-s-c19").grandmaster()).isFalse();
     }
 
     @Test

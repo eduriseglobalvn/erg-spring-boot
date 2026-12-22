@@ -14,7 +14,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** V246: chat tables are tenant protected and one DIRECT conversation exists per pair per tenant. */
+/** V247: chat tables are tenant protected and one DIRECT conversation exists per pair per tenant. */
 @Testcontainers(disabledWithoutDocker = true)
 class ChatMigrationIntegrationTest {
 
