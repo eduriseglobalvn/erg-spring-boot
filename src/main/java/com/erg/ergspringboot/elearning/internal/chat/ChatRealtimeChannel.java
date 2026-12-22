@@ -63,7 +63,8 @@ public class ChatRealtimeChannel implements RealtimeChannel {
         String tenantId = principal.tenantId();
         String userId = principal.userId();
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, userId, "elearning"))) {
-            // shortcut: support-permission revocation applies at next WebSocket handshake; open sockets keep receiving until reconnect, upgrade by re-checking per frame or kicking sessions on role change
+            // shortcut: support-permission revocation applies at next WebSocket handshake;
+            // open sockets keep receiving until reconnect, upgrade by re-checking per frame or kicking sessions on role change
             chat.requireReadable(new ChatActor(tenantId, userId,
                     permissions.isAllowedAny(caller.authentication(), SUPPORT_PERMISSION, "*")), conversationId);
         } catch (ResourceNotFoundException denied) {
