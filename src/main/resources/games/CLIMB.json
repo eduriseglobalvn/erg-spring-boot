@@ -7,5 +7,5 @@
     "ROPE": { "sizes": [2] },
     "TEAM": { "sizes": [4, 3, 5] }
   },
-  "options": { "map": ["snow", "desert", "forest", "ice", "storm", "cloud", "mushroom", "factory", "waterfall", "sea", "thunder", "clock", "web", "swamp", "pyramid", "castle", "volcano", "dark"] }
+  "options": { "map": ["snow", "desert", "forest", "ice", "storm", "cloud", "mushroom", "factory", "waterfall", "sea", "thunder", "clock", "web", "swamp", "pyramid", "castle", "volcano", "dark", "waterfall2", "sea2", "thunder2", "clock2"] }
 }
