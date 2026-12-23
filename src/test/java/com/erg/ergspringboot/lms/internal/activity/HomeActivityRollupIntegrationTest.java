@@ -6,6 +6,7 @@ import com.erg.ergspringboot.config.persistence.FlywayConfig;
 import com.erg.ergspringboot.lms.internal.activity.HomeActivityResponses.HomeActivityDay;
 import com.erg.ergspringboot.lms.internal.activity.HomeActivityResponses.HomeActivityResponse;
 import com.erg.ergspringboot.lms.internal.activity.HomeActivityRollup.Delta;
+import com.erg.ergspringboot.platform.events.ClusterJobLock;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import java.sql.DriverManager;
 import java.sql.Timestamp;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -68,7 +70,7 @@ class HomeActivityRollupIntegrationTest {
                 new MapSqlParameterSource(), Integer.class)).isEqualTo(2);
 
         // Hand-ins of today reach the rollups through the increments.
-        HomeActivityRollup rollup = new HomeActivityRollup(jdbc, null, null, null, true);
+        HomeActivityRollup rollup = new HomeActivityRollup(jdbc, (TransactionTemplate) null, null, (ClusterJobLock) null, true);
         attempt("new-1", TENANT, "asg-a-test", "stu-a2", "class-a", "graded", 90.0, TODAY, "08:15");
         attempt("new-2", TENANT, "asg-a-train", "stu-a2", "class-a", "submitted", 70.0, TODAY, "08:20");
         attempt("new-3", TENANT, "asg-c", "stu-c1", "class-c", "needs_review", null, TODAY, "08:30");

@@ -1,7 +1,8 @@
-package com.erg.ergspringboot.lms.internal.activity;
+package com.erg.ergspringboot.lms.internal.core;
 
 import com.erg.ergspringboot.common.response.ApiResponse;
 import com.erg.ergspringboot.lms.authorization.LmsAssignmentProgressRead;
+import com.erg.ergspringboot.lms.internal.activity.HomeActivityReader;
 import com.erg.ergspringboot.lms.internal.activity.HomeActivityResponses.HomeActivityResponse;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.platform.web.RequestCorrelation;
@@ -15,19 +16,19 @@ import org.springframework.web.bind.annotation.RestController;
  * tenant for the admin, the classes they teach for a teacher. Same permission as the {@code activity:home} topic.
  */
 @RestController
-public class HomeActivityController {
+public class LmsHomeActivityController {
 
     private final HomeActivityReader reader;
 
-    public HomeActivityController(HomeActivityReader reader) {
+    public LmsHomeActivityController(HomeActivityReader reader) {
         this.reader = reader;
     }
 
     @GetMapping("/api/v1/lms/home/activity")
     @LmsAssignmentProgressRead
-    public ApiResponse<HomeActivityResponse> activity(@RequestParam(required = false) Integer days,
-                                                      @RequestParam(required = false) String schoolId,
-                                                      HttpServletRequest request) {
+    public ApiResponse<HomeActivityResponse> homeActivity(@RequestParam(required = false) Integer days,
+                                                          @RequestParam(required = false) String schoolId,
+                                                          HttpServletRequest request) {
         return ApiResponse.success(200, "Home activity loaded",
                 reader.read(UserAccessContext.from(request), days, schoolId),
                 request.getRequestURI(), RequestCorrelation.current(request));
