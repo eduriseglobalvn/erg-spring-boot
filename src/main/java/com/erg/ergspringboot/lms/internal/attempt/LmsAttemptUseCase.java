@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.lms.internal.attempt;
 
+import com.erg.ergspringboot.lms.internal.activity.HomeActivityRollup;
 import com.erg.ergspringboot.lms.internal.core.LmsAttemptService;
 import com.erg.ergspringboot.lms.internal.core.LmsQuizService;
 import com.erg.ergspringboot.lms.internal.core.LmsStudentService;
@@ -59,6 +60,7 @@ public class LmsAttemptUseCase {
     private final AttemptCompletionEffects effects;
     private TransactionTemplate submitTx; // null in explicit wiring: submit then runs in the caller's transaction
     private AssignmentProgressRealtimeChannel live;
+    private HomeActivityRollup homeActivity;
 
     @Autowired
     public LmsAttemptUseCase(LmsAssignmentAccessPolicy policy, LmsQuizService quizzes, LmsAttemptService attempts,
@@ -97,6 +99,12 @@ public class LmsAttemptUseCase {
     @Autowired(required = false)
     void setLiveProgress(AssignmentProgressRealtimeChannel live) {
         this.live = live;
+    }
+
+    /** Optional: the home page activity rollup; hand-wired test fixtures leave it out. */
+    @Autowired(required = false)
+    void setHomeActivity(HomeActivityRollup homeActivity) {
+        this.homeActivity = homeActivity;
     }
 
     private void liveChanged(Attempt saved) {
@@ -289,6 +297,7 @@ public class LmsAttemptUseCase {
         Attempt saved = attempts.save(attempt);
         log.info("EXAM_ATTEMPT_SUBMIT studentId={} attemptId={} quizId={} assignmentId={} score={}/{} percent={}% passed={} late={}", saved.getStudentId(), saved.getId(), saved.getQuizId(), saved.getAssignmentId(), score.score(), score.max(), score.percent(), score.passed(), late);
         effects.submitted(saved, owned.assignment(), tenant, score, submitted, late, access.userId());
+        if (homeActivity != null) homeActivity.handedIn(saved);
         if (live != null && request != null) live.integrityReported(saved, request.clientEvents());
         liveChanged(saved);
         if (request != null) events.recordClientBatch(saved.getTenantId(), saved.getId(), saved.getQuizId(), saved.getPackageId(), request.clientEvents());
@@ -310,7 +319,9 @@ public class LmsAttemptUseCase {
         Map<String, AttemptAnswer> stored = new LinkedHashMap<>(); answers.forEach((qid, value) -> stored.put(qid, answer(qid, value, Map.of(), now)));
         boolean late = deadlines.effectiveDeadline(attempt, assignment) instanceof OffsetDateTime deadline && now.isAfter(deadline);
         Score score = finish(attempt, stored, tenant, now, late); Attempt saved = attempts.saveAndFlush(attempt);
-        effects.submitted(saved, assignment, tenant, score, now, late); return saved;
+        effects.submitted(saved, assignment, tenant, score, now, late);
+        if (homeActivity != null) homeActivity.handedIn(saved);
+        return saved;
     }
 
     /**
@@ -348,7 +359,10 @@ public class LmsAttemptUseCase {
         boolean latest = attempts.findLatestSubmitted(tenant, saved.getAssignmentId(), saved.getStudentId())
                 .map(newest -> newest.getId().equals(saved.getId())).orElse(true);
         if (latest) progress.project(saved, assignment, tenant);
-        if (LmsStatePolicy.gradedAttemptState().equals(saved.getStatus())) effects.graded(saved, tenant);
+        if (LmsStatePolicy.gradedAttemptState().equals(saved.getStatus())) {
+            effects.graded(saved, tenant);
+            if (homeActivity != null) homeActivity.graded(saved);
+        }
         effects.evictReads(tenant, saved, assignment);
         return AttemptResponses.of(saved);
     }
@@ -449,6 +463,7 @@ public class LmsAttemptUseCase {
         log.info("EXAM_ATTEMPT_AUTO_CLOSED attemptId={} studentId={} score={}", saved.getId(), saved.getStudentId(), score.score());
         events.record(null, saved.getTenantId(), saved.getId(), saved.getQuizId(), saved.getPackageId(), "attempt_auto_closed", null, null, Map.of("score", score.score(), "late", true), now);
         progress.project(saved, assignment, tenant);
+        if (homeActivity != null) homeActivity.handedIn(saved);
         liveChanged(saved);
         return saved;
     }

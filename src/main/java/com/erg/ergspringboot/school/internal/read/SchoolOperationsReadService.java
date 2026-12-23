@@ -9,6 +9,8 @@ import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import com.erg.ergspringboot.school.persistence.SchoolAcademicYear;
 import com.erg.ergspringboot.school.persistence.SchoolGrade;
 import com.erg.ergspringboot.school.persistence.SchoolOperationalProfile;
+import com.erg.ergspringboot.lms.persistence.ClassTeacher;
+import com.erg.ergspringboot.lms.persistence.ClassTeacherRepository;
 import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.curriculum.persistence.CurriculumClassSubjectAllocation;
@@ -18,6 +20,8 @@ import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
 import com.erg.ergspringboot.lms.persistence.projection.SchoolStudentStatsProjection;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import com.erg.ergspringboot.school.persistence.SchoolAcademicYearRepository;
 import com.erg.ergspringboot.school.persistence.SchoolGradeRepository;
@@ -50,17 +54,21 @@ public class SchoolOperationsReadService {
     private final StudentRepository studentRepository;
     private final CurriculumSubjectRepository subjectRepository;
     private final CurriculumClassSubjectAllocationRepository allocationRepository;
+    private final ClassTeacherRepository classTeacherRepository;
+    private final UserDirectoryPort users;
 
     public SchoolOperationsReadService(SchoolOperationsReadRepository readRepository, EducationUnitRepository unitRepository,
             SchoolOperationalProfileRepository profileRepository, SchoolAcademicYearRepository yearRepository,
             SchoolGradeRepository gradeRepository, ClassroomRepository classroomRepository, StudentRepository studentRepository,
             CurriculumSubjectRepository subjectRepository,
-            CurriculumClassSubjectAllocationRepository allocationRepository) {
+            CurriculumClassSubjectAllocationRepository allocationRepository,
+            ClassTeacherRepository classTeacherRepository, UserDirectoryPort users) {
         this.readRepository = readRepository; this.unitRepository = unitRepository; this.profileRepository = profileRepository;
         this.yearRepository = yearRepository; this.gradeRepository = gradeRepository;
         this.classroomRepository = classroomRepository; this.studentRepository = studentRepository;
         this.subjectRepository = subjectRepository;
         this.allocationRepository = allocationRepository;
+        this.classTeacherRepository = classTeacherRepository; this.users = users;
     }
 
     @Transactional(readOnly = true)
@@ -133,6 +141,7 @@ public class SchoolOperationsReadService {
                 ? studentRepository.countSchoolStudentsByClass(tenantId, schoolId).stream()
                         .collect(Collectors.toMap(row -> (String) row[0], row -> ((Number) row[1]).longValue()))
                 : Map.of();
+        Map<String, String> teachersByClass = teacherNamesByClass(tenantId, classrooms);
         Map<String, Long> studentsBySubject = new java.util.HashMap<>();
         subjectIdsByClass.forEach((classId, subjectIds) -> subjectIds.forEach(subjectId ->
                 studentsBySubject.merge(subjectId, studentsByClass.getOrDefault(classId, 0L), Long::sum)));
@@ -143,7 +152,7 @@ public class SchoolOperationsReadService {
                 new SchoolOperationsSummary(classCount, activeClasses, studentStats.total(), Math.toIntExact(gradeCount),
                         studentStats, value((Number) score[0]), score[1] == null ? null : ((Number) score[1]).doubleValue()),
                 years.stream().map(this::yearResponse).toList(), grades.stream().map(this::gradeResponse).toList(),
-                classrooms.stream().map(classroom -> classResponse(classroom, studentsByClass)).toList(),
+                classrooms.stream().map(classroom -> classResponse(classroom, studentsByClass, teachersByClass)).toList(),
                 List.of(),
                 subjects.stream().map(subject -> subjectResponse(subject, studentsBySubject)).toList(),
                 new SchoolOperationsPermissions(canCreate, canUpdate, canArchive, canManageClasses));
@@ -161,7 +170,7 @@ public class SchoolOperationsReadService {
         String safeStatus = lower(status);
         Map<String, List<String>> subjectIdsByClass = subjectIdsByClass(tenantId, schoolId);
         Page<Student> result = studentRepository.findSchoolStudents(tenantId, schoolId, like, safeGrade, safeClassName,
-                safeStatus, PageRequest.of(safePage, safeSize));
+                safeStatus, assignedClassIds(subjectIdsByClass), PageRequest.of(safePage, safeSize));
         Map<String, Classroom> classroomById = classroomRepository.findAllById(result.getContent().stream()
                         .map(Student::getAcademicClassId).filter(java.util.Objects::nonNull).distinct().toList()).stream()
                 .filter(classroom -> tenantId.equals(classroom.getTenantId()))
@@ -208,10 +217,39 @@ public class SchoolOperationsReadService {
                 grade.getSortOrder(), grade.getStatus(), grade.getSource());
     }
 
-    private SchoolClass classResponse(Classroom classroom, Map<String, Long> studentsByClass) {
+    /**
+     * Class id → names of its teachers in charge ("Giáo viên phụ trách", ClassTeacher), or of the homeroom teacher
+     * when the class has none. The same source as the teacher assignment screen, so both always agree; a class with
+     * no teacher has no entry.
+     */
+    private Map<String, String> teacherNamesByClass(String tenantId, List<Classroom> classrooms) {
+        if (classrooms.isEmpty()) return Map.of();
+        Map<String, List<String>> teacherIdsByClass = classTeacherRepository.findByTenantIdAndAcademicClassIdIn(
+                        tenantId, classrooms.stream().map(Classroom::getId).toList()).stream()
+                .collect(Collectors.groupingBy(ClassTeacher::getAcademicClassId,
+                        Collectors.mapping(ClassTeacher::getTeacherUserId, Collectors.toList())));
+        for (Classroom classroom : classrooms) {
+            String homeroom = classroom.getHomeroomTeacherId();
+            if (homeroom != null && !homeroom.isBlank()) teacherIdsByClass.putIfAbsent(classroom.getId(), List.of(homeroom));
+        }
+        java.util.Set<String> teacherIds = teacherIdsByClass.values().stream().flatMap(List::stream).collect(Collectors.toSet());
+        if (teacherIds.isEmpty()) return Map.of();
+        Map<String, String> names = users.findByTenantIdAndIds(tenantId, teacherIds).stream()
+                .collect(Collectors.toMap(UserAccountProjection::id, UserAccountProjection::displayName, (a, b) -> a));
+        Map<String, String> result = new java.util.HashMap<>();
+        teacherIdsByClass.forEach((classId, ids) -> {
+            String joined = ids.stream().map(names::get).filter(java.util.Objects::nonNull).distinct().sorted()
+                    .collect(Collectors.joining(", "));
+            if (!joined.isEmpty()) result.put(classId, joined);
+        });
+        return result;
+    }
+
+    private SchoolClass classResponse(Classroom classroom, Map<String, Long> studentsByClass,
+            Map<String, String> teachersByClass) {
         long count = studentsByClass.getOrDefault(classroom.getId(), 0L);
         return new SchoolClass(classroom.getId(), classroom.getName(), classroom.getGrade(),
-                classroom.getHomeroomTeacherId(), count, classroom.getStatus(),
+                teachersByClass.get(classroom.getId()), count, classroom.getStatus(),
                 classroom.getRecordVersion() == null ? null : classroom.getRecordVersion().toString());
     }
 

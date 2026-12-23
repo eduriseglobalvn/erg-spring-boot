@@ -702,6 +702,16 @@ class StudentRankIntegrationTest {
         assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(96);
     }
 
+    @Test
+    void aStudentWithSelfStudyOnlyHasAWallet() {
+        practiceQuiz();
+        student("s-self", "Tự học"); // no assignment at all, so no hand-in to look a due date up for
+        practice("s-self", 1, 6, NOW.minusHours(6));
+        entityManager.flush();
+
+        assertThat(wallets.myWallet(TENANT, "usr-s-self").coins()).isEqualTo(12);
+    }
+
     private List<Map<String, Object>> walletRows(String studentId) {
         return jdbc.queryForList("select id, kind, correct, coins_delta from student_wallet_ledger where tenant_id = ? and student_id = ? order by at",
                 TENANT, studentId);

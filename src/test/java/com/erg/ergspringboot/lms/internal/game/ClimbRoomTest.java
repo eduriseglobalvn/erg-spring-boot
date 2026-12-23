@@ -355,6 +355,26 @@ class ClimbRoomTest {
     }
 
     @Test
+    void theTownScoresTheMoneyAPlayerHasNowSoRentPaidCostsRank() {
+        room.gameType = "TOWN";
+        connect("s0", "s1");
+        start();
+        progress("s0", 600);
+        progress("s1", 500);
+        progress("s0", 450);
+        assertThat(room.players.get("s0").score).isEqualTo(450);
+        pass(600);
+        assertThat(wires.get("s0").last("leaderboard").path("me").path("rank").asInt()).isEqualTo(2);
+        // Still no faster than the game allows: 600 of the 700 at once are spent, and 0.6 s earned 24 more.
+        progress("s0", 5_000);
+        assertThat(room.players.get("s0").score).isEqualTo(574);
+
+        send("s0", "round.request", Map.of("kind", "BUY"));
+        assertThat(wires.get("s0").last("question").path("round").path("total").asInt()).isEqualTo(1);
+        assertThat(GameDefinition.of("TOWN").sizes("TEAM")).containsExactly(4, 3, 5);
+    }
+
+    @Test
     void unknownGamesAreNotLoaded() {
         assertThat(GameDefinition.of("CHESS")).isNull();
         assertThat(GameDefinition.of("../application")).isNull();

@@ -20,7 +20,8 @@ import java.util.Set;
  * through six stages, each with an LP bonus on positive SUBMIT deltas. The streak counts assignment hand-in days (STREAK rows). A
  * MISSED makes the hatched PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops
  * that much at the end of each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after
- * {@link #SLEEP_AFTER_DAYS} such days at 0 the PET sleeps until the next hand-in (owner 24/12/2026: it no longer leaves). Seeds come from on-time hand-ins and feed the PET,
+ * {@link #SLEEP_AFTER_DAYS} such days at 0 the PET sleeps until the next hand-in (owner 24/12/2026: it no longer leaves).
+ * Seeds come from on-time hand-ins and feed the PET,
  * without growth. Answers an egg cannot take pour on into the bought eggs, then into a small bank ({@link #fill}).
  */
 final class PetEngine {

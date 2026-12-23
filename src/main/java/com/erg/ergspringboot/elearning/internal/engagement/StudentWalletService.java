@@ -212,7 +212,8 @@ public class StudentWalletService {
         events.removeIf(e -> e == null || e.at().isBefore(from));
         events.sort(Comparator.comparing(Earned::at).thenComparing(Earned::kind));
         List<String> assignmentIds = events.stream().map(Earned::assignmentId).filter(Objects::nonNull).distinct().toList();
-        Set<String> withDue = assignmentIds.isEmpty() ? Set.of() : new HashSet<>(jdbc.queryForList(
+        // Not Set.of(): self-study events have no assignment, and Set.of().contains(null) throws.
+        Set<String> withDue = assignmentIds.isEmpty() ? new HashSet<>() : new HashSet<>(jdbc.queryForList(
                 "select id from lms_assignments where tenant_id = :t and due_at is not null and id in (:ids)",
                 new MapSqlParameterSource("t", tenantId).addValue("ids", assignmentIds), String.class));
 
