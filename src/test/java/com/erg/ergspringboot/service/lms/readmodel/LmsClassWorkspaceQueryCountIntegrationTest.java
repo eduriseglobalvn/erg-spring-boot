@@ -148,6 +148,59 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
                 .containsExactly("Nhóm HSG");
     }
 
+    @Test
+    void aQuestionSetTopicIsNotACurriculumColumnOfTheScoreSheet() {
+        String tenantId = "tenant-qt";
+        installTenantGuc(tenantId);
+        EducationUnit school = new EducationUnit();
+        school.setId("school-qt"); school.setTenantId(tenantId); school.setName("Trường QT"); school.setType("school");
+        entityManager.persist(school);
+        sql("insert into curriculum_subjects (id, tenant_id, code, name, status, sort_order, created_at, updated_at)"
+                + " values ('sub-qt', 'tenant-qt', 'QT', 'Tin', 'active', 1, now(), now())");
+        for (String level : new String[] {"lvl-kct", "lvl-bare"}) {
+            sql("insert into curriculum_levels (id, tenant_id, subject_id, code, name, status, sort_order, created_at, updated_at)"
+                    + " values ('" + level + "', 'tenant-qt', 'sub-qt', '" + level + "', '" + level + "', 'active', 1, now(), now())");
+            Classroom classroom = new Classroom();
+            classroom.setId("class-" + level); classroom.setTenantId(tenantId); classroom.setSchoolId("school-qt"); classroom.setName(level);
+            classroom.setGrade("8"); classroom.setAcademicYear("2026-2027"); classroom.setStatus("active");
+            entityManager.persist(classroom);
+            entityManager.flush();
+            sql("insert into curriculum_class_subject_allocations (id, tenant_id, school_id, academic_year, academic_class_id, subject_id, level_id)"
+                    + " values ('al-" + level + "', 'tenant-qt', 'school-qt', '2026-2027', 'class-" + level + "', 'sub-qt', '" + level + "')");
+        }
+        for (String[] topic : new String[][] {{"t-row", "lvl-kct", "Thuật toán"}, {"t-lesson", "lvl-kct", "Mạng máy tính"},
+                {"t-set", "lvl-kct", "GS6 - Part 1"}, {"t-bare", "lvl-bare", "GS6 - Part 2"}}) {
+            sql("insert into curriculum_topics (id, tenant_id, level_id, code, name, created_at, updated_at)"
+                    + " values ('" + topic[0] + "', 'tenant-qt', '" + topic[1] + "', '" + topic[0] + "', '" + topic[2] + "', now(), now())");
+        }
+        com.erg.ergspringboot.curriculum.persistence.CurriculumProgram program = new com.erg.ergspringboot.curriculum.persistence.CurriculumProgram();
+        program.setId("prog-qt"); program.setTenantId(tenantId); program.setSubjectId("sub-qt"); program.setLevelId("lvl-kct");
+        program.setAcademicYear("2026-2027"); program.setName("KCT"); program.setStatus("active");
+        entityManager.persist(program);
+        com.erg.ergspringboot.curriculum.persistence.CurriculumProgramRow row = new com.erg.ergspringboot.curriculum.persistence.CurriculumProgramRow();
+        row.setId("row-qt"); row.setTenantId(tenantId); row.setProgramId("prog-qt"); row.setTopic(" thuật toán "); row.setPeriod(1);
+        row.setTitle("Tiết 1"); row.setSortOrder(1); row.setStatus("active");
+        entityManager.persist(row);
+        sql("insert into content_items (id, tenant_id, content_type, title) values ('item-qt', 'tenant-qt', 'lesson', 'Bài 1')");
+        com.erg.ergspringboot.learningcontent.persistence.TopicContentItem lesson = new com.erg.ergspringboot.learningcontent.persistence.TopicContentItem();
+        lesson.setId("tci-qt"); lesson.setTenantId(tenantId); lesson.setTopicId("t-lesson"); lesson.setContentItemId("item-qt");
+        lesson.setContentRole("lesson"); lesson.setSortOrder(1); lesson.setStatus("active");
+        entityManager.persist(lesson);
+        entityManager.flush();
+
+        assertThat(boardTopics(tenantId, "class-lvl-kct")).containsExactlyInAnyOrder("t-row", "t-lesson");
+        assertThat(boardTopics(tenantId, "class-lvl-bare")).containsExactly("t-bare");
+    }
+
+    private java.util.List<String> boardTopics(String tenantId, String classId) {
+        return scores.findClassTopics(tenantId, classId, org.springframework.data.domain.PageRequest.of(0, 50)).stream()
+                .map(com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardTopicProjection::id).toList();
+    }
+
+    private void sql(String statement) {
+        entityManager.createNativeQuery(statement).executeUpdate();
+    }
+
     @Autowired
     private com.erg.ergspringboot.lms.persistence.AttemptRepository attempts;
 
