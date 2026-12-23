@@ -178,6 +178,15 @@ class InboxRealtimeChannelTest {
     }
 
     @Test
+    void snapshotTellsWhenAnOfflineContactWasLastSeen() {
+        Tab b = new Tab("b");
+        b.subscription.onClose();
+        List<String> seen = new ArrayList<>();
+        new Tab("a").data("snapshot").getFirst().path("lastSeen").forEach(n -> seen.add(n.path("userId").asString("")));
+        assertThat(seen).containsExactly("b");
+    }
+
+    @Test
     void hiddenUserNeverAppearsOnline() {
         hidden.add("a");
         Tab early = new Tab("b");

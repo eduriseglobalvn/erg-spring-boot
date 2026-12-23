@@ -8,7 +8,7 @@ extend type ElearningQuery {
   chatReport(tenantId: String, reportId: ID!): ChatReportDetail!
   "Support staff only: device information of a ticket, a JSON object as text"
   chatSupportContext(tenantId: String, conversationId: ID!): String
-  "Support staff only: who a ticket may be assigned to"
+  "The tenant IT staff: the IT contact group of every chat user, and who a ticket may be assigned to"
   chatSupportStaff(tenantId: String): [ChatSupportStaff!]!
   chatMyPresenceHidden(tenantId: String): Boolean!
 }

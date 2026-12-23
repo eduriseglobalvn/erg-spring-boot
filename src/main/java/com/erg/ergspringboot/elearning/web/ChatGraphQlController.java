@@ -75,8 +75,9 @@ public class ChatGraphQlController {
         return chat.supportContext(actor(tenantId), conversationId);
     }
 
+    /** Open to every chat user: the «IT» group of the contact rail. */
     @SchemaMapping(typeName = "ElearningQuery", field = "chatSupportStaff")
-    @ElearningSupportQueueManage
+    @ElearningChatAccess
     public List<SupportStaffView> chatSupportStaff(@Argument String tenantId) {
         return chat.supportStaff(actor(tenantId));
     }

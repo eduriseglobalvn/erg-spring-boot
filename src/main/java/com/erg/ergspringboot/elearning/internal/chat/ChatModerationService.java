@@ -140,10 +140,12 @@ public class ChatModerationService {
         return found.getFirst();
     }
 
-    /** Who a ticket may be assigned to, by name. */
+    /**
+     * The tenant IT staff by name: who a ticket may be assigned to, and the «IT» group every chat user sees
+     * beside their contacts. Names only, like the teachers a student already sees.
+     */
     @Transactional(readOnly = true)
     public List<SupportStaffView> supportStaff(ChatActor staff) {
-        requireStaff(staff);
         Set<String> ids = supportStaffIds(users, staff.tenantId());
         if (ids.isEmpty()) return List.of();
         return namedJdbc.query("select id, coalesce(full_name, '') from users"
