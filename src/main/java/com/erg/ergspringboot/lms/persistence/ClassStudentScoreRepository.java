@@ -90,6 +90,8 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
     /**
      * Every topic of the curriculum levels the class studies, before any attempt: the levels allocated to the class
      * ("Thêm môn vào trường") and the levels of the quizzes assigned to it, in curriculum order; archived topics left out.
+     * A topic made only to hold a question set (no KCT row of that name, no lesson) is left out too, unless its level has no
+     * taught topic at all; the board still shows it by name once a student hands in one of its quizzes.
      */
     @Query("""
             select new com.erg.ergspringboot.lms.persistence.projection.ClassScoreBoardTopicProjection(topic.id, topic.code, topic.name)
@@ -106,6 +108,22 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
                       where assignment.tenantId = :tenantId and (assignment.academicClassId = :academicClassId
                           or assignment.id in (select recipient.assignmentId from AssignmentRecipient recipient
                               where recipient.tenantId = :tenantId and recipient.classId = :academicClassId))))
+              and (exists (select 1 from CurriculumProgramRow row
+                        join CurriculumProgram program on program.tenantId = row.tenantId and program.id = row.programId
+                        where row.tenantId = topic.tenantId and program.levelId = topic.levelId
+                          and lower(trim(row.topic)) = lower(trim(topic.name)))
+                   or exists (select 1 from TopicContentItem content
+                        where content.tenantId = topic.tenantId and content.topicId = topic.id
+                          and lower(content.status) <> 'archived')
+                   or not exists (select 1 from CurriculumTopic taught
+                        where taught.tenantId = topic.tenantId and taught.levelId = topic.levelId
+                          and lower(taught.status) <> 'archived' and (exists (select 1 from CurriculumProgramRow row
+                        join CurriculumProgram program on program.tenantId = row.tenantId and program.id = row.programId
+                        where row.tenantId = taught.tenantId and program.levelId = taught.levelId
+                          and lower(trim(row.topic)) = lower(trim(taught.name)))
+                   or exists (select 1 from TopicContentItem content
+                        where content.tenantId = taught.tenantId and content.topicId = taught.id
+                          and lower(content.status) <> 'archived'))))
             order by topicLevel.sortOrder, topicLevel.id, topic.sortOrder, topic.code
             """)
     List<ClassScoreBoardTopicProjection> findClassTopics(String tenantId, String academicClassId, Pageable pageable);
