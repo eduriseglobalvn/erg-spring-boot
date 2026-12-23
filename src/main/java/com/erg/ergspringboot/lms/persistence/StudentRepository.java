@@ -282,7 +282,10 @@ public interface StudentRepository extends JpaRepository<Student, String> {
     String GIVEN_NAME_ORDER = "collate(function('regexp_replace', trim(student.fullName), '^.*\\s', '') as vi_base) asc,"
             + " collate(student.fullName as vi_base) asc";
 
-    /** Shared filter of the school student list; status is the UI group: studying, at-risk, pending (approval) or inactive. */
+    /**
+     * Shared filter of the school student list; status is the UI group: studying, at-risk, pending (approval), inactive,
+     * or unplaced (no class, or a class with no subject: the students the "Đã xếp môn" count leaves out).
+     */
     String SCHOOL_STUDENT_FILTER = """
             from Student student
             left join Classroom classroom on classroom.id = student.academicClassId and classroom.tenantId = student.tenantId
@@ -299,16 +302,19 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                    or (:status = 'at-risk' and upper(student.status) = 'AT_RISK')
                    or (:status = 'studying' and upper(student.status) in ('ACTIVE', 'ENROLLED'))
                    or (:status = 'pending' and upper(student.status) = 'PENDING_APPROVAL')
+                   or (:status = 'unplaced' and (student.academicClassId is null
+                        or student.academicClassId not in :assignedClassIds))
                    or (:status = 'inactive' and (student.status is null
                         or upper(student.status) not in ('AT_RISK', 'ACTIVE', 'ENROLLED', 'PENDING_APPROVAL'))))
             """;
 
     @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by " + GIVEN_NAME_ORDER + ", student.id asc",
             countQuery = "select count(student.id) " + SCHOOL_STUDENT_FILTER)
-    Page<Student> findSchoolStudents(String tenantId, String schoolId, String search, String grade,
-            String className, String status, Pageable pageable);
-
     /** assignedClassIds: classes with at least one subject; never empty (pass a placeholder id). */
+    Page<Student> findSchoolStudents(String tenantId, String schoolId, String search, String grade,
+            String className, String status, Collection<String> assignedClassIds, Pageable pageable);
+
+    /** assignedClassIds: as in {@link #findSchoolStudents}. */
     @Query("""
             select new com.erg.ergspringboot.lms.persistence.projection.SchoolStudentStatsProjection(
                 count(student.id),

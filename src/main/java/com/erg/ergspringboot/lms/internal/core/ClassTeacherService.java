@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -109,6 +110,7 @@ public class ClassTeacherService {
 
     /** Replaces the classes of this school the teacher is in charge of; the teacher's classes in other schools stay. */
     @Transactional
+    @CacheEvict(cacheNames = "lcmsSchoolOperations", allEntries = true) // its class list names the teachers in charge
     public List<String> replace(String schoolId, String teacherUserId, List<String> classIds, UserAccessContext access) {
         guard.assertSchool(access, schoolId);
         guard.school(access, schoolId);
