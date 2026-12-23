@@ -28,7 +28,7 @@ IMAGE=erg-spring:$SHA-jvm
 C="docker compose -p $P --env-file $ENV_FILE -f $DOCKER_DIR/compose.yml -f $DOCKER_DIR/compose.native.yml"
 RECREATE=
 if [ "$P" = erg ]; then C="$C -f $DOCKER_DIR/compose.monitor.yml"; RECREATE="alertmanager prometheus grafana node-exporter"; fi
-STEP=start SWITCHED=0
+STEP=start SWITCHED=0 CHANGES=
 NEXT=$P-backend-next
 log() { STEP=$*; echo "=== [$(date -u +%H:%M:%S)] $*"; }
 wait_healthy() {
@@ -83,7 +83,7 @@ on_error() {
   if [ "$(docker inspect -f '{{.State.Health.Status}}' $P-backend-1 2>/dev/null)" = healthy ]; then
     docker rm -f $NEXT >/dev/null 2>&1 || true
   fi
-  notify "❌ Deploy ${SHA:0:7} lỗi ở bước \"$STEP\" (dòng $1) sau $((SECONDS / 60)) phút. $state"
+  notify "❌ Deploy ${SHA:0:7} lỗi ở bước \"$STEP\" (dòng $1) sau $((SECONDS / 60)) phút. $state$CHANGES"
 }
 trap 'on_error $LINENO' ERR
 
@@ -113,10 +113,12 @@ if ! check_secrets; then
   echo "Deploy stopped before touching anything." >&2; exit 1
 fi
 
-notify "🚀 Bắt đầu deploy ${SHA:0:7}."
-
 log "unpack $SHA"
 rm -rf "$ROOT/src" && mkdir -p "$ROOT/src" && tar xf - -C "$ROOT/src"
+# The pull requests in this deploy, listed by .github/workflows/deploy.yml (absent when deployed by hand). Not part of the image.
+[ ! -s "$ROOT/src/.deploy-changes" ] || CHANGES=$'\n'$(cat "$ROOT/src/.deploy-changes")
+rm -f "$ROOT/src/.deploy-changes"
+notify "🚀 Bắt đầu deploy ${SHA:0:7}:$CHANGES"
 # Deploy files come from the commit; secrets (.env.production) stay on the server.
 tar cf - -C "$ROOT/src/ops/docker" --exclude='.env.production' --exclude='.env.staging' --exclude='.env.dev' . | tar xf - -C "$DOCKER_DIR"
 # The copy above never deletes, and Grafana keeps showing every dashboard file it still finds: drop the ones the commit removed.
@@ -260,4 +262,4 @@ KEEP=$(docker ps -a --format '{{.Image}}'; grep -hE '^ERG_(APP|ROLLBACK)_IMAGE='
 log "deployed $SHA (previous image: ${PREVIOUS:-none}, backup: $DUMP, rolled: $ROLL)"
 HOW="Không rớt request lúc đổi bản."
 [ "$ROLL" = 1 ] || HOW="Backend đã ngắt khoảng 1 phút lúc đổi bản."
-notify "✅ Deploy ${SHA:0:7} xong sau $((SECONDS / 60)) phút, backend và nginx đã healthy. $HOW Bản trước: ${PREVIOUS:-không có} (quay lại bằng /rollback)."
+notify "✅ Deploy ${SHA:0:7} xong sau $((SECONDS / 60)) phút, backend và nginx đã healthy. $HOW Bản trước: ${PREVIOUS:-không có} (quay lại bằng /rollback).$CHANGES"

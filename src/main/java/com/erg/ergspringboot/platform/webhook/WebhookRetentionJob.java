@@ -4,9 +4,12 @@ import com.erg.ergspringboot.platform.events.ClusterJobLock;
 import java.time.Duration;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Retention for bot webhook ingress (C13): expired replay receipts and inbox rows older than
@@ -19,16 +22,21 @@ public class WebhookRetentionJob {
     private static final int MAX_BATCHES_PER_RUN = 1000;
 
     private final JdbcTemplate jdbc;
+    private final TransactionTemplate writes;
     private final WebhookProperties properties;
     private final ClusterJobLock jobLock;
 
     @Autowired
-    public WebhookRetentionJob(JdbcTemplate jdbc, WebhookProperties properties, ObjectProvider<ClusterJobLock> jobLock) {
-        this(jdbc, properties, jobLock.getIfAvailable());
+    public WebhookRetentionJob(JdbcTemplate jdbc,
+            @Qualifier("postgresTransactionManager") PlatformTransactionManager transactions,
+            WebhookProperties properties, ObjectProvider<ClusterJobLock> jobLock) {
+        this(jdbc, transactions, properties, jobLock.getIfAvailable());
     }
 
-    WebhookRetentionJob(JdbcTemplate jdbc, WebhookProperties properties, ClusterJobLock jobLock) {
+    WebhookRetentionJob(JdbcTemplate jdbc, PlatformTransactionManager transactions, WebhookProperties properties,
+            ClusterJobLock jobLock) {
         this.jdbc = jdbc;
+        this.writes = new TransactionTemplate(transactions);
         this.properties = properties;
         this.jobLock = jobLock;
     }
@@ -68,7 +76,8 @@ public class WebhookRetentionJob {
             Object[] args = new Object[leadingArgs.length + 1];
             System.arraycopy(leadingArgs, 0, args, 0, leadingArgs.length);
             args[leadingArgs.length] = batch;
-            int deleted = jdbc.update(sql, args);
+            // The pool runs with auto-commit off: each batch commits on its own.
+            int deleted = writes.execute(status -> jdbc.update(sql, args));
             total += deleted;
             if (deleted < batch) break;
         }
