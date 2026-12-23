@@ -2935,6 +2935,32 @@
         },
         "type": "object"
       },
+      "ApiResponseHomeActivityResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HomeActivityResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseImportedAttemptResponse": {
         "properties": {
           "data": {
@@ -13236,6 +13262,92 @@
           },
           "name": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HomeActivityDay": {
+        "properties": {
+          "activeStudents": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "date": {
+            "type": "string"
+          },
+          "practice": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "scoreSum": {
+            "format": "double",
+            "type": "number"
+          },
+          "scoredCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "test": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "HomeActivityHour": {
+        "properties": {
+          "average": {
+            "format": "double",
+            "type": "number"
+          },
+          "hour": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "today": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "HomeActivityResponse": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/HomeActivityDay"
+            },
+            "type": "array"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/HomeActivityHour"
+            },
+            "type": "array"
+          },
+          "schools": {
+            "items": {
+              "$ref": "#/components/schemas/HomeActivitySchool"
+            },
+            "type": "array"
+          },
+          "today": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HomeActivitySchool": {
+        "properties": {
+          "schoolId": {
+            "type": "string"
+          },
+          "submissions": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -31385,6 +31497,45 @@
         },
         "tags": [
           "lms-game-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/home/activity": {
+      "get": {
+        "operationId": "homeActivity",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schoolId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHomeActivityResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-home-activity-controller"
         ]
       }
     },
