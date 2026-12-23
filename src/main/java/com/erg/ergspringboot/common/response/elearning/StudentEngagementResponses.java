@@ -105,7 +105,8 @@ public final class StudentEngagementResponses {
     ) {
     }
 
-    public record StudentDiscussionModerationClassResponse(String id, String name) {
+    /** schoolName: tells same-named classes of different schools apart in the admin picker; null for the teacher list. */
+    public record StudentDiscussionModerationClassResponse(String id, String name, String schoolName) {
     }
 
     public record StudentDiscussionModerationResponse(String targetType, String targetId, boolean hidden, boolean deleted) {
@@ -138,8 +139,9 @@ public final class StudentEngagementResponses {
                                                 boolean challenger, boolean grandmaster) {
     }
 
-    /** grade: the class's khối (null when unset), for the teacher's grade filter (BUG-099). */
-    public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled, String grade, String academicYear) {
+    /** grade: the class's khối (null when unset), for the teacher's grade filter (BUG-099). schoolName: null on the student board. */
+    public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled, String grade, String academicYear,
+                                           String schoolName) {
     }
 
     /** Dates are ISO yyyy-MM-dd strings (the schema has no Date scalar). */
