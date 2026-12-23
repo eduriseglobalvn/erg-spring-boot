@@ -126,6 +126,20 @@ class PetEngineTest {
     }
 
     @Test
+    void answersPourThroughTheEggsInOrderAndTheRestIsBankedUpToTheCap() {
+        // The first egg 28/30 takes 2, the second 0/45 takes 45, 13 are banked; no egg is left to incubate.
+        PetEngine.Fill fill = PetEngine.fill(List.of(28, 0), List.of(30, 45), 60);
+        assertThat(fill.warmth()).containsExactly(30, 45);
+        assertThat(fill.incubating()).isEqualTo(-1);
+        assertThat(fill.bank()).isEqualTo(13);
+        PetEngine.Fill part = PetEngine.fill(List.of(30, 10), List.of(30, 45), 5);
+        assertThat(part.warmth()).containsExactly(30, 15);
+        assertThat(part.incubating()).isEqualTo(1);
+        assertThat(part.bank()).isZero();
+        assertThat(PetEngine.fill(List.of(), List.of(), 250).bank()).isEqualTo(PetEngine.BANK_MAX);
+    }
+
+    @Test
     void aRarerEggNeedsMoreAnswers() {
         assertThat(java.util.Arrays.asList(null, "C", "B", "A", "S")).extracting(PetEngine::need).containsExactly(30, 30, 45, 60, 100);
         State rare = new State(0, PetEngine.need("B"), null, 0, 0, false, 100, 0, null);
