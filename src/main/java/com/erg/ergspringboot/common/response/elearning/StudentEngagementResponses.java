@@ -105,7 +105,8 @@ public final class StudentEngagementResponses {
     ) {
     }
 
-    public record StudentDiscussionModerationClassResponse(String id, String name) {
+    /** schoolName: tells same-named classes of different schools apart in the admin picker; null for the teacher list. */
+    public record StudentDiscussionModerationClassResponse(String id, String name, String schoolName) {
     }
 
     public record StudentDiscussionModerationResponse(String targetType, String targetId, boolean hidden, boolean deleted) {
@@ -138,8 +139,9 @@ public final class StudentEngagementResponses {
                                                 boolean challenger, boolean grandmaster) {
     }
 
-    /** grade: the class's khối (null when unset), for the teacher's grade filter (BUG-099). */
-    public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled, String grade, String academicYear) {
+    /** grade: the class's khối (null when unset), for the teacher's grade filter (BUG-099). schoolName: null on the student board. */
+    public record LeaderboardClassResponse(String id, String name, boolean leaderboardEnabled, String grade, String academicYear,
+                                           String schoolName) {
     }
 
     /** Dates are ISO yyyy-MM-dd strings (the schema has no Date scalar). */
@@ -279,7 +281,8 @@ public final class StudentEngagementResponses {
                                      PetHatchStatsResponse hatchStats, List<PetEventResponse> recent, int streak, List<String> streakDays,
                                      int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick, boolean paused,
                                      String eggElement, String eggRarity, List<PetEggResponse> eggs, RestingPetResponse restingPet,
-                                     String weeklyEggElement, int weeklyEggDaysLeft, int answerBank) {
+                                     String weeklyEggElement, int weeklyEggDaysLeft, int answerBank,
+                                     List<String> collected) {
     }
 
     /** warmth: correct answers so far, of need; at need it can be opened. */

@@ -404,7 +404,7 @@ class StudentRankIntegrationTest {
         assertThat(egg.recent()).hasSize(5);
         assertThat(egg.streakDays()).hasSize(1);
 
-        // An's PET hatched long ago. b8 (10/10, on time, early): +200 ACCURACY (V3: topic 100 + 100 at the first 100%) +20 ON_TIME and 3% of 220 at stage 1.
+        // An's PET hatched long ago. b8 (10/10, on time, early): +200 ACCURACY (V3: topic 100 + 100 at the first 100%) +20 ON_TIME and 5% of 220 at stage 2 (58 EXP by then).
         assignment("b8", NOW.plusDays(2));
         attempt("s-a", "b8", 10, NOW.minusHours(6));
         entityManager.flush();
@@ -412,11 +412,11 @@ class StudentRankIntegrationTest {
                 NOW.minusDays(30), NOW.minusDays(30));
         ranks.recompute(TENANT, "s-a", NOW.toInstant());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
-                String.class, TENANT)).isEqualTo("ACCURACY:200,ON_TIME:20,PET_BONUS:7");
+                String.class, TENANT)).isEqualTo("ACCURACY:200,ON_TIME:20,PET_BONUS:11");
         // EXP is the first hand-in's score x 2: p1 20, p2 20, p3 18, b8 20 and x4 16; then m5 MISSED makes it sad and -20% full.
         StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
         assertThat(pet).extracting(StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct, StudentPetResponse::seeds,
-                StudentPetResponse::fullness).containsExactly(1, true, 0, 12, 80);
+                StudentPetResponse::fullness).containsExactly(2, true, 0, 12, 80); // 94 EXP: stage 2 from 50
         assertThat(pet.growth()).isEqualTo(94);
 
         // BUG-097: the first pick is one of the four starters.
@@ -443,7 +443,7 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void boughtEggsFillTheSlotsHatchIntoARestingPetAndReplaceOneThatLeft() {
+    void boughtEggsFillTheSlotsHatchIntoARestingPetAndAStarvedPetSleepsUntilAHandIn() {
         pets.myPet(TENANT, "usr-s-b"); // an unhatched first egg takes one of the three slots
         wallets.myWallet(TENANT, "usr-s-b");
         jdbc.update("update student_wallet set coins = 700, gems = 3 where tenant_id = ? and student_id = 's-b'", TENANT);
@@ -481,22 +481,28 @@ class StudentRankIntegrationTest {
         assertThat(swapped).extracting(StudentPetResponse::name, StudentPetResponse::growth).containsExactly("Bơ", 0);
         assertThat(swapped.restingPet()).extracting("species", "name", "growth").containsExactly("sutu", "Na", opened.growth());
 
-        // Three hungry days: Bơ leaves and the resting Na comes back; then Na leaves and the full weekly egg hatches in its place.
-        leave("s-b", 1);
-        StudentPetResponse back = pets.myPet(TENANT, "usr-s-b");
-        assertThat(back).extracting(StudentPetResponse::name, StudentPetResponse::restingPet).containsExactly("Na", null);
-        assertThat(back.leftPet().name()).isEqualTo("Bơ");
-        leave("s-b", 2);
-        StudentPetResponse next = pets.myPet(TENANT, "usr-s-b");
-        assertThat(next).extracting(StudentPetResponse::hatched, StudentPetResponse::species, StudentPetResponse::eggRarity,
-                StudentPetResponse::firstPick).containsExactly(true, null, "B", false);
-        assertThat(next.eggs()).isEmpty();
-        assertThat(PetEngine.TIERS.get("B")).contains(pets.choose(TENANT, "usr-s-b", null, null).species());
-        // Nothing left to take its place: a free random egg from zero.
-        leave("s-b", 3);
-        StudentPetResponse free = pets.myPet(TENANT, "usr-s-b");
-        assertThat(free).extracting(StudentPetResponse::hatched, StudentPetResponse::warmth, StudentPetResponse::firstPick).containsExactly(false, 0, false);
-        assertThat(free.hatchWarmth()).isEqualTo(PetEngine.need(free.eggRarity()));
+        // Three hungry days at 0%: Bơ sleeps and keeps its place (owner 24/12/2026: a PET no longer leaves).
+        jdbc.update("update student_pet set hungry_days = 3, fullness = 0, hunger_day = current_date - 5, streak_day = ? "
+                + "where tenant_id = ? and student_id = 's-b'", NOW.toLocalDate().minusDays(10), TENANT);
+        StudentPetResponse asleep = pets.myPet(TENANT, "usr-s-b");
+        assertThat(asleep).extracting(StudentPetResponse::name, StudentPetResponse::leftPet).containsExactly("Bơ", null);
+        assertThat(asleep.hungryDays()).isGreaterThanOrEqualTo(PetEngine.SLEEP_AFTER_DAYS);
+        assertThat(asleep.restingPet().name()).isEqualTo("Na");
+        // The next hand-in wakes it; ten days after the last one, it also brings the comeback egg into a free slot.
+        assignment("w10", NOW.plusDays(2));
+        attempt("s-b", "w10", 8, NOW.minusMinutes(5));
+        entityManager.flush();
+        StudentPetResponse awake = pets.myPet(TENANT, "usr-s-b");
+        assertThat(awake).extracting(StudentPetResponse::name, StudentPetResponse::hungryDays, StudentPetResponse::fullness)
+                .containsExactly("Bơ", 0, PetEngine.WAKE_FULLNESS);
+        assertThat(awake.eggs()).hasSize(2);
+        assertThat(awake.recent()).extracting("kind").contains("GIFT");
+        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).hasSize(2); // once
+
+        // The collection keeps a hatched species after its PET is released.
+        assertThat(awake.collected()).containsExactly(awake.species());
+        assertThat(pets.release(TENANT, "usr-s-b")).extracting(StudentPetResponse::restingPet, StudentPetResponse::collected)
+                .containsExactly(null, awake.collected());
         assertThatThrownBy(() -> pets.release(TENANT, "usr-s-b")).hasMessageContaining("no resting");
     }
 
@@ -535,11 +541,6 @@ class StudentRankIntegrationTest {
     }
 
     /** The companion's third hungry day is already behind it: the next read settles the leaving. */
-    private void leave(String studentId, int hatchedDaysAgo) {
-        jdbc.update("update student_pet set hungry_days = 3, hunger_day = current_date - 5, hatched_at = ? where tenant_id = ? and student_id = ?",
-                NOW.minusDays(hatchedDaysAgo), TENANT, studentId);
-    }
-
     private List<String> kinds(String studentId, String assignmentId) {
         return jdbc.queryForList("select kind from student_rank_lp_change where tenant_id = ? and student_id = ? and assignment_id = ?",
                 String.class, TENANT, studentId, assignmentId);
@@ -699,6 +700,16 @@ class StudentRankIntegrationTest {
         assertThat(wallet.coins()).isEqualTo(33 + 63);
         assertThat(wallet.recent()).filteredOn(row -> row.kind().equals("PRACTICE")).allMatch(row -> "Tự ôn".equals(row.assignmentTitle()));
         assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(96);
+    }
+
+    @Test
+    void aStudentWithSelfStudyOnlyHasAWallet() {
+        practiceQuiz();
+        student("s-self", "Tự học"); // no assignment at all, so no hand-in to look a due date up for
+        practice("s-self", 1, 6, NOW.minusHours(6));
+        entityManager.flush();
+
+        assertThat(wallets.myWallet(TENANT, "usr-s-self").coins()).isEqualTo(12);
     }
 
     private List<Map<String, Object>> walletRows(String studentId) {

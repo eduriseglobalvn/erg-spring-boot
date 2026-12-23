@@ -26,7 +26,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -148,7 +147,15 @@ public class StudentPetService {
         open.removeIf(paused);
         due.removeIf(paused);
 
-        Result result = PetEngine.run(start, events, due);
+        // Self-study EXP already given on the days of the new events, for the daily cap.
+        java.util.Map<LocalDate, Integer> practised = new java.util.HashMap<>();
+        events.stream().map(e -> PetEngine.day(e.at())).min(LocalDate::compareTo).ifPresent(first -> jdbc.query("""
+                select cast(timezone(:zone, at) as date) as day, sum(growth_delta) as exp from student_pet_ledger
+                where tenant_id = :t and student_id = :s and kind = 'PRACTICE' and growth_delta > 0
+                  and at >= cast(:from as timestamp) at time zone :zone group by 1
+                """, new MapSqlParameterSource(key.getValues()).addValue("zone", LeaderboardXp.ZONE.getId()).addValue("from", first),
+                rs -> { practised.put(rs.getObject("day", LocalDate.class), rs.getInt("exp")); }));
+        Result result = PetEngine.run(start, events, due, practised);
         State state = result.state();
         Hunger hunger = new Hunger(state.fullness(), stored.hungryDays());
         LocalDate settled = null;
@@ -167,15 +174,18 @@ public class StudentPetService {
         int spare = events.stream().mapToInt(Event::correct).sum() - result.rows().stream().mapToInt(Row::warmthDelta).sum();
         if (spare > 0) pour(key, spare);
         List<SqlParameterSource> ledger = new ArrayList<>(result.rows().stream().map(row -> ledgerRow(key, row)).toList());
-        boolean leaves = state.hatched() && hunger.hungryDays() >= PetEngine.LEAVE_AFTER_DAYS;
-        Instant now = clock.instant();
-        if (leaves) {
-            // Ledger stays final: the leaving is a row that takes the warmth and growth back to a new egg.
+        // Owner 24/12/2026: a starved PET no longer leaves; it sleeps at 0 and the next hand-in wakes it.
+        boolean handedIn = events.stream().anyMatch(e -> "SUBMIT".equals(e.kind()));
+        if (state.hatched() && handedIn && hunger.hungryDays() >= PetEngine.SLEEP_AFTER_DAYS) {
+            hunger = new Hunger(Math.max(hunger.fullness(), PetEngine.WAKE_FULLNESS), 0);
+        }
+        Instant back = PetEngine.comeback(start.streakDay(), events);
+        if (back != null && gift(key, season)) {
             ledger.add(new MapSqlParameterSource(key.getValues())
-                    .addValue("id", StudentRankService.id(tenantId, studentId, "pet", "left", state.hatchedAt().toString()))
-                    .addValue("assignment", null).addValue("kind", "LEFT").addValue("score", null).addValue("late", false)
-                    .addValue("early", false).addValue("warmth", -state.warmth()).addValue("growth", -state.growth()).addValue("seeds", 0)
-                    .addValue("bonus", 0).addValue("at", offset(now)).addValue("streak", null));
+                    .addValue("id", StudentRankService.id(tenantId, studentId, "pet", "gift", back.toString()))
+                    .addValue("assignment", null).addValue("kind", "GIFT").addValue("score", null).addValue("late", false)
+                    .addValue("early", false).addValue("warmth", 0).addValue("growth", 0).addValue("seeds", 0)
+                    .addValue("bonus", 0).addValue("at", offset(back)).addValue("streak", null));
         }
         jdbc.batchUpdate("""
                 insert into student_pet_ledger (id, tenant_id, student_id, assignment_id, kind, score10, late, early, warmth_delta,
@@ -186,23 +196,32 @@ public class StudentPetService {
         jdbc.update("""
                 update student_pet set warmth = :warmth, hatched_at = cast(:hatchedAt as timestamptz), growth = :growth, seeds = :seeds,
                     sad = :sad, fullness = :fullness, streak = :streak, streak_day = cast(:streakDay as date),
-                    hunger_day = cast(:hungerDay as date), hungry_days = :hungryDays,
-                    species = case when :leaves then null else species end, name = case when :leaves then null else name end,
-                    left_species = case when :leaves then species else left_species end,
-                    left_name = case when :leaves then name else left_name end,
-                    left_stage = case when :leaves then :leftStage else left_stage end,
-                    left_days = case when :leaves then :leftDays else left_days end,
-                    left_at = case when :leaves then cast(:now as timestamptz) else left_at end, updated_at = now()
+                    hunger_day = cast(:hungerDay as date), hungry_days = :hungryDays, updated_at = now()
                 where tenant_id = :t and student_id = :s
-                """, new MapSqlParameterSource(key.getValues()).addValue("warmth", leaves ? 0 : state.warmth())
-                .addValue("hatchedAt", leaves ? null : offset(state.hatchedAt())).addValue("growth", leaves ? 0 : state.growth())
-                .addValue("seeds", state.seeds()).addValue("sad", !leaves && state.sad()).addValue("fullness", leaves ? 100 : hunger.fullness())
-                .addValue("streak", state.streak()).addValue("streakDay", state.streakDay()).addValue("hungerDay", leaves ? null : settled)
-                .addValue("hungryDays", leaves ? 0 : hunger.hungryDays()).addValue("leaves", leaves)
-                .addValue("leftStage", PetEngine.stage(state.growth()))
-                .addValue("leftDays", state.hatched() ? (int) ChronoUnit.DAYS.between(PetEngine.day(state.hatchedAt()), PetEngine.day(now)) : 0)
-                .addValue("now", offset(now)));
-        if (leaves) replaceLeft(key, yesterday);
+                """, new MapSqlParameterSource(key.getValues()).addValue("warmth", state.warmth())
+                .addValue("hatchedAt", offset(state.hatchedAt())).addValue("growth", state.growth())
+                .addValue("seeds", state.seeds()).addValue("sad", state.sad()).addValue("fullness", hunger.fullness())
+                .addValue("streak", state.streak()).addValue("streakDay", state.streakDay()).addValue("hungerDay", settled)
+                .addValue("hungryDays", hunger.hungryDays()));
+    }
+
+    /**
+     * The comeback gift: a random egg into a free slot, at most {@link PetEngine#COMEBACKS_PER_SEASON} a season.
+     * shortcut: with the slots full the gift is skipped, not queued; queue it if students complain.
+     */
+    private boolean gift(MapSqlParameterSource key, Season season) {
+        int given = jdbc.queryForObject("select count(*) from student_pet_ledger where tenant_id = :t and student_id = :s and kind = 'GIFT' "
+                + "and at >= cast(:from as timestamptz)", new MapSqlParameterSource(key.getValues())
+                .addValue("from", season.start().toOffsetDateTime()), Integer.class);
+        int held = jdbc.queryForObject("select count(*) " + ROW + " and hatched_at is null", key, Integer.class)
+                + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
+        if (given >= PetEngine.COMEBACKS_PER_SEASON || held >= PetEngine.EGG_SLOTS) return false;
+        Egg egg = PetEngine.randomEgg(DRAW);
+        jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (:id, :t, :s, :element, :rarity, :need)",
+                new MapSqlParameterSource(key.getValues()).addValue("id", UUID.randomUUID().toString()).addValue("element", egg.element())
+                        .addValue("rarity", egg.rarity()).addValue("need", PetEngine.need(egg.rarity())));
+        pour(key, 0);
+        return true;
     }
 
     /**
@@ -222,21 +241,6 @@ public class StudentPetService {
         }
         jdbc.update("update student_pet set answer_bank = :bank where tenant_id = :t and student_id = :s",
                 new MapSqlParameterSource(key.getValues()).addValue("bank", fill.bank()));
-    }
-
-    /** After the companion left: the resting PET comes back, else an egg of the student's (the incubating one first), else a free random egg. */
-    private void replaceLeft(MapSqlParameterSource key, LocalDate yesterday) {
-        if (wake(key, yesterday)) return;
-        PetEggResponse own = jdbc.query("select * " + EGG + " order by incubating desc, created_at, id limit 1", key, rs -> rs.next() ? egg(rs) : null);
-        Egg egg = own == null ? PetEngine.randomEgg(DRAW) : new Egg(own.element(), own.rarity());
-        boolean full = own != null && own.warmth() >= own.need();
-        if (own != null) jdbc.update("delete " + EGG + " and id = :id", new MapSqlParameterSource(key.getValues()).addValue("id", own.id()));
-        jdbc.update("""
-                update student_pet set egg_element = :element, egg_rarity = :rarity, warmth = :warmth,
-                    hatched_at = case when :full then now() end, hunger_day = case when :full then cast(:day as date) end
-                where tenant_id = :t and student_id = :s
-                """, new MapSqlParameterSource(key.getValues()).addValue("element", egg.element()).addValue("rarity", egg.rarity())
-                .addValue("warmth", own == null ? 0 : own.warmth()).addValue("full", full).addValue("day", yesterday));
     }
 
     /** Makes the resting PET, if any, the companion; it is not owed the days it rested. */
@@ -281,13 +285,21 @@ public class StudentPetService {
         if (firstPick && (species == null || !PetEngine.STARTER.contains(species))) {
             throw new BadRequestException("The first PET is one of the starter species.");
         }
+        String chosen = firstPick ? species : PetEngine.hatch(egg, DRAW);
         jdbc.update("""
                 update student_pet set species = :species, name = coalesce(cast(:name as varchar), name),
                     hunger_day = greatest(hunger_day, cast(:day as date)), updated_at = now()
                 where tenant_id = :t and student_id = :s
-                """, new MapSqlParameterSource(key.getValues()).addValue("species", firstPick ? species : PetEngine.hatch(egg, DRAW))
+                """, new MapSqlParameterSource(key.getValues()).addValue("species", chosen)
                 .addValue("name", trimmed).addValue("day", LocalDate.now(clock.withZone(LeaderboardXp.ZONE)).minusDays(1)));
+        collect(key, chosen);
         return read(tenantId, studentId);
+    }
+
+    /** The collection: a species once hatched stays, whatever happens to the PET. */
+    private void collect(MapSqlParameterSource key, String species) {
+        jdbc.update("insert into student_pet_species (tenant_id, student_id, species) values (:t, :s, :species) on conflict do nothing",
+                new MapSqlParameterSource(key.getValues()).addValue("species", species));
     }
 
     private static String petName(String name) {
@@ -341,10 +353,11 @@ public class StudentPetService {
         PetEggResponse egg = jdbc.query("select * " + EGG + " and id = :id for update", key, rs -> rs.next() ? egg(rs) : null);
         if (egg == null) throw new ResourceNotFoundException("The egg was not found.");
         if (egg.warmth() < egg.need()) throw new ConflictException("The egg is not ready to hatch.");
+        String hatched = PetEngine.hatch(new Egg(egg.element(), egg.rarity()), DRAW);
         int added = jdbc.update("insert into student_pet_rest (tenant_id, student_id, species, name) values (:t, :s, :species, :name) on conflict do nothing",
-                new MapSqlParameterSource(key.getValues()).addValue("species", PetEngine.hatch(new Egg(egg.element(), egg.rarity()), DRAW))
-                        .addValue("name", trimmed));
+                new MapSqlParameterSource(key.getValues()).addValue("species", hatched).addValue("name", trimmed));
         if (added == 0) throw new ConflictException("Both PET places are taken.");
+        collect(key, hatched);
         jdbc.update("delete " + EGG + " and id = :id", key);
         pour(key, 0);
         return read(tenantId, studentId);
@@ -425,12 +438,12 @@ public class StudentPetService {
                     state.hatched() ? state.fullness() : 0, state.sad(), null, List.of(), state.streak(),
                     state.streakDay() == null ? null : List.of(state.streakDay().toString()), rs.getInt("hungry_days"), left,
                     state.need(), rs.getString("species") == null && rs.getString("egg_rarity") == null, false,
-                    rs.getString("egg_element"), rs.getString("egg_rarity"), List.of(), null, null, 0, rs.getInt("answer_bank"));
+                    rs.getString("egg_element"), rs.getString("egg_rarity"), List.of(), null, null, 0, rs.getInt("answer_bank"), List.of());
         });
         if (pet == null) {
             return new StudentPetResponse(0, false, null, null, null, 0, 1, 0, PetEngine.STAGE_FROM.get(1), 0, 0, 0, false, null, List.of(), 0,
                     List.of(), 0, null, PetEngine.STARTER_NEED, true, seasons.pausedNow(tenantId, RankSeasons.PET), null, null, List.of(), null,
-                    weeklyElement, weeklyDaysLeft, 0);
+                    weeklyElement, weeklyDaysLeft, 0, List.of());
         }
         // The streak shown now: broken once a day with open work went by without a hand-in.
         int streak = 0;
@@ -463,7 +476,7 @@ public class StudentPetService {
                 select l.id, l.kind, l.assignment_id, a.title, l.warmth_delta, l.growth_delta, l.seeds_delta, l.bonus_pct, l.at, l.streak
                 from student_pet_ledger l
                 left join lms_assignments a on a.tenant_id = l.tenant_id and a.id = l.assignment_id
-                where l.tenant_id = :t and l.student_id = :s and (l.kind not in ('PRACTICE', 'PRACFIX') or l.warmth_delta > 0)
+                where l.tenant_id = :t and l.student_id = :s and (l.kind not in ('PRACTICE', 'PRACFIX') or l.warmth_delta > 0 or l.growth_delta > 0)
                 order by l.at desc, l.id desc limit %d
                 """.formatted(RECENT), key, (rs, n) -> new PetEventResponse(rs.getString("id"), rs.getString("kind"), rs.getString("assignment_id"),
                 rs.getString("title"), rs.getInt("warmth_delta"), rs.getInt("growth_delta"), rs.getInt("seeds_delta"), rs.getInt("bonus_pct"),
@@ -475,7 +488,8 @@ public class StudentPetService {
                 pet.stageFrom(), pet.nextStageAt(), pet.bonusPct(), pet.seeds(), pet.fullness(), pet.sad(), stats, recent, streak, streakDays,
                 pet.hungryDays(), pet.leftPet(), pet.hatchWarmth(), pet.firstPick(),
                 seasons.pausedNow(tenantId, RankSeasons.PET), pet.eggElement(), pet.eggRarity(), eggs, resting, weeklyElement, weeklyDaysLeft,
-                pet.answerBank());
+                pet.answerBank(), jdbc.queryForList("select species from student_pet_species where tenant_id = :t and student_id = :s "
+                        + "order by first_at, species", key, String.class));
     }
 
     private Set<LocalDate> openDays(MapSqlParameterSource key, LocalDate from, LocalDate to, boolean dueOnly) {

@@ -10,9 +10,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.erg.ergspringboot.lms.persistence.ClassTeacher;
+import com.erg.ergspringboot.lms.persistence.ClassTeacherRepository;
 import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.lms.persistence.projection.SchoolStudentStatsProjection;
+import com.erg.ergspringboot.users.UserAccountProjection;
+import com.erg.ergspringboot.users.UserDirectoryPort;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import com.erg.ergspringboot.school.persistence.SchoolOperationalProfile;
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
@@ -48,13 +52,16 @@ class SchoolOperationsReadServiceTest {
     @Mock private StudentRepository studentRepository;
     @Mock private CurriculumSubjectRepository subjectRepository;
     @Mock private CurriculumClassSubjectAllocationRepository allocationRepository;
+    @Mock private ClassTeacherRepository classTeacherRepository;
+    @Mock private UserDirectoryPort users;
     private SchoolOperationsReadService service;
     private SchoolOperationalProfile profile;
 
     @BeforeEach
     void setUp() {
         service = new SchoolOperationsReadService(readRepository, unitRepository, profileRepository,
-                yearRepository, gradeRepository, classroomRepository, studentRepository, subjectRepository, allocationRepository);
+                yearRepository, gradeRepository, classroomRepository, studentRepository, subjectRepository, allocationRepository,
+                classTeacherRepository, users);
         EducationUnit unit = new EducationUnit();
         unit.setId("school-a");
         unit.setTenantId("tenant-a");
@@ -105,7 +112,37 @@ class SchoolOperationsReadServiceTest {
         assertThat(response.subjects()).singleElement().satisfies(item -> assertThat(item.studentCount()).isEqualTo(30));
         assertThat(response.students()).isEmpty();
         verify(studentRepository).summarizeSchoolStudents("tenant-a", "school-a", null, null, null, null, Set.of("class-1"));
-        verify(studentRepository, never()).findSchoolStudents(any(), any(), any(), any(), any(), any(), any());
+        verify(studentRepository, never()).findSchoolStudents(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void classesNameTheirTeachersInChargeAndFallBackToTheHomeroomTeacher() {
+        Classroom inCharge = classroom("class-1", "homeroom-ignored");
+        Classroom homeroomOnly = classroom("class-2", "u-mai");
+        Classroom nobody = classroom("class-3", null);
+        when(classroomRepository.findByTenantIdAndSchoolIdOrderByNameAsc(eq("tenant-a"), eq("school-a"), any()))
+                .thenReturn(List.of(inCharge, homeroomOnly, nobody));
+        when(classTeacherRepository.findByTenantIdAndAcademicClassIdIn("tenant-a", List.of("class-1", "class-2", "class-3")))
+                .thenReturn(List.of(new ClassTeacher("tenant-a", "class-1", "u-lan"), new ClassTeacher("tenant-a", "class-1", "u-an")));
+        when(users.findByTenantIdAndIds("tenant-a", Set.of("u-lan", "u-an", "u-mai"))).thenReturn(List.of(
+                new UserAccountProjection("u-lan", "tenant-a", "Cô Lan", null, "ACTIVE"),
+                new UserAccountProjection("u-an", "tenant-a", "Thầy An", null, "ACTIVE"),
+                new UserAccountProjection("u-mai", "tenant-a", "Cô Mai", null, "ACTIVE")));
+
+        var response = service.operations("tenant-a", "school-a", true, true, true, true, Set.of("classes"));
+
+        assertThat(response.classes()).extracting(item -> item.homeroomTeacher())
+                .containsExactly("Cô Lan, Thầy An", "Cô Mai", null);
+    }
+
+    private static Classroom classroom(String id, String homeroomTeacherId) {
+        Classroom classroom = new Classroom();
+        classroom.setId(id);
+        classroom.setTenantId("tenant-a");
+        classroom.setName(id);
+        classroom.setStatus("ACTIVE");
+        classroom.setHomeroomTeacherId(homeroomTeacherId);
+        return classroom;
     }
 
     @Test
@@ -120,7 +157,7 @@ class SchoolOperationsReadServiceTest {
         inClass.setAcademicClassId("class-1");
         Student noClass = new Student();
         noClass.setId("s2");
-        when(studentRepository.findSchoolStudents("tenant-a", "school-a", "%an%", "6", null, "at-risk", PageRequest.of(2, 200)))
+        when(studentRepository.findSchoolStudents("tenant-a", "school-a", "%an%", "6", null, "at-risk", Set.of("class-1"), PageRequest.of(2, 200)))
                 .thenReturn(new PageImpl<>(List.of(inClass, noClass), PageRequest.of(2, 200), 1_000));
         Classroom classroom = new Classroom();
         classroom.setId("class-1");

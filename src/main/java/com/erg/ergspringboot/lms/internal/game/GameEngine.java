@@ -312,6 +312,9 @@ public final class GameEngine {
             player.progressBudget -= player.value - player.score;
             player.score = player.value;
             room.boardDirty = true;
+        } else if (Boolean.TRUE.equals(limits.live()) && player.value < player.score) {
+            player.score = player.value;
+            room.boardDirty = true;
         }
         player.stage = Math.clamp(stage, 0, 999);
         player.lives = Math.clamp(lives, 0, 9);
