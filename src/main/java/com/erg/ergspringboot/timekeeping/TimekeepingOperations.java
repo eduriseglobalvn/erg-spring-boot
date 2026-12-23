@@ -214,6 +214,10 @@ public class TimekeepingOperations {
         return admin.today().remind(p.tenantId(), SchoolScope.of(p), p.userId(), userIds);
     }
 
+    public TimekeepingAdminViews.TimesheetAll timesheetAll(ErgPrincipal p, String period, String team, String q) {
+        return admin.timesheet().all(p.tenantId(), SchoolScope.of(p), period, team, q);
+    }
+
     public Timesheet timesheet(ErgPrincipal p, String schoolId, String period, String team, String q, int page,
             int size) {
         return admin.timesheet().timesheet(p.tenantId(), SchoolScope.of(p), schoolId, period, team, q, page,

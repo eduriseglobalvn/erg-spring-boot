@@ -127,6 +127,22 @@ class TimekeepingAdminControllerIT extends AdminITBase {
                 "timekeeping.approve", "sch_somewhere_else")).andExpect(status().isForbidden());
     }
 
+    @Test
+    void theMergedTimesheetIsReadOnlyScopedAndNeedsTheSameRightAsTheSchoolSheet() throws Exception {
+        day(T, f.school(), f.teacher(), LocalDate.of(2026, 11, 2), "FULL", "1.0", 0, null);
+        mvc.perform(as(get(ADMIN + "/timesheet/all").param("period", "2026-11"), f.teacher(), "timekeeping.self"))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(get(ADMIN + "/timesheet/all").param("period", "2026-11"), "admin", "timekeeping.read"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.period").value("2026-11"))
+                .andExpect(jsonPath("$.data.schools[?(@.schoolId == '" + f.school() + "')].stage").value("COLLECT"))
+                .andExpect(jsonPath("$.data.rows[?(@.userId == '" + f.teacher() + "')].work").value(1.0));
+        mvc.perform(asScoped(get(ADMIN + "/timesheet/all").param("period", "2026-11"), "timekeeping.read",
+                "sch_somewhere_else")).andExpect(status().isOk()).andExpect(jsonPath("$.data.schools").isEmpty())
+                .andExpect(jsonPath("$.data.rows").isEmpty());
+        mvc.perform(as(get(ADMIN + "/timesheet/all").param("period", "11-2026"), "admin", "timekeeping.read"))
+                .andExpect(status().isBadRequest());
+    }
+
     private static <B extends AbstractMockHttpServletRequestBuilder<B>> B asScoped(B request, String perms, String schools) {
         return request.header("X-Tenant-ID", T).header("X-User-ID", "scoped-user").header("X-Roles", "lms.instructor")
                 .header("X-Permissions", perms).header("X-Managed-EducationUnit-IDs", schools);
