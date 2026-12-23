@@ -38,6 +38,8 @@ public class AuthRefreshUseCase {
     private SecurityEventRepository securityEvents;
     private RefreshTokenHistoryRepository refreshHistory;
     private Duration reuseGrace = DEFAULT_REUSE_GRACE;
+    /** How long the access token replaced by a rotation stays valid for other tabs and in-flight requests. */
+    private Duration accessRotationGrace = DEFAULT_REUSE_GRACE;
 
     @Autowired
     public AuthRefreshUseCase(
@@ -46,11 +48,13 @@ public class AuthRefreshUseCase {
             UserRepository users,
             ObjectProvider<SecurityEventRepository> securityEvents,
             ObjectProvider<RefreshTokenHistoryRepository> refreshHistory,
-            @Value("${erg.auth.refresh-reuse-grace:20s}") Duration reuseGrace) {
+            @Value("${erg.auth.refresh-reuse-grace:20s}") Duration reuseGrace,
+            @Value("${erg.auth.access-rotation-grace:20s}") Duration accessRotationGrace) {
         this(sessions, tokens, users);
         this.securityEvents = securityEvents.getIfAvailable();
         this.refreshHistory = refreshHistory.getIfAvailable();
         this.reuseGrace = reuseGrace;
+        this.accessRotationGrace = accessRotationGrace;
     }
 
     /** Compatibility constructor for the legacy facade and focused unit tests. */
@@ -134,6 +138,12 @@ public class AuthRefreshUseCase {
             session.setPreviousRefreshTokenHash(consumedHash);
             session.setRefreshTokenRotatedAt(now);
         }
+        // The replaced token outlives the rotation by the grace only, and never its own expiry.
+        OffsetDateTime previousUntil = now.plus(accessRotationGrace);
+        OffsetDateTime previousExpiry = session.getAccessTokenExpiresAt();
+        session.setPreviousAccessTokenHash(session.getAccessTokenHash());
+        session.setPreviousAccessTokenExpiresAt(
+                previousExpiry != null && previousExpiry.isBefore(previousUntil) ? previousExpiry : previousUntil);
         session.setAccessTokenHash(tokens.hashToken(accessToken));
         session.setRefreshTokenHash(tokens.hashToken(refreshToken));
         session.setLastActiveAt(now);
