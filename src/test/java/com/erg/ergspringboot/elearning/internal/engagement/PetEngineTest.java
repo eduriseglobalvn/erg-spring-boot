@@ -191,6 +191,15 @@ class PetEngineTest {
     }
 
     @Test
+    void aHandInSevenDaysAfterTheLastOneIsAComeback() {
+        List<Event> events = List.of(Event.practice("p", at(1), 5), Event.submit("b", at(30), 9, false, false, 9), Event.submit("a", at(2), 9, false, false, 9));
+        assertThat(PetEngine.comeback(D0.minusDays(7), events)).isEqualTo(at(2));
+        assertThat(PetEngine.comeback(D0.minusDays(6), events)).isNull();
+        assertThat(PetEngine.comeback(null, events)).isNull();
+        assertThat(PetEngine.comeback(D0.minusDays(30), List.of(Event.practice("p", at(1), 5)))).isNull();
+    }
+
+    @Test
     void stagesAndBonus() {
         assertThat(List.of(0, 49, 50, 149, 150, 400, 900, 1799, 1800, 9000).stream().map(PetEngine::stage).toList())
                 .containsExactly(1, 1, 2, 2, 3, 4, 5, 5, 6, 6);

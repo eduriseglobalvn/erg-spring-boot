@@ -20,7 +20,7 @@ import java.util.Set;
  * through six stages, each with an LP bonus on positive SUBMIT deltas. The streak counts assignment hand-in days (STREAK rows). A
  * MISSED makes the hatched PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops
  * that much at the end of each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after
- * {@link #LEAVE_AFTER_DAYS} such days at 0 the PET leaves (StudentPetService). Seeds come from on-time hand-ins and feed the PET,
+ * {@link #SLEEP_AFTER_DAYS} such days at 0 the PET sleeps until the next hand-in (owner 24/12/2026: it no longer leaves). Seeds come from on-time hand-ins and feed the PET,
  * without growth. Answers an egg cannot take pour on into the bought eggs, then into a small bank ({@link #fill}).
  */
 final class PetEngine {
@@ -64,7 +64,12 @@ final class PetEngine {
     static final int FEED_FULLNESS = 25;
     static final int HUNGER_PER_DAY = 20;
     static final int HUNGRY_BELOW = 30;
-    static final int LEAVE_AFTER_DAYS = 3;
+    static final int SLEEP_AFTER_DAYS = 3;
+    /** Fullness a sleeping PET wakes with. */
+    static final int WAKE_FULLNESS = 50;
+    /** A hand-in this many days after the last one brings a free random egg, at most {@link #COMEBACKS_PER_SEASON} times a season. */
+    static final int COMEBACK_AFTER_DAYS = 7;
+    static final int COMEBACKS_PER_SEASON = 2;
 
     record Egg(String element, String rarity) { }
 
@@ -136,6 +141,12 @@ final class PetEngine {
         if (last == null || !day.isAfter(last)) return false;
         for (LocalDate d = last.plusDays(1); d.isBefore(day); d = d.plusDays(1)) if (openDays.contains(d)) return false;
         return true;
+    }
+
+    /** When the student comes back: the first new hand-in, if it is {@link #COMEBACK_AFTER_DAYS} or more after {@code last}; else null. */
+    static Instant comeback(LocalDate last, List<Event> events) {
+        Instant first = events.stream().filter(e -> "SUBMIT".equals(e.kind())).map(Event::at).min(Comparator.naturalOrder()).orElse(null);
+        return last != null && first != null && ChronoUnit.DAYS.between(last, day(first)) >= COMEBACK_AFTER_DAYS ? first : null;
     }
 
     /** Settles {@code openDays} ended days with open work: -{@link #HUNGER_PER_DAY} each, counting those that end at 0. */
