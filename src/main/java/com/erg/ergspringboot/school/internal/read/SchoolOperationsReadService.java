@@ -43,6 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SchoolOperationsReadService {
     private static final int MAX_STUDENT_PAGE_SIZE = 200;
+    /** Handed-in attempts that already carry a final score: the completed states minus those awaiting grading. */
+    private static final List<String> SCORED_STATES = com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates().stream()
+            .filter(state -> !com.erg.ergspringboot.lms.LmsStatePolicy.attemptNeedsReview(state)).toList();
     private static final int MAX_WORKSPACE_CLASSES = 500;
     private static final int MAX_WORKSPACE_SUBJECTS = 500;
     private final SchoolOperationsReadRepository readRepository;
@@ -136,7 +139,7 @@ public class SchoolOperationsReadService {
         // Counts come from SQL so a school of any size never loads its students here; the list is paged by students().
         SchoolStudentStats studentStats = studentStats(studentRepository.summarizeSchoolStudents(
                 tenantId, schoolId, null, null, null, null, assignedClassIds(subjectIdsByClass)));
-        Object[] score = studentRepository.scoreSchoolStudents(tenantId, schoolId).getFirst();
+        Object[] score = studentRepository.scoreSchoolStudents(tenantId, schoolId, SCORED_STATES).getFirst();
         Map<String, Long> studentsByClass = includeClasses || includeSubjects
                 ? studentRepository.countSchoolStudentsByClass(tenantId, schoolId).stream()
                         .collect(Collectors.toMap(row -> (String) row[0], row -> ((Number) row[1]).longValue()))

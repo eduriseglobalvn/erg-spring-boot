@@ -72,7 +72,7 @@ class SchoolOperationsReadServiceTest {
         lenient().when(profileRepository.findBySchoolIdAndTenantId("school-a", "tenant-a")).thenReturn(Optional.of(profile));
         lenient().when(studentRepository.summarizeSchoolStudents(anyString(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(new SchoolStudentStatsProjection(100_000L, 7L, 90_000L, 99_000L, 30L));
-        lenient().when(studentRepository.scoreSchoolStudents("tenant-a", "school-a"))
+        lenient().when(studentRepository.scoreSchoolStudents(eq("tenant-a"), eq("school-a"), any()))
                 .thenReturn(List.<Object[]>of(new Object[] {40L, 7.25}));
     }
 
