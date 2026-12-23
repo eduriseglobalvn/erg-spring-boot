@@ -49,15 +49,18 @@ class SchoolStudentQueriesPostgresTest {
 
     @Test
     void pagesAndFiltersInSql() {
-        var all = students.findSchoolStudents("qt", "qs", null, null, null, null, PageRequest.of(0, 2));
+        var all = students.findSchoolStudents("qt", "qs", null, null, null, null, List.of("qc-6a"), PageRequest.of(0, 2));
         assertThat(all.getTotalElements()).isEqualTo(4);
         assertThat(all.getContent()).extracting(Student::getId).containsExactly("qs-3", "qs-1"); // last word: Le, Nguyen
 
-        assertThat(students.findSchoolStudents("qt", "qs", "%an%", null, null, null, PageRequest.of(0, 10)).getContent())
+        assertThat(students.findSchoolStudents("qt", "qs", "%an%", null, null, null, List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("qs-1", "qs-2"); // "An Nguyen", "Binh Tran"
-        assertThat(students.findSchoolStudents("qt", "qs", null, "6", "6A", "studying", PageRequest.of(0, 10)).getContent())
+        assertThat(students.findSchoolStudents("qt", "qs", null, "6", "6A", "studying", List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("qs-1");
-        assertThat(students.findSchoolStudents("qt", "qs", null, null, null, "inactive", PageRequest.of(0, 10)).getContent())
+        assertThat(students.findSchoolStudents("qt", "qs", null, null, null, "inactive", List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
+                .extracting(Student::getId).containsExactly("qs-3", "qs-4");
+        // unplaced: no class (qs-4) or a class with no subject (qs-3 in 7A); only 6A has subjects here
+        assertThat(students.findSchoolStudents("qt", "qs", null, null, null, "unplaced", List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("qs-3", "qs-4");
     }
 
@@ -75,9 +78,9 @@ class SchoolStudentQueriesPostgresTest {
                 + " ('v-4', now(), now(), 'qt', 'vs', 'vc', 'V4', 'Lê Văn Bình'),"
                 + " ('v-5', now(), now(), 'qt', 'vs', 'vc', 'V5', 'Đỗ Anh')");
         // An < Anh = Ánh (accents ignored; family breaks the tie, Đỗ < Phạm) < Bình (Lê < Trần)
-        assertThat(students.findSchoolStudents("qt", "vs", null, null, null, null, PageRequest.of(0, 2)).getContent())
+        assertThat(students.findSchoolStudents("qt", "vs", null, null, null, null, List.of("qc-6a"), PageRequest.of(0, 2)).getContent())
                 .extracting(Student::getId).containsExactly("v-3", "v-5");
-        assertThat(students.findSchoolStudents("qt", "vs", null, null, null, null, PageRequest.of(0, 10)).getContent())
+        assertThat(students.findSchoolStudents("qt", "vs", null, null, null, null, List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("v-3", "v-5", "v-2", "v-4", "v-1");
         assertThat(students.findClassRoster("qt", "vc", null, PageRequest.of(0, 2)).getContent())
                 .extracting(row -> row.id()).containsExactly("v-3", "v-5");
