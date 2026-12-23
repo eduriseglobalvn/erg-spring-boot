@@ -12,11 +12,14 @@ import java.sql.PreparedStatement;
 import java.time.Duration;
 import java.util.UUID;
 import com.erg.ergspringboot.config.persistence.FlywayConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.IncompleteEventPublications;
@@ -36,6 +39,8 @@ class ModuleEventRecoveryJobQuarantineIntegrationTest {
             .withPassword("erg_owner");
 
     private static DriverManagerDataSource dataSource;
+    /** Like production: no auto-commit, so a write outside a transaction is lost. */
+    private static HikariDataSource pool;
     private JdbcTemplate jdbc;
 
     @BeforeAll
@@ -43,6 +48,16 @@ class ModuleEventRecoveryJobQuarantineIntegrationTest {
         dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
         Flyway.configure().dataSource(dataSource).locations("classpath:db/migration/postgres")
                 .configuration(FlywayConfig.SESSION_LEVEL_LOCK).load().migrate();
+        pool = new HikariDataSource();
+        pool.setJdbcUrl(postgres.getJdbcUrl());
+        pool.setUsername(postgres.getUsername());
+        pool.setPassword(postgres.getPassword());
+        pool.setAutoCommit(false);
+    }
+
+    @AfterAll
+    static void close() {
+        pool.close();
     }
 
     @BeforeEach
@@ -61,12 +76,14 @@ class ModuleEventRecoveryJobQuarantineIntegrationTest {
         ModuleEventRecoveryJob job = job(failed, registry);
 
         job.recover();
+        job.recover(); // already moved: not counted twice
 
         assertThat(jdbc.queryForList("select id from event_publication", UUID.class)).containsExactly(retryable);
         assertThat(jdbc.queryForList("select id from event_publication_quarantine", UUID.class)).containsExactly(poison);
-        assertThat(registry.counter(ModuleEventRecoveryJob.QUARANTINED_METRIC).count()).isEqualTo(1.0);
+        assertThat(registry.counter(ModuleEventRecoveryJob.QUARANTINED_METRIC,
+                "listener", "RankJob.onSubmitted", "event", "Submitted").count()).isEqualTo(1.0);
         org.mockito.ArgumentCaptor<ResubmissionOptions> options = org.mockito.ArgumentCaptor.forClass(ResubmissionOptions.class);
-        verify(failed).resubmit(options.capture());
+        verify(failed, org.mockito.Mockito.times(2)).resubmit(options.capture());
         assertThat(options.getValue().getFilter()).isNotNull();
     }
 
@@ -90,7 +107,8 @@ class ModuleEventRecoveryJobQuarantineIntegrationTest {
 
     private ModuleEventRecoveryJob job(FailedEventPublications failed, SimpleMeterRegistry registry) {
         return new ModuleEventRecoveryJob(failed, mock(IncompleteEventPublications.class), 100, 16,
-                Duration.ofSeconds(30), 5, 500, jdbc, new ClusterJobLock(dataSource), registry);
+                Duration.ofSeconds(30), 5, 500, new JdbcTemplate(pool), new DataSourceTransactionManager(pool),
+                new ClusterJobLock(pool), registry);
     }
 
     private UUID insertPublication(String status, int attempts) {
@@ -98,7 +116,7 @@ class ModuleEventRecoveryJobQuarantineIntegrationTest {
         jdbc.update("""
                 insert into event_publication (id, listener_id, event_type, serialized_event, publication_date,
                     status, completion_attempts)
-                values (?, 'listener', 'com.example.Event', '{}', now() - interval '1 hour', ?, ?)
+                values (?, 'com.example.RankJob.onSubmitted(com.example.Submitted)', 'com.example.Submitted', '{}', now() - interval '1 hour', ?, ?)
                 """, id, status, attempts);
         return id;
     }

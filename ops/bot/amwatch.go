@@ -11,7 +11,7 @@ import (
 // so its config stays as it is.
 
 func alertKey(a Alert) string {
-	return a.Name + "|" + a.Summary + "|" + a.Since.UTC().Format(time.RFC3339)
+	return a.Name + "|" + a.Fingerprint + "|" + a.Since.UTC().Format(time.RFC3339)
 }
 
 // alertDiff returns the messages for alerts that started or ended since the last poll.
@@ -22,7 +22,7 @@ func alertDiff(prev map[string]Alert, now []Alert) (map[string]Alert, []string) 
 		k := alertKey(a)
 		next[k] = a
 		if _, ok := prev[k]; !ok {
-			msgs = append(msgs, fmt.Sprintf("🔴 <b>%s</b> (%s)\n%s", esc(a.Name), esc(a.Severity), esc(a.Summary)))
+			msgs = append(msgs, fmt.Sprintf("🔴 <b>%s</b> (%s)\n%s\n%s", esc(a.Name), esc(a.Severity), esc(a.Summary), esc(a.Description)))
 		}
 	}
 	for k, a := range prev {

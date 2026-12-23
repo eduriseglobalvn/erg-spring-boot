@@ -4,14 +4,18 @@ import com.erg.ergspringboot.platform.security.TenantContext;
 import com.erg.ergspringboot.notifications.persistence.NotificationDeviceRegistrationRepository;
 import com.erg.ergspringboot.notifications.persistence.NotificationOutboxRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.MultiGauge;
 import io.micrometer.core.instrument.Tags;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -24,17 +28,22 @@ public class NotificationMetrics {
             "ASSIGNMENT_OVERDUE", "ATTEMPT_SUBMITTED", "ATTEMPT_SUBMITTED_LATE", "ASSIGNMENT_DEADLINE_PASSED",
             "SUPPORT_NEEDED_LOW_SCORE", "ASSIGNMENT_REMINDER");
     static final Set<String> PORTALS = Set.of("lms", "lcms", "elearning", "admin", "teacher", "student", "parent", "crm");
-    static final Set<String> TARGET_KINDS = Set.of("registration_token", "fid", "topic", "unknown");
+    static final Set<String> TARGET_KINDS = Set.of("registration_token", "fid", "topic", "web_push", "unknown");
     static final Set<String> ERROR_CODES = Set.of(
             "UNKNOWN_TARGET_KIND", "TARGET_DECRYPT_FAILED", "SENDER_RUNTIME_ERROR", "DELIVERY_REQUEST_MISSING",
             "DELIVERY_ADAPTER_MISSING", "DELIVERY_ADAPTER_FAILED", "FID_TARGET_UNSUPPORTED", "PUSH_DISABLED",
             "FIREBASE_PROJECT_MISSING", "TARGET_MISSING", "ACCESS_TOKEN_MISSING", "PAYLOAD_TOO_LARGE", "IO_ERROR",
             "INTERRUPTED", "NOTIFICATION_MISSING", "UNSPECIFIED_ERROR", "INVALID_ARGUMENT", "UNREGISTERED",
             "SENDER_ID_MISMATCH", "QUOTA_EXCEEDED", "UNAVAILABLE", "INTERNAL", "THIRD_PARTY_AUTH_ERROR",
-            "NOT_FOUND", "PERMISSION_DENIED", "UNAUTHENTICATED", "RESOURCE_EXHAUSTED");
-    private static final Pattern HTTP_STATUS = Pattern.compile("HTTP_[1-5][0-9]{2}");
+            "NOT_FOUND", "PERMISSION_DENIED", "UNAUTHENTICATED", "RESOURCE_EXHAUSTED",
+            "WEB_PUSH_NOT_CONFIGURED", "WEB_PUSH_DEVICE_UNAVAILABLE", "WEB_PUSH_ENDPOINT_NOT_ALLOWED",
+            "WEB_PUSH_SUBSCRIPTION_INVALID", "WEB_PUSH_SUBSCRIPTION_GONE", "WEB_PUSH_REDIRECT_REFUSED",
+            "WEB_PUSH_TIMEOUT", "WEB_PUSH_INTERRUPTED", "WEB_PUSH_TRANSPORT_ERROR");
+    private static final Pattern HTTP_STATUS = Pattern.compile("(WEB_PUSH_)?HTTP_[1-5][0-9]{2}");
 
     private final Optional<MeterRegistry> meterRegistry;
+    private final NotificationOutboxRepository outboxRepository;
+    private final Optional<MultiGauge> deadByReason;
 
     public NotificationMetrics(
             ObjectProvider<MeterRegistry> meterRegistry,
@@ -42,6 +51,9 @@ public class NotificationMetrics {
             NotificationDeviceRegistrationRepository deviceRepository
     ) {
         this.meterRegistry = Optional.ofNullable(meterRegistry.getIfAvailable());
+        this.outboxRepository = outboxRepository;
+        this.deadByReason = this.meterRegistry.map(registry ->
+                MultiGauge.builder("notifications.outbox.dead.by.reason").register(registry));
         this.meterRegistry.ifPresent(registry -> {
             // Gauges are sampled on scrape threads without a tenant; count cluster-wide in maintenance scope
             // so strict RLS does not silently report zero.
@@ -56,6 +68,21 @@ public class NotificationMetrics {
                     deviceRepository,
                     repository -> maintenance(repository::countByEnabledTrue)
             );
+        });
+    }
+
+    /** Why the dead rows failed, for the NotificationOutboxDeadLetters alert: the total alone names no cause. */
+    @Scheduled(fixedDelay = 60_000)
+    void refreshDeadByReason() {
+        deadByReason.ifPresent(gauge -> {
+            try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
+                Map<String, Long> byCode = new TreeMap<>();
+                outboxRepository.countDeadByErrorCode()
+                        .forEach(row -> byCode.merge(errorCodeTag(row.getErrorCode()), row.getTotal(), Long::sum));
+                gauge.register(byCode.entrySet().stream()
+                        .map(entry -> MultiGauge.Row.of(Tags.of("errorCode", entry.getKey()), entry.getValue()))
+                        .toList(), true);
+            }
         });
     }
 

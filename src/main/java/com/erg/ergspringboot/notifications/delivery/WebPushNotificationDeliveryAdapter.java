@@ -151,7 +151,10 @@ public class WebPushNotificationDeliveryAdapter implements NotificationDeliveryA
                 .filter(found -> Boolean.TRUE.equals(found.getEnabled()) && "WEB_PUSH".equals(found.getTransport()))
                 .orElse(null);
         if (device == null) {
-            return permanent("WEB_PUSH_DEVICE_UNAVAILABLE", "Device is gone or disabled.", 0, 0);
+            // The person turned notifications off (or an earlier send found the subscription gone) while this row was
+            // queued: an invalid target, not a dead letter an operator could fix or replay.
+            return SendResult.failure(false, true, 0, "WEB_PUSH_DEVICE_UNAVAILABLE", "Device is gone or disabled.",
+                    null, 0);
         }
         long started = System.nanoTime();
         HttpPost post;

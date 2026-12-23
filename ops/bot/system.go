@@ -223,8 +223,9 @@ func (p Prom) Scalar(ctx context.Context, expr string) (float64, bool) {
 }
 
 type Alert struct {
-	Name, Severity, Summary string
-	Since                   time.Time
+	Name, Severity, Summary, Description string
+	Since                                time.Time
+	Fingerprint                          string // stays the same while the numbers in Summary change
 }
 
 func ActiveAlerts(ctx context.Context, client *http.Client, base string) ([]Alert, error) {
@@ -241,13 +242,14 @@ func ActiveAlerts(ctx context.Context, client *http.Client, base string) ([]Aler
 		Labels      map[string]string `json:"labels"`
 		Annotations map[string]string `json:"annotations"`
 		StartsAt    time.Time         `json:"startsAt"`
+		Fingerprint string            `json:"fingerprint"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("alertmanager: %v", err)
 	}
 	out := make([]Alert, 0, len(raw))
 	for _, a := range raw {
-		out = append(out, Alert{a.Labels["alertname"], a.Labels["severity"], a.Annotations["summary"], a.StartsAt})
+		out = append(out, Alert{a.Labels["alertname"], a.Labels["severity"], a.Annotations["summary"], a.Annotations["description"], a.StartsAt, a.Fingerprint})
 	}
 	return out, nil
 }
