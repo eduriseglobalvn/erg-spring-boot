@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.lms.persistence;
 
+import com.erg.ergspringboot.lms.LmsStatePolicy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -123,11 +124,11 @@ class SchoolStudentQueriesPostgresTest {
                 + " ('at-8', 'qt', 'as-train', 'qs-3', 'in_progress', null, null, 100, null),"
                 + " ('at-9', 'qt', 'as-train', 'qs-x', 'graded', null, null, 100, now())");
 
-        Object[] score = students.scoreSchoolStudents("qt", "qs").getFirst();
+        Object[] score = students.scoreSchoolStudents("qt", "qs", LmsStatePolicy.scoredAttemptStates()).getFirst();
         assertThat(((Number) score[0]).longValue()).isEqualTo(2);
         assertThat(((Number) score[1]).doubleValue()).isEqualTo(700.0); // (90 + 50 + 70) / 3 × 10
 
-        Object[] none = students.scoreSchoolStudents("qt", "no-such-school").getFirst();
+        Object[] none = students.scoreSchoolStudents("qt", "no-such-school", LmsStatePolicy.scoredAttemptStates()).getFirst();
         assertThat(((Number) none[0]).longValue()).isZero();
         assertThat(none[1]).isNull();
     }

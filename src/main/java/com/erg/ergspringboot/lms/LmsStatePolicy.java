@@ -99,6 +99,11 @@ public final class LmsStatePolicy {
         return COMPLETED_ATTEMPT_STATES;
     }
 
+    /** Handed in with a final score: an attempt awaiting grading is completed but not scored. */
+    public static List<String> scoredAttemptStates() {
+        return List.of("submitted", "graded", "completed");
+    }
+
     public static String initialAttemptState() {
         return "in_progress";
     }

@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.school.internal.read;
 
+import com.erg.ergspringboot.lms.LmsStatePolicy;
 import static com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.*;
 import static com.erg.ergspringboot.common.response.school.SchoolResponses.*;
 
@@ -136,7 +137,7 @@ public class SchoolOperationsReadService {
         // Counts come from SQL so a school of any size never loads its students here; the list is paged by students().
         SchoolStudentStats studentStats = studentStats(studentRepository.summarizeSchoolStudents(
                 tenantId, schoolId, null, null, null, null, assignedClassIds(subjectIdsByClass)));
-        Object[] score = studentRepository.scoreSchoolStudents(tenantId, schoolId).getFirst();
+        Object[] score = studentRepository.scoreSchoolStudents(tenantId, schoolId, LmsStatePolicy.scoredAttemptStates()).getFirst();
         Map<String, Long> studentsByClass = includeClasses || includeSubjects
                 ? studentRepository.countSchoolStudentsByClass(tenantId, schoolId).stream()
                         .collect(Collectors.toMap(row -> (String) row[0], row -> ((Number) row[1]).longValue()))

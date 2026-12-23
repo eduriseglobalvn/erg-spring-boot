@@ -351,7 +351,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                 join lms_assignments assignment
                     on assignment.tenant_id = attempt.tenant_id and assignment.id = attempt.assignment_id
                 where student.tenant_id = :tenantId and student.school_id = :schoolId and not student.preview
-                  and lower(attempt.status) in ('submitted', 'graded', 'completed')
+                  and lower(attempt.status) in (:scoredStates)
                 order by student.id, attempt.assignment_id,
                     case when assignment.kind = 'testing' then attempt.submitted_at end desc nulls last,
                     case when assignment.kind = 'testing' then null
@@ -360,5 +360,5 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             ) counted
             where counted.percent is not null
             """, nativeQuery = true)
-    List<Object[]> scoreSchoolStudents(String tenantId, String schoolId);
+    List<Object[]> scoreSchoolStudents(String tenantId, String schoolId, List<String> scoredStates);
 }
