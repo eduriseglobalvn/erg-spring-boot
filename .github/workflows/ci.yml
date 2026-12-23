@@ -54,7 +54,7 @@ jobs:
     # Undo: drop the matrix and the two -D...excludesFile flags; one job runs every test again (~9 min).
     name: Compile, architecture and integration (${{ matrix.shard }}/4)
     needs: tested-before
-    if: needs.tested-before.outputs.hit != 'true'
+    if: needs.tested-before.outputs.hit != 'true' && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -116,7 +116,7 @@ jobs:
     # before the main push skips the rerun.
     name: Production image builds
     needs: tested-before
-    if: needs.tested-before.outputs.hit != 'true'
+    if: needs.tested-before.outputs.hit != 'true' && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -129,7 +129,7 @@ jobs:
   database-safety-gates:
     name: Tenant RLS and migration gates (mandatory, Docker)
     needs: tested-before
-    if: needs.tested-before.outputs.hit != 'true'
+    if: needs.tested-before.outputs.hit != 'true' && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -160,7 +160,7 @@ jobs:
   portal-suites:
     name: Portal contract — ${{ matrix.portal }}
     needs: tested-before
-    if: needs.tested-before.outputs.hit != 'true'
+    if: needs.tested-before.outputs.hit != 'true' && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -229,7 +229,7 @@ jobs:
   openapi-contract:
     name: OpenAPI contract lock and compatibility
     needs: tested-before
-    if: needs.tested-before.outputs.hit != 'true'
+    if: needs.tested-before.outputs.hit != 'true' && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -279,7 +279,7 @@ jobs:
   dependency-and-secret-scan:
     name: Dependency and secret scan
     needs: tested-before
-    if: needs.tested-before.outputs.hit != 'true'
+    if: needs.tested-before.outputs.hit != 'true' && github.base_ref != 'dev'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -298,6 +298,27 @@ jobs:
         with:
           name: dependency-report
           path: reports
+
+  # A pull request into dev runs only this and ops-bot: dev deploys nowhere, and the dev -> main pull request
+  # runs every job above. record-tree is skipped with them, so a light run never counts as "tree already passed".
+  dev-quick-check:
+    name: Compile and secret scan (pull request into dev)
+    if: github.base_ref == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Compile main and test sources
+        run: ./mvnw -B -ntp test-compile
 
   ops-bot:
     name: Ops bot (Go vet and tests)
