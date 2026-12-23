@@ -30,6 +30,7 @@ public final class SchoolOperationsResponses {
             String contactEmail, String currentAcademicYearId, long version
     ) {}
 
+    /** averageScore: on the 0–1000 scale of the class score board (not a percent), null when no student has a score. */
     public record SchoolOperationsSummary(
             long classCount, long activeClassCount, long studentCount, int gradeCount,
             SchoolStudentStats students, long scoredStudentCount, Double averageScore

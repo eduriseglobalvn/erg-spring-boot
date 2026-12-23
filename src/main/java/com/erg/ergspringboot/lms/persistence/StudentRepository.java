@@ -335,11 +335,30 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             """)
     List<Object[]> countSchoolStudentsByClass(String tenantId, String schoolId);
 
-    /** Row 0: [number of students with a score, their average score or null]. */
+    /**
+     * Row 0: [number of students with a score, the school's average score or null]. Same source and rule as the class
+     * score board: one score per student and assignment (Luyện tập: the highest hand-in, Kiểm tra: the latest), then
+     * the mean over the school. The average is on the 0–1000 scale the score board shows (percent × 10), not a percent.
+     * Attempts awaiting grading and the hidden preview student never count. Aggregated in SQL, no attempt is loaded.
+     */
     @Query(value = """
-            select count(*), avg(cast(metrics ->> 'averageScore' as double precision))
-            from lms_students
-            where tenant_id = :tenantId and school_id = :schoolId and metrics ->> 'averageScore' is not null and not preview
+            select count(distinct counted.student_pk), avg(counted.percent) * 10
+            from (
+                select distinct on (student.id, attempt.assignment_id) student.id as student_pk,
+                    coalesce(attempt.percent, attempt.score / nullif(attempt.max_score, 0) * 100) as percent
+                from lms_students student
+                join lms_attempts attempt on attempt.tenant_id = student.tenant_id and attempt.student_id = student.id
+                join lms_assignments assignment
+                    on assignment.tenant_id = attempt.tenant_id and assignment.id = attempt.assignment_id
+                where student.tenant_id = :tenantId and student.school_id = :schoolId and not student.preview
+                  and lower(attempt.status) in ('submitted', 'graded', 'completed')
+                order by student.id, attempt.assignment_id,
+                    case when assignment.kind = 'testing' then attempt.submitted_at end desc nulls last,
+                    case when assignment.kind = 'testing' then null
+                        else coalesce(attempt.percent, attempt.score / nullif(attempt.max_score, 0) * 100) end desc nulls last,
+                    attempt.updated_at desc nulls last, attempt.id desc
+            ) counted
+            where counted.percent is not null
             """, nativeQuery = true)
     List<Object[]> scoreSchoolStudents(String tenantId, String schoolId);
 }
