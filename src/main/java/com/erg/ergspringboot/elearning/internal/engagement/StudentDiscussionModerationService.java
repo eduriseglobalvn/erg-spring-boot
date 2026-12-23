@@ -39,7 +39,8 @@ public class StudentDiscussionModerationService {
     @Transactional(readOnly = true)
     public List<StudentDiscussionModerationClassResponse> classes(Moderator moderator) {
         if (moderator.tenantWide()) {
-            return jdbc.query("select c.id, c.name, (select u.name from education_units u where u.id = c.school_id and u.tenant_id = c.tenant_id) as school_name "
+            return jdbc.query("select c.id, c.name, "
+                    + "(select u.name from education_units u where u.id = c.school_id and u.tenant_id = c.tenant_id) as school_name "
                             + "from academic_classes c where c.tenant_id = ? order by c.name, c.id",
                     (rs, row) -> new StudentDiscussionModerationClassResponse(rs.getString("id"), rs.getString("name"), rs.getString("school_name")),
                     moderator.tenantId());
