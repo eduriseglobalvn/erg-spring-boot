@@ -35,7 +35,7 @@ wait_healthy() {
   local s
   for _ in $(seq 1 90); do
     s=$(docker inspect -f '{{.State.Health.Status}} {{.State.Running}}' "$1")
-    case "$s" in "healthy true") return 0;; *false|unhealthy*) break;; esac; sleep 2
+    case "$s" in "healthy true") return 0;; *false) ;; unhealthy*) break;; esac; sleep 2 # not running: its restart policy may bring it back
   done
   echo "$1 did not become healthy ($s)"; docker logs "$1" 2>&1 | grep -E 'ERROR|FAILED|Caused by' | tail -20; return 1
 }
@@ -69,7 +69,10 @@ on_error() {
     # above already proved the new schema starts, and the previous image ignores newer migrations.
     if [ -n "${PREVIOUS:-}" ] && [ "$PREVIOUS" != "$IMAGE" ]; then
       sed -i "s|^ERG_APP_IMAGE=.*|ERG_APP_IMAGE=$PREVIOUS|" "$ENV_FILE"
-      if $C up -d --no-deps backend && wait_healthy $P-backend-1; then
+      if [ "$(docker inspect -f '{{.Config.Image}} {{.State.Health.Status}}' $P-backend-1 2>/dev/null)" = "$PREVIOUS healthy" ]; then
+        # The new image failed beside it: `up` would restart the one backend that serves, a minute of 502s for nothing.
+        state="Bản mới không khởi động được; $LABEL vẫn chạy $PREVIOUS, không bị ngắt."
+      elif $C up -d --no-deps backend && wait_healthy $P-backend-1; then
         state="Bản mới không ổn nên đã TỰ QUAY LẠI $PREVIOUS, backend healthy. Migration của bản mới vẫn nằm trong database."
       else
         state="Bản mới không ổn và quay lại $PREVIOUS cũng KHÔNG healthy: cần người xử lý ngay (/logs backend)."
