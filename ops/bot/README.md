@@ -109,3 +109,9 @@ Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret valu
   Not yet set: `BOT_ZALO_CHAT_ID`, `BOT_ZALO_ALLOWED_USER_IDS` (only `/id` works until then),
   `BOT_GITHUB_WEBHOOK_SECRET` (`:8790` stays closed until set), `BOT_GITHUB_TOKEN`, tunnel hostname.
   Undo: `sudo cp /opt/erg/bot/erg-ops-bot.prev-2026-12-22 /opt/erg/bot/erg-ops-bot && sudo systemctl restart erg-ops-bot`.
+- **2026-12-24, clearer alert messages.** Built from `origin/main` (26a7cff0) on a dev machine with the command above,
+  sha256 `a9725e48…`, installed with `install.sh`, service active, `/tmp/botinst` removed. `bot.env` and the unit file
+  unchanged. Undo: `sudo cp /opt/erg/bot/erg-ops-bot.prev-2026-12-24 /opt/erg/bot/erg-ops-bot && sudo systemctl restart erg-ops-bot`.
+  Found while checking: since 2026-12-22 04h UTC Zalo answers `422 You are not permitted to send messages to this chat_id`
+  for the group and for the owner's own chat, so no Zalo notice arrives. Token and chat id are right (`getMe` answers).
+  Telegram is not affected. Cause still open.
