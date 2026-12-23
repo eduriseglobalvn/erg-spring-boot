@@ -2994,6 +2994,54 @@ fields:
     generation-domain: mutation-invalidation
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-chat-v1
+  - coordinate: Mutation.chatReact
+    owner: com.erg.ergspringboot.elearning.web.ChatGraphQlController.chatReact
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 12
+    row-budget: 50
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-chat-v1
+  - coordinate: Mutation.chatCreateGroup
+    owner: com.erg.ergspringboot.elearning.web.ChatGraphQlController.chatCreateGroup
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 12
+    row-budget: 50
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-chat-v1
+  - coordinate: Mutation.chatUpdateGroup
+    owner: com.erg.ergspringboot.elearning.web.ChatGraphQlController.chatUpdateGroup
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 12
+    row-budget: 50
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-chat-v1
   - coordinate: Mutation.chatReport
     owner: com.erg.ergspringboot.elearning.web.ChatGraphQlController.chatReport
     auth: tenant-and-permission
