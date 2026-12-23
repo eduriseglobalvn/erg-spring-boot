@@ -23,6 +23,10 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, String
     @EntityGraph(attributePaths = {"user", "user.roles", "user.roles.permissions", "user.permissionOverrides", "user.accessScopes"})
     Optional<AuthSession> findPrincipalByAccessTokenHashAndTenantId(String accessTokenHash, String tenantId);
 
+    /** The session whose just-rotated access token this is; the caller checks previousAccessTokenExpiresAt. */
+    @EntityGraph(attributePaths = {"user", "user.roles", "user.roles.permissions", "user.permissionOverrides", "user.accessScopes"})
+    Optional<AuthSession> findPrincipalByPreviousAccessTokenHashAndTenantId(String previousAccessTokenHash, String tenantId);
+
     /**
      * Resolves the tenant from the opaque access-token hash without accepting a
      * client supplied tenant as the lookup key. The security boundary rejects
