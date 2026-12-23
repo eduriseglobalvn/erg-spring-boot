@@ -241,17 +241,10 @@ public class TeachingHoursService {
         boolean closed = isClosed(tenantId, month);
         List<TeachingPeriod> all = (closed ? List.<TeachingPeriod>of() : preloaded != null ? preloaded : monthEvents(tenantId, month))
                 .stream().filter(e -> only == null || only.contains(e.schoolId())).toList();
-        List<Line> lines;
-        Set<String> teachers;
-        if (closed) {
-            List<SnapshotLine> snap = snapshotLines(tenantId, month).stream()
-                    .filter(l -> only == null || only.contains(l.line.schoolId())).toList();
-            lines = snap.stream().filter(l -> role.equals(l.role)).map(l -> l.line).toList();
-            teachers = snap.stream().map(l -> l.line.teacherId()).collect(Collectors.toSet());
-        } else {
-            lines = TeachingSheets.lines(TeachingSheets.ofRole(all, role), weeks);
-            teachers = all.stream().map(TeachingPeriod::teacherUserId).collect(Collectors.toSet());
-        }
+        List<SnapshotLine> both = lines(tenantId, month, closed, all, only, weeks);
+        List<Line> lines = both.stream().filter(l -> role.equals(l.role)).map(l -> l.line).toList();
+        Set<String> teachers = closed ? both.stream().map(l -> l.line.teacherId()).collect(Collectors.toSet())
+                : all.stream().map(TeachingPeriod::teacherUserId).collect(Collectors.toSet());
         Map<String, TkTeachingConfirmation> byTeacher = confirmations.findByTenantIdAndMonth(tenantId, month.toString())
                 .stream().collect(Collectors.toMap(TkTeachingConfirmation::getTeacherUserId, c -> c, (a, b) -> a));
         List<TeachingMonthRow> rows = lines.stream().map(l -> {
@@ -265,6 +258,34 @@ public class TeachingHoursService {
         String status = closed ? "CLOSED" : ended(month) && !teachers.isEmpty() && confirmed == teachers.size() ? "READY" : "COLLECTING";
         return new TeachingMonthSheet(month.toString(), status, weeks, rows, confirmed, teachers.size(),
                 closed ? closedAt(tenantId, month) : null);
+    }
+
+    /** Both role sheets of the month: the snapshot once HR closed it, else the lines of {@code all} (already narrowed to {@code only}). */
+    private List<SnapshotLine> lines(String tenantId, YearMonth month, boolean closed, List<TeachingPeriod> all,
+            Set<String> only, List<TeachingWeek> weeks) {
+        if (closed) {
+            return snapshotLines(tenantId, month).stream()
+                    .filter(l -> only == null || only.contains(l.line.schoolId())).toList();
+        }
+        return Stream.of(MAIN, ASSISTANT).flatMap(r -> TeachingSheets.lines(TeachingSheets.ofRole(all, r), weeks).stream()
+                .map(l -> new SnapshotLine(r, l))).toList();
+    }
+
+    /**
+     * Teacher id to school id to {main, assistant} periods of the month, summed from the very lines the monthly table
+     * shows, so the merged timesheet and this screen cannot disagree. {@code only} = schools to keep (null = all).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Map<String, int[]>> monthTotalsBySchool(String tenantId, YearMonth month, Set<String> only) {
+        boolean closed = isClosed(tenantId, month);
+        List<TeachingPeriod> all = (closed ? List.<TeachingPeriod>of() : monthEvents(tenantId, month)).stream()
+                .filter(e -> only == null || only.contains(e.schoolId())).toList();
+        Map<String, Map<String, int[]>> totals = new HashMap<>();
+        for (SnapshotLine l : lines(tenantId, month, closed, all, only, TeachingWeekSplitter.split(month))) {
+            totals.computeIfAbsent(l.line.teacherId(), k -> new HashMap<>())
+                    .computeIfAbsent(l.line.schoolId(), k -> new int[2])[ASSISTANT.equals(l.role) ? 1 : 0] += l.line.total();
+        }
+        return totals;
     }
 
     /** CLOSED, else READY once the month is over and every teacher with periods has confirmed, else COLLECTING. */

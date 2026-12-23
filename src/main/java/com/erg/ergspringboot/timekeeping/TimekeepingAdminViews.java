@@ -54,6 +54,21 @@ public final class TimekeepingAdminViews {
             String schoolId, String period, int standardDays, PeriodStage stage, LocalDate reviewUntil,
             TimesheetIssues issues, List<TimesheetRow> rows, int page, int size, long total) {}
 
+    /** One school of the merged sheet: closing stays per school, so each carries its own stage. {@code people}: rows touching it. */
+    public record TimesheetSchool(String schoolId, String name, PeriodStage stage, LocalDate reviewUntil,
+            int standardDays, int people) {}
+
+    /** A person's month at one school. {@code periods} / {@code assistantPeriods}: the teaching-hours monthly table. */
+    public record TimesheetSchoolPart(String schoolId, BigDecimal work, int late, BigDecimal leave, BigDecimal kpKc,
+            int periods, int assistantPeriods, int deductMinutes) {}
+
+    public record TimesheetAllRow(String userId, String name, String employeeCode, String team, BigDecimal work,
+            int late, BigDecimal leave, BigDecimal kpKc, int periods, int assistantPeriods, int deductMinutes,
+            List<TimesheetSchoolPart> schools) {}
+
+    /** Read-only month sheet over every school the caller may read: one row per person, split by school. */
+    public record TimesheetAll(String period, List<TimesheetSchool> schools, List<TimesheetAllRow> rows) {}
+
     public record PeriodLockCommand(String schoolId, String reason) {}
 
     public record PeriodLockView(String schoolId, String period, PeriodStage stage, Instant lockedAt, String lockedBy,

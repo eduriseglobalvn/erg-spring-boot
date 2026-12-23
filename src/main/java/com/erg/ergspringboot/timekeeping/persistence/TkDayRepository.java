@@ -25,6 +25,13 @@ public interface TkDayRepository extends JpaRepository<TkDay, String> {
     List<TkDay> findByTenantIdAndUserIdAndWorkDateBetweenOrderByWorkDateAsc(
             String tenantId, String userId, LocalDate from, LocalDate to);
 
+    /** Merged month sheet: every row of the tenant in the month. */
+    List<TkDay> findByTenantIdAndWorkDateBetween(String tenantId, LocalDate from, LocalDate to);
+
+    /** Merged month sheet of a caller scoped to some schools. */
+    List<TkDay> findByTenantIdAndSchoolIdInAndWorkDateBetween(String tenantId, Collection<String> schoolIds,
+            LocalDate from, LocalDate to);
+
     boolean existsByTenantIdAndShiftId(String tenantId, String shiftId);
 
     List<TkDay> findByTenantIdAndSchoolIdAndUserIdInAndWorkDateBetween(

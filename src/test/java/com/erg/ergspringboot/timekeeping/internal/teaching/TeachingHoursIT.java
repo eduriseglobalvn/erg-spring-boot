@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.timekeeping.internal.teaching;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.erg.ergspringboot.calendar.CalendarHolidayPort;
 import com.erg.ergspringboot.calendar.CalendarOperations;
@@ -12,6 +13,11 @@ import com.erg.ergspringboot.exception.ApiException;
 import com.erg.ergspringboot.timekeeping.TeachingViews.ConfirmTeachingCommand;
 import com.erg.ergspringboot.timekeeping.TeachingViews.MyTeachingMonth;
 import com.erg.ergspringboot.timekeeping.TeachingViews.ReportTeachingIssueCommand;
+import com.erg.ergspringboot.timekeeping.PeriodStage;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetAll;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetAllRow;
+import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
+import com.erg.ergspringboot.timekeeping.internal.admin.TimesheetService;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -30,6 +36,7 @@ class TeachingHoursIT extends TeachingScheduleITBase {
 
     @Autowired TeachingHoursService hours;
     @Autowired TeachingMonthService months;
+    @Autowired TimesheetService sheets;
     @Autowired LessonReportCounter reports;
     @Autowired CalendarOperations calendar;
     @Autowired CalendarHolidayPort holidays;
@@ -258,5 +265,51 @@ class TeachingHoursIT extends TeachingScheduleITBase {
                 Integer.class, tenant)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from tk_audit_log where tenant_id = ? and action = 'CLOSE_TEACHING_MONTH'",
                 Integer.class, tenant)).isEqualTo(1);
+    }
+
+    /** The merged timesheet exists so its "Tiết dạy" equals this screen; the per-school day rows never did. */
+    @Test
+    void theMergedTimesheetCountsTheSamePeriodsAsTheMonthlyTable() {
+        tenant = id();
+        YearMonth nov = YearMonth.of(2026, 11);
+        String schoolA = school(tenant, "THCS A");
+        String schoolB = school(tenant, "THCS B");
+        subject = subject(tenant, "Tin hoc");
+        String classA = classroom(tenant, schoolA, "6A1");
+        String classB = classroom(tenant, schoolB, "7B1");
+        String batchA = batch(tenant, schoolA, "PUBLISHED", "A");
+        String batchB = batch(tenant, schoolB, "PUBLISHED", "B");
+        main = instructor(tenant, "Nguyen Quoc Vuong", schoolA);
+        String other = instructor(tenant, "Tran Thi B", schoolB);
+        for (String day : List.of("2026-11-03", "2026-11-04", "2026-11-25")) { // 25/11 is after today: still counted
+            event(tenant, batchA, schoolA, classA, subject, "PUBLISHED", at(day, "08:00"), 1, main, null, null);
+        }
+        event(tenant, batchB, schoolB, classB, subject, "PUBLISHED", at("2026-11-05", "08:00"), 1, main, null, null);
+        event(tenant, batchB, schoolB, classB, subject, "PUBLISHED", at("2026-11-06", "08:00"), 1, other, main, null);
+        write("insert into tk_days (id, tenant_id, school_id, user_id, work_date, status, work_units, late_minutes,"
+                + " deduct_minutes, periods) values (?, ?, ?, ?, date '2026-11-03', 'FULL', 1.0, 0, 0, 1)", id(), tenant, schoolA, main);
+
+        TimesheetAll all = sheets.all(tenant, SchoolScope.TENANT, "2026-11", null, null);
+        TimesheetAllRow row = all.rows().stream().filter(r -> r.userId().equals(main)).findFirst().orElseThrow();
+        assertThat(row.periods()).isEqualTo(4).isEqualTo(monthlyTotal(hours.monthSheet(tenant, nov, "MAIN"), main));
+        assertThat(row.assistantPeriods()).isEqualTo(1).isEqualTo(monthlyTotal(hours.monthSheet(tenant, nov, "ASSISTANT"), main));
+        assertThat(row.work()).isEqualByComparingTo("1.0");
+        assertThat(row.schools()).extracting(p -> p.schoolId(), p -> p.periods(), p -> p.assistantPeriods())
+                .containsExactlyInAnyOrder(tuple(schoolA, 3, 0), tuple(schoolB, 1, 1));
+        assertThat(all.schools()).extracting(s -> s.schoolId(), s -> s.stage(), s -> s.people())
+                .containsExactlyInAnyOrder(tuple(schoolA, PeriodStage.COLLECT, 1), tuple(schoolB, PeriodStage.COLLECT, 2));
+
+        // a caller of school B alone sees only B, and still the number the teaching screen gives that caller
+        SchoolScope onlyB = new SchoolScope(Set.of(schoolB));
+        TimesheetAll scoped = sheets.all(tenant, onlyB, "2026-11", null, null);
+        assertThat(scoped.schools()).extracting(s -> s.schoolId()).containsExactly(schoolB);
+        TimesheetAllRow mine = scoped.rows().stream().filter(r -> r.userId().equals(main)).findFirst().orElseThrow();
+        assertThat(mine.periods()).isEqualTo(1).isEqualTo(monthlyTotal(hours.monthSheet(tenant, onlyB, nov, "MAIN", null), main));
+        assertThat(mine.work()).isEqualByComparingTo("0.0"); // the day row belongs to school A
+        assertThat(mine.schools()).extracting(p -> p.schoolId()).containsExactly(schoolB);
+    }
+
+    private static int monthlyTotal(com.erg.ergspringboot.timekeeping.TeachingViews.TeachingMonthSheet sheet, String teacher) {
+        return sheet.rows().stream().filter(r -> r.teacherId().equals(teacher)).mapToInt(r -> r.total()).sum();
     }
 }
