@@ -195,7 +195,7 @@ func TestWatchdogReportsNewImageAndMissingContainer(t *testing.T) {
 	}
 
 	b := &Bot{audit: &Audit{path: t.TempDir() + "/a.log"}}
-	states := map[string]*svcState{"erg-backend-1": st, "erg-postgres-1": {restarts: 0}, "erg-backend-run-ab12": {restarts: 0}}
+	states := map[string]*svcState{"erg-backend-1": st, "erg-postgres-1": {restarts: 0}, "erg-backend-run-ab12": {restarts: 0}, "erg-backend-next": {restarts: 0}}
 	t0 := time.Now()
 	list := []Container{{Name: "erg-backend-1", Service: "backend", State: "running", Status: "Up 5s (health: starting)"}}
 	if m := b.watchOnce(context.Background(), list, states, t0, false); len(m) != 0 {
