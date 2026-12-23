@@ -115,3 +115,7 @@ Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret valu
   Found while checking: since 2026-12-22 04h UTC Zalo answers `422 You are not permitted to send messages to this chat_id`
   for the group and for the owner's own chat, so no Zalo notice arrives. Token and chat id are right (`getMe` answers).
   Telegram is not affected. Cause still open.
+- **2026-12-24, second install the same day.** Built from 43b9541a (erg-spring-boot#250, before its merge, so the deploy
+  that follows raises no false "erg-backend-next" alarm), sha256 `a0ea1670…`, installed with `install.sh`, service active,
+  `/tmp/botinst` removed. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-24b`. The owner paused Zalo and
+  uses Telegram only for now; the Zalo settings stay as they are.
