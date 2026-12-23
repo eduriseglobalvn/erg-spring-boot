@@ -24,7 +24,10 @@ final class WalletEngine {
     static final Map<Integer, Integer> STREAK_COINS = Map.of(2, 10);
     /** Owner 16/12/2026: the coin streak moved from 3 days to 2; a streak row before this keeps the old rule (paid already). */
     static final Instant STREAK_COINS_FROM = OffsetDateTime.parse("2026-12-16T00:00:00+07:00").toInstant();
-    static final Map<Integer, Integer> STREAK_GEMS = Map.of(7, 1);
+    /** Owner 24/12/2026: a gem at every 7th day of a streak (7, 14, 21...), not only the first 7. */
+    static int streakGems(int length) {
+        return length > 0 && length % 7 == 0 ? 1 : 0;
+    }
     /** The one food on sale: FOOD_COINS for PetEngine.FEED_FULLNESS, like a seed. shortcut: one item until the owner prices the others. */
     static final String FOOD = "food";
     static final int FOOD_COINS = 10;

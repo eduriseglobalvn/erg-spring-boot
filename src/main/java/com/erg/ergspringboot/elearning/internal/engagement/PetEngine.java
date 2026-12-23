@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -15,6 +16,7 @@ import java.util.Set;
  * The student PET, pure (owner's rules 11/12/2026; eggs by the "Trứng PET" design board, 16/12/2026). An egg has an element and a
  * rarity and fills with correct answers: those of an assignment's first hand-in or of a self-study part's first run (PRACTICE), up
  * to {@link #need}; a MISSED changes nothing on the egg. Full, it hatches; then each hand-in grows the PET by its score x 2 EXP
+ * and self-study by 1 EXP a correct answer up to {@link #PRACTICE_EXP_PER_DAY} a day,
  * through six stages, each with an LP bonus on positive SUBMIT deltas. The streak counts assignment hand-in days (STREAK rows). A
  * MISSED makes the hatched PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops
  * that much at the end of each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after
@@ -31,7 +33,10 @@ final class PetEngine {
     static final int EGG_SLOTS = 3;
     /** Correct answers kept while no egg can take them (owner 24/12/2026: no answer is lost); the next egg starts with them. */
     static final int BANK_MAX = 100;
-    static final List<Integer> STAGE_FROM = List.of(0, 200, 600, 1400, 2800, 5000);
+    /** Owner 24/12/2026: stage 2 after 2-3 good hand-ins, stage 6 after about a term (was 200 / 600 / 1400 / 2800 / 5000). */
+    static final List<Integer> STAGE_FROM = List.of(0, 50, 150, 400, 900, 1800);
+    /** EXP self-study gives a hatched PET in one local day: half a perfect hand-in, so it helps but cannot replace assigned work. */
+    static final int PRACTICE_EXP_PER_DAY = 10;
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
     /** The 18 species of the 3D set (V232 maps the old 20), by tier like the FE's pet-model. */
     static final Map<String, List<String>> TIERS = Map.of(
@@ -147,16 +152,27 @@ final class PetEngine {
      * streak day adds a STREAK row when no day between had open work ({@code openDays}, local days), else restarts the streak at 1.
      */
     static Result run(State start, List<Event> events, Set<LocalDate> openDays) {
+        return run(start, events, openDays, Map.of());
+    }
+
+    /** practiceExp: EXP self-study already gave, by local day, so the daily cap holds across calls. */
+    static Result run(State start, List<Event> events, Set<LocalDate> openDays, Map<LocalDate, Integer> practiceExp) {
+        Map<LocalDate, Integer> practised = new HashMap<>(practiceExp);
         List<Event> ordered = new ArrayList<>(events);
         ordered.sort(Comparator.comparing(Event::at).thenComparing(Event::assignmentId, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(Event::kind));
         State state = start;
         List<Row> rows = new ArrayList<>();
         for (Event event : ordered) {
+            LocalDate day = day(event.at());
             Row row = apply(state, event);
+            if ("PRACTICE".equals(event.kind()) && state.hatched()) {
+                int exp = Math.max(0, Math.min(event.correct(), PRACTICE_EXP_PER_DAY - practised.getOrDefault(day, 0)));
+                practised.merge(day, exp, Integer::sum);
+                row = new Row(event, 0, exp, 0, 0, 0);
+            }
             rows.add(row);
             state = next(state, row);
-            LocalDate day = day(event.at());
             if (!"SUBMIT".equals(event.kind()) || state.streakDay() != null && !day.isAfter(state.streakDay())) continue;
             boolean kept = keepsStreak(state.streakDay(), day, openDays);
             state = new State(state.warmth(), state.need(), state.hatchedAt(), state.growth(), state.seeds(), state.sad(), state.fullness(),

@@ -404,7 +404,7 @@ class StudentRankIntegrationTest {
         assertThat(egg.recent()).hasSize(5);
         assertThat(egg.streakDays()).hasSize(1);
 
-        // An's PET hatched long ago. b8 (10/10, on time, early): +200 ACCURACY (V3: topic 100 + 100 at the first 100%) +20 ON_TIME and 3% of 220 at stage 1.
+        // An's PET hatched long ago. b8 (10/10, on time, early): +200 ACCURACY (V3: topic 100 + 100 at the first 100%) +20 ON_TIME and 5% of 220 at stage 2 (58 EXP by then).
         assignment("b8", NOW.plusDays(2));
         attempt("s-a", "b8", 10, NOW.minusHours(6));
         entityManager.flush();
@@ -412,11 +412,11 @@ class StudentRankIntegrationTest {
                 NOW.minusDays(30), NOW.minusDays(30));
         ranks.recompute(TENANT, "s-a", NOW.toInstant());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
-                String.class, TENANT)).isEqualTo("ACCURACY:200,ON_TIME:20,PET_BONUS:7");
+                String.class, TENANT)).isEqualTo("ACCURACY:200,ON_TIME:20,PET_BONUS:11");
         // EXP is the first hand-in's score x 2: p1 20, p2 20, p3 18, b8 20 and x4 16; then m5 MISSED makes it sad and -20% full.
         StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
         assertThat(pet).extracting(StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct, StudentPetResponse::seeds,
-                StudentPetResponse::fullness).containsExactly(1, true, 0, 12, 80);
+                StudentPetResponse::fullness).containsExactly(2, true, 0, 12, 80); // 94 EXP: stage 2 from 50
         assertThat(pet.growth()).isEqualTo(94);
 
         // BUG-097: the first pick is one of the four starters.

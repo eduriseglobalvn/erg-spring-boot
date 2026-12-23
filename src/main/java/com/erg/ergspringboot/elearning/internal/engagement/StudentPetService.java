@@ -148,7 +148,15 @@ public class StudentPetService {
         open.removeIf(paused);
         due.removeIf(paused);
 
-        Result result = PetEngine.run(start, events, due);
+        // Self-study EXP already given on the days of the new events, for the daily cap.
+        java.util.Map<LocalDate, Integer> practised = new java.util.HashMap<>();
+        events.stream().map(e -> PetEngine.day(e.at())).min(LocalDate::compareTo).ifPresent(first -> jdbc.query("""
+                select cast(timezone(:zone, at) as date) as day, sum(growth_delta) as exp from student_pet_ledger
+                where tenant_id = :t and student_id = :s and kind = 'PRACTICE' and growth_delta > 0
+                  and at >= cast(:from as timestamp) at time zone :zone group by 1
+                """, new MapSqlParameterSource(key.getValues()).addValue("zone", LeaderboardXp.ZONE.getId()).addValue("from", first),
+                rs -> { practised.put(rs.getObject("day", LocalDate.class), rs.getInt("exp")); }));
+        Result result = PetEngine.run(start, events, due, practised);
         State state = result.state();
         Hunger hunger = new Hunger(state.fullness(), stored.hungryDays());
         LocalDate settled = null;
@@ -463,7 +471,7 @@ public class StudentPetService {
                 select l.id, l.kind, l.assignment_id, a.title, l.warmth_delta, l.growth_delta, l.seeds_delta, l.bonus_pct, l.at, l.streak
                 from student_pet_ledger l
                 left join lms_assignments a on a.tenant_id = l.tenant_id and a.id = l.assignment_id
-                where l.tenant_id = :t and l.student_id = :s and (l.kind not in ('PRACTICE', 'PRACFIX') or l.warmth_delta > 0)
+                where l.tenant_id = :t and l.student_id = :s and (l.kind not in ('PRACTICE', 'PRACFIX') or l.warmth_delta > 0 or l.growth_delta > 0)
                 order by l.at desc, l.id desc limit %d
                 """.formatted(RECENT), key, (rs, n) -> new PetEventResponse(rs.getString("id"), rs.getString("kind"), rs.getString("assignment_id"),
                 rs.getString("title"), rs.getInt("warmth_delta"), rs.getInt("growth_delta"), rs.getInt("seeds_delta"), rs.getInt("bonus_pct"),

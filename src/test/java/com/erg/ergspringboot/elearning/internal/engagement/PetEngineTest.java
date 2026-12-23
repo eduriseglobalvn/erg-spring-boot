@@ -102,7 +102,7 @@ class PetEngineTest {
 
     @Test
     void missedMakesTheHatchedPetSadAndHungrierUntilTheNextHandInWhichGetsNoBonus() {
-        State pet = hatched(200, false, 100);
+        State pet = hatched(50, false, 100);
         Result result = PetEngine.run(pet, List.of(
                 Event.missed("m", at(1)),
                 Event.submit("x", at(2), 9, false, false, 9),
@@ -115,14 +115,18 @@ class PetEngineTest {
     }
 
     @Test
-    void selfStudyWarmsTheEggButNeitherGrowsNorCheersAHatchedPet() {
+    void selfStudyWarmsTheEggAndGrowsAHatchedPetUpToTheDailyCapWithoutCheeringIt() {
         Result result = PetEngine.run(egg(0), List.of(Event.practice("t1", at(0), 12), Event.practice("t2", at(1), 25)), Set.of());
         assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(12, 18);
         assertThat(result.state()).extracting(State::hatchedAt, State::streak, State::seeds).containsExactly(at(1), 0, 0);
 
         Result later = PetEngine.run(hatched(200, true, 100), List.of(Event.practice("t3", at(2), 9)), Set.of());
-        assertThat(later.rows()).singleElement().extracting(Row::warmthDelta, Row::growthDelta).containsExactly(0, 0);
+        assertThat(later.rows()).singleElement().extracting(Row::warmthDelta, Row::growthDelta).containsExactly(0, 9);
         assertThat(later.state().sad()).isTrue();
+        // 10 EXP a local day, what earlier calls gave that day included; the next day starts again.
+        List<Event> runs = List.of(Event.practice("a", at(2), 4), Event.practice("b", at(3), 9), Event.practice("c", at(26), 30));
+        assertThat(PetEngine.run(hatched(200, false, 100), runs, Set.of(), java.util.Map.of(PetEngine.day(at(2)), 3)).rows())
+                .extracting(Row::growthDelta).containsExactly(4, 3, 10);
     }
 
     @Test
@@ -188,7 +192,7 @@ class PetEngineTest {
 
     @Test
     void stagesAndBonus() {
-        assertThat(List.of(0, 199, 200, 599, 600, 1400, 2800, 4999, 5000, 9000).stream().map(PetEngine::stage).toList())
+        assertThat(List.of(0, 49, 50, 149, 150, 400, 900, 1799, 1800, 9000).stream().map(PetEngine::stage).toList())
                 .containsExactly(1, 1, 2, 2, 3, 4, 5, 5, 6, 6);
         assertThat(PetEngine.bonusPct(hatched(5000, false, 100))).isEqualTo(15);
         assertThat(PetEngine.bonusPct(hatched(5000, true, 100))).isZero();
