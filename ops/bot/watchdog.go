@@ -153,11 +153,12 @@ func (b *Bot) watchOnce(ctx context.Context, list []Container, states map[string
 }
 
 // missing reports containers the watchdog knows (seen before, or listed in BOT_REQUIRED_SERVICES) that Docker
-// no longer lists at all. One-off `compose run` containers come and go by design and are skipped.
+// no longer lists at all. One-off `compose run` containers and the second backend deploy.sh runs beside the main one
+// while it is replaced (erg-backend-next) come and go by design and are skipped.
 func missing(states map[string]*svcState, present map[string]bool, now time.Time) []string {
 	var names []string
 	for name, st := range states {
-		if present[name] || strings.Contains(name, "-run-") {
+		if present[name] || strings.Contains(name, "-run-") || strings.HasSuffix(name, "-backend-next") {
 			continue
 		}
 		if st.badSince.IsZero() {
