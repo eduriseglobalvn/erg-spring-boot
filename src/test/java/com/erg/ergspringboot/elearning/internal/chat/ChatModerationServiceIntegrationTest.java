@@ -191,10 +191,11 @@ class ChatModerationServiceIntegrationTest {
     }
 
     @Test
-    void supportStaffListsHoldersAndSuperAdminsForStaffOnly() {
+    void supportStaffListsHoldersAndSuperAdminsForEveryChatUser() {
         assertThat(moderation.supportStaff(IT)).containsExactly(new SupportStaffView("boss", "Name boss"),
                 new SupportStaffView("it", "Name it"));
-        assertThatThrownBy(() -> moderation.supportStaff(T1)).isInstanceOf(ForbiddenException.class);
+        // Teachers and students see the same list: it is their «IT» contact group.
+        assertThat(moderation.supportStaff(T1)).isEqualTo(moderation.supportStaff(IT));
     }
 
     @Test

@@ -14,16 +14,38 @@ public final class ChatViews {
     public record ChatActor(String tenantId, String userId, boolean supportStaff) {
     }
 
+    /** {@code ownerUserId}: who manages a GROUP (rename, add, remove); null for the other kinds. */
     public record ConversationView(String id, String kind, String title, List<ParticipantView> participants,
             MessageView lastMessage, int unreadCount, String supportStatus, String assigneeUserId, boolean readOnly,
-            Instant lastMessageAt) {
+            Instant lastMessageAt, String ownerUserId) {
+
+        public ConversationView(String id, String kind, String title, List<ParticipantView> participants,
+                MessageView lastMessage, int unreadCount, String supportStatus, String assigneeUserId, boolean readOnly,
+                Instant lastMessageAt) {
+            this(id, kind, title, participants, lastMessage, unreadCount, supportStatus, assigneeUserId, readOnly,
+                    lastMessageAt, null);
+        }
     }
 
     public record ParticipantView(String userId, String displayName, String role, String lastReadMessageId) {
     }
 
+    /**
+     * {@code reactions}: per emoji, most used first; {@code myReaction}: the caller own one or null.
+     * {@code heartCount} / {@code heartedByMe} count every reaction, for clients that only know the heart.
+     */
     public record MessageView(String id, String conversationId, String senderId, String body, List<String> attachmentIds,
-            List<AttachmentView> attachments, JsonNode link, int heartCount, boolean heartedByMe, Instant createdAt) {
+            List<AttachmentView> attachments, JsonNode link, int heartCount, boolean heartedByMe, Instant createdAt,
+            List<ReactionView> reactions, String myReaction) {
+
+        public MessageView(String id, String conversationId, String senderId, String body, List<String> attachmentIds,
+                List<AttachmentView> attachments, JsonNode link, int heartCount, boolean heartedByMe, Instant createdAt) {
+            this(id, conversationId, senderId, body, attachmentIds, attachments, link, heartCount, heartedByMe, createdAt,
+                    List.of(), null);
+        }
+    }
+
+    public record ReactionView(String emoji, int count) {
     }
 
     public record AttachmentView(String id, String url, Integer width, Integer height) {

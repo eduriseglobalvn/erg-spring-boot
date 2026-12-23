@@ -1461,7 +1461,7 @@ extend type ElearningQuery {
   chatReport(tenantId: String, reportId: ID!): ChatReportDetail!
   "Support staff only: device information of a ticket, a JSON object as text"
   chatSupportContext(tenantId: String, conversationId: ID!): String
-  "Support staff only: who a ticket may be assigned to"
+  "The tenant IT staff: the IT contact group of every chat user, and who a ticket may be assigned to"
   chatSupportStaff(tenantId: String): [ChatSupportStaff!]!
   chatMyPresenceHidden(tenantId: String): Boolean!
 }
@@ -1472,6 +1472,12 @@ extend type Mutation {
   chatSend(input: ChatSendInput!): ChatMessage!
   chatMarkRead(input: ChatMarkReadInput!): Boolean!
   chatSetHeart(input: ChatSetHeartInput!): ChatMessage!
+  "One reaction per user and message; a blank emoji removes it"
+  chatReact(input: ChatReactInput!): ChatMessage!
+  "A group of the caller and at least two of their contacts; the caller owns it"
+  chatCreateGroup(input: ChatCreateGroupInput!): ChatConversation!
+  "The owner renames, adds and removes; anyone removes themself to leave (the result is then null)"
+  chatUpdateGroup(input: ChatUpdateGroupInput!): ChatConversation
   chatReport(input: ChatReportInput!): Boolean!
   "A null status or assigneeUserId leaves it alone; a blank assigneeUserId unassigns"
   chatUpdateSupport(input: ChatUpdateSupportInput!): ChatConversation!
@@ -1486,15 +1492,19 @@ input ChatCreateSupportInput { tenantId: String, body: String, attachmentIds: [S
 input ChatSendInput { tenantId: String, conversationId: ID!, body: String, attachmentIds: [String!], link: String, idempotencyKey: String! }
 input ChatMarkReadInput { tenantId: String, conversationId: ID!, messageId: ID! }
 input ChatSetHeartInput { tenantId: String, messageId: ID!, on: Boolean! }
+input ChatReactInput { tenantId: String, messageId: ID!, emoji: String }
+input ChatCreateGroupInput { tenantId: String, title: String!, memberIds: [ID!]! }
+input ChatUpdateGroupInput { tenantId: String, conversationId: ID!, title: String, addUserIds: [ID!], removeUserIds: [ID!] }
 input ChatReportInput { tenantId: String, messageId: ID!, reason: String! }
 input ChatUpdateSupportInput { tenantId: String, conversationId: ID!, status: String, assigneeUserId: ID }
 input ChatResolveReportInput { tenantId: String, reportId: ID! }
 input ChatSetPresenceHiddenInput { tenantId: String, hidden: Boolean! }
 
-"kind: DIRECT or SUPPORT; supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
-type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String! }
+"kind: DIRECT, SUPPORT, GROUP (made by a user, managed by ownerUserId) or ROOM (one per class); supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
+type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String!, ownerUserId: ID }
 type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID }
-type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String! }
+type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String!, "Per emoji, most used first" reactions: [ChatReaction!]!, myReaction: String }
+type ChatReaction { emoji: String!, count: Int! }
 type ChatAttachment { id: ID!, url: String, width: Int, height: Int }
 type ChatContact { userId: ID!, displayName: String, role: String!, academicClassId: ID, classLabel: String }
 type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID! }
