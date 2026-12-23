@@ -46,7 +46,7 @@ class ChatSchemaContractTest {
             "chatMyPresenceHidden", "chatSupportStaff");
     private static final List<String> MUTATIONS = List.of("chatOpenDirect", "chatCreateSupport", "chatSend",
             "chatMarkRead", "chatSetHeart", "chatReport", "chatUpdateSupport", "chatResolveReport",
-            "chatSetPresenceHidden");
+            "chatSetPresenceHidden", "chatReact", "chatCreateGroup", "chatUpdateGroup");
 
     /** Stands in for the namespace root owned by the dashboard controller. */
     @Controller

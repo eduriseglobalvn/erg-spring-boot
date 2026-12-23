@@ -335,7 +335,7 @@ class ChatServiceIntegrationTest {
         assertThat(unread(B, id)).isZero();
         assertThat(events).containsExactly(new ChatMessageRead("t", id, "b", one.id()),
                 new ChatMessageRead("t", id, "b", two.id()));
-        assertThat(chat.list(B, null, null, 30).getFirst().participants()).filteredOn(p -> p.userId().equals("b"))
+        assertThat(chat.list(B, "DIRECT", null, 30).getFirst().participants()).filteredOn(p -> p.userId().equals("b"))
                 .extracting("lastReadMessageId").containsExactly(two.id());
         String other = chat.openDirect(B, "t1").id();
         assertThatThrownBy(() -> chat.markRead(B, other, one.id())).isInstanceOf(ResourceNotFoundException.class);
@@ -351,10 +351,10 @@ class ChatServiceIntegrationTest {
 
         assertThat(chat.messages(A, id, null, 2)).extracting(MessageView::body).containsExactly("2", "3");
         assertThat(chat.messages(A, id, second, 2)).extracting(MessageView::body).containsExactly("1");
-        List<ConversationView> page = chat.list(A, null, null, 1);
+        List<ConversationView> page = chat.list(A, "DIRECT", null, 1);
         assertThat(page).extracting(ConversationView::id).containsExactly(id);
         assertThat(page.getFirst().lastMessage().body()).isEqualTo("3");
-        assertThat(chat.list(A, null, page.getFirst().lastMessageAt().toString(), 1))
+        assertThat(chat.list(A, "DIRECT", page.getFirst().lastMessageAt().toString(), 1))
                 .extracting(ConversationView::id).containsExactly(older);
     }
 
@@ -435,8 +435,8 @@ class ChatServiceIntegrationTest {
         assertThat(chat.messages(A, id, null, 30).getFirst().heartedByMe()).isFalse();
         chat.setHeart(B, messageId, false);
         assertThat(chat.setHeart(B, messageId, false).heartCount()).isZero();
-        assertThat(events).containsExactly(new ChatReactionChanged("t", id, messageId, "b", 1, true),
-                new ChatReactionChanged("t", id, messageId, "b", 0, false));
+        assertThat(events).containsExactly(new ChatReactionChanged("t", id, messageId, "b", 1, true, List.of(new ChatViews.ReactionView("\u2764\uFE0F", 1)), "\u2764\uFE0F"),
+                new ChatReactionChanged("t", id, messageId, "b", 0, false, List.of(), null));
     }
 
     @Test
@@ -467,6 +467,93 @@ class ChatServiceIntegrationTest {
     private static int unread(ChatActor actor, String conversationId) {
         return chat.list(actor, null, null, 30).stream().filter(c -> c.id().equals(conversationId))
                 .findFirst().orElseThrow().unreadCount();
+    }
+
+    @Test
+    void groupIsMadeFromContactsManagedByItsOwnerAndHandedOverWhenTheyLeave() {
+        ChatActor t1 = new ChatActor("t", "t1", false);
+        assertThatThrownBy(() -> chat.createGroup(A, "Nhóm", List.of("b"))).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> chat.createGroup(A, "Nhóm", List.of("b", "c"))).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> chat.createGroup(A, " ", List.of("b", "t1"))).isInstanceOf(BadRequestException.class);
+
+        ConversationView group = chat.createGroup(A, " Nhóm Toán ", List.of("b", "t1", "a"));
+        String id = group.id();
+        assertThat(group.kind()).isEqualTo("GROUP");
+        assertThat(group.title()).isEqualTo("Nhóm Toán");
+        assertThat(group.ownerUserId()).isEqualTo("a");
+        assertThat(group.readOnly()).isFalse();
+        assertThat(group.participants()).extracting(p -> p.userId() + ":" + p.role())
+                .containsExactlyInAnyOrder("a:STUDENT", "b:STUDENT", "t1:TEACHER");
+
+        send(B, id, "chào nhóm");
+        assertThat(chat.list(t1, "GROUP", null, 30)).singleElement().extracting(ConversationView::unreadCount).isEqualTo(1);
+        assertThatThrownBy(() -> chat.updateGroup(B, id, "Tên khác", null, null)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> chat.updateGroup(A, id, null, List.of("c"), null)).isInstanceOf(ForbiddenException.class);
+
+        ConversationView renamed = chat.updateGroup(A, id, "Tên mới", null, List.of("b"));
+        assertThat(renamed.title()).isEqualTo("Tên mới");
+        assertThat(renamed.participants()).extracting(p -> p.userId()).containsExactlyInAnyOrder("a", "t1");
+        assertThatThrownBy(() -> send(B, id, "x")).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(chat.updateGroup(A, id, null, List.of("b"), null).participants()).hasSize(3);
+
+        assertThat(chat.updateGroup(A, id, null, null, List.of("a"))).as("the owner left").isNull();
+        assertThat(chat.list(t1, "GROUP", null, 30)).singleElement().extracting(ConversationView::ownerUserId)
+                .as("a teacher in the group takes it over").isEqualTo("t1");
+        chat.updateGroup(B, id, null, null, List.of("b"));
+        chat.updateGroup(t1, id, null, null, List.of("t1"));
+        assertThat(jdbc.queryForObject("select count(*) from chat_conversations where kind = 'GROUP'", Integer.class))
+                .as("the last one out deletes the group").isZero();
+    }
+
+    @Test
+    void classRoomHoldsWhoeverIsInTheClassNow() {
+        ConversationView room = chat.list(A, "ROOM", null, 30).getFirst();
+        assertThat(room.kind()).isEqualTo("ROOM");
+        assertThat(room.title()).isEqualTo("Lớp 9A1");
+        assertThat(room.ownerUserId()).isNull();
+        assertThat(chat.list(B, "ROOM", null, 30)).singleElement().extracting(ConversationView::id).isEqualTo(room.id());
+        assertThat(chat.list(A, "ROOM", null, 30)).as("listing again makes no second room").hasSize(1);
+        assertThat(room.participants()).as("made with the class already in it").extracting("userId").contains("a", "b");
+        String direct = chat.openDirect(A, "b").id();
+        assertThat(chat.list(A, null, null, 30).getFirst().id()).as("an empty room stays below real conversations")
+                .isEqualTo(direct);
+
+        send(A, room.id(), "cả lớp ơi");
+        assertThat(chat.unreadCount(B)).isEqualTo(1);
+        assertThat(chat.list(C, "ROOM", null, 30)).as("another class has its own room, or none without classmates")
+                .noneMatch(other -> other.id().equals(room.id()));
+
+        jdbc.update("update lms_students set academic_class_id = '9A2' where id = 's-b'");
+        assertThat(chat.list(B, "ROOM", null, 30)).as("B moved to 9A2").noneMatch(other -> other.id().equals(room.id()));
+        assertThatThrownBy(() -> chat.messages(B, room.id(), null, 30)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void reactionIsOnePerUserAndCanChangeOrGo() {
+        String thumb = "\uD83D\uDC4D";
+        String joy = "\uD83D\uDE02";
+        String heart = "\u2764\uFE0F";
+        String id = chat.openDirect(A, "b").id();
+        String messageId = send(A, id, "hay quá").id();
+        events.clear();
+
+        MessageView reacted = chat.react(B, messageId, thumb);
+        assertThat(reacted.myReaction()).isEqualTo(thumb);
+        assertThat(reacted.reactions()).extracting(r -> r.emoji() + r.count()).containsExactly(thumb + 1);
+        chat.react(B, messageId, thumb);
+        assertThat(events).as("the same reaction again changes nothing").hasSize(1);
+
+        chat.setHeart(A, messageId, true);
+        MessageView changed = chat.react(B, messageId, joy);
+        assertThat(changed.heartCount()).isEqualTo(2);
+        assertThat(changed.myReaction()).isEqualTo(joy);
+        assertThat(changed.reactions()).extracting(r -> r.emoji() + r.count()).containsExactlyInAnyOrder(joy + 1, heart + 1);
+        assertThat(chat.messages(A, id, null, 30).getFirst().myReaction()).isEqualTo(heart);
+
+        MessageView removed = chat.react(B, messageId, " ");
+        assertThat(removed.myReaction()).isNull();
+        assertThat(removed.heartCount()).isEqualTo(1);
+        assertThatThrownBy(() -> chat.react(B, messageId, "x")).isInstanceOf(BadRequestException.class);
     }
 
     private static int count(String table) {

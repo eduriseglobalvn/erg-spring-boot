@@ -136,6 +136,26 @@ public class ChatGraphQlController {
 
     @MutationMapping
     @ElearningChatAccess
+    public MessageView chatReact(@Argument ChatReactInput input) {
+        return chat.react(actor(input.tenantId()), input.messageId(), input.emoji());
+    }
+
+    @MutationMapping
+    @ElearningChatAccess
+    public ConversationView chatCreateGroup(@Argument ChatCreateGroupInput input) {
+        return chat.createGroup(actor(input.tenantId()), input.title(), input.memberIds());
+    }
+
+    /** Null when the caller left the group. */
+    @MutationMapping
+    @ElearningChatAccess
+    public ConversationView chatUpdateGroup(@Argument ChatUpdateGroupInput input) {
+        return chat.updateGroup(actor(input.tenantId()), input.conversationId(), input.title(), input.addUserIds(),
+                input.removeUserIds());
+    }
+
+    @MutationMapping
+    @ElearningChatAccess
     public boolean chatReport(@Argument ChatReportInput input) {
         chat.report(actor(input.tenantId()), input.messageId(), input.reason());
         return true;
@@ -191,6 +211,13 @@ public class ChatGraphQlController {
     public record ChatMarkReadInput(String tenantId, String conversationId, String messageId) { }
 
     public record ChatSetHeartInput(String tenantId, String messageId, boolean on) { }
+
+    public record ChatReactInput(String tenantId, String messageId, String emoji) { }
+
+    public record ChatCreateGroupInput(String tenantId, String title, List<String> memberIds) { }
+
+    public record ChatUpdateGroupInput(String tenantId, String conversationId, String title, List<String> addUserIds,
+            List<String> removeUserIds) { }
 
     public record ChatReportInput(String tenantId, String messageId, String reason) { }
 

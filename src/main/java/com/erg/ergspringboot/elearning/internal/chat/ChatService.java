@@ -5,6 +5,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ParticipantView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReactionView;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
@@ -18,9 +19,12 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -44,12 +48,23 @@ public class ChatService {
 
     private static final String DIRECT = "DIRECT";
     private static final String SUPPORT = "SUPPORT";
+    /** A group someone made: its creator manages it. */
+    private static final String GROUP = "GROUP";
+    /** The room of a class: everyone who is in the class now, synced when they list their conversations. */
+    private static final String ROOM = "ROOM";
+    private static final Set<String> KINDS = Set.of(DIRECT, SUPPORT, GROUP, ROOM);
+    private static final String HEART = "\u2764\uFE0F";
+    /** Thumbs up, heart, joy, surprise, sad, angry: one per user and message. */
+    private static final List<String> REACTIONS = List.of("\uD83D\uDC4D", HEART, "\uD83D\uDE02", "\uD83D\uDE2E",
+            "\uD83D\uDE22", "\uD83D\uDE21");
+    private static final int MAX_GROUP_MEMBERS = 50;
+    private static final int MAX_TITLE = 80;
     private static final int MAX_BODY = 4000;
     private static final int MAX_ATTACHMENTS = 3;
     private static final int MESSAGES_PER_MINUTE = 20;
 
     private static final String CONVERSATION_SELECT = """
-            select c.id, c.kind, c.support_status, c.assignee_user_id, c.created_by, c.last_message_at
+            select c.id, c.kind, c.support_status, c.assignee_user_id, c.created_by, c.last_message_at, c.title
             from chat_conversations c
             """;
 
@@ -63,7 +78,13 @@ public class ChatService {
                    (select count(*) from chat_message_reactions r
                      where r.tenant_id = m.tenant_id and r.message_id = m.id) heart_count,
                    exists (select 1 from chat_message_reactions r
-                     where r.tenant_id = m.tenant_id and r.message_id = m.id and r.user_id = :userId) hearted
+                     where r.tenant_id = m.tenant_id and r.message_id = m.id and r.user_id = :userId) hearted,
+                   (select coalesce(json_agg(json_build_object('emoji', g.emoji, 'count', g.n)
+                            order by g.n desc, g.emoji), '[]')::text
+                      from (select r.emoji, count(*) n from chat_message_reactions r
+                             where r.tenant_id = m.tenant_id and r.message_id = m.id group by r.emoji) g) reactions,
+                   (select r.emoji from chat_message_reactions r
+                     where r.tenant_id = m.tenant_id and r.message_id = m.id and r.user_id = :userId) my_reaction
             from chat_messages m
             where m.tenant_id = :tenantId
             """;
@@ -144,13 +165,17 @@ public class ChatService {
         return conversation(actor, id);
     }
 
-    /** The actor's own conversations, newest first. {@code cursor} is the previous page's last {@code lastMessageAt}. */
-    @Transactional(readOnly = true)
+    /**
+     * The actor's own conversations, newest first. {@code cursor} is the previous page's last {@code lastMessageAt}.
+     * Also puts the actor in the room of each class they are in now, and out of the rooms of classes they left.
+     */
+    @Transactional
     public List<ConversationView> list(ChatActor actor, String kind, String cursor, int limit) {
         String wanted = kind == null || kind.isBlank() ? null : kind.trim().toUpperCase(Locale.ROOT);
-        if (wanted != null && !DIRECT.equals(wanted) && !SUPPORT.equals(wanted)) {
-            throw new BadRequestException("kind must be DIRECT or SUPPORT.");
+        if (wanted != null && !KINDS.contains(wanted)) {
+            throw new BadRequestException("kind must be DIRECT, SUPPORT, GROUP or ROOM.");
         }
+        syncRooms(actor);
         // shortcut: a timestamp-only cursor skips rows sharing the page's last microsecond; add the id if that happens.
         List<ConversationRow> rows = namedJdbc.query(CONVERSATION_SELECT + """
                 join chat_participants p on p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId
@@ -262,21 +287,102 @@ public class ChatService {
         }
     }
 
+    /** The heart of older clients: a reaction like any other. */
     @Transactional
     public MessageView setHeart(ChatActor actor, String messageId, boolean on) {
+        return react(actor, messageId, on ? HEART : null);
+    }
+
+    /** Sets, changes or (blank {@code emoji}) removes the actor's one reaction to a message. */
+    @Transactional
+    public MessageView react(ChatActor actor, String messageId, String emoji) {
+        String wanted = emoji == null || emoji.isBlank() ? null : emoji.strip();
+        if (wanted != null && !REACTIONS.contains(wanted)) throw new BadRequestException("emoji is not allowed.");
         MessageView message = message(actor, messageId);
         requireWritable(actor, requireVisible(actor, message.conversationId()));
-        int changed = on
-                ? jdbc.update("insert into chat_message_reactions (tenant_id, message_id, user_id) values (?, ?, ?)"
-                        + " on conflict do nothing", actor.tenantId(), messageId, actor.userId())
-                : jdbc.update("delete from chat_message_reactions where tenant_id = ? and message_id = ? and user_id = ?",
-                        actor.tenantId(), messageId, actor.userId());
+        int changed = wanted == null
+                ? jdbc.update("delete from chat_message_reactions where tenant_id = ? and message_id = ? and user_id = ?",
+                        actor.tenantId(), messageId, actor.userId())
+                : jdbc.update("""
+                        insert into chat_message_reactions (tenant_id, message_id, user_id, emoji) values (?, ?, ?, ?)
+                        on conflict (tenant_id, message_id, user_id) do update set emoji = excluded.emoji
+                          where chat_message_reactions.emoji <> excluded.emoji
+                        """, actor.tenantId(), messageId, actor.userId(), wanted);
         MessageView updated = message(actor, messageId);
         if (changed == 1) {
             events.publishEvent(new ChatReactionChanged(actor.tenantId(), updated.conversationId(), messageId,
-                    actor.userId(), updated.heartCount(), on));
+                    actor.userId(), updated.heartCount(), wanted != null, updated.reactions(), wanted));
         }
         return updated;
+    }
+
+    /**
+     * A group of the actor and at least two of their contacts; the actor owns it.
+     * shortcut: no cap on how many groups one user makes; add one if groups are abused.
+     */
+    @Transactional
+    public ConversationView createGroup(ChatActor actor, String title, List<String> memberIds) {
+        String name = groupTitle(title);
+        Map<String, ChatContact> mine = contactsById(actor);
+        List<String> members = contactIds(actor, memberIds, mine);
+        if (members.size() < 2) throw new BadRequestException("A group needs at least 2 other members.");
+        if (members.size() >= MAX_GROUP_MEMBERS) {
+            throw new BadRequestException("A group has at most " + MAX_GROUP_MEMBERS + " members.");
+        }
+        lockSender(actor);
+        String id = IdGenerator.newId();
+        // The class of the first member: whose homeroom teacher reads reported messages.
+        jdbc.update("insert into chat_conversations (tenant_id, id, kind, academic_class_id, title, created_by)"
+                + " values (?, ?, 'GROUP', ?, ?, ?)", actor.tenantId(), id, mine.get(members.getFirst()).academicClassId(),
+                name, actor.userId());
+        addParticipant(actor.tenantId(), id, actor.userId(), myRole(actor));
+        members.forEach(userId -> addParticipant(actor.tenantId(), id, userId, mine.get(userId).role()));
+        return conversation(actor, id);
+    }
+
+    /**
+     * The owner renames a group, adds their contacts and removes members; anyone removes themself to leave (then the
+     * result is null). An owner who leaves hands the group to a teacher in it, else to another member; the last one
+     * out deletes it. A null {@code title} or list leaves that alone.
+     * shortcut: a removed member's open chat socket keeps receiving until it reconnects; kick the subscription if that matters.
+     */
+    @Transactional
+    public ConversationView updateGroup(ChatActor actor, String conversationId, String title, List<String> addUserIds,
+            List<String> removeUserIds) {
+        ConversationRow row = requireVisible(actor, conversationId);
+        if (!GROUP.equals(row.kind())) throw new BadRequestException("Not a group.");
+        String tenantId = actor.tenantId();
+        String me = actor.userId();
+        List<String> remove = removeUserIds == null ? List.of() : removeUserIds.stream().distinct().toList();
+        boolean leaving = remove.contains(me);
+        boolean manages = title != null || (addUserIds != null && !addUserIds.isEmpty())
+                || remove.stream().anyMatch(id -> !id.equals(me));
+        if (manages && !me.equals(row.createdBy())) throw new ForbiddenException("Only the group owner may change it.");
+        jdbc.queryForList("select 1 from chat_conversations where tenant_id = ? and id = ? for update", tenantId, row.id());
+        if (title != null) {
+            jdbc.update("update chat_conversations set title = ? where tenant_id = ? and id = ?", groupTitle(title),
+                    tenantId, row.id());
+        }
+        if (addUserIds != null && !addUserIds.isEmpty()) {
+            Map<String, ChatContact> mine = contactsById(actor);
+            contactIds(actor, addUserIds, mine).forEach(id -> addParticipant(tenantId, row.id(), id, mine.get(id).role()));
+        }
+        if (!remove.isEmpty()) {
+            namedJdbc.update("delete from chat_participants where tenant_id = :tenantId and conversation_id = :id"
+                    + " and user_id in (:ids)", params(actor).addValue("id", row.id()).addValue("ids", remove));
+        }
+        List<String> left = jdbc.queryForList("select user_id from chat_participants where tenant_id = ?"
+                + " and conversation_id = ? order by (role = 'TEACHER') desc, user_id", String.class, tenantId, row.id());
+        if (left.size() > MAX_GROUP_MEMBERS) {
+            throw new BadRequestException("A group has at most " + MAX_GROUP_MEMBERS + " members.");
+        }
+        if (left.isEmpty()) {
+            jdbc.update("delete from chat_conversations where tenant_id = ? and id = ?", tenantId, row.id());
+        } else if (leaving && me.equals(row.createdBy())) {
+            jdbc.update("update chat_conversations set created_by = ? where tenant_id = ? and id = ?", left.getFirst(),
+                    tenantId, row.id());
+        }
+        return leaving ? null : conversation(actor, row.id());
     }
 
     /** One open report per reporter and message. */
@@ -400,12 +506,15 @@ public class ChatService {
             boolean direct = DIRECT.equals(row.kind());
             String titleUser = direct ? otherUserId(actor, people.stream().map(ParticipantView::userId).toList())
                     : row.createdBy();
-            String title = !direct && actor.userId().equals(row.createdBy()) ? "Hỗ trợ IT"
+            boolean named = GROUP.equals(row.kind()) || ROOM.equals(row.kind());
+            String title = named ? Objects.toString(row.title(), "")
+                    : !direct && actor.userId().equals(row.createdBy()) ? "Hỗ trợ IT"
                     : people.stream().filter(p -> p.userId().equals(titleUser)).map(ParticipantView::displayName)
                             .findFirst().orElse("");
             return new ConversationView(row.id(), row.kind(), title, people, last.get(row.id()),
                     unread.getOrDefault(row.id(), 0), row.supportStatus(), row.assigneeUserId(),
-                    direct && !writable.contains(titleUser), row.lastMessageAt());
+                    direct && !writable.contains(titleUser), row.lastMessageAt(),
+                    GROUP.equals(row.kind()) ? row.createdBy() : null);
         }).toList();
     }
 
@@ -438,6 +547,84 @@ public class ChatService {
     private ChatContact contact(String tenantId, String userId, String otherUserId) {
         return policy.contacts(tenantId, userId).stream().filter(c -> c.userId().equals(otherUserId)).findFirst()
                 .orElse(null);
+    }
+
+    /**
+     * The actor joins the room of each class they share with a contact now (created on first use, named after the
+     * class) and leaves the rooms of classes they are no longer in. Usually one read and no write.
+     * shortcut: a member is only added when they open their chat, so nobody is notified of a room they never opened;
+     * add every class member up front if rooms must reach people who have not opened chat yet.
+     */
+    private void syncRooms(ChatActor actor) {
+        Map<String, String> classes = new LinkedHashMap<>();
+        List<ChatContact> contacts = policy.contacts(actor.tenantId(), actor.userId());
+        contacts.forEach(contact -> {
+            if (contact.academicClassId() != null) classes.putIfAbsent(contact.academicClassId(), contact.classLabel());
+        });
+        Map<String, String> joined = new HashMap<>();
+        namedJdbc.query("""
+                select c.academic_class_id, c.id from chat_conversations c
+                join chat_participants p on p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId
+                where c.tenant_id = :tenantId and c.kind = 'ROOM'
+                """, params(actor), rs -> { joined.put(rs.getString(1), rs.getString(2)); });
+        joined.forEach((classId, roomId) -> {
+            if (!classes.containsKey(classId)) {
+                jdbc.update("delete from chat_participants where tenant_id = ? and conversation_id = ? and user_id = ?",
+                        actor.tenantId(), roomId, actor.userId());
+            }
+        });
+        String role = null;
+        for (Map.Entry<String, String> entry : classes.entrySet()) {
+            if (joined.containsKey(entry.getKey())) continue;
+            String label = Objects.toString(entry.getValue(), "").strip();
+            // Class names are usually bare ("9A2"); some already say "Lớp".
+            String title = label.toLowerCase(Locale.ROOT).startsWith("lớp") ? label : ("Lớp " + label).strip();
+            // A room nobody has written in sorts below every real conversation (and each has its own instant, for paging).
+            int created = jdbc.update("""
+                    insert into chat_conversations (tenant_id, id, kind, academic_class_id, title, created_by, last_message_at)
+                    values (?, ?, 'ROOM', ?, ?, ?, clock_timestamp() - interval '50 years')
+                    on conflict (tenant_id, academic_class_id) where kind = 'ROOM' do nothing
+                    """, actor.tenantId(), IdGenerator.newId(), entry.getKey(),
+                    title.length() > MAX_TITLE ? title.substring(0, MAX_TITLE) : title, actor.userId());
+            String roomId = jdbc.queryForObject("select id from chat_conversations where tenant_id = ? and kind = 'ROOM'"
+                    + " and academic_class_id = ?", String.class, actor.tenantId(), entry.getKey());
+            if (role == null) role = myRole(actor);
+            addParticipant(actor.tenantId(), roomId, actor.userId(), role);
+            if (created > 0) {
+                // Whoever makes the room brings in the class as they see it; anyone missing joins on their own next list.
+                jdbc.batchUpdate("insert into chat_participants (tenant_id, conversation_id, user_id, role) values (?, ?, ?, ?)"
+                        + " on conflict do nothing", contacts.stream().filter(c -> entry.getKey().equals(c.academicClassId()))
+                        .map(c -> new Object[] {actor.tenantId(), roomId, c.userId(), c.role()}).toList());
+            }
+        }
+    }
+
+    private String myRole(ChatActor actor) {
+        return identities.byAuthUser(actor.tenantId(), actor.userId()).exists() ? "STUDENT" : "TEACHER";
+    }
+
+    private Map<String, ChatContact> contactsById(ChatActor actor) {
+        Map<String, ChatContact> byId = new LinkedHashMap<>();
+        policy.contacts(actor.tenantId(), actor.userId()).forEach(contact -> byId.putIfAbsent(contact.userId(), contact));
+        return byId;
+    }
+
+    /** The distinct ids, without the actor; every one must be a contact of the actor. */
+    private static List<String> contactIds(ChatActor actor, List<String> userIds, Map<String, ChatContact> contacts) {
+        Set<String> ids = new LinkedHashSet<>(userIds == null ? List.of() : userIds);
+        ids.remove(actor.userId());
+        if (ids.stream().anyMatch(id -> id == null || !contacts.containsKey(id))) {
+            throw new ForbiddenException("You may only add your own contacts.");
+        }
+        return List.copyOf(ids);
+    }
+
+    private static String groupTitle(String title) {
+        String name = title == null ? "" : title.strip();
+        if (name.isEmpty() || name.length() > MAX_TITLE) {
+            throw new BadRequestException("title must be 1 to " + MAX_TITLE + " characters.");
+        }
+        return name;
     }
 
     private void addParticipant(String tenantId, String conversationId, String userId, String role) {
@@ -507,7 +694,7 @@ public class ChatService {
     private ConversationRow mapConversation(ResultSet rs, int rowNumber) throws SQLException {
         return new ConversationRow(rs.getString("id"), rs.getString("kind"), rs.getString("support_status"),
                 rs.getString("assignee_user_id"), rs.getString("created_by"),
-                rs.getObject("last_message_at", OffsetDateTime.class).toInstant());
+                rs.getObject("last_message_at", OffsetDateTime.class).toInstant(), rs.getString("title"));
     }
 
     private MessageView mapMessage(ResultSet rs, int rowNumber) throws SQLException {
@@ -516,11 +703,13 @@ public class ChatService {
                 rs.getString("body"), mapper.readValue(rs.getString("attachment_ids"), new TypeReference<List<String>>() { }),
                 mapper.readValue(rs.getString("attachments"), new TypeReference<List<AttachmentView>>() { }),
                 link == null ? null : mapper.readTree(link), rs.getInt("heart_count"), rs.getBoolean("hearted"),
-                rs.getObject("created_at", OffsetDateTime.class).toInstant());
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                mapper.readValue(rs.getString("reactions"), new TypeReference<List<ReactionView>>() { }),
+                rs.getString("my_reaction"));
     }
 
     private record ConversationRow(String id, String kind, String supportStatus, String assigneeUserId, String createdBy,
-            Instant lastMessageAt) { }
+            Instant lastMessageAt, String title) { }
 
     private record Draft(String body, List<String> attachmentIds, String attachmentsJson, String linkJson, String key) { }
 }
