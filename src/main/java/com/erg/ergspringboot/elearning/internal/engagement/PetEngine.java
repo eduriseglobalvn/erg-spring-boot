@@ -19,7 +19,7 @@ import java.util.Set;
  * MISSED makes the hatched PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops
  * that much at the end of each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after
  * {@link #LEAVE_AFTER_DAYS} such days at 0 the PET leaves (StudentPetService). Seeds come from on-time hand-ins and feed the PET,
- * without growth.
+ * without growth. Answers an egg cannot take pour on into the bought eggs, then into a small bank ({@link #fill}).
  */
 final class PetEngine {
 
@@ -29,6 +29,8 @@ final class PetEngine {
     static final int STARTER_NEED = 30;
     /** Eggs a student holds at once, the current unhatched one included. */
     static final int EGG_SLOTS = 3;
+    /** Correct answers kept while no egg can take them (owner 24/12/2026: no answer is lost); the next egg starts with them. */
+    static final int BANK_MAX = 100;
     static final List<Integer> STAGE_FROM = List.of(0, 200, 600, 1400, 2800, 5000);
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
     /** The 18 species of the 3D set (V232 maps the old 20), by tier like the FE's pet-model. */
@@ -92,6 +94,9 @@ final class PetEngine {
     record Result(State state, List<Row> rows) { }
 
     record Hunger(int fullness, int hungryDays) { }
+
+    /** warmth: each egg's answers after the pour. incubating: index of the first egg still not full, -1 when none. */
+    record Fill(List<Integer> warmth, int incubating, int bank) { }
 
     private PetEngine() {
     }
@@ -190,6 +195,22 @@ final class PetEngine {
         if (!submit) return new Row(event, answers, 0, 0, 0, 0);
         if (!state.hatched()) return new Row(event, answers, 0, seeds, 0, 0);
         return new Row(event, 0, exp(event.score10()), seeds, bonusPct(state), 0);
+    }
+
+    /**
+     * Pours {@code answers} into the bought eggs in the given order (the chosen one first, then oldest): each fills to its need and
+     * the rest goes on to the next, so a full egg never swallows answers; what no egg can take is banked up to {@link #BANK_MAX}.
+     */
+    static Fill fill(List<Integer> warmth, List<Integer> need, int answers) {
+        List<Integer> filled = new ArrayList<>();
+        int incubating = -1;
+        for (int i = 0; i < warmth.size(); i++) {
+            int take = Math.max(0, Math.min(answers, need.get(i) - warmth.get(i)));
+            answers -= take;
+            filled.add(warmth.get(i) + take);
+            if (incubating < 0 && filled.get(i) < need.get(i)) incubating = i;
+        }
+        return new Fill(filled, incubating, Math.min(BANK_MAX, answers));
     }
 
     /** A random egg: its rarity by {@link #ODDS}. */

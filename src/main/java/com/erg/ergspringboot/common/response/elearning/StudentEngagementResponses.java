@@ -279,7 +279,7 @@ public final class StudentEngagementResponses {
                                      PetHatchStatsResponse hatchStats, List<PetEventResponse> recent, int streak, List<String> streakDays,
                                      int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick, boolean paused,
                                      String eggElement, String eggRarity, List<PetEggResponse> eggs, RestingPetResponse restingPet,
-                                     String weeklyEggElement, int weeklyEggDaysLeft) {
+                                     String weeklyEggElement, int weeklyEggDaysLeft, int answerBank) {
     }
 
     /** warmth: correct answers so far, of need; at need it can be opened. */

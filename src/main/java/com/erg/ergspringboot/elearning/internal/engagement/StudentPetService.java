@@ -163,11 +163,9 @@ public class StudentPetService {
             }
             settled = after.isAfter(yesterday) ? after : yesterday;
         }
-        int answers = start.hatched() ? events.stream().mapToInt(Event::correct).sum() : 0;
-        if (answers > 0) {
-            jdbc.update("update student_pet_egg set warmth = least(need, warmth + :n) where tenant_id = :t and student_id = :s and incubating",
-                    new MapSqlParameterSource(key.getValues()).addValue("n", answers));
-        }
+        // No correct answer is lost: what the companion's egg did not take pours into the bought eggs, then the bank.
+        int spare = events.stream().mapToInt(Event::correct).sum() - result.rows().stream().mapToInt(Row::warmthDelta).sum();
+        if (spare > 0) pour(key, spare);
         List<SqlParameterSource> ledger = new ArrayList<>(result.rows().stream().map(row -> ledgerRow(key, row)).toList());
         boolean leaves = state.hatched() && hunger.hungryDays() >= PetEngine.LEAVE_AFTER_DAYS;
         Instant now = clock.instant();
@@ -205,6 +203,25 @@ public class StudentPetService {
                 .addValue("leftDays", state.hatched() ? (int) ChronoUnit.DAYS.between(PetEngine.day(state.hatchedAt()), PetEngine.day(now)) : 0)
                 .addValue("now", offset(now)));
         if (leaves) replaceLeft(key, yesterday);
+    }
+
+    /**
+     * Adds {@code extra} correct answers to the bank and pours the bank into the bought eggs, the chosen one first, then oldest
+     * ({@link PetEngine#fill}); the first egg still not full becomes the incubating one, so eggs follow each other without a tap.
+     */
+    private void pour(MapSqlParameterSource key, int extra) {
+        int bank = jdbc.queryForObject("select answer_bank " + ROW + " for update", key, Integer.class) + extra;
+        List<PetEggResponse> eggs = jdbc.query("select * " + EGG + " order by incubating desc, created_at, id for update", key, (rs, n) -> egg(rs));
+        PetEngine.Fill fill = PetEngine.fill(eggs.stream().map(PetEggResponse::warmth).toList(),
+                eggs.stream().map(PetEggResponse::need).toList(), bank);
+        jdbc.update("update student_pet_egg set incubating = false where tenant_id = :t and student_id = :s and incubating", key);
+        for (int i = 0; i < eggs.size(); i++) {
+            jdbc.update("update student_pet_egg set warmth = :warmth, incubating = :on where tenant_id = :t and student_id = :s and id = :id",
+                    new MapSqlParameterSource(key.getValues()).addValue("warmth", fill.warmth().get(i)).addValue("on", i == fill.incubating())
+                            .addValue("id", eggs.get(i).id()));
+        }
+        jdbc.update("update student_pet set answer_bank = :bank where tenant_id = :t and student_id = :s",
+                new MapSqlParameterSource(key.getValues()).addValue("bank", fill.bank()));
     }
 
     /** After the companion left: the resting PET comes back, else an egg of the student's (the incubating one first), else a free random egg. */
@@ -279,7 +296,7 @@ public class StudentPetService {
         return trimmed;
     }
 
-    /** A bought egg into a free slot, not incubating yet; {@code rarity} null rolls the rarity. The wallet calls it after its append. */
+    /** A bought egg into a free slot; it starts with the banked answers. {@code rarity} null rolls it. The wallet calls it after its append. */
     PetEggResponse addEgg(String tenantId, String studentId, String rarity, boolean weekly) {
         MapSqlParameterSource key = key(tenantId, studentId);
         if (seasons.pausedNow(tenantId, RankSeasons.PET)) throw new ConflictException("The PET is paused.");
@@ -292,10 +309,14 @@ public class StudentPetService {
         jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (:id, :t, :s, :element, :rarity, :need)",
                 new MapSqlParameterSource(key.getValues()).addValue("id", added.id()).addValue("element", added.element())
                         .addValue("rarity", added.rarity()).addValue("need", added.need()));
-        return added;
+        pour(key, 0);
+        return jdbc.query("select * " + EGG + " and id = :id", new MapSqlParameterSource(key.getValues()).addValue("id", added.id()), rs -> {
+            rs.next();
+            return egg(rs);
+        });
     }
 
-    /** One egg takes the correct answers at a time; another one keeps what it has. While the companion is still an egg, it comes first. */
+    /** Puts this egg first in line for the correct answers; the others keep theirs. While the companion is still an egg, it comes first. */
     @Transactional
     public StudentPetResponse incubateEgg(String tenantId, String userId, String eggId) {
         String studentId = requireStudent(tenantId, userId);
@@ -325,6 +346,7 @@ public class StudentPetService {
                         .addValue("name", trimmed));
         if (added == 0) throw new ConflictException("Both PET places are taken.");
         jdbc.update("delete " + EGG + " and id = :id", key);
+        pour(key, 0);
         return read(tenantId, studentId);
     }
 
@@ -403,12 +425,12 @@ public class StudentPetService {
                     state.hatched() ? state.fullness() : 0, state.sad(), null, List.of(), state.streak(),
                     state.streakDay() == null ? null : List.of(state.streakDay().toString()), rs.getInt("hungry_days"), left,
                     state.need(), rs.getString("species") == null && rs.getString("egg_rarity") == null, false,
-                    rs.getString("egg_element"), rs.getString("egg_rarity"), List.of(), null, null, 0);
+                    rs.getString("egg_element"), rs.getString("egg_rarity"), List.of(), null, null, 0, rs.getInt("answer_bank"));
         });
         if (pet == null) {
             return new StudentPetResponse(0, false, null, null, null, 0, 1, 0, PetEngine.STAGE_FROM.get(1), 0, 0, 0, false, null, List.of(), 0,
                     List.of(), 0, null, PetEngine.STARTER_NEED, true, seasons.pausedNow(tenantId, RankSeasons.PET), null, null, List.of(), null,
-                    weeklyElement, weeklyDaysLeft);
+                    weeklyElement, weeklyDaysLeft, 0);
         }
         // The streak shown now: broken once a day with open work went by without a hand-in.
         int streak = 0;
@@ -452,7 +474,8 @@ public class StudentPetService {
         return new StudentPetResponse(pet.warmth(), pet.hatched(), pet.hatchedAt(), pet.species(), pet.name(), pet.growth(), pet.stage(),
                 pet.stageFrom(), pet.nextStageAt(), pet.bonusPct(), pet.seeds(), pet.fullness(), pet.sad(), stats, recent, streak, streakDays,
                 pet.hungryDays(), pet.leftPet(), pet.hatchWarmth(), pet.firstPick(),
-                seasons.pausedNow(tenantId, RankSeasons.PET), pet.eggElement(), pet.eggRarity(), eggs, resting, weeklyElement, weeklyDaysLeft);
+                seasons.pausedNow(tenantId, RankSeasons.PET), pet.eggElement(), pet.eggRarity(), eggs, resting, weeklyElement, weeklyDaysLeft,
+                pet.answerBank());
     }
 
     private Set<LocalDate> openDays(MapSqlParameterSource key, LocalDate from, LocalDate to, boolean dueOnly) {
