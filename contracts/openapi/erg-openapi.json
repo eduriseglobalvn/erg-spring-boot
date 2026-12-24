@@ -2935,6 +2935,32 @@
         },
         "type": "object"
       },
+      "ApiResponseHomeActivityResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HomeActivityResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseImportedAttemptResponse": {
         "properties": {
           "data": {
@@ -6804,6 +6830,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Timesheet"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseTimesheetAll": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TimesheetAll"
           },
           "errors": {},
           "message": {
@@ -13240,6 +13292,92 @@
         },
         "type": "object"
       },
+      "HomeActivityDay": {
+        "properties": {
+          "activeStudents": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "date": {
+            "type": "string"
+          },
+          "practice": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "scoreSum": {
+            "format": "double",
+            "type": "number"
+          },
+          "scoredCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "test": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "HomeActivityHour": {
+        "properties": {
+          "average": {
+            "format": "double",
+            "type": "number"
+          },
+          "hour": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "today": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "HomeActivityResponse": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/HomeActivityDay"
+            },
+            "type": "array"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/HomeActivityHour"
+            },
+            "type": "array"
+          },
+          "schools": {
+            "items": {
+              "$ref": "#/components/schemas/HomeActivitySchool"
+            },
+            "type": "array"
+          },
+          "today": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HomeActivitySchool": {
+        "properties": {
+          "schoolId": {
+            "type": "string"
+          },
+          "submissions": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ImportPortableResultRequest": {
         "properties": {
           "body": {
@@ -19595,6 +19733,74 @@
         },
         "type": "object"
       },
+      "TimesheetAll": {
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TimesheetAllRow"
+            },
+            "type": "array"
+          },
+          "schools": {
+            "items": {
+              "$ref": "#/components/schemas/TimesheetSchool"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TimesheetAllRow": {
+        "properties": {
+          "assistantPeriods": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deductMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "employeeCode": {
+            "type": "string"
+          },
+          "kpKc": {
+            "type": "number"
+          },
+          "late": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "leave": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "periods": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schools": {
+            "items": {
+              "$ref": "#/components/schemas/TimesheetSchoolPart"
+            },
+            "type": "array"
+          },
+          "team": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "work": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "TimesheetIssues": {
         "properties": {
           "missingDays": {
@@ -19644,6 +19850,70 @@
             "type": "string"
           },
           "userId": {
+            "type": "string"
+          },
+          "work": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "TimesheetSchool": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "people": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reviewUntil": {
+            "format": "date",
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "COLLECT",
+              "REVIEW",
+              "LOCKED"
+            ],
+            "type": "string"
+          },
+          "standardDays": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TimesheetSchoolPart": {
+        "properties": {
+          "assistantPeriods": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deductMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "kpKc": {
+            "type": "number"
+          },
+          "late": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "leave": {
+            "type": "number"
+          },
+          "periods": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolId": {
             "type": "string"
           },
           "work": {
@@ -31388,6 +31658,45 @@
         ]
       }
     },
+    "/api/v1/lms/home/activity": {
+      "get": {
+        "operationId": "homeActivity",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schoolId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHomeActivityResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-home-activity-controller"
+        ]
+      }
+    },
     "/api/v1/lms/quizzes/{quizId}": {
       "get": {
         "operationId": "quiz",
@@ -34508,6 +34817,52 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseTimesheet"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "timekeeping-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/timesheet/all": {
+      "get": {
+        "operationId": "timesheetAll",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTimesheetAll"
                 }
               }
             },

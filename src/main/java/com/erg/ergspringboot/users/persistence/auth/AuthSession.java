@@ -6,6 +6,8 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Index;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import com.erg.ergspringboot.model.BaseEntity;
@@ -66,6 +68,11 @@ public class AuthSession extends BaseEntity {
 
     private String accessTokenHash;
 
+    // The access token replaced by the last refresh: other tabs and in-flight requests may still hold it,
+    // so it is accepted until previousAccessTokenExpiresAt (short grace, never past its own expiry).
+    private String previousAccessTokenHash;
+    private OffsetDateTime previousAccessTokenExpiresAt;
+
     private String tenantId;
 
     private OffsetDateTime lastActiveAt;
@@ -85,4 +92,14 @@ public class AuthSession extends BaseEntity {
     private boolean rememberStaff;
 
     private String revokedReason;
+
+    // revokedAt already blocks both tokens; a revoked row also keeps no grace token behind.
+    @PrePersist
+    @PreUpdate
+    void dropPreviousAccessTokenWhenRevoked() {
+        if (revokedAt != null) {
+            previousAccessTokenHash = null;
+            previousAccessTokenExpiresAt = null;
+        }
+    }
 }

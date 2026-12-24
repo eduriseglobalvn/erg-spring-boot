@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReactionView;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.platform.realtime.RealtimeChannel.Caller;
 import com.erg.ergspringboot.platform.realtime.RealtimeHub;
@@ -83,10 +84,11 @@ class ChatRealtimeChannelTest {
 
         channel.messageSent(new ChatMessageSent("t", "c1", message, List.of("b")));
         channel.messageRead(new ChatMessageRead("t", "c1", "b", "m1"));
-        channel.reactionChanged(new ChatReactionChanged("t", "c1", "m1", "b", 1, true));
+        channel.reactionChanged(new ChatReactionChanged("t", "c1", "m1", "b", 1, true, List.of(new ReactionView("\uD83D\uDC4D", 1)), "\uD83D\uDC4D"));
 
         verify(hub).publish("chat:c1", "message", message);
         verify(hub).publish("chat:c1", "read", Map.of("userId", "b", "messageId", "m1"));
-        verify(hub).publish("chat:c1", "reaction", Map.of("messageId", "m1", "heartCount", 1, "userId", "b", "on", true));
+        verify(hub).publish("chat:c1", "reaction", Map.of("messageId", "m1", "heartCount", 1, "userId", "b", "on", true,
+                "reactions", List.of(new ReactionView("\uD83D\uDC4D", 1)), "emoji", "\uD83D\uDC4D"));
     }
 }

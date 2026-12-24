@@ -64,6 +64,20 @@ public class ChatOperations {
         return chat.setHeart(actor, messageId, on);
     }
 
+    public MessageView react(ChatActor actor, String messageId, String emoji) {
+        return chat.react(actor, messageId, emoji);
+    }
+
+    public ConversationView createGroup(ChatActor actor, String title, List<String> memberIds) {
+        return chat.createGroup(actor, title, memberIds);
+    }
+
+    /** Null when the actor left the group. */
+    public ConversationView updateGroup(ChatActor actor, String conversationId, String title, List<String> addUserIds,
+            List<String> removeUserIds) {
+        return chat.updateGroup(actor, conversationId, title, addUserIds, removeUserIds);
+    }
+
     public void report(ChatActor actor, String messageId, String reason) {
         chat.report(actor, messageId, reason);
     }

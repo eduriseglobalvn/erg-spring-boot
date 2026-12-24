@@ -26,6 +26,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ShiftCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ShiftConfig;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteConfig;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.Timesheet;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayDashboard;
 import com.erg.ergspringboot.timekeeping.TimekeepingOperations;
@@ -87,6 +88,15 @@ public class TimekeepingAdminController {
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size,
             HttpServletRequest request) {
         return ok("Timesheet loaded", timekeeping.timesheet(principal(), schoolId, period, team, q, page, size), request);
+    }
+
+    /** Read-only merge of every school the caller may read; locking stays on the per-school sheet. */
+    @GetMapping("/timesheet/all")
+    @TimekeepingRead
+    public ApiResponse<TimekeepingAdminViews.TimesheetAll> timesheetAll(@RequestParam String period,
+            @RequestParam(required = false) String team, @RequestParam(required = false) String q,
+            HttpServletRequest request) {
+        return ok("Timesheet loaded", timekeeping.timesheetAll(principal(), period, team, q), request);
     }
 
     @PostMapping("/periods/{period}/lock")

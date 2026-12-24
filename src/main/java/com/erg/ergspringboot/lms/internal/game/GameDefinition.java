@@ -25,8 +25,11 @@ public record GameDefinition(String type, Set<String> questionKinds, Map<String,
 
     public static final String SOLO = "SOLO";
 
-    /** A cheating client gains at most {@code perSecond}, after {@code burst} for launches and lost connections. */
-    public record Progress(double perSecond, int burst) { }
+    /**
+     * A cheating client gains at most {@code perSecond}, after {@code burst} for launches and lost connections.
+     * {@code live} (absent in most games): the score is what the player has now and can fall (money), not the best so far (height).
+     */
+    public record Progress(double perSecond, int burst, Boolean live) { }
 
     public record Mode(List<Integer> sizes) { }
 

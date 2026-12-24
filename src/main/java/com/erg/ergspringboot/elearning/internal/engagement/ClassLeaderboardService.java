@@ -49,7 +49,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class ClassLeaderboardService {
 
-    private static final String CLASS_ROWS = "select id, name, leaderboard_enabled, grade, academic_year from academic_classes where tenant_id = :tenantId";
+    private static final String CLASS_ROWS = "select c.id, c.name, c.leaderboard_enabled, c.grade, c.academic_year, "
+            + "(select u.name from education_units u where u.id = c.school_id and u.tenant_id = c.tenant_id) as school_name "
+            + "from academic_classes c where c.tenant_id = :tenantId";
     private static final int STREAK_LOOKBACK_DAYS = 60;
 
     /** Every member, the class's hidden test student (preview) included: for cache eviction only. */
@@ -153,7 +155,7 @@ public class ClassLeaderboardService {
         record Found(LeaderboardClassResponse target, Integer selfState, boolean selfPreview) { }
         Found found = jdbc.query(STUDENT_TARGET, Map.of("tenantId", tenantId, "classId", id, "studentId", student.studentId()),
                 rs -> rs.next() ? new Found(new LeaderboardClassResponse(rs.getString("id"), rs.getString("name"),
-                        rs.getBoolean("leaderboard_enabled"), rs.getString("grade"), null),
+                        rs.getBoolean("leaderboard_enabled"), rs.getString("grade"), null, null),
                         (Integer) rs.getObject("self_state"), rs.getBoolean("self_preview")) : null);
         if (found == null) throw new ResourceNotFoundException("Class was not found.");
         if (found.selfState() == null) throw new ForbiddenException("The class is outside the authenticated student's enrollment scope.");
@@ -240,7 +242,7 @@ public class ClassLeaderboardService {
         List<String> memberLogins = jdbc.query(ALL_MEMBERS, Map.of("tenantId", manager.tenantId(), "classIds", List.of(target.id())),
                 (rs, row) -> rs.getString("auth_user_id")).stream().filter(login -> login != null && !login.isBlank()).toList();
         if (!memberLogins.isEmpty()) caches.evictScopesAfterCommit(manager.tenantId(), Map.of("studentDashboard", memberLogins));
-        return new LeaderboardClassResponse(target.id(), target.name(), enabled, target.grade(), target.academicYear());
+        return new LeaderboardClassResponse(target.id(), target.name(), enabled, target.grade(), target.academicYear(), target.schoolName());
     }
 
     private Period boardPeriod(String value) {
@@ -466,11 +468,11 @@ public class ClassLeaderboardService {
 
     /** {@code ids == null}: every class of the tenant. */
     private List<LeaderboardClassResponse> classRows(String tenantId, List<String> ids) {
-        String sql = CLASS_ROWS + (ids == null ? "" : " and id in (:ids)") + " order by name, id";
+        String sql = CLASS_ROWS + (ids == null ? "" : " and c.id in (:ids)") + " order by c.name, c.id";
         Map<String, Object> params = ids == null ? Map.of("tenantId", tenantId) : Map.of("tenantId", tenantId, "ids", ids);
         return jdbc.query(sql, params, (rs, row) ->
                 new LeaderboardClassResponse(rs.getString("id"), rs.getString("name"), rs.getBoolean("leaderboard_enabled"),
-                        rs.getString("grade"), rs.getString("academic_year")));
+                        rs.getString("grade"), rs.getString("academic_year"), rs.getString("school_name")));
     }
 
     public record Manager(String tenantId, String userId, boolean tenantWide) { }

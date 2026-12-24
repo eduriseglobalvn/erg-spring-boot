@@ -443,7 +443,7 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void boughtEggsFillTheSlotsHatchIntoARestingPetAndReplaceOneThatLeft() {
+    void boughtEggsFillTheSlotsHatchIntoARestingPetAndAStarvedPetSleepsUntilAHandIn() {
         pets.myPet(TENANT, "usr-s-b"); // an unhatched first egg takes one of the three slots
         wallets.myWallet(TENANT, "usr-s-b");
         jdbc.update("update student_wallet set coins = 700, gems = 3 where tenant_id = ? and student_id = 's-b'", TENANT);
@@ -481,22 +481,28 @@ class StudentRankIntegrationTest {
         assertThat(swapped).extracting(StudentPetResponse::name, StudentPetResponse::growth).containsExactly("Bơ", 0);
         assertThat(swapped.restingPet()).extracting("species", "name", "growth").containsExactly("sutu", "Na", opened.growth());
 
-        // Three hungry days: Bơ leaves and the resting Na comes back; then Na leaves and the full weekly egg hatches in its place.
-        leave("s-b", 1);
-        StudentPetResponse back = pets.myPet(TENANT, "usr-s-b");
-        assertThat(back).extracting(StudentPetResponse::name, StudentPetResponse::restingPet).containsExactly("Na", null);
-        assertThat(back.leftPet().name()).isEqualTo("Bơ");
-        leave("s-b", 2);
-        StudentPetResponse next = pets.myPet(TENANT, "usr-s-b");
-        assertThat(next).extracting(StudentPetResponse::hatched, StudentPetResponse::species, StudentPetResponse::eggRarity,
-                StudentPetResponse::firstPick).containsExactly(true, null, "B", false);
-        assertThat(next.eggs()).isEmpty();
-        assertThat(PetEngine.TIERS.get("B")).contains(pets.choose(TENANT, "usr-s-b", null, null).species());
-        // Nothing left to take its place: a free random egg from zero.
-        leave("s-b", 3);
-        StudentPetResponse free = pets.myPet(TENANT, "usr-s-b");
-        assertThat(free).extracting(StudentPetResponse::hatched, StudentPetResponse::warmth, StudentPetResponse::firstPick).containsExactly(false, 0, false);
-        assertThat(free.hatchWarmth()).isEqualTo(PetEngine.need(free.eggRarity()));
+        // Three hungry days at 0%: Bơ sleeps and keeps its place (owner 24/12/2026: a PET no longer leaves).
+        jdbc.update("update student_pet set hungry_days = 3, fullness = 0, hunger_day = current_date - 5, streak_day = ? "
+                + "where tenant_id = ? and student_id = 's-b'", NOW.toLocalDate().minusDays(10), TENANT);
+        StudentPetResponse asleep = pets.myPet(TENANT, "usr-s-b");
+        assertThat(asleep).extracting(StudentPetResponse::name, StudentPetResponse::leftPet).containsExactly("Bơ", null);
+        assertThat(asleep.hungryDays()).isGreaterThanOrEqualTo(PetEngine.SLEEP_AFTER_DAYS);
+        assertThat(asleep.restingPet().name()).isEqualTo("Na");
+        // The next hand-in wakes it; ten days after the last one, it also brings the comeback egg into a free slot.
+        assignment("w10", NOW.plusDays(2));
+        attempt("s-b", "w10", 8, NOW.minusMinutes(5));
+        entityManager.flush();
+        StudentPetResponse awake = pets.myPet(TENANT, "usr-s-b");
+        assertThat(awake).extracting(StudentPetResponse::name, StudentPetResponse::hungryDays, StudentPetResponse::fullness)
+                .containsExactly("Bơ", 0, PetEngine.WAKE_FULLNESS);
+        assertThat(awake.eggs()).hasSize(2);
+        assertThat(awake.recent()).extracting("kind").contains("GIFT");
+        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).hasSize(2); // once
+
+        // The collection keeps a hatched species after its PET is released.
+        assertThat(awake.collected()).containsExactly(awake.species());
+        assertThat(pets.release(TENANT, "usr-s-b")).extracting(StudentPetResponse::restingPet, StudentPetResponse::collected)
+                .containsExactly(null, awake.collected());
         assertThatThrownBy(() -> pets.release(TENANT, "usr-s-b")).hasMessageContaining("no resting");
     }
 
@@ -535,11 +541,6 @@ class StudentRankIntegrationTest {
     }
 
     /** The companion's third hungry day is already behind it: the next read settles the leaving. */
-    private void leave(String studentId, int hatchedDaysAgo) {
-        jdbc.update("update student_pet set hungry_days = 3, hunger_day = current_date - 5, hatched_at = ? where tenant_id = ? and student_id = ?",
-                NOW.minusDays(hatchedDaysAgo), TENANT, studentId);
-    }
-
     private List<String> kinds(String studentId, String assignmentId) {
         return jdbc.queryForList("select kind from student_rank_lp_change where tenant_id = ? and student_id = ? and assignment_id = ?",
                 String.class, TENANT, studentId, assignmentId);

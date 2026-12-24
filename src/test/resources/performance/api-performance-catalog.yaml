@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 351
+  route-count: 353
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -524,6 +524,14 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: required-for-collections
+    - route: GET /api/v1/timekeeping/admin/timesheet/all => com.erg.ergspringboot.timekeeping.web.TimekeepingAdminController.timesheetAll
+      classification: persistent-read
+      statement-budget: 40
+      row-budget: 20000
+      payload-budget-bytes: 1048576
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: not-applicable
     - route: GET /api/v1/timekeeping/admin/today => com.erg.ergspringboot.timekeeping.web.TimekeepingAdminController.today
       classification: persistent-read
       statement-budget: 20
@@ -1092,6 +1100,14 @@ rest:
       state-owner: postgresql
       cache-policy: tenant-generation-or-none
       pagination-policy: required-for-collections
+    - route: GET /api/v1/lms/home/activity => com.erg.ergspringboot.lms.internal.core.LmsHomeActivityController.homeActivity
+      classification: persistent-read
+      statement-budget: 6
+      row-budget: 2000
+      payload-budget-bytes: 65536
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: not-applicable
     - route: GET /api/v1/lms/quizzes/{quizId} => com.erg.ergspringboot.controller.lms.LmsController.quiz
       classification: persistent-read
       statement-budget: 12

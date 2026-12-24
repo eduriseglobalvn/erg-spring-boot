@@ -303,7 +303,7 @@ type RankLpChange { id: ID!, delta: Int!, reasons: [RankLpReason!]!, assignmentI
 "reason: ACCURACY, SPEED, ON_TIME, LATE, RUSHED, MISSED, REDO, PET_BONUS, EVENT_BONUS, SEASON_RESET (takes the XP left, negative delta), PLACEMENT_WIN, PLACEMENT_LOSS, PLACEMENT (no placement game that day) or PLACEMENT_DONE (the placement result); placement rows have delta 0"
 type RankLpReason { reason: String!, delta: Int! }
 "warmth: correct answers 0..hatchWarmth until the hatch (first hand-ins and first self-study runs); eggElement, eggRarity: null on the first egg; firstPick: the next choosePet is the free starter pick (the first egg); stage 1..6 from growth (stageFrom..nextStageAt, null at the last); bonusPct: LP bonus now (0 before the hatch, while sad or under 30% fullness); fullness 0..100 loses 20 each day with open work"
-type StudentPet { warmth: Int!, hatched: Boolean!, hatchedAt: String, "owl, pig, cat, dog, rabbit, panda, fox, penguin, hamster, turtle, koala or tiger; null until chosen" species: String, name: String, growth: Int!, stage: Int!, stageFrom: Int!, nextStageAt: Int, bonusPct: Int!, seeds: Int!, fullness: Int!, sad: Boolean!, hatchStats: PetHatchStats, "Newest first, at most 10" recent: [PetEvent!]!, "Hand-in days in a row now, 0 once broken" streak: Int!, "Local days (yyyy-MM-dd) with a hand-in in the last 7" streakDays: [String!]!, "Days in a row ended at 0% fullness; the PET leaves at 3" hungryDays: Int!, "The PET that left last, if any" leftPet: PetLeft, hatchWarmth: Int!, firstPick: Boolean!, "The admin paused the PET: hide it" paused: Boolean!, "gio, dat, lua, nuoc, sam or anhsang" eggElement: String, "C, B, A or S" eggRarity: String, "Eggs bought in the shop, oldest first; with the unhatched companion at most 3" eggs: [PetEgg!]!, "The second PET: no hunger, growth or bonus until swapped in" restingPet: RestingPet, "Element of the shop's B egg this week" weeklyEggElement: String!, "Days the weekly egg stays, today included" weeklyEggDaysLeft: Int!, "Correct answers no egg could take yet, at most 100; the next bought egg starts with them" answerBank: Int! }
+type StudentPet { warmth: Int!, hatched: Boolean!, hatchedAt: String, "owl, pig, cat, dog, rabbit, panda, fox, penguin, hamster, turtle, koala or tiger; null until chosen" species: String, name: String, growth: Int!, stage: Int!, stageFrom: Int!, nextStageAt: Int, bonusPct: Int!, seeds: Int!, fullness: Int!, sad: Boolean!, hatchStats: PetHatchStats, "Newest first, at most 10" recent: [PetEvent!]!, "Hand-in days in a row now, 0 once broken" streak: Int!, "Local days (yyyy-MM-dd) with a hand-in in the last 7" streakDays: [String!]!, "Days in a row ended at 0% fullness; from 3 the PET sleeps until the next hand-in" hungryDays: Int!, "The PET that left last, if any" leftPet: PetLeft, hatchWarmth: Int!, firstPick: Boolean!, "The admin paused the PET: hide it" paused: Boolean!, "gio, dat, lua, nuoc, sam or anhsang" eggElement: String, "C, B, A or S" eggRarity: String, "Eggs bought in the shop, oldest first; with the unhatched companion at most 3" eggs: [PetEgg!]!, "The second PET: no hunger, growth or bonus until swapped in" restingPet: RestingPet, "Element of the shop's B egg this week" weeklyEggElement: String!, "Days the weekly egg stays, today included" weeklyEggDaysLeft: Int!, "Correct answers no egg could take yet, at most 100; the next bought egg starts with them" answerBank: Int!, "Species ever hatched, oldest first; kept after a release" collected: [String!]! }
 "warmth: correct answers so far, of need; at need openPetEgg hatches it. The incubating egg fills first, then the next ones in order"
 type PetEgg { id: ID!, element: String!, rarity: String!, warmth: Int!, need: Int!, incubating: Boolean! }
 type RestingPet { species: String!, name: String, growth: Int!, stage: Int! }
@@ -351,7 +351,7 @@ type ClassLeaderboard { classId: String!, className: String, enabled: Boolean!, 
 type ClassLeaderboardEntry { rank: Int, studentId: String!, studentName: String, xp: Int!, streakDays: Int!, rankChange: Int, isViewer: Boolean!, "Rank gained since yesterday (>0 = moved up); null when unranked yesterday" rankDelta: Int, submittedInPeriod: Int!, xpToday: Int!, "Tier of the student; null without a tier or when hidden from others" tierKey: String, division: Int, "Frame worn; null when none or hidden" frameKey: String, hidden: Boolean!, "Holds a Thách đấu seat of the school + grade; false when hidden from others" challenger: Boolean!, "Cao thủ in seat 11-50 of the school + grade (Đại cao thủ)" grandmaster: Boolean! }
 """rank/size in the requested scope (size = students listed); gradeRank/gradeSize in the whole grade; xpToNextRank: XP to pass the student above, null at rank 1"""
 type LeaderboardMe { rank: Int, size: Int!, xp: Int!, gradeRank: Int, gradeSize: Int!, xpToNextRank: Int, nextRankName: String }
-type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean!, "Khối of the class, e.g. 6" grade: String, "School year, e.g. 2026-2027; tells two classes of one name apart" academicYear: String }
+type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean!, "Khối of the class, e.g. 6" grade: String, "School year, e.g. 2026-2027; tells two classes of one name apart" academicYear: String, "Name of the class's school; null when the class has none" schoolName: String }
 """startsOn: yyyy-MM-dd; the season resets at 00:00 Vietnam time of that day"""
 type RankReset { startsOn: String!, name: String, announcement: String }
 """startsAt, endsAt: ISO date-times; positive XP x multiplier in [startsAt, endsAt); 1 is a notice only"""
@@ -1440,7 +1440,7 @@ type StudentDiscussionPost { id: String!, authorId: String, authorName: String, 
 type StudentDiscussionComment { id: String!, parentId: String, authorId: String, authorName: String, authorInitials: String, content: String, createdAt: String, attachmentIds: [String!]!, reactions: [StudentDiscussionReactionCount!]!, viewerReaction: String, replies: [StudentDiscussionComment!]!, hidden: Boolean!, "Visible replies of this comment" replyCount: Int!, "More replies exist than the replies list holds; page them with discussionComments(parentId)" hasMoreReplies: Boolean!, "A teacher deleted it: content is null, show the placeholder" deleted: Boolean!, "Written by a teacher or admin (an author who is not a student)" authorIsTeacher: Boolean! }
 type StudentDiscussionReactionCount { reaction: String!, count: Int! }
 type StudentDiscussionReactionPayload { targetType: String!, targetId: String!, viewerReaction: String, reactions: [StudentDiscussionReactionCount!]! }
-type StudentDiscussionModerationClass { id: String!, name: String }
+type StudentDiscussionModerationClass { id: String!, name: String, "Name of the class's school; set for tenant-wide moderators only" schoolName: String }
 type StudentDiscussionModerationPayload { targetType: String!, targetId: String!, hidden: Boolean!, deleted: Boolean! }
 """status: OPEN or ANSWERED. correctAnswerText is null unless the quiz lets students see answers and they handed in (teachers always get it)."""
 type QuestionThread { id: String!, assignmentId: String!, assignmentTitle: String, subjectName: String, className: String, questionIndex: Int!, questionPrompt: String, studentAnswerText: String, correctAnswerText: String, teacherId: String, teacherName: String, "users.gender of the teacher as stored (male, female, other); null when unset" teacherGender: String, studentName: String, status: String!, lastMessageAt: String, lastMessagePreview: String, "Empty in lists; filled by the detail queries and the mutations" messages: [QuestionMessage!]!, "Student view: a teacher message is newer than the last markStudentQuestionThreadRead; always false on the teacher side" unread: Boolean! }
@@ -1461,7 +1461,7 @@ extend type ElearningQuery {
   chatReport(tenantId: String, reportId: ID!): ChatReportDetail!
   "Support staff only: device information of a ticket, a JSON object as text"
   chatSupportContext(tenantId: String, conversationId: ID!): String
-  "Support staff only: who a ticket may be assigned to"
+  "The tenant IT staff: the IT contact group of every chat user, and who a ticket may be assigned to"
   chatSupportStaff(tenantId: String): [ChatSupportStaff!]!
   chatMyPresenceHidden(tenantId: String): Boolean!
 }
@@ -1472,6 +1472,12 @@ extend type Mutation {
   chatSend(input: ChatSendInput!): ChatMessage!
   chatMarkRead(input: ChatMarkReadInput!): Boolean!
   chatSetHeart(input: ChatSetHeartInput!): ChatMessage!
+  "One reaction per user and message; a blank emoji removes it"
+  chatReact(input: ChatReactInput!): ChatMessage!
+  "A group of the caller and at least two of their contacts; the caller owns it"
+  chatCreateGroup(input: ChatCreateGroupInput!): ChatConversation!
+  "The owner renames, adds and removes; anyone removes themself to leave (the result is then null)"
+  chatUpdateGroup(input: ChatUpdateGroupInput!): ChatConversation
   chatReport(input: ChatReportInput!): Boolean!
   "A null status or assigneeUserId leaves it alone; a blank assigneeUserId unassigns"
   chatUpdateSupport(input: ChatUpdateSupportInput!): ChatConversation!
@@ -1486,15 +1492,19 @@ input ChatCreateSupportInput { tenantId: String, body: String, attachmentIds: [S
 input ChatSendInput { tenantId: String, conversationId: ID!, body: String, attachmentIds: [String!], link: String, idempotencyKey: String! }
 input ChatMarkReadInput { tenantId: String, conversationId: ID!, messageId: ID! }
 input ChatSetHeartInput { tenantId: String, messageId: ID!, on: Boolean! }
+input ChatReactInput { tenantId: String, messageId: ID!, emoji: String }
+input ChatCreateGroupInput { tenantId: String, title: String!, memberIds: [ID!]! }
+input ChatUpdateGroupInput { tenantId: String, conversationId: ID!, title: String, addUserIds: [ID!], removeUserIds: [ID!] }
 input ChatReportInput { tenantId: String, messageId: ID!, reason: String! }
 input ChatUpdateSupportInput { tenantId: String, conversationId: ID!, status: String, assigneeUserId: ID }
 input ChatResolveReportInput { tenantId: String, reportId: ID! }
 input ChatSetPresenceHiddenInput { tenantId: String, hidden: Boolean! }
 
-"kind: DIRECT or SUPPORT; supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
-type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String! }
+"kind: DIRECT, SUPPORT, GROUP (made by a user, managed by ownerUserId) or ROOM (one per class); supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
+type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String!, ownerUserId: ID }
 type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID }
-type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String! }
+type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String!, "Per emoji, most used first" reactions: [ChatReaction!]!, myReaction: String }
+type ChatReaction { emoji: String!, count: Int! }
 type ChatAttachment { id: ID!, url: String, width: Int, height: Int }
 type ChatContact { userId: ID!, displayName: String, role: String!, academicClassId: ID, classLabel: String }
 type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID! }
