@@ -197,7 +197,7 @@ public class QuizAttemptGradingService {
         return ids;
     }
 
-    /** Questions of a published version in version order, answer keys included: teacher-only callers. */
+    /** Questions of a published version in version order, answer keys included: teacher callers, and a learner's review once the test window is over. */
     @Transactional(value = "postgresTransactionManager", readOnly = true)
     public List<QuizVersionQuestion> versionQuestions(String quizVersionId) {
         if (quizVersionId == null || quizVersionId.isBlank()) return List.of();

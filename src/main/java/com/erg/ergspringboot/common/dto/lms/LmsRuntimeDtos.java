@@ -337,14 +337,16 @@ public final class LmsRuntimeDtos {
         }
     }
 
-    /** A learner's own latest handed-in attempt; {@code answers} and {@code results} share the runtime question id keys. Never carries the answer key. */
+    /** A learner's own latest handed-in attempt; {@code answers} and {@code results} share the runtime question id keys. */
     public record LatestSubmittedAttemptResponse(
             String attemptId, String assignmentId, String quizId, String quizVersionId, String packageHash,
             String status, Double score, Double maxScore, Double percent, Boolean passed,
             OffsetDateTime startedAt, OffsetDateTime submittedAt,
             Map<String, Object> answers, Map<String, QuestionOutcome> results, boolean attemptsExhausted,
             /** Set while the result is held back (BUG-098): score fields are null and {@code results} is empty until then. */
-            OffsetDateTime resultsAvailableAt
+            OffsetDateTime resultsAvailableAt,
+            /** Runtime question id to its key, only for a test whose class window has ended (#280); empty otherwise. */
+            Map<String, Object> answerKey
     ) {
     }
 

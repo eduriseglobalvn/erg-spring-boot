@@ -46,13 +46,15 @@ public class LmsLatestSubmittedAttemptUseCase {
         if (attempt == null) return null;
         Assignment assignment = assignments.findByTenantIdAndId(tenant, assignmentId).orElse(null);
         // Always the caller's own attempt: a "Kiểm tra" keeps score and key hidden until the class window ends (BUG-098).
-        OffsetDateTime hold = LmsResultRelease.heldUntil(LmsResultRelease.releaseAt(assignment), OffsetDateTime.now());
+        OffsetDateTime releaseAt = LmsResultRelease.releaseAt(assignment);
+        OffsetDateTime hold = LmsResultRelease.heldUntil(releaseAt, OffsetDateTime.now());
 
         Map<String, Object> answers = new LinkedHashMap<>();
         if (attempt.getAnswers() != null) attempt.getAnswers().forEach((id, value) -> answers.put(id, value == null ? null : value.getAnswer()));
 
         // attempt_answers is keyed by quiz_version_question_id; the player/answers use the runtime question id.
         Map<String, QuestionOutcome> results = new LinkedHashMap<>();
+        Map<String, Object> answerKey = new LinkedHashMap<>();
         if (hold == null && attempt.getQuizVersionId() != null && !attempt.getQuizVersionId().isBlank()) {
             // A published version is immutable: its question ids come from the grading service's version cache.
             Map<String, String> runtimeIds = grading.runtimeIdsByVersionQuestionId(attempt.getQuizVersionId());
@@ -63,6 +65,13 @@ public class LmsLatestSubmittedAttemptUseCase {
                         Boolean.TRUE.equals(row.getPartiallyRight()), num(row.getAwardedPoints()), num(row.getMaxPoints()),
                         Boolean.TRUE.equals(row.getNeedsManualGrade())));
             }
+            // #280: a test whose class window is over shows its key in the review (its package never carries one). A test with
+            // no class-wide end keeps the key back for good, so an early finisher cannot pass it on; practice has it in the package.
+            if (releaseAt != null) {
+                grading.versionQuestions(attempt.getQuizVersionId()).forEach(question -> {
+                    if (question.getAnswerKey() != null) answerKey.put(question.getRuntimeQuestionId(), question.getAnswerKey());
+                });
+            }
         }
         // Same rule as starting an attempt, so the review screen can hide «Làm lại» (BUG-A-058).
         Integer limit = assignment == null ? null : assignment.effectiveAttemptLimit();
@@ -71,7 +80,7 @@ public class LmsLatestSubmittedAttemptUseCase {
                 attempt.getQuizVersionId(), attempt.getPackageHash(), attempt.getStatus(),
                 hold == null ? attempt.getScore() : null, hold == null ? attempt.getMaxScore() : null,
                 hold == null ? attempt.getPercent() : null, hold == null ? attempt.getPassed() : null,
-                attempt.getStartedAt(), attempt.getSubmittedAt(), answers, results, exhausted, hold);
+                attempt.getStartedAt(), attempt.getSubmittedAt(), answers, results, exhausted, hold, answerKey);
     }
 
     private static double num(java.math.BigDecimal value) { return value == null ? 0 : value.doubleValue(); }
