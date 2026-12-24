@@ -139,13 +139,17 @@ groups:
           description: "{{ $value | humanizePercentage }} of maxmemory used. redis-state is noeviction: at 100% it refuses writes (sessions, attempts)."
 
       - alert: NotificationOutboxDeadLetters
-        expr: max(notifications_outbox_dead) > 0
+        # Only new failures: dead rows stay 90 days, and the total would repeat this alert all that time.
+        # A reason seen for the first time has no value an hour ago, hence the second half.
+        expr: |
+          max by (errorCode) (notifications_outbox_dead_by_reason) - max by (errorCode) (notifications_outbox_dead_by_reason offset 1h) > 0
+          or (max by (errorCode) (notifications_outbox_dead_by_reason) > 0 unless max by (errorCode) (notifications_outbox_dead_by_reason offset 1h))
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $value }} notifications will never be sent"
-          description: "Outbox rows exhausted their retries (e-mail/OTP/push). Check the backend logs and the SMTP/R2 credentials."
+          summary: "Thông báo đẩy không gửi được tới thiết bị, lý do {{ $labels.errorCode }}"
+          description: '{{ $value | printf "%.0f" }} thông báo mới bị bỏ trong 1 giờ qua. Người nhận vẫn đọc được trong mục Thông báo trên web, chỉ không nhận được tin đẩy. {{ $c := $labels.errorCode }}{{ if eq $c "WEB_PUSH_NOT_CONFIGURED" }}Máy chủ thiếu khoá VAPID nên không gửi được thông báo đẩy. Kiểm NOTIFICATIONS__WEB_PUSH__PUBLIC_KEY / PRIVATE_KEY.{{ else if match "WEB_PUSH_HTTP_40[013]" $c }}Dịch vụ đẩy của trình duyệt từ chối (sai khoá VAPID hoặc đăng ký cũ). Nhiều cái cùng lúc: kiểm khoá VAPID có vừa đổi không.{{ else if match "WEB_PUSH_(TIMEOUT|TRANSPORT_ERROR|INTERRUPTED|HTTP_429|HTTP_5..)" $c }}Dịch vụ đẩy của trình duyệt không phản hồi dù đã thử lại hết số lần. Kiểm mạng ra ngoài của server.{{ else if match "WEB_PUSH_(ENDPOINT_NOT_ALLOWED|SUBSCRIPTION_INVALID|REDIRECT_REFUSED)" $c }}Đăng ký thông báo của thiết bị đó không hợp lệ. Người dùng tắt rồi bật lại thông báo là hết.{{ else }}Xem mã lỗi trong bảng notification_outbox (last_error_code).{{ end }}'
 
       - alert: LoginFailureSpike
         expr: sum(rate(http_server_requests_seconds_count{uri="/api/v1/auth/login",status=~"401|403"}[5m])) * 60 > 30
@@ -333,12 +337,15 @@ groups:
           description: "Outbox không vơi trong 15 phút: worker đứng hoặc SMTP/push chậm."
 
       - alert: ModuleEventsQuarantined
-        expr: sum(increase(module_events_quarantined_total[1h])) > 0
+        # The counter appears with its first increment, which increase() cannot see: also fire on a new series.
+        expr: |
+          sum by (listener, event) (increase(module_events_quarantined_total[1h])) > 0
+          or (sum by (listener, event) (module_events_quarantined_total) unless sum by (listener, event) (module_events_quarantined_total offset 1h))
         labels:
           severity: warning
         annotations:
-          summary: "Có sự kiện module bị cách ly"
-          description: "{{ $value | printf \"%.0f\" }} sự kiện xử lý lỗi nhiều lần và đã bị bỏ qua. Xem log ModuleEventRecoveryJob."
+          summary: "Việc chạy nền {{ $labels.listener }} lỗi và đã bị bỏ qua"
+          description: '{{ $value | printf "%.0f" }} sự kiện {{ $labels.event }} thử 10 lần đều lỗi nên được cất sang bảng event_publication_quarantine, không mất dữ liệu gốc. Phần việc của {{ $labels.listener }} cho các sự kiện này chưa được làm. Cần dev: tìm "{{ $labels.listener }}" trong log backend, sửa lỗi rồi chạy lại sự kiện.'
 
       # The counter only appears with its first increment, which increase() cannot see: also fire on a new series.
       - alert: AuditChainBroken

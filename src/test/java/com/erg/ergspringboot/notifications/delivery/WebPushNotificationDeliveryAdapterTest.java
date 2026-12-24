@@ -235,6 +235,7 @@ class WebPushNotificationDeliveryAdapterTest {
         SendResult result = adapter().deliver(request(Map.of()));
 
         assertThat(result.success()).isFalse();
+        assertThat(result.invalidTarget()).isTrue(); // recorded as failed, not as a dead letter
         assertThat(executed).isEmpty();
     }
 

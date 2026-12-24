@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -15,11 +16,13 @@ import java.util.Set;
  * The student PET, pure (owner's rules 11/12/2026; eggs by the "Trứng PET" design board, 16/12/2026). An egg has an element and a
  * rarity and fills with correct answers: those of an assignment's first hand-in or of a self-study part's first run (PRACTICE), up
  * to {@link #need}; a MISSED changes nothing on the egg. Full, it hatches; then each hand-in grows the PET by its score x 2 EXP
+ * and self-study by 1 EXP a correct answer up to {@link #PRACTICE_EXP_PER_DAY} a day,
  * through six stages, each with an LP bonus on positive SUBMIT deltas. The streak counts assignment hand-in days (STREAK rows). A
  * MISSED makes the hatched PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops
  * that much at the end of each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after
- * {@link #LEAVE_AFTER_DAYS} such days at 0 the PET leaves (StudentPetService). Seeds come from on-time hand-ins and feed the PET,
- * without growth.
+ * {@link #SLEEP_AFTER_DAYS} such days at 0 the PET sleeps until the next hand-in (owner 24/12/2026: it no longer leaves).
+ * Seeds come from on-time hand-ins and feed the PET,
+ * without growth. Answers an egg cannot take pour on into the bought eggs, then into a small bank ({@link #fill}).
  */
 final class PetEngine {
 
@@ -29,7 +32,12 @@ final class PetEngine {
     static final int STARTER_NEED = 30;
     /** Eggs a student holds at once, the current unhatched one included. */
     static final int EGG_SLOTS = 3;
-    static final List<Integer> STAGE_FROM = List.of(0, 200, 600, 1400, 2800, 5000);
+    /** Correct answers kept while no egg can take them (owner 24/12/2026: no answer is lost); the next egg starts with them. */
+    static final int BANK_MAX = 100;
+    /** Owner 24/12/2026: stage 2 after 2-3 good hand-ins, stage 6 after about a term (was 200 / 600 / 1400 / 2800 / 5000). */
+    static final List<Integer> STAGE_FROM = List.of(0, 50, 150, 400, 900, 1800);
+    /** EXP self-study gives a hatched PET in one local day: half a perfect hand-in, so it helps but cannot replace assigned work. */
+    static final int PRACTICE_EXP_PER_DAY = 10;
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
     /** The 18 species of the 3D set (V232 maps the old 20), by tier like the FE's pet-model. */
     static final Map<String, List<String>> TIERS = Map.of(
@@ -57,7 +65,12 @@ final class PetEngine {
     static final int FEED_FULLNESS = 25;
     static final int HUNGER_PER_DAY = 20;
     static final int HUNGRY_BELOW = 30;
-    static final int LEAVE_AFTER_DAYS = 3;
+    static final int SLEEP_AFTER_DAYS = 3;
+    /** Fullness a sleeping PET wakes with. */
+    static final int WAKE_FULLNESS = 50;
+    /** A hand-in this many days after the last one brings a free random egg, at most {@link #COMEBACKS_PER_SEASON} times a season. */
+    static final int COMEBACK_AFTER_DAYS = 7;
+    static final int COMEBACKS_PER_SEASON = 2;
 
     record Egg(String element, String rarity) { }
 
@@ -92,6 +105,9 @@ final class PetEngine {
     record Result(State state, List<Row> rows) { }
 
     record Hunger(int fullness, int hungryDays) { }
+
+    /** warmth: each egg's answers after the pour. incubating: index of the first egg still not full, -1 when none. */
+    record Fill(List<Integer> warmth, int incubating, int bank) { }
 
     private PetEngine() {
     }
@@ -128,6 +144,12 @@ final class PetEngine {
         return true;
     }
 
+    /** When the student comes back: the first new hand-in, if it is {@link #COMEBACK_AFTER_DAYS} or more after {@code last}; else null. */
+    static Instant comeback(LocalDate last, List<Event> events) {
+        Instant first = events.stream().filter(e -> "SUBMIT".equals(e.kind())).map(Event::at).min(Comparator.naturalOrder()).orElse(null);
+        return last != null && first != null && ChronoUnit.DAYS.between(last, day(first)) >= COMEBACK_AFTER_DAYS ? first : null;
+    }
+
     /** Settles {@code openDays} ended days with open work: -{@link #HUNGER_PER_DAY} each, counting those that end at 0. */
     static Hunger hunger(int fullness, int hungryDays, long openDays) {
         for (long i = 0; i < openDays; i++) {
@@ -142,16 +164,27 @@ final class PetEngine {
      * streak day adds a STREAK row when no day between had open work ({@code openDays}, local days), else restarts the streak at 1.
      */
     static Result run(State start, List<Event> events, Set<LocalDate> openDays) {
+        return run(start, events, openDays, Map.of());
+    }
+
+    /** practiceExp: EXP self-study already gave, by local day, so the daily cap holds across calls. */
+    static Result run(State start, List<Event> events, Set<LocalDate> openDays, Map<LocalDate, Integer> practiceExp) {
+        Map<LocalDate, Integer> practised = new HashMap<>(practiceExp);
         List<Event> ordered = new ArrayList<>(events);
         ordered.sort(Comparator.comparing(Event::at).thenComparing(Event::assignmentId, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(Event::kind));
         State state = start;
         List<Row> rows = new ArrayList<>();
         for (Event event : ordered) {
+            LocalDate day = day(event.at());
             Row row = apply(state, event);
+            if ("PRACTICE".equals(event.kind()) && state.hatched()) {
+                int exp = Math.max(0, Math.min(event.correct(), PRACTICE_EXP_PER_DAY - practised.getOrDefault(day, 0)));
+                practised.merge(day, exp, Integer::sum);
+                row = new Row(event, 0, exp, 0, 0, 0);
+            }
             rows.add(row);
             state = next(state, row);
-            LocalDate day = day(event.at());
             if (!"SUBMIT".equals(event.kind()) || state.streakDay() != null && !day.isAfter(state.streakDay())) continue;
             boolean kept = keepsStreak(state.streakDay(), day, openDays);
             state = new State(state.warmth(), state.need(), state.hatchedAt(), state.growth(), state.seeds(), state.sad(), state.fullness(),
@@ -190,6 +223,22 @@ final class PetEngine {
         if (!submit) return new Row(event, answers, 0, 0, 0, 0);
         if (!state.hatched()) return new Row(event, answers, 0, seeds, 0, 0);
         return new Row(event, 0, exp(event.score10()), seeds, bonusPct(state), 0);
+    }
+
+    /**
+     * Pours {@code answers} into the bought eggs in the given order (the chosen one first, then oldest): each fills to its need and
+     * the rest goes on to the next, so a full egg never swallows answers; what no egg can take is banked up to {@link #BANK_MAX}.
+     */
+    static Fill fill(List<Integer> warmth, List<Integer> need, int answers) {
+        List<Integer> filled = new ArrayList<>();
+        int incubating = -1;
+        for (int i = 0; i < warmth.size(); i++) {
+            int take = Math.max(0, Math.min(answers, need.get(i) - warmth.get(i)));
+            answers -= take;
+            filled.add(warmth.get(i) + take);
+            if (incubating < 0 && filled.get(i) < need.get(i)) incubating = i;
+        }
+        return new Fill(filled, incubating, Math.min(BANK_MAX, answers));
     }
 
     /** A random egg: its rarity by {@link #ODDS}. */

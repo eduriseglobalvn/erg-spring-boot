@@ -32,7 +32,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Topic {@code inbox:me}, one per tab; an open one is what "online" means. Frames: {@code snapshot {online}} on
+ * Topic {@code inbox:me}, one per tab; an open one is what "online" means. Frames: {@code snapshot {online, lastSeen}} on
  * subscribe, {@code presence {userId, online, lastSeenAt}} about the subscriber's contacts (and, for anyone who is not
  * support staff, about support staff), and {@code conversation {conversationId, lastMessage, unreadDelta}} for a new
  * message. A user who hides their presence is never announced, except as going offline at the moment they hide.
@@ -134,7 +134,7 @@ public class InboxRealtimeChannel implements RealtimeChannel {
             boolean cameOnline = registry.join(tenantId, userId);
             subscribers.add(subscriber);
             try {
-                send(subscriber, "snapshot", Map.of("online", online(subscriber)));
+                send(subscriber, "snapshot", Map.of("online", online(subscriber), "lastSeen", lastSeen(subscriber)));
             } catch (RuntimeException failure) {
                 leave(subscriber);
                 throw failure;
@@ -225,6 +225,21 @@ public class InboxRealtimeChannel implements RealtimeChannel {
             if (!settings.hidden()) online.add(presence(id, null, settings.lastSeenAt()));
         });
         return online;
+    }
+
+    /** When the offline people this subscriber may see were last here, so the client can say "active 2 hours ago". */
+    private List<Map<String, Object>> lastSeen(Subscriber me) {
+        Set<String> visible = new HashSet<>(me.contacts);
+        if (!me.support) {
+            moderation.supportStaff(new ChatActor(me.tenantId(), me.userId(), false)).forEach(s -> visible.add(s.userId()));
+        }
+        visible.remove(me.userId());
+        visible.removeIf(id -> registry.isOnline(me.tenantId(), id));
+        List<Map<String, Object>> seen = new ArrayList<>();
+        registry.settings(me.tenantId(), visible).forEach((id, settings) -> {
+            if (!settings.hidden() && settings.lastSeenAt() != null) seen.add(presence(id, null, settings.lastSeenAt()));
+        });
+        return seen;
     }
 
     /** At most one {@code presence} frame per user per second; a held one sends the state as it is by then. */

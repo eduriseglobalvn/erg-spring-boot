@@ -22,7 +22,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Topic {@code chat:<conversationId>}, followed by whoever may read the conversation ({@link ChatService}). Server
- * frames: {@code message}, {@code read {userId, messageId}}, {@code reaction {messageId, heartCount, userId, on}} and
+ * frames: {@code message}, {@code read {userId, messageId}}, {@code reaction {messageId, heartCount, userId, on, reactions, emoji}} and
  * {@code typing {userId}}; the client sends {@code typing}, relayed at most once per two seconds per user.
  */
 @Component
@@ -95,8 +95,14 @@ public class ChatRealtimeChannel implements RealtimeChannel {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void reactionChanged(ChatReactionChanged event) {
-        hub.publish(topic(event.conversationId()), "reaction", Map.of("messageId", event.messageId(),
-                "heartCount", event.heartCount(), "userId", event.userId(), "on", event.on()));
+        Map<String, Object> frame = new java.util.LinkedHashMap<>();
+        frame.put("messageId", event.messageId());
+        frame.put("heartCount", event.heartCount());
+        frame.put("userId", event.userId());
+        frame.put("on", event.on());
+        frame.put("reactions", event.reactions());
+        frame.put("emoji", event.emoji()); // null when the reaction was removed
+        hub.publish(topic(event.conversationId()), "reaction", frame);
     }
 
     private boolean mayType(String user) {

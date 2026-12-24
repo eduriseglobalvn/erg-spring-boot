@@ -28,7 +28,7 @@ IMAGE=erg-spring:$SHA-jvm
 C="docker compose -p $P --env-file $ENV_FILE -f $DOCKER_DIR/compose.yml -f $DOCKER_DIR/compose.native.yml"
 RECREATE=
 if [ "$P" = erg ]; then C="$C -f $DOCKER_DIR/compose.monitor.yml"; RECREATE="alertmanager prometheus grafana node-exporter"; fi
-STEP=start SWITCHED=0
+STEP=start SWITCHED=0 CHANGES=
 NEXT=$P-backend-next
 log() { STEP=$*; echo "=== [$(date -u +%H:%M:%S)] $*"; }
 wait_healthy() {
@@ -43,13 +43,51 @@ wait_healthy() {
 # Telegram notice to the ops chat, with the alert bot's token. The token goes through curl's stdin config so it
 # never shows in `ps`. Without a token this does nothing, and a failed send never fails the deploy.
 envval() { grep -E "^$1=" "$ENV_FILE" | tail -n1 | cut -d= -f2- || true; }
+# $1 is Telegram HTML. If Telegram refuses it (a tag cut or missing), the same text goes out plain: a notice is never lost to its looks.
 notify() {
-  local token chat
+  local token chat html plain url
+  html="<b>[THÔNG BÁO] [DEPLOY $LABEL]</b>
+$1"
+  plain=$(sed -e 's/<[^>]*>//g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g' <<<"$html")
   token=$(envval TELEGRAM_BOT_TOKEN); chat=$(envval TELEGRAM_CHAT_ID)
   [ -n "$token" ] && [ -n "$chat" ] || return 0
-  curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=[THÔNG BÁO] [DEPLOY $LABEL] $1" \
-    <<<"url = \"https://api.telegram.org/bot$token/sendMessage\"" || true
-  zalo_send "$(envval ZALO_BOT_TOKEN)" "$(envval ZALO_CHAT_ID)" "[THÔNG BÁO] [DEPLOY $LABEL] $1"
+  url="url = \"https://api.telegram.org/bot$token/sendMessage\""
+  curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$chat" -d parse_mode=HTML -d disable_web_page_preview=true \
+    --data-urlencode "text=$html" <<<"$url" \
+    || curl -fsS -m 15 -o /dev/null -K - --data-urlencode "chat_id=$chat" --data-urlencode "text=$plain" <<<"$url" || true
+  zalo_send "$(envval ZALO_BOT_TOKEN)" "$(envval ZALO_CHAT_ID)" "$plain"
+}
+# Turns the "• PR #12: title" lines into Telegram HTML: grouped by kind of change, module in bold, number linking to the PR.
+pretty_changes() { # $1 GitHub repository
+  awk -v repo="$1" '
+    /^… / { more = $0; next }
+    {
+      line = $0; num = mod = ""; kind = 4
+      sub(/^• /, "", line)
+      if (match(line, /^PR #[0-9]+: /)) { num = substr(line, 5, RLENGTH - 6); line = substr(line, RLENGTH + 1) }
+      gsub(/&/, "\\&amp;", line); gsub(/</, "\\&lt;", line); gsub(/>/, "\\&gt;", line)
+      low = tolower(line)
+      if (low ~ /^(\[feature\]|feat[(:!])/) kind = 1
+      else if (low ~ /^(\[bug\]|(hot)?fix[(:!])/) kind = 2
+      else if (low ~ /^(\[ui\]|style[(:!])/) kind = 3
+      if (kind < 4) sub(/^\[[^]]*\] */, "", line)
+      if (match(line, /^\[[^]]*\] */) || match(line, /^[a-z]+\([^)]*\)!?: */)) {
+        mod = substr(line, 1, RLENGTH); line = substr(line, RLENGTH + 1)
+        sub(/^[a-z]*[[(]/, "", mod); sub(/[])]!?:? *$/, "", mod)
+        mod = "<b>" toupper(substr(mod, 1, 1)) substr(mod, 2) "</b>: "
+      } else sub(/^[a-z]+!?: */, "", line)
+      group[kind] = group[kind] "\n• " mod toupper(substr(line, 1, 1)) substr(line, 2) \
+        (num == "" ? "" : " (<a href=\"https://github.com/" repo "/pull/" num "\">#" num "</a>)")
+    }
+    END {
+      split("✨ Tính năng mới|🐛 Sửa lỗi|🎨 Giao diện|🔧 Thay đổi khác", title, "|")
+      for (k = 1; k <= 4; k++) if (group[k] != "") printf "\n\n<b>%s</b>%s", title[k], group[k]
+      if (more != "") printf "\n%s", more
+    }'
+}
+cheer() {
+  local lines=("🎉 Xong rồi, mời cả nhà dùng thử!" "☕ Lên sóng êm đẹp, làm ly cà phê thôi!" "💪 Thêm một bước nữa, cảm ơn cả đội!" "🌟 Hàng mới về, F5 là thấy!" "🏁 Về đích an toàn!")
+  echo "${lines[RANDOM % ${#lines[@]}]}"
 }
 # Same notice to the Zalo group while both channels run side by side. JSON body, escaped by hand (no jq on the host).
 zalo_send() {
@@ -83,7 +121,9 @@ on_error() {
   if [ "$(docker inspect -f '{{.State.Health.Status}}' $P-backend-1 2>/dev/null)" = healthy ]; then
     docker rm -f $NEXT >/dev/null 2>&1 || true
   fi
-  notify "❌ Deploy ${SHA:0:7} lỗi ở bước \"$STEP\" (dòng $1) sau $((SECONDS / 60)) phút. $state"
+  notify "❌ <b>Deploy backend bị lỗi</b> <code>${SHA:0:7}</code>
+📍 Bước \"$STEP\" (dòng $1), sau $((SECONDS / 60)) phút
+👉 $state$CHANGES"
 }
 trap 'on_error $LINENO' ERR
 
@@ -113,10 +153,12 @@ if ! check_secrets; then
   echo "Deploy stopped before touching anything." >&2; exit 1
 fi
 
-notify "🚀 Bắt đầu deploy ${SHA:0:7}."
-
 log "unpack $SHA"
 rm -rf "$ROOT/src" && mkdir -p "$ROOT/src" && tar xf - -C "$ROOT/src"
+# The pull requests in this deploy, listed by .github/workflows/deploy.yml (absent when deployed by hand). Not part of the image.
+[ ! -s "$ROOT/src/.deploy-changes" ] || CHANGES=$(pretty_changes eduriseglobalvn/erg-spring-boot < "$ROOT/src/.deploy-changes") || CHANGES= # looks only, never a reason to stop
+rm -f "$ROOT/src/.deploy-changes"
+notify "🚀 <b>Backend đang lên bản mới</b> <code>${SHA:0:7}</code>, chờ vài phút nhé…"
 # Deploy files come from the commit; secrets (.env.production) stay on the server.
 tar cf - -C "$ROOT/src/ops/docker" --exclude='.env.production' --exclude='.env.staging' --exclude='.env.dev' . | tar xf - -C "$DOCKER_DIR"
 # The copy above never deletes, and Grafana keeps showing every dashboard file it still finds: drop the ones the commit removed.
@@ -258,6 +300,11 @@ KEEP=$(docker ps -a --format '{{.Image}}'; grep -hE '^ERG_(APP|ROLLBACK)_IMAGE='
   docker builder prune -f --filter until=168h
 } >/dev/null 2>&1 || true
 log "deployed $SHA (previous image: ${PREVIOUS:-none}, backup: $DUMP, rolled: $ROLL)"
-HOW="Không rớt request lúc đổi bản."
-[ "$ROLL" = 1 ] || HOW="Backend đã ngắt khoảng 1 phút lúc đổi bản."
-notify "✅ Deploy ${SHA:0:7} xong sau $((SECONDS / 60)) phút, backend và nginx đã healthy. $HOW Bản trước: ${PREVIOUS:-không có} (quay lại bằng /rollback)."
+HOW="⚡ không gián đoạn"
+[ "$ROLL" = 1 ] || HOW="⚠️ đã ngắt khoảng 1 phút"
+BEFORE=${PREVIOUS#*:}
+[ -z "$BEFORE" ] || BEFORE=$'\n'"↩️ Bản trước <code>${BEFORE:0:7}</code>, quay lại bằng /rollback"
+notify "✅ <b>Backend đã lên bản mới</b> <code>${SHA:0:7}</code>
+⏱ $((SECONDS / 60)) phút · $HOW$CHANGES
+
+$(cheer)$BEFORE"

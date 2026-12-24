@@ -178,6 +178,20 @@ public interface NotificationOutboxRepository extends JpaRepository<Notification
             """)
     List<StatusCount> countByTenantGroupedByStatus(@org.springframework.data.repository.query.Param("tenantId") String tenantId);
 
+    interface ErrorCodeCount {
+        String getErrorCode();
+
+        long getTotal();
+    }
+
+    @Query("""
+            select o.lastErrorCode as errorCode, count(o) as total
+            from NotificationOutboxEntity o
+            where o.status = 'dead'
+            group by o.lastErrorCode
+            """)
+    List<ErrorCodeCount> countDeadByErrorCode();
+
     long countByStatus(String status);
 
     long countByTenantIdAndStatus(String tenantId, String status);

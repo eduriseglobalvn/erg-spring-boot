@@ -55,12 +55,14 @@ public class ChatModerationService {
 
     /** Narrows a homeroom teacher's list in SQL; {@link #maySee} decides. */
     private static final String ABOUT_MY_CLASS = """
-             and exists (select 1 from chat_participants p
+             and ((c.kind in ('GROUP', 'ROOM') and exists (select 1 from academic_classes a
+               where a.tenant_id = c.tenant_id and a.id = c.academic_class_id and a.homeroom_teacher_id = :userId))
+             or (exists (select 1 from chat_participants p
                join lms_students s on s.tenant_id = p.tenant_id and s.auth_user_id = p.user_id
                join academic_classes a on a.tenant_id = s.tenant_id and a.id = s.academic_class_id
                where p.tenant_id = c.tenant_id and p.conversation_id = c.id and a.homeroom_teacher_id = :userId)
              and not exists (select 1 from chat_participants p
-               where p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId)
+               where p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId)))
             """;
 
     private final JdbcTemplate jdbc;
@@ -140,10 +142,12 @@ public class ChatModerationService {
         return found.getFirst();
     }
 
-    /** Who a ticket may be assigned to, by name. */
+    /**
+     * The tenant IT staff by name: who a ticket may be assigned to, and the «IT» group every chat user sees
+     * beside their contacts. Names only, like the teachers a student already sees.
+     */
     @Transactional(readOnly = true)
     public List<SupportStaffView> supportStaff(ChatActor staff) {
-        requireStaff(staff);
         Set<String> ids = supportStaffIds(users, staff.tenantId());
         if (ids.isEmpty()) return List.of();
         return namedJdbc.query("select id, coalesce(full_name, '') from users"
@@ -209,6 +213,12 @@ public class ChatModerationService {
     private boolean maySee(ChatActor actor, ReportRow row) {
         if (actor.supportStaff()) return true;
         String tenantId = actor.tenantId();
+        if ("GROUP".equals(row.kind()) || "ROOM".equals(row.kind())) {
+            // A group or class room is not private: the homeroom teacher of its class moderates it, member or not.
+            String roomClass = jdbc.queryForObject("select academic_class_id from chat_conversations"
+                    + " where tenant_id = ? and id = ?", String.class, tenantId, row.conversationId());
+            return roomClass != null && policy.homeroomTeacherIds(tenantId, roomClass).contains(actor.userId());
+        }
         List<String> people = jdbc.queryForList("select user_id from chat_participants"
                 + " where tenant_id = ? and conversation_id = ? order by user_id",
                 String.class, tenantId, row.conversationId());

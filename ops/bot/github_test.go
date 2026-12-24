@@ -159,11 +159,12 @@ func TestResolveDevAndTitle(t *testing.T) {
 }
 
 func TestAlertDiffReportsStartAndEnd(t *testing.T) {
-	a := Alert{Name: "DiskFull", Severity: "critical", Summary: "/ 95%", Since: time.Unix(100, 0)}
+	a := Alert{Name: "DiskFull", Severity: "critical", Summary: "/ 95%", Description: "xoá bớt log", Since: time.Unix(100, 0), Fingerprint: "f1"}
 	seen, msgs := alertDiff(nil, []Alert{a})
-	if len(msgs) != 1 || !strings.Contains(msgs[0], "DiskFull") {
+	if len(msgs) != 1 || !strings.Contains(msgs[0], "DiskFull") || !strings.Contains(msgs[0], "xoá bớt log") {
 		t.Fatalf("start: %v", msgs)
 	}
+	a.Summary = "/ 96%"
 	if _, msgs = alertDiff(seen, []Alert{a}); len(msgs) != 0 {
 		t.Fatalf("still firing should be quiet: %v", msgs)
 	}

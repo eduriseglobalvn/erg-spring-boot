@@ -29,6 +29,12 @@ class WalletEngineTest {
     }
 
     @Test
+    void aGemAtEverySeventhStreakDay() {
+        assertThat(java.util.stream.IntStream.of(0, 6, 7, 8, 14, 20, 21).map(WalletEngine::streakGems).toArray())
+                .containsExactly(0, 0, 1, 0, 1, 0, 1);
+    }
+
+    @Test
     void everyWearableHasOnePrice() {
         assertThat(WalletEngine.ITEMS.values()).allMatch(item -> (item.coins() > 0) != (item.gems() > 0));
     }

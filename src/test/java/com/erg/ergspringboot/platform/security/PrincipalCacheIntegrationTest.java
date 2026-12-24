@@ -28,7 +28,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** PERF-01: a warm principal cache authenticates without SQL, and revocation still takes effect at once. */
 @ActiveProfiles("test")
-@SpringBootTest
+// Short grace so the test can wait it out; production default is 20s.
+@SpringBootTest(properties = "erg.auth.access-rotation-grace=3s")
 @AutoConfigureMockMvc
 class PrincipalCacheIntegrationTest {
 
@@ -47,6 +48,7 @@ class PrincipalCacheIntegrationTest {
     @Autowired private PasswordService passwords;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private UserRepository users;
+    @Autowired private ErgPrincipalService principals;
     @MockitoSpyBean private AuthSessionTenantResolver tenantResolver;
 
     @Test
@@ -119,6 +121,54 @@ class PrincipalCacheIntegrationTest {
         probe(token).andExpect(status().isForbidden());
     }
 
+    @Test
+    void rotatedAccessTokenWorksDuringGraceThenIsRejectedDespiteTheCache() throws Exception {
+        String[] first = tokens(seedUser("role_lms_student"));
+        probe(first[0]).andExpect(status().isNotFound());
+
+        String[] second = refresh(first[1]);
+
+        // Twice: the second request is served from the principal cache.
+        probe(first[0]).andExpect(status().isNotFound());
+        probe(first[0]).andExpect(status().isNotFound());
+        probe(second[0]).andExpect(status().isNotFound());
+
+        Thread.sleep(3_200);
+
+        probe(first[0]).andExpect(status().isUnauthorized());
+        probe(second[0]).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rotationDoesNotReviveAnExpiredAccessToken() throws Exception {
+        String[] first = tokens(seedUser("role_lms_student"));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> jdbc.update(
+                "update user_sessions set access_token_expires_at = now() - interval '1 second' where access_token_hash = ?",
+                principals.cacheTokenHash(first[0])));
+
+        String[] second = refresh(first[1]);
+
+        probe(first[0]).andExpect(status().isUnauthorized());
+        probe(second[0]).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void logoutRejectsCurrentAndRotatedTokenImmediately() throws Exception {
+        String[] first = tokens(seedUser("role_lms_student"));
+        String[] second = refresh(first[1]);
+        probe(first[0]).andExpect(status().isNotFound());
+        probe(second[0]).andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + second[0]))
+                .andExpect(status().isOk());
+
+        probe(first[0]).andExpect(status().isUnauthorized());
+        probe(second[0]).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject(
+                "select count(*) from user_sessions where previous_access_token_hash = ?",
+                Long.class, principals.cacheTokenHash(first[0]))).isZero();
+    }
+
     private long authStatements(String token) throws Exception {
         clearInvocations(tenantResolver);
         try (RequestExecutionContext.Scope ignored = RequestExecutionContext.open("perf01-probe")) {
@@ -155,13 +205,31 @@ class PrincipalCacheIntegrationTest {
     }
 
     private String login(String email) throws Exception {
+        return tokens(email)[0];
+    }
+
+    /** Logs in; {access token, refresh token}. */
+    private String[] tokens(String email) throws Exception {
         String body = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"identifier\":\"" + email + "\",\"password\":\"" + PASSWORD
                                 + "\",\"deviceId\":\"web-perf01-" + UUID.randomUUID() + "\"}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        int start = body.indexOf("\"accessToken\":\"") + "\"accessToken\":\"".length();
+        return new String[] {field(body, "accessToken"), field(body, "refreshToken")};
+    }
+
+    private String[] refresh(String refreshToken) throws Exception {
+        String body = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return new String[] {field(body, "accessToken"), field(body, "refreshToken")};
+    }
+
+    private static String field(String body, String name) {
+        int start = body.indexOf("\"" + name + "\":\"") + name.length() + 4;
         return body.substring(start, body.indexOf('"', start));
     }
 }

@@ -60,6 +60,12 @@ class AdminSupport {
                 .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (a, b) -> a));
     }
 
+    /** Id to name of every school of the tenant inside {@code scope}, by name. */
+    Map<String, String> schoolNames(String tenantId, SchoolScope scope) {
+        return units.findByTenantIdOrderByNameAsc(tenantId).stream().filter(u -> scope.allows(u.getId()))
+                .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (a, b) -> a, LinkedHashMap::new));
+    }
+
     Map<String, String> names(String tenantId, Collection<String> userIds) {
         if (userIds.isEmpty()) return Map.of();
         return users.findByTenantIdAndIdInAnyStatus(tenantId, userIds).stream()

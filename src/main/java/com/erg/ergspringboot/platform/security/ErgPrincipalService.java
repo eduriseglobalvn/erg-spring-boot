@@ -114,9 +114,19 @@ public class ErgPrincipalService {
         Optional<AuthSession> session = sessionRepository
                 .findPrincipalByAccessTokenHashAndTenantId(tokenHash, tenantId)
                 .filter(this::active);
+        Instant validUntil = session.map(this::validUntil).orElse(null);
+        if (session.isEmpty()) {
+            // Not the current token: it may be the one the last refresh replaced, still inside its grace.
+            session = sessionRepository.findPrincipalByPreviousAccessTokenHashAndTenantId(tokenHash, tenantId)
+                    .filter(this::sessionUsable)
+                    .filter(previous -> previous.getPreviousAccessTokenExpiresAt() != null
+                            && previous.getPreviousAccessTokenExpiresAt().isAfter(OffsetDateTime.now()));
+            // Cached only to the end of the grace, so a warm cache cannot stretch it.
+            validUntil = session.map(previous -> previous.getPreviousAccessTokenExpiresAt().toInstant()).orElse(null);
+        }
         Optional<ErgPrincipal> principal = session.map(this::principal);
         if (principalCache != null && principal.isPresent()) {
-            principalCache.put(tokenHash, principal.get(), validUntil(session.get()), epoch);
+            principalCache.put(tokenHash, principal.get(), validUntil, epoch);
         }
         return principal;
     }
@@ -251,16 +261,21 @@ public class ErgPrincipalService {
     }
 
     private boolean active(AuthSession session) {
-        User user = session.getUser();
         OffsetDateTime now = OffsetDateTime.now();
         // Short-lived access token expiry is the primary gate; sessions issued before this column
         // existed have a null value and fall back to the session-level expiry so a deploy doesn't
         // log everyone out mid-session.
         OffsetDateTime accessExpiry = session.getAccessTokenExpiresAt();
+        return (accessExpiry == null || accessExpiry.isAfter(now)) && sessionUsable(session);
+    }
+
+    /** Session-level gate shared by the current token and the just-rotated one. */
+    private boolean sessionUsable(AuthSession session) {
+        User user = session.getUser();
+        OffsetDateTime now = OffsetDateTime.now();
         return session.getRevokedAt() == null
                 && session.getExpiresAt() != null
                 && session.getExpiresAt().isAfter(now)
-                && (accessExpiry == null || accessExpiry.isAfter(now))
                 && user != null
                 && "ACTIVE".equalsIgnoreCase(user.getStatus());
     }

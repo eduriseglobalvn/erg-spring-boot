@@ -193,6 +193,8 @@ class ClassLeaderboardIntegrationTest {
         assertThatThrownBy(() -> service.setEnabled(admin, "cls-of-another-tenant", false)).isInstanceOf(ForbiddenException.class);
         assertThat(service.classes(admin))
                 .extracting(row -> row.id()).containsExactly(CLASS_A, CLASS_B);
+        // The admin picker lists every school at once: the school name tells two "4/1" apart.
+        assertThat(service.classes(admin)).extracting(row -> row.schoolName()).containsOnly("Leaderboard School");
     }
 
     private void user(String id) {

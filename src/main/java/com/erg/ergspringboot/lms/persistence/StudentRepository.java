@@ -282,7 +282,10 @@ public interface StudentRepository extends JpaRepository<Student, String> {
     String GIVEN_NAME_ORDER = "collate(function('regexp_replace', trim(student.fullName), '^.*\\s', '') as vi_base) asc,"
             + " collate(student.fullName as vi_base) asc";
 
-    /** Shared filter of the school student list; status is the UI group: studying, at-risk, pending (approval) or inactive. */
+    /**
+     * Shared filter of the school student list; status is the UI group: studying, at-risk, pending (approval), inactive,
+     * or unplaced (no class, or a class with no subject: the students the "Đã xếp môn" count leaves out).
+     */
     String SCHOOL_STUDENT_FILTER = """
             from Student student
             left join Classroom classroom on classroom.id = student.academicClassId and classroom.tenantId = student.tenantId
@@ -299,16 +302,19 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                    or (:status = 'at-risk' and upper(student.status) = 'AT_RISK')
                    or (:status = 'studying' and upper(student.status) in ('ACTIVE', 'ENROLLED'))
                    or (:status = 'pending' and upper(student.status) = 'PENDING_APPROVAL')
+                   or (:status = 'unplaced' and (student.academicClassId is null
+                        or student.academicClassId not in :assignedClassIds))
                    or (:status = 'inactive' and (student.status is null
                         or upper(student.status) not in ('AT_RISK', 'ACTIVE', 'ENROLLED', 'PENDING_APPROVAL'))))
             """;
 
     @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by " + GIVEN_NAME_ORDER + ", student.id asc",
             countQuery = "select count(student.id) " + SCHOOL_STUDENT_FILTER)
-    Page<Student> findSchoolStudents(String tenantId, String schoolId, String search, String grade,
-            String className, String status, Pageable pageable);
-
     /** assignedClassIds: classes with at least one subject; never empty (pass a placeholder id). */
+    Page<Student> findSchoolStudents(String tenantId, String schoolId, String search, String grade,
+            String className, String status, Collection<String> assignedClassIds, Pageable pageable);
+
+    /** assignedClassIds: as in {@link #findSchoolStudents}. */
     @Query("""
             select new com.erg.ergspringboot.lms.persistence.projection.SchoolStudentStatsProjection(
                 count(student.id),
@@ -329,11 +335,36 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             """)
     List<Object[]> countSchoolStudentsByClass(String tenantId, String schoolId);
 
-    /** Row 0: [number of students with a score, their average score or null]. */
+    /**
+     * Row 0: [number of students with a score, the school's average score or null]. Same source and rule as the class
+     * score board: one score per student and assignment (Luyện tập: the highest hand-in, Kiểm tra: the latest), then
+     * the mean over the school. The average is on the 0–1000 scale the score board shows (percent × 10), not a percent.
+     * Attempts awaiting grading and the hidden preview student never count. Aggregated in SQL, no attempt is loaded.
+     */
     @Query(value = """
-            select count(*), avg(cast(metrics ->> 'averageScore' as double precision))
-            from lms_students
-            where tenant_id = :tenantId and school_id = :schoolId and metrics ->> 'averageScore' is not null and not preview
+            select count(distinct counted.student_pk), avg(counted.percent) * 10
+            from (
+                select distinct on (student.id, attempt.assignment_id) student.id as student_pk,
+                    coalesce(attempt.percent, attempt.score / nullif(attempt.max_score, 0) * 100) as percent
+                from lms_students student
+                join lms_attempts attempt on attempt.tenant_id = student.tenant_id and attempt.student_id = student.id
+                join lms_assignments assignment
+                    on assignment.tenant_id = attempt.tenant_id and assignment.id = attempt.assignment_id
+                where student.tenant_id = :tenantId and student.school_id = :schoolId and not student.preview
+                  and lower(attempt.status) in (:scoredStates)
+                order by student.id, attempt.assignment_id,
+                    case when assignment.kind = 'testing' then attempt.submitted_at end desc nulls last,
+                    case when assignment.kind = 'testing' then null
+                        else coalesce(attempt.percent, attempt.score / nullif(attempt.max_score, 0) * 100) end desc nulls last,
+                    attempt.updated_at desc nulls last, attempt.id desc
+            ) counted
+            where counted.percent is not null
             """, nativeQuery = true)
-    List<Object[]> scoreSchoolStudents(String tenantId, String schoolId);
+    List<Object[]> scoreSchoolStudents(String tenantId, String schoolId, Collection<String> scoredStates);
+
+    /** Scored states from {@code LmsStatePolicy}: handed in, minus those still awaiting grading. */
+    default List<Object[]> scoreSchoolStudents(String tenantId, String schoolId) {
+        return scoreSchoolStudents(tenantId, schoolId, com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates().stream()
+                .filter(state -> !com.erg.ergspringboot.lms.LmsStatePolicy.attemptNeedsReview(state)).toList());
+    }
 }

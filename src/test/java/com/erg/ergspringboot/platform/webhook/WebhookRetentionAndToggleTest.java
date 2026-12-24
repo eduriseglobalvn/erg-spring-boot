@@ -52,7 +52,8 @@ class WebhookRetentionAndToggleTest {
         properties.setInboxRetention(Duration.ofDays(30));
         properties.setRetentionBatchSize(1);
 
-        int deleted = new WebhookRetentionJob(jdbc, properties, (com.erg.ergspringboot.platform.events.ClusterJobLock) null).purge();
+        int deleted = new WebhookRetentionJob(jdbc,
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource), properties, (com.erg.ergspringboot.platform.events.ClusterJobLock) null).purge();
 
         assertThat(deleted).isEqualTo(2);
         assertThat(jdbc.queryForList("select receipt_key from webhook_receipts", String.class)).containsExactly("live");

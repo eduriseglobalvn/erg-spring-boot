@@ -212,7 +212,8 @@ public class StudentWalletService {
         events.removeIf(e -> e == null || e.at().isBefore(from));
         events.sort(Comparator.comparing(Earned::at).thenComparing(Earned::kind));
         List<String> assignmentIds = events.stream().map(Earned::assignmentId).filter(Objects::nonNull).distinct().toList();
-        Set<String> withDue = assignmentIds.isEmpty() ? Set.of() : new HashSet<>(jdbc.queryForList(
+        // Not Set.of(): self-study events have no assignment, and Set.of().contains(null) throws.
+        Set<String> withDue = assignmentIds.isEmpty() ? new HashSet<>() : new HashSet<>(jdbc.queryForList(
                 "select id from lms_assignments where tenant_id = :t and due_at is not null and id in (:ids)",
                 new MapSqlParameterSource("t", tenantId).addValue("ids", assignmentIds), String.class));
 
@@ -268,15 +269,15 @@ public class StudentWalletService {
         // Streak rewards ride on the PET ledger's STREAK rows (one per day the streak grows).
         List<Object[]> streaks = jdbc.query("""
                 select id, streak, at from student_pet_ledger
-                where tenant_id = :t and student_id = :s and kind = 'STREAK' and streak in (:lengths) and at >= cast(:from as timestamptz)
+                where tenant_id = :t and student_id = :s and kind = 'STREAK' and (streak in (:lengths) or streak % 7 = 0) and at >= cast(:from as timestamptz)
                 """, new MapSqlParameterSource(key.getValues()).addValue("from", offset(from))
                 .addValue("lengths", lengths()), (rs, n) -> new Object[] {rs.getString("id"), rs.getInt("streak"), instant(rs, "at")});
         for (Object[] row : streaks) {
             String id = StudentRankService.id(tenantId, studentId, "wallet", "STREAK", (String) row[0]);
             Instant at = (Instant) row[2];
-            if (written.containsKey(id) || at.isBefore(WalletEngine.STREAK_COINS_FROM) && !WalletEngine.STREAK_GEMS.containsKey((Integer) row[1])) continue;
+            if (written.containsKey(id) || at.isBefore(WalletEngine.STREAK_COINS_FROM) && WalletEngine.streakGems((Integer) row[1]) == 0) continue;
             int addCoins = WalletEngine.STREAK_COINS.getOrDefault((Integer) row[1], 0);
-            int addGems = WalletEngine.STREAK_GEMS.getOrDefault((Integer) row[1], 0);
+            int addGems = WalletEngine.streakGems((Integer) row[1]);
             coins += addCoins;
             gems += addGems;
             insert(key, id, "STREAK", null, null, (Integer) row[1], addCoins, addGems, PetEngine.day(at), at);
@@ -288,9 +289,7 @@ public class StudentWalletService {
     }
 
     private static List<Integer> lengths() {
-        Set<Integer> lengths = new HashSet<>(WalletEngine.STREAK_COINS.keySet());
-        lengths.addAll(WalletEngine.STREAK_GEMS.keySet());
-        return List.copyOf(lengths);
+        return List.copyOf(WalletEngine.STREAK_COINS.keySet());
     }
 
     /** correct: on STREAK rows the streak length. */

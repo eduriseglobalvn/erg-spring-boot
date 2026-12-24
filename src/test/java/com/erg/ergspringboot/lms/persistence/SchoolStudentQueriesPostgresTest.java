@@ -20,6 +20,7 @@ import org.testcontainers.DockerClientFactory;
 @Transactional
 @EnabledIf("postgresFixtureAvailable")
 class SchoolStudentQueriesPostgresTest {
+    private static final List<String> SCORED = List.of("submitted", "graded", "completed");
 
     static boolean postgresFixtureAvailable() {
         String configured = System.getProperty("erg.test.postgres.url");
@@ -49,15 +50,18 @@ class SchoolStudentQueriesPostgresTest {
 
     @Test
     void pagesAndFiltersInSql() {
-        var all = students.findSchoolStudents("qt", "qs", null, null, null, null, PageRequest.of(0, 2));
+        var all = students.findSchoolStudents("qt", "qs", null, null, null, null, List.of("qc-6a"), PageRequest.of(0, 2));
         assertThat(all.getTotalElements()).isEqualTo(4);
         assertThat(all.getContent()).extracting(Student::getId).containsExactly("qs-3", "qs-1"); // last word: Le, Nguyen
 
-        assertThat(students.findSchoolStudents("qt", "qs", "%an%", null, null, null, PageRequest.of(0, 10)).getContent())
+        assertThat(students.findSchoolStudents("qt", "qs", "%an%", null, null, null, List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("qs-1", "qs-2"); // "An Nguyen", "Binh Tran"
-        assertThat(students.findSchoolStudents("qt", "qs", null, "6", "6A", "studying", PageRequest.of(0, 10)).getContent())
+        assertThat(students.findSchoolStudents("qt", "qs", null, "6", "6A", "studying", List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("qs-1");
-        assertThat(students.findSchoolStudents("qt", "qs", null, null, null, "inactive", PageRequest.of(0, 10)).getContent())
+        assertThat(students.findSchoolStudents("qt", "qs", null, null, null, "inactive", List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
+                .extracting(Student::getId).containsExactly("qs-3", "qs-4");
+        // unplaced: no class (qs-4) or a class with no subject (qs-3 in 7A); only 6A has subjects here
+        assertThat(students.findSchoolStudents("qt", "qs", null, null, null, "unplaced", List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("qs-3", "qs-4");
     }
 
@@ -75,9 +79,9 @@ class SchoolStudentQueriesPostgresTest {
                 + " ('v-4', now(), now(), 'qt', 'vs', 'vc', 'V4', 'Lê Văn Bình'),"
                 + " ('v-5', now(), now(), 'qt', 'vs', 'vc', 'V5', 'Đỗ Anh')");
         // An < Anh = Ánh (accents ignored; family breaks the tie, Đỗ < Phạm) < Bình (Lê < Trần)
-        assertThat(students.findSchoolStudents("qt", "vs", null, null, null, null, PageRequest.of(0, 2)).getContent())
+        assertThat(students.findSchoolStudents("qt", "vs", null, null, null, null, List.of("qc-6a"), PageRequest.of(0, 2)).getContent())
                 .extracting(Student::getId).containsExactly("v-3", "v-5");
-        assertThat(students.findSchoolStudents("qt", "vs", null, null, null, null, PageRequest.of(0, 10)).getContent())
+        assertThat(students.findSchoolStudents("qt", "vs", null, null, null, null, List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("v-3", "v-5", "v-2", "v-4", "v-1");
         assertThat(students.findClassRoster("qt", "vc", null, PageRequest.of(0, 2)).getContent())
                 .extracting(row -> row.id()).containsExactly("v-3", "v-5");
@@ -96,8 +100,36 @@ class SchoolStudentQueriesPostgresTest {
         assertThat(students.countSchoolStudentsByClass("qt", "qs"))
                 .extracting(row -> row[0] + "=" + ((Number) row[1]).longValue())
                 .containsExactlyInAnyOrder("qc-6a=2", "qc-7a=1");
-        Object[] score = students.scoreSchoolStudents("qt", "qs").getFirst();
+    }
+
+    @Test
+    void averagesTheCountedScoreOfEachStudentAndAssignment() {
+        jdbc.update("insert into lms_students (id, created_at, updated_at, tenant_id, school_id, academic_class_id, full_name, preview)"
+                + " values ('qs-p', now(), now(), 'qt', 'qs', 'qc-6a', 'Hoc sinh thu', true)");
+        jdbc.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, kind) values"
+                + " ('as-train', now(), now(), 'qt', 'qc-6a', 'training'), ('as-test', now(), now(), 'qt', 'qc-6a', 'testing')");
+        jdbc.update("insert into lms_attempts (id, tenant_id, assignment_id, student_id, status, score, max_score, percent, submitted_at)"
+                + " values"
+                // Luyện tập counts the highest: 90, not the later 40
+                + " ('at-1', 'qt', 'as-train', 'qs-1', 'graded', null, null, 90, now() - interval '2 days'),"
+                + " ('at-2', 'qt', 'as-train', 'qs-1', 'graded', null, null, 40, now() - interval '1 day'),"
+                // Kiểm tra counts the latest: 50, not the earlier 100
+                + " ('at-3', 'qt', 'as-test', 'qs-1', 'graded', null, null, 100, now() - interval '2 days'),"
+                + " ('at-4', 'qt', 'as-test', 'qs-1', 'graded', null, null, 50, now() - interval '1 day'),"
+                // no stored percent: 700/1000 = 70; the 100 awaiting grading is left out
+                + " ('at-5', 'qt', 'as-train', 'qs-2', 'submitted', 700, 1000, null, now()),"
+                + " ('at-6', 'qt', 'as-train', 'qs-2', 'needs_review', null, null, 100, now()),"
+                // never counted: preview student, unfinished attempt, another school
+                + " ('at-7', 'qt', 'as-train', 'qs-p', 'graded', null, null, 100, now()),"
+                + " ('at-8', 'qt', 'as-train', 'qs-3', 'in_progress', null, null, 100, null),"
+                + " ('at-9', 'qt', 'as-train', 'qs-x', 'graded', null, null, 100, now())");
+
+        Object[] score = students.scoreSchoolStudents("qt", "qs", SCORED).getFirst();
         assertThat(((Number) score[0]).longValue()).isEqualTo(2);
-        assertThat(((Number) score[1]).doubleValue()).isEqualTo(7.0);
+        assertThat(((Number) score[1]).doubleValue()).isEqualTo(700.0); // (90 + 50 + 70) / 3 × 10
+
+        Object[] none = students.scoreSchoolStudents("qt", "no-such-school", SCORED).getFirst();
+        assertThat(((Number) none[0]).longValue()).isZero();
+        assertThat(none[1]).isNull();
     }
 }

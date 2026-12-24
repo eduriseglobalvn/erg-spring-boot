@@ -2,7 +2,10 @@ package com.erg.ergspringboot.platform.events;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -12,8 +15,11 @@ import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Bounded recovery trigger for durable Modulith publications.
@@ -56,6 +62,7 @@ public class ModuleEventRecoveryJob {
                    completion_attempts, last_resubmission_date, now()
             from moved
             on conflict (id) do nothing
+            returning listener_id, event_type
             """;
 
     private final FailedEventPublications failed;
@@ -66,6 +73,7 @@ public class ModuleEventRecoveryJob {
     private final int maxAttempts;
     private final int quarantineBatchSize;
     private final JdbcTemplate jdbc;
+    private final TransactionTemplate writes;
     private final ClusterJobLock jobLock;
     private final MeterRegistry meterRegistry;
     private final AtomicBoolean running = new AtomicBoolean();
@@ -73,23 +81,24 @@ public class ModuleEventRecoveryJob {
     @Autowired
     public ModuleEventRecoveryJob(FailedEventPublications failed, IncompleteEventPublications incomplete,
             ErgModuleEventsProperties properties, ObjectProvider<JdbcTemplate> jdbc,
+            @Qualifier("postgresTransactionManager") ObjectProvider<PlatformTransactionManager> transactions,
             ObjectProvider<ClusterJobLock> jobLock, ObjectProvider<MeterRegistry> meterRegistry) {
         this(failed, incomplete, properties.getRecovery().getBatchSize(),
                 properties.getRecovery().getMaxInFlight(), properties.getRecovery().getMinAge(),
                 properties.getRecovery().getMaxAttempts(), properties.getRecovery().getQuarantineBatchSize(),
-                jdbc.getIfAvailable(), jobLock.getIfAvailable(), meterRegistry.getIfAvailable());
+                jdbc.getIfAvailable(), transactions.getIfAvailable(), jobLock.getIfAvailable(), meterRegistry.getIfAvailable());
         properties.validate();
     }
 
     /** Compatibility constructor for focused unit tests and old embedders (no quarantine, no cluster lock). */
     public ModuleEventRecoveryJob(FailedEventPublications failed, IncompleteEventPublications incomplete,
             int batchSize, int maxInFlight, Duration minAge) {
-        this(failed, incomplete, batchSize, maxInFlight, minAge, 10, 500, null, null, null);
+        this(failed, incomplete, batchSize, maxInFlight, minAge, 10, 500, null, null, null, null);
     }
 
     public ModuleEventRecoveryJob(FailedEventPublications failed, IncompleteEventPublications incomplete,
             int batchSize, int maxInFlight, Duration minAge, int maxAttempts, int quarantineBatchSize,
-            JdbcTemplate jdbc, ClusterJobLock jobLock, MeterRegistry meterRegistry) {
+            JdbcTemplate jdbc, PlatformTransactionManager transactions, ClusterJobLock jobLock, MeterRegistry meterRegistry) {
         if (batchSize < 1 || batchSize > 1000 || maxInFlight < 1 || maxInFlight > 128 || minAge.isNegative()
                 || maxAttempts < 1 || maxAttempts > 1000 || quarantineBatchSize < 1 || quarantineBatchSize > 10000) {
             throw new IllegalArgumentException("Invalid Modulith event recovery bounds");
@@ -102,6 +111,7 @@ public class ModuleEventRecoveryJob {
         this.maxAttempts = maxAttempts;
         this.quarantineBatchSize = quarantineBatchSize;
         this.jdbc = jdbc;
+        this.writes = transactions == null ? null : new TransactionTemplate(transactions);
         this.jobLock = jobLock;
         this.meterRegistry = meterRegistry;
     }
@@ -134,21 +144,35 @@ public class ModuleEventRecoveryJob {
     }
 
     int quarantineExhausted() {
-        if (jdbc == null) {
+        if (jdbc == null || writes == null) {
             return 0;
         }
         try {
-            int moved = jdbc.update(QUARANTINE_SQL, maxAttempts, quarantineBatchSize);
-            if (moved > 0) {
-                log.warn("Quarantined {} Modulith event publication(s) after {} completion attempts", moved, maxAttempts);
-                if (meterRegistry != null) {
-                    meterRegistry.counter(QUARANTINED_METRIC).increment(moved);
-                }
-            }
-            return moved;
+            // The pool runs with auto-commit off: outside a transaction the move is rolled back when the connection
+            // is returned, and the same rows are "quarantined" and counted again on every pass.
+            List<Origin> moved = writes.execute(status -> jdbc.query(QUARANTINE_SQL,
+                    (row, index) -> Origin.of(row.getString(1), row.getString(2)), maxAttempts, quarantineBatchSize));
+            moved.stream().collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))
+                    .forEach((origin, count) -> {
+                        log.warn("Quarantined {} {} event(s) after {} failed attempts of {}",
+                                count, origin.event(), maxAttempts, origin.listener());
+                        if (meterRegistry != null) {
+                            meterRegistry.counter(QUARANTINED_METRIC, "listener", origin.listener(), "event", origin.event())
+                                    .increment(count);
+                        }
+                    });
+            return moved.size();
         } catch (RuntimeException exception) {
             log.warn("Failed to quarantine exhausted Modulith event publications", exception);
             return 0;
+        }
+    }
+
+    /** Short names of the code that failed; bounded, because both come from classes in this application. */
+    record Origin(String listener, String event) {
+        static Origin of(String listenerId, String eventType) {
+            String method = listenerId.replaceFirst("\\(.*", "");
+            return new Origin(method.replaceFirst("^.*\\.([^.]+\\.[^.]+)$", "$1"), eventType.replaceFirst("^.*\\.", ""));
         }
     }
 
