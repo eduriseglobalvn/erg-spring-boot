@@ -27,7 +27,8 @@ public final class ChatViews {
         }
     }
 
-    public record ParticipantView(String userId, String displayName, String role, String lastReadMessageId) {
+    public record ParticipantView(String userId, String displayName, String role, String lastReadMessageId,
+            String classLabel, String schoolName) {
     }
 
     /**

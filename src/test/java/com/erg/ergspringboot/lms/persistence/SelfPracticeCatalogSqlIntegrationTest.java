@@ -64,16 +64,23 @@ class SelfPracticeCatalogSqlIntegrationTest {
         j.update("update lms_quizzes set off_curriculum = true where id = 'qz_sp_off_kct'");
         j.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, quiz_id, kind)"
                 + " values ('asg_sp_test', now(), now(), ?, ?, 'qz_sp_in_test', 'testing')", tenant, otherClass);
+        // #278: a test whose window is over no longer hides the quiz; one still running does.
+        quiz("qz_sp_test_over", subject, level, "top_sp_a", null, true);
+        quiz("qz_sp_test_running", subject, level, "top_sp_a", null, true);
+        j.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, quiz_id, kind, due_at)"
+                + " values ('asg_sp_over', now(), now(), ?, ?, 'qz_sp_test_over', 'testing', now() - interval '1 day')", tenant, otherClass);
+        j.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, quiz_id, kind, start_at, max_duration_minutes)"
+                + " values ('asg_sp_running', now(), now(), ?, ?, 'qz_sp_test_running', 'testing', now() - interval '5 minutes', 45)", tenant, otherClass);
     }
 
     @Test
     void aClassWithAModuleSeesOnlyThatModulesPublishedBankQuizzes() {
-        assertThat(catalog(studiedClass)).containsExactly("qz_sp_studied");
+        assertThat(catalog(studiedClass)).containsExactlyInAnyOrder("qz_sp_studied", "qz_sp_test_over");
     }
 
     @Test
     void aClassWithoutAllocationsFallsBackToEveryModule() {
-        assertThat(catalog(otherClass)).containsExactlyInAnyOrder("qz_sp_studied", "qz_sp_other_module");
+        assertThat(catalog(otherClass)).containsExactlyInAnyOrder("qz_sp_studied", "qz_sp_other_module", "qz_sp_test_over");
     }
 
     @Test

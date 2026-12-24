@@ -21,6 +21,7 @@ class AdminEmployeeControllerContractTest {
                 "@PutMapping(\"/{userId}/status\")",
                 "@PostMapping(\"/{userId}/roles\")",
                 "@PostMapping(\"/{userId}/reset-credential\")",
+                "@PostMapping(\"/{userId}/unlock-login\")",
                 "@GetMapping(\"/{userId}/activity\")",
                 "@GetMapping(\"/{userId}/security-events\")",
                 "@GetMapping(\"/{userId}/sessions\")",

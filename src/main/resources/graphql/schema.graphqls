@@ -1412,9 +1412,9 @@ type ClassStudentRemark { studentId: String!, remark: String!, version: Int!, up
 
 """filter: ALL (default), UNANSWERED (no reply yet) or MINE. subject narrows by the subject chip."""
 input StudentDiscussionFeedInput { tenantId: String, page: Int, size: Int, filter: String, subject: String }
-input CreateStudentDiscussionInput { tenantId: String, idempotencyKey: String!, title: String!, content: String!, assignmentId: String, attachmentIds: [String!], subject: String }
-input CreateTeacherDiscussionInput { tenantId: String, classId: String!, idempotencyKey: String!, title: String!, content: String!, subject: String }
-input ReplyStudentDiscussionInput { tenantId: String, idempotencyKey: String!, postId: String!, parentCommentId: String, content: String!, attachmentIds: [String!] }
+input CreateStudentDiscussionInput { tenantId: String, idempotencyKey: String!, title: String!, content: String!, assignmentId: String, attachmentIds: [String!], subject: String, "People named with @ in the text; each gets a notice that opens the post" mentionUserIds: [String!] }
+input CreateTeacherDiscussionInput { tenantId: String, classId: String!, idempotencyKey: String!, title: String!, content: String!, subject: String, mentionUserIds: [String!] }
+input ReplyStudentDiscussionInput { tenantId: String, idempotencyKey: String!, postId: String!, parentCommentId: String, content: String!, attachmentIds: [String!], mentionUserIds: [String!] }
 input SetStudentDiscussionReactionInput { tenantId: String, targetType: String!, targetId: String!, reaction: String! }
 input MarkStudentAnnouncementReadInput { tenantId: String, announcementId: String! }
 input StudentDiscussionModerationFeedInput { tenantId: String, classId: String!, page: Int, size: Int }
@@ -1502,7 +1502,7 @@ input ChatSetPresenceHiddenInput { tenantId: String, hidden: Boolean! }
 
 "kind: DIRECT, SUPPORT, GROUP (made by a user, managed by ownerUserId) or ROOM (one per class); supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
 type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String!, ownerUserId: ID }
-type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID }
+type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID, "A student's class and school" classLabel: String, schoolName: String }
 type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String!, "Per emoji, most used first" reactions: [ChatReaction!]!, myReaction: String }
 type ChatReaction { emoji: String!, count: Int! }
 type ChatAttachment { id: ID!, url: String, width: Int, height: Int }

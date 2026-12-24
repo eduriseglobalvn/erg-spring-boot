@@ -27,8 +27,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -260,6 +263,16 @@ public class StudentPetService {
                 rs.getBoolean("incubating"));
     }
 
+    /**
+     * The streak each student sees now, by student id (absent = 0): the stored one, or 0 once a day on which work of theirs fell
+     * due went by without a hand-in. The one rule for the PET and for every class board (#279: the boards counted calendar days
+     * with any attempt, so the podium said 12 where the sidebar said 2).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> streaks(String tenantId, Collection<String> studentIds) {
+        return PetStreaks.shown(jdbc, seasons, clock, tenantId, studentIds);
+    }
+
     /** The viewer's PET, brought up to date first; an egg at 0 degrees before any fact. */
     @Transactional
     public StudentPetResponse myPet(String tenantId, String userId) {
@@ -445,17 +458,8 @@ public class StudentPetService {
                     List.of(), 0, null, PetEngine.STARTER_NEED, true, seasons.pausedNow(tenantId, RankSeasons.PET), null, null, List.of(), null,
                     weeklyElement, weeklyDaysLeft, 0, List.of());
         }
-        // The streak shown now: broken once a day with open work went by without a hand-in.
-        int streak = 0;
-        if (pet.streakDays() != null) {
-            LocalDate last = LocalDate.parse(pet.streakDays().getFirst());
-            Set<LocalDate> open = last.isBefore(today.minusDays(1)) ? openDays(key, last.plusDays(1), today.minusDays(1), true) : new HashSet<>();
-            // Days in a PET pause never break the streak, as in append().
-            List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
-            open.removeIf(d -> RankSeasons.touches(pauses, d.atStartOfDay(LeaderboardXp.ZONE).toInstant(),
-                    d.plusDays(1).atStartOfDay(LeaderboardXp.ZONE).toInstant()));
-            streak = last.equals(today) || PetEngine.keepsStreak(last, today, open) ? pet.streak() : 0;
-        }
+        // The streak shown now: broken once a day with work due went by without a hand-in.
+        int streak = streaks(tenantId, List.of(studentId)).getOrDefault(studentId, 0);
         List<String> streakDays = jdbc.queryForList("""
                 select distinct cast(timezone(:zone, at) as date) as day from student_pet_ledger
                 where tenant_id = :t and student_id = :s and kind = 'SUBMIT' and at >= cast(:from as timestamp) at time zone :zone

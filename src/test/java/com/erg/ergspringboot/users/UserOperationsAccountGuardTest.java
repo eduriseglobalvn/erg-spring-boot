@@ -44,6 +44,15 @@ class UserOperationsAccountGuardTest {
     }
 
     @Test
+    void unlockLoginStopsWhenTheGuardRefuses() {
+        doThrow(new ForbiddenException("denied")).when(guard).assertCanActOn(null, "admin-1", AccountAction.UNLOCK);
+
+        assertThatThrownBy(() -> operations.unlockLogin("admin-1", "erg", null)).isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(provisioning);
+    }
+
+    @Test
     void resetCredentialAndSessionRevokeAreGuarded() {
         operations.resetCredential("user-1", "erg", "ONE_TIME_PASSWORD", null);
         operations.resetCredential("user-1", "erg", "EMAIL_INVITE", null);

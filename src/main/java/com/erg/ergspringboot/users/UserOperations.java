@@ -40,6 +40,9 @@ public class UserOperations {
     public UserCreatedResponse createUser(AdminCreateUserRequest request,UserAuditContext audit){return createUser(request,audit,SecurityUtils.principal());}
     public UserCreatedResponse createUser(AdminCreateUserRequest request,UserAuditContext audit,com.erg.ergspringboot.platform.security.ErgPrincipal actor){return provisioning.create(request,audit,actor);}
     public CredentialDeliveryResponse resetCredential(String id,String tenant,String delivery,UserAuditContext audit){guard.assertCanActOn(SecurityUtils.principal(),id,"EMAIL_INVITE".equalsIgnoreCase(delivery)?AccountAction.RESEND_INVITE:AccountAction.RESET_PASSWORD);return provisioning.reset(id,tenant,delivery,audit);}
+    /** Lifts the wrong-password lockout without touching the password; {@link #updateUserStatus} handles an admin's lock. */
+    public void unlockLogin(String id,String tenant,UserAuditContext audit){guard.assertCanActOn(SecurityUtils.principal(),id,AccountAction.UNLOCK);provisioning.unlockLogin(id,tenant,audit);}
+    public java.util.Optional<java.time.OffsetDateTime> loginLockedUntil(String id){return provisioning.loginLockedUntil(id);}
     public BulkOperationResponse bulkUpdateStatus(String tenant,BulkStatusRequest request){return bulkUpdateStatus(tenant,request,null);}
     public BulkOperationResponse bulkUpdateStatus(String tenant,BulkStatusRequest request,UserAuditContext audit){guard.assertCanActOnAll(SecurityUtils.principal(),request.userIds(),statusAction(request.status()));return lifecycle.bulkStatus(tenant,request,audit);}
     public BulkOperationResponse bulkDelete(String tenant,BulkDeleteRequest request){return bulkDelete(tenant,request,null);}

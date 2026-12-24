@@ -95,8 +95,8 @@ public class EmployeeSecurityActivityService {
         }
         if (source == null || "LOGIN_ATTEMPT".equals(source)) {
             Page<AuthLoginAttempt> attempts = scopedUserId == null
-                    ? loginAttemptRepository.findByTenantIdOrderByCreatedAtDescIdDesc(tenant, fetchWindow)
-                    : loginAttemptRepository.findByTenantIdAndUserIdOrderByCreatedAtDescIdDesc(
+                    ? loginAttemptRepository.findSecurityFeedByTenant(tenant, fetchWindow)
+                    : loginAttemptRepository.findSecurityFeedByTenantAndUser(
                             tenant, scopedUserId, fetchWindow);
             total += attempts.getTotalElements();
             attempts.forEach(attempt -> merged.add(fromLoginAttempt(attempt)));

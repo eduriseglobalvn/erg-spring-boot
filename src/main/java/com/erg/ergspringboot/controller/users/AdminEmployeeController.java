@@ -149,6 +149,17 @@ public class AdminEmployeeController {
         return ok(users.resetCredential(userId, tenantId(), body.credentialDelivery(), auditContext(request)), request);
     }
 
+    /** Lifts the lockout after repeated wrong passwords; the password and sessions stay as they are. */
+    @PostMapping("/{userId}/unlock-login")
+    @UsersManage
+    public ResponseEntity<ApiResponse<EmployeeDetailResponse>> unlockLogin(
+            @PathVariable String userId,
+            HttpServletRequest request
+    ) {
+        users.unlockLogin(userId, tenantId(), auditContext(request));
+        return ok(employees.getEmployee(userId, tenantId()), request);
+    }
+
     /** "Xoá vĩnh viễn": only Quản trị (platform-wide), enforced by {@code AccountActionGuard} PURGE. */
     @DeleteMapping("/{userId}/permanent")
     @UsersManage

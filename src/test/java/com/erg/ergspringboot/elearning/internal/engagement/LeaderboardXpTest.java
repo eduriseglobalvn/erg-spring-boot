@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.erg.ergspringboot.elearning.internal.engagement.LeaderboardXp.Period;
 import com.erg.ergspringboot.elearning.internal.engagement.LeaderboardXp.Window;
-import java.time.LocalDate;
 import java.time.ZonedDateTime;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class LeaderboardXpTest {
@@ -41,16 +39,6 @@ class LeaderboardXpTest {
     void theMostAHandInCanEarnIsTheRankLedgersMaximum() {
         assertThat(LeaderboardXp.maxHandInXp(true)).isEqualTo(150);
         assertThat(LeaderboardXp.maxHandInXp(false)).isEqualTo(130);
-    }
-
-    @Test
-    void streakEndsTodayOrYesterday() {
-        LocalDate today = LocalDate.of(2026, 11, 12);
-        Set<LocalDate> sevenUpToYesterday = Set.of(today.minusDays(1), today.minusDays(2), today.minusDays(3),
-                today.minusDays(4), today.minusDays(5), today.minusDays(6), today.minusDays(7));
-        assertThat(LeaderboardXp.streak(sevenUpToYesterday, today)).isEqualTo(7);
-        assertThat(LeaderboardXp.streak(Set.of(today, today.minusDays(2)), today)).isEqualTo(1);
-        assertThat(LeaderboardXp.streak(Set.of(today.minusDays(2)), today)).isZero();
     }
 
     @Test

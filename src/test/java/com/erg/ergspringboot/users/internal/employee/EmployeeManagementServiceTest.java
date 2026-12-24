@@ -72,7 +72,12 @@ class EmployeeManagementServiceTest {
         when(userOperations.getUserDetail("user-1", "tenant-a")).thenReturn(account);
         when(profileRepository.findByUserIdAndTenantId("user-1", "tenant-a")).thenReturn(Optional.of(profile));
 
+        var lockedUntil = java.time.OffsetDateTime.parse("2026-12-23T03:15:00Z");
+        when(userOperations.loginLockedUntil("user-1")).thenReturn(Optional.of(lockedUntil));
+
         var response = service.getEmployee("user-1", "tenant-a");
+
+        assertThat(response.loginLockedUntil()).isEqualTo(lockedUntil);
 
         assertThat(response.account()).isSameAs(account);
         assertThat(response.profile().employeeCode()).isEqualTo("GV-001");
