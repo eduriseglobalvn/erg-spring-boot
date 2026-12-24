@@ -88,7 +88,8 @@ final class AssignmentRecipientScope {
      * The system bank "Tự ôn" draws on (BUG-035): published, non-test quizzes placed in the curriculum (subject + Module + topic),
      * not a teacher's own quiz. A "Bài tập ngoài KCT" package (BUG-034) is never open for practice. A quiz a test assignment
      * uses is closed only until that test's window ends (the {@code LmsResultRelease} moment, when its key is out anyway);
-     * a test with no end keeps it closed. Before, one test anywhere hid the topic from every class for good (#278). Ignores the class and the topic switch, so the admin topic screen counts it too (BUG-050). Param tenantId.
+     * a test with no end keeps it closed. Before, one test anywhere hid the topic from every class for good (#278).
+     * Ignores the class and the topic switch, so the admin topic screen counts it too (BUG-050). Param tenantId.
      */
     static final String SELF_PRACTICE_BANK_SQL = """
             select q.id from lms_quizzes q
