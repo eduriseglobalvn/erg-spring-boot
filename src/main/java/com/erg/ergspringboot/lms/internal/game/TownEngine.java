@@ -236,7 +236,9 @@ public final class TownEngine {
         Table t = table(room, player);
         Plot plot = t.plots.get(tile);
         boolean mine = plot != null && plot.owner.equals(player.userId) && TownBoard.tile(tile).kind() == Kind.PLOT;
-        if (room.status != Status.RUNNING || !mine || plot.level >= MAX_LEVEL || t.phase.equals("AUCTION") || (t.ask != null && t.ask.tile == tile)) {
+        // The square the table is asked about waits for the answers; once they are in, its new owner may build on at once.
+        boolean asked = t.ask != null && t.ask.tile == tile && !t.phase.equals("RESULT");
+        if (room.status != Status.RUNNING || !mine || plot.level >= MAX_LEVEL || t.phase.equals("AUCTION") || asked) {
             throw new GameException("BAD_UPGRADE", "This square cannot be upgraded now");
         }
         Seat seat = t.seats.get(player.userId);

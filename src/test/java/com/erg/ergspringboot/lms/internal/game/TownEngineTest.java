@@ -118,6 +118,21 @@ class TownEngineTest {
     }
 
     @Test
+    void theBuyerChoosesWhatToBuildAsSoonAsTheAnswersAreIn() {
+        Room room = room("u1", "u2");
+        roll(room, "u1", 1, 2);
+        answer(room, "u1", true);
+        assertThatThrownBy(() -> engine.upgrade(room, room.players.get("u1"), 3)).as("still asked").isInstanceOf(GameException.class);
+        answer(room, "u2", true);
+        assertThat(table(room).phase).isEqualTo("RESULT");
+
+        engine.upgrade(room, room.players.get("u1"), 3);
+        engine.upgrade(room, room.players.get("u1"), 3);
+        assertThat(table(room).plots.get(3).level).isEqualTo(3);
+        assertThat(seat(room, "u1").cash).as("100 for the square, 50 a level").isEqualTo(600);
+    }
+
+    @Test
     void aRightAnswerBuysTheSquareAndTheTurnPassesOn() {
         Room room = room("u1", "u2");
         roll(room, "u1", 1, 2);
@@ -195,7 +210,7 @@ class TownEngineTest {
         assertThat(TownTable.rent(table(room), 1)).isEqualTo(40);
         assertThat(TownTable.rent(table(room), 5)).as("120 at level 3, doubled").isEqualTo(240);
         give(room, 4, "u2", 1);
-        give(room, 12, "u2", 1);
+        give(room, 14, "u2", 1);
         assertThat(TownTable.rent(table(room), 4)).isEqualTo(80);
     }
 
@@ -203,8 +218,8 @@ class TownEngineTest {
     void whoCannotPaySellsAndIsNeverOutOfTheGame() {
         Room room = room("u1", "u2");
         give(room, 31, "u2", 3);
-        give(room, 27, "u2", 1);
-        give(room, 29, "u2", 1);
+        give(room, 32, "u2", 1);
+        give(room, 35, "u2", 1);
         give(room, 1, "u1", 2);
         seat(room, "u1").cash = 100;
         seat(room, "u1").pos = 28;
@@ -331,7 +346,7 @@ class TownEngineTest {
         now = TownEngine.BELL_EVERY_MS;
         engine.tick(room, now);
         assertThat(table(room).bell).isEqualTo("GOLD");
-        seat(room, "u1").pos = 30;
+        seat(room, "u1").pos = 38;
         roll(room, "u1", 1, 1);
         assertThat(seat(room, "u1").cash).as("past the gate").isEqualTo(800 + 2 * TownEngine.SALARY);
         answer(room, "u1", true);
@@ -341,7 +356,7 @@ class TownEngineTest {
     @Test
     void theExpressBusTakesThePlayerToASquareOfTheirChoice() {
         Room room = room("u1", "u2");
-        seat(room, "u1").pos = 13;
+        seat(room, "u1").pos = 17;
         roll(room, "u1", 1, 2);
         assertThat(table(room).phase).isEqualTo("FLY");
         assertThatThrownBy(() -> engine.fly(room, room.players.get("u2"), 31, now)).isInstanceOf(GameException.class);
@@ -351,13 +366,13 @@ class TownEngineTest {
     }
 
     @Test
-    void theBoardHasEighteenPlotsInSixGroupsAndABusStopOnEverySide() {
+    void theBoardHasTwentyFourPlotsInEightGroupsAndABusStopOnEverySide() {
         assertThat(TownBoard.TILES).hasSize(TownBoard.SIZE);
-        for (int group = 1; group <= 6; group++) {
+        for (int group = 1; group <= 8; group++) {
             int wanted = group;
             assertThat(TownBoard.TILES.stream().filter(t -> t.group() == wanted)).hasSize(3);
         }
-        assertThat(List.of(4, 12, 20, 28)).allMatch(i -> TownBoard.tile(i).kind() == TownBoard.Kind.BUS);
+        assertThat(List.of(4, 14, 24, 34)).allMatch(i -> TownBoard.tile(i).kind() == TownBoard.Kind.BUS);
         assertThat(TownBoard.tile(TownBoard.EXPRESS).kind()).isEqualTo(TownBoard.Kind.EXPRESS);
     }
 
