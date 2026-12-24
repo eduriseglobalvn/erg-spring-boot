@@ -61,7 +61,7 @@ class EmployeeSecurityActivityServiceTest {
         when(securityEventRepository.findByTenantIdOrderByOccurredAtDescIdDesc(
                 org.mockito.ArgumentMatchers.eq("tenant-a"), org.mockito.ArgumentMatchers.any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(warning), Pageable.unpaged(), 1));
-        when(loginAttemptRepository.findByTenantIdOrderByCreatedAtDescIdDesc(
+        when(loginAttemptRepository.findSecurityFeedByTenant(
                 org.mockito.ArgumentMatchers.eq("tenant-a"), org.mockito.ArgumentMatchers.any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(login), Pageable.unpaged(), 1));
         when(activityRepository.findByTenantIdOrderByCreatedAtDescIdDesc(

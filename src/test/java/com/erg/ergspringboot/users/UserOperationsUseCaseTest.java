@@ -32,7 +32,9 @@ import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.users.persistence.authorization.Role;
+import com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
+import com.erg.ergspringboot.users.persistence.auth.LoginAttemptSignal;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserActivity;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
@@ -104,6 +106,9 @@ class UserOperationsUseCaseTest {
     @Mock
     private com.erg.ergspringboot.platform.security.AccountActionGuard guard;
 
+    @Mock
+    private AuthLoginAttemptRepository loginAttempts;
+
     private PasswordService passwordService;
     private UserOperations operations;
 
@@ -119,7 +124,7 @@ class UserOperationsUseCaseTest {
                 new UserProvisioningUseCase(userRepository, sessionRepository, roleRepository,
                         userAccessScopeRepository, userActivityRepository, passwordService, accountMailSender,
                         userRoleAssignmentRepository,
-                        org.mockito.Mockito.mock(com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository.class)),
+                        loginAttempts, new com.erg.ergspringboot.platform.security.ErgAuthProperties()),
                 new UserLifecycleUseCase(userRepository, sessionRepository, userActivityRepository,
                         org.mockito.Mockito.mock(com.erg.ergspringboot.users.internal.lifecycle.UserSoftDeleteStore.class)),
                 new UserRoleAssignmentUseCase(userRepository, roleRepository, userActivityRepository,
@@ -590,6 +595,47 @@ class UserOperationsUseCaseTest {
                 "TEACHER_CREDENTIAL_RESET".equals(activity.getAction())
                         && "user-1".equals(activity.getTargetUserId())
         ));
+    }
+
+    @Test
+    void unlockingALockedLoginWritesTheResetMarkerAndAuditOnly() {
+        User user = user("user-1");
+        user.setPasswordHash("unchanged");
+        when(userRepository.findByIdAndTenantId("user-1", "erg")).thenReturn(Optional.of(user));
+        when(loginAttempts.findSignalsByUserId(eq("user-1"), any())).thenReturn(wrongPasswords(5));
+
+        operations.unlockLogin("user-1", "erg", new UserAuditContext("admin-1", "request-1", "127.0.0.1", "JUnit"));
+
+        verify(loginAttempts).recordCredentialReset(eq("erg"), eq("user-1"), any());
+        verify(userActivityRepository).save(org.mockito.ArgumentMatchers.argThat(activity ->
+                "EMPLOYEE_LOGIN_UNLOCKED".equals(activity.getAction())
+                        && "admin-1".equals(activity.getUserId())
+                        && "user-1".equals(activity.getTargetUserId())));
+        assertEquals("unchanged", user.getPasswordHash());
+        org.mockito.Mockito.verifyNoInteractions(sessionRepository);
+    }
+
+    @Test
+    void unlockingALoginThatIsNotLockedWritesNothing() {
+        when(userRepository.findByIdAndTenantId("user-1", "erg")).thenReturn(Optional.of(user("user-1")));
+        when(loginAttempts.findSignalsByUserId(eq("user-1"), any())).thenReturn(wrongPasswords(4));
+
+        operations.unlockLogin("user-1", "erg", null);
+
+        verify(loginAttempts, org.mockito.Mockito.never()).recordCredentialReset(any(), any(), any());
+        org.mockito.Mockito.verifyNoInteractions(userActivityRepository);
+    }
+
+    @Test
+    void unlockingAUserOfAnotherTenantIsNotFound() {
+        assertThrows(ResourceNotFoundException.class, () -> operations.unlockLogin("user-1", "other", null));
+        org.mockito.Mockito.verifyNoInteractions(loginAttempts);
+    }
+
+    private static List<LoginAttemptSignal> wrongPasswords(int count) {
+        OffsetDateTime now = OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        return java.util.stream.IntStream.range(0, count)
+                .mapToObj(i -> new LoginAttemptSignal("FAILED", "invalid_credentials", now.minusSeconds(i))).toList();
     }
 
     @Test

@@ -158,7 +158,8 @@ public class EmployeeManagementService {
                 userOperations.getUserDetail(userId, normalizedTenant),
                 profileRepository.findByUserIdAndTenantId(userId, normalizedTenant)
                         .map(this::toProfileResponse)
-                        .orElse(null)
+                        .orElse(null),
+                userOperations.loginLockedUntil(userId).orElse(null)
         );
     }
 
@@ -188,7 +189,8 @@ public class EmployeeManagementService {
                 profile == null
                         ? profileRepository.findByUserIdAndTenantId(userId, normalizedTenant)
                                 .map(this::toProfileResponse).orElse(null)
-                        : toProfileResponse(profile)
+                        : toProfileResponse(profile),
+                userOperations.loginLockedUntil(userId).orElse(null)
         );
     }
 
