@@ -308,6 +308,8 @@ final class GameViews {
         state.put("teams", teams(room));
         if (conn.host()) state.put("players", players(room));
         if (p != null && p.round != null) state.put("round", round(p.round));
+        TownEngine.Table table = p == null ? null : room.town.get(p.team);
+        if (table != null && table.seats.containsKey(p.userId)) state.put("town", TownEngine.view(room, table, now));
         state.put("me", p == null ? null : playerState(room, p));
         Screen screen = p != null ? p.screen : switch (room.status) {
             case LOBBY -> Screen.LOBBY;

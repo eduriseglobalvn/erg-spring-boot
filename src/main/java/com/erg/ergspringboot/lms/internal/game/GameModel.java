@@ -149,6 +149,8 @@ public final class GameModel {
         /** questionId to {answered, wrong} over all players, for the host's class stats. */
         public Map<String, int[]> questionStats = new LinkedHashMap<>();
         public List<Map<String, Object>> finalRows;
+        /** Tables of a turn-based game, by group number. */
+        public Map<Integer, TownEngine.Table> town = new LinkedHashMap<>();
 
         public transient ReentrantLock lock = new ReentrantLock();
         public transient Map<String, Conn> connections = new ConcurrentHashMap<>();

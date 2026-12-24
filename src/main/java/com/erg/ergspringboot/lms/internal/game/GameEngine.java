@@ -281,7 +281,7 @@ public final class GameEngine {
             player.progressBudget = game.progress().burst();
             player.progressAt = now;
         }
-        if (game.rounds() == null) showNext(room, player, now);
+        if (game.rounds() == null && !game.turnBased()) showNext(room, player, now);
         else player.screen = Screen.PLAYING;
     }
 
@@ -310,9 +310,6 @@ public final class GameEngine {
         player.value = Math.clamp(value, 0, player.score + (int) player.progressBudget);
         if (player.value > player.score) {
             player.progressBudget -= player.value - player.score;
-            player.score = player.value;
-            room.boardDirty = true;
-        } else if (Boolean.TRUE.equals(limits.live()) && player.value < player.score) {
             player.score = player.value;
             room.boardDirty = true;
         }

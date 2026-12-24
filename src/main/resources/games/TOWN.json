@@ -1,10 +1,8 @@
 {
   "type": "TOWN",
-  "rounds": { "BUY": 1, "QUIZ": 3, "RESCUE": 3 },
-  "progress": { "perSecond": 40, "burst": 700, "live": true },
+  "turns": true,
   "modes": {
-    "SOLO": {},
-    "TEAM": { "sizes": [4, 3, 5] }
+    "TEAM": { "sizes": [4, 3] }
   },
   "options": {}
 }
