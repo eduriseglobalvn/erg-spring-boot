@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.elearning;
 
+import java.util.List;
 import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesBackfillResponse;
 import com.erg.ergspringboot.elearning.api.RankSeriesResponses.RankSeriesStateResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardResponse;
@@ -32,6 +33,7 @@ import com.erg.ergspringboot.elearning.internal.engagement.ClassLeaderboardServi
 import com.erg.ergspringboot.elearning.internal.engagement.RankSeriesService;
 import com.erg.ergspringboot.elearning.internal.engagement.RankSettingsService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentDiscussionModerationService;
+import com.erg.ergspringboot.elearning.internal.engagement.DiscussionMentionService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentEngagementService;
 import com.erg.ergspringboot.elearning.internal.readmodel.StudentDashboardReadService;
 import org.springframework.stereotype.Service;
@@ -49,6 +51,7 @@ public class ElearningOperations {
     private final ClassLeaderboardService leaderboard;
     private final RankSettingsService rankSettings;
     private final RankSeriesService rankSeries;
+    private final DiscussionMentionService mentions;
 
     public ElearningOperations(
             StudentDashboardReadService dashboard,
@@ -56,8 +59,10 @@ public class ElearningOperations {
             StudentDiscussionModerationService moderation,
             ClassLeaderboardService leaderboard,
             RankSettingsService rankSettings,
-            RankSeriesService rankSeries
+            RankSeriesService rankSeries,
+            DiscussionMentionService mentions
     ) {
+        this.mentions = mentions;
         this.dashboard = dashboard;
         this.engagement = engagement;
         this.moderation = moderation;
@@ -102,6 +107,11 @@ public class ElearningOperations {
         return engagement.reply(new StudentEngagementService.ReplyCommand(
                 command.tenantId(), command.actorUserId(), command.idempotencyKey(), command.postId(),
                 command.parentCommentId(), command.content(), safe(command.attachmentIds())));
+    }
+
+    /** Tells the people named with "@" in the post or reply ({@code itemId}) the caller has just written. */
+    public void notifyMentioned(String tenantId, String actorUserId, String postId, String itemId, List<String> userIds) {
+        mentions.notifyMentioned(tenantId, actorUserId, postId, itemId, userIds);
     }
 
     /** A teacher or admin opens a thread for the students of a class they moderate. */

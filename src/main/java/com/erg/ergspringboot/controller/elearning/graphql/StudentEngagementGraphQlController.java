@@ -99,36 +99,46 @@ public class StudentEngagementGraphQlController {
     @ElearningDiscussionWriteSelf
     public StudentDiscussionPostResponse createStudentDiscussion(@Argument CreateStudentDiscussionInput input) {
         ErgPrincipal principal = requirePrincipal("elearning.discussion.write_self");
-        return service.createDiscussion(new CreateDiscussionCommand(
-                accessSupport.verifiedTenantId(principal, input.tenantId()), principal.userId(), input.idempotencyKey(),
+        String tenantId = accessSupport.verifiedTenantId(principal, input.tenantId());
+        StudentDiscussionPostResponse post = service.createDiscussion(new CreateDiscussionCommand(
+                tenantId, principal.userId(), input.idempotencyKey(),
                 input.title(), input.content(), input.assignmentId(), safe(input.attachmentIds()), input.subject()
         ));
+        service.notifyMentioned(tenantId, principal.userId(), post.id(), post.id(), input.mentionUserIds());
+        return post;
     }
 
     @MutationMapping
     @ElearningDiscussionWriteSelf
     public StudentDiscussionCommentResponse replyStudentDiscussion(@Argument ReplyStudentDiscussionInput input) {
         ErgPrincipal principal = requirePrincipal("elearning.discussion.write_self");
-        return service.reply(new ReplyCommand(
-                accessSupport.verifiedTenantId(principal, input.tenantId()), principal.userId(), input.idempotencyKey(),
+        String tenantId = accessSupport.verifiedTenantId(principal, input.tenantId());
+        StudentDiscussionCommentResponse reply = service.reply(new ReplyCommand(
+                tenantId, principal.userId(), input.idempotencyKey(),
                 input.postId(), input.parentCommentId(), input.content(), safe(input.attachmentIds())
         ));
+        service.notifyMentioned(tenantId, principal.userId(), input.postId(), reply.id(), input.mentionUserIds());
+        return reply;
     }
 
     @MutationMapping
     @ElearningDiscussionModerate
     public StudentDiscussionPostResponse createStudentDiscussionAsTeacher(@Argument CreateTeacherDiscussionInput input) {
         DiscussionModerator teacher = moderator(input.tenantId());
-        return service.teacherCreateDiscussion(teacher, input.classId(), new CreateDiscussionCommand(teacher.tenantId(),
+        StudentDiscussionPostResponse post = service.teacherCreateDiscussion(teacher, input.classId(), new CreateDiscussionCommand(teacher.tenantId(),
                 teacher.userId(), input.idempotencyKey(), input.title(), input.content(), null, List.of(), input.subject()));
+        service.notifyMentioned(teacher.tenantId(), teacher.userId(), post.id(), post.id(), input.mentionUserIds());
+        return post;
     }
 
     @MutationMapping
     @ElearningDiscussionModerate
     public StudentDiscussionCommentResponse replyStudentDiscussionAsTeacher(@Argument ReplyStudentDiscussionInput input) {
         DiscussionModerator teacher = moderator(input.tenantId());
-        return service.teacherReply(teacher, new ReplyCommand(teacher.tenantId(), teacher.userId(), input.idempotencyKey(),
+        StudentDiscussionCommentResponse reply = service.teacherReply(teacher, new ReplyCommand(teacher.tenantId(), teacher.userId(), input.idempotencyKey(),
                 input.postId(), input.parentCommentId(), input.content(), safe(input.attachmentIds())));
+        service.notifyMentioned(teacher.tenantId(), teacher.userId(), input.postId(), reply.id(), input.mentionUserIds());
+        return reply;
     }
 
     @MutationMapping
@@ -547,9 +557,10 @@ public class StudentEngagementGraphQlController {
     public record StudentDiscussionFeedInput(String tenantId, Integer page, Integer size, String filter, String subject) { }
 
     public record CreateStudentDiscussionInput(String tenantId, String idempotencyKey, String title, String content,
-                                                String assignmentId, List<String> attachmentIds, String subject) { }
+                                                String assignmentId, List<String> attachmentIds, String subject,
+                                                List<String> mentionUserIds) { }
     public record CreateTeacherDiscussionInput(String tenantId, String classId, String idempotencyKey, String title,
-                                               String content, String subject) { }
+                                               String content, String subject, List<String> mentionUserIds) { }
     public record FollowStudentDiscussionInput(String tenantId, String postId, Boolean follow) { }
     public record SetStudentDiscussionPinnedInput(String tenantId, String postId, Boolean pinned) { }
     public record AcceptStudentDiscussionReplyInput(String tenantId, String postId, String commentId) { }
@@ -558,7 +569,8 @@ public class StudentEngagementGraphQlController {
                                                List<String> attachmentIds) { }
     public record SendQuestionThreadMessageInput(String tenantId, String threadId, String message, List<String> attachmentIds) { }
     public record ReplyStudentDiscussionInput(String tenantId, String idempotencyKey, String postId,
-                                               String parentCommentId, String content, List<String> attachmentIds) { }
+                                               String parentCommentId, String content, List<String> attachmentIds,
+                                               List<String> mentionUserIds) { }
     public record SetStudentDiscussionReactionInput(String tenantId, String targetType, String targetId, String reaction) { }
     public record MarkStudentAnnouncementReadInput(String tenantId, String announcementId) { }
     public record StudentDiscussionModerationFeedInput(String tenantId, String classId, Integer page, Integer size) { }

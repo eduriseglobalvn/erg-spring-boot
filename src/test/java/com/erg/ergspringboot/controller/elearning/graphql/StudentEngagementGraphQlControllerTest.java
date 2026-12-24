@@ -67,7 +67,7 @@ class StudentEngagementGraphQlControllerTest {
         StudentEngagementGraphQlController controller = controller();
 
         controller.createStudentDiscussion(new CreateStudentDiscussionInput(
-                "tenant-a", "idem-1", "Cần hỗ trợ", "Nội dung", null, List.of(), null
+                "tenant-a", "idem-1", "Cần hỗ trợ", "Nội dung", null, List.of(), null, null
         ));
 
         ArgumentCaptor<CreateDiscussionCommand> captor =
