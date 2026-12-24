@@ -90,7 +90,7 @@ class LoginFailureEnforcementServiceTest {
     @Test
     void credentialResetLiftsTheTemporaryLockout() {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        List<AuthLoginAttempt> failures = java.util.stream.IntStream.range(0, 5).mapToObj(i -> attempt("FAILED", now.minusMinutes(2))).toList();
+        List<AuthLoginAttempt> failures = java.util.stream.IntStream.range(0, 20).mapToObj(i -> attempt("FAILED", now.minusMinutes(2))).toList();
         LoginFailureEnforcementService service = new LoginFailureEnforcementService(userRepository, sessionRepository, attemptRepository);
 
         when(attemptRepository.findSignalsByUserId(eq("user-1"), any())).thenReturn(signals(failures));

@@ -26,7 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Issue 213: an admin lifts a teacher's wrong-password lockout; the password and open sessions stay as they are. */
 @ActiveProfiles("test")
-@SpringBootTest
+// The default (20 wrong in 5 minutes, #282) cannot be reached through HTTP here: the 10 logins/minute limiter answers 429 first.
+@SpringBootTest(properties = "erg.auth.max-failed-login=5")
 @AutoConfigureMockMvc
 class StaffLoginUnlockIntegrationTest {
 

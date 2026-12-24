@@ -20,12 +20,17 @@ public class ErgAuthProperties {
     @Valid
     private final LoginRateLimit loginRateLimit = new LoginRateLimit();
 
-    /** Wrong passwords per account inside {@link #failedLoginWindow} before the account is locked. */
+    /**
+     * Wrong passwords per account inside {@link #failedLoginWindow} before the account is locked. Owner 24/12/2026 (#282): a
+     * child who mistypes a few times must not be locked (5 in 15 minutes was), only someone hammering the login: 20 in
+     * 5 minutes is 4 a minute kept up, which typing by hand does not reach. Keep the block at least as long as the window,
+     * or failures from before the block still count once it ends.
+     */
     @Min(1)
     @Max(1000)
-    private int maxFailedLogin = 5;
-    private java.time.Duration failedLoginWindow = java.time.Duration.ofMinutes(15);
-    private java.time.Duration blockDuration = java.time.Duration.ofMinutes(15);
+    private int maxFailedLogin = 20;
+    private java.time.Duration failedLoginWindow = java.time.Duration.ofMinutes(5);
+    private java.time.Duration blockDuration = java.time.Duration.ofMinutes(5);
 
     /** Argon2 hashes allowed at once (each one allocates ~16 MB); callers beyond this wait, then get 429. */
     @Min(1)

@@ -602,7 +602,7 @@ class UserOperationsUseCaseTest {
         User user = user("user-1");
         user.setPasswordHash("unchanged");
         when(userRepository.findByIdAndTenantId("user-1", "erg")).thenReturn(Optional.of(user));
-        when(loginAttempts.findSignalsByUserId(eq("user-1"), any())).thenReturn(wrongPasswords(5));
+        when(loginAttempts.findSignalsByUserId(eq("user-1"), any())).thenReturn(wrongPasswords(20));
 
         operations.unlockLogin("user-1", "erg", new UserAuditContext("admin-1", "request-1", "127.0.0.1", "JUnit"));
 
@@ -618,7 +618,7 @@ class UserOperationsUseCaseTest {
     @Test
     void unlockingALoginThatIsNotLockedWritesNothing() {
         when(userRepository.findByIdAndTenantId("user-1", "erg")).thenReturn(Optional.of(user("user-1")));
-        when(loginAttempts.findSignalsByUserId(eq("user-1"), any())).thenReturn(wrongPasswords(4));
+        when(loginAttempts.findSignalsByUserId(eq("user-1"), any())).thenReturn(wrongPasswords(19));
 
         operations.unlockLogin("user-1", "erg", null);
 

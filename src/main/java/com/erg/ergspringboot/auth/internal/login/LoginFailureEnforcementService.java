@@ -61,7 +61,7 @@ public class LoginFailureEnforcementService {
         this.blockDuration = properties.getBlockDuration();
     }
 
-    /** Compatibility constructor using the documented defaults (5 failures / 15m window / 15m block). */
+    /** Compatibility constructor using the documented defaults (20 failures / 5m window / 5m block). */
     public LoginFailureEnforcementService(
             UserRepository userRepository,
             AuthSessionRepository sessionRepository,

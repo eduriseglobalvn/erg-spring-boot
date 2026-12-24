@@ -60,13 +60,13 @@ class StudentCredentialResetServiceTest {
     void teacherSeesTheLockAndUnlockKeepsPasswordAndSessions() {
         givenStudentInClass("student.workspace.access");
         OffsetDateTime latest = OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(2);
-        List<LoginAttemptSignal> fiveWrong = new java.util.ArrayList<>();
-        for (int i = 0; i < 5; i++) fiveWrong.add(new LoginAttemptSignal("FAILED", "invalid_credentials", latest.minusSeconds(i * 10L)));
-        when(loginAttempts.findSignalsByUserId(eq("u1"), any())).thenReturn(fiveWrong);
+        List<LoginAttemptSignal> spam = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) spam.add(new LoginAttemptSignal("FAILED", "invalid_credentials", latest.minusSeconds(i * 5L)));
+        when(loginAttempts.findSignalsByUserId(eq("u1"), any())).thenReturn(spam);
 
         StudentLoginLockResponse status = service.lockStatus(teacherOf("c1"), "c1", "stu-1");
         assertTrue(status.locked());
-        assertEquals(latest.plusMinutes(15), status.lockedUntil());
+        assertEquals(latest.plusMinutes(5), status.lockedUntil());
 
         StudentLoginLockResponse unlocked = service.unlock(teacherOf("c1"), "c1", "stu-1", "req", "1.1.1.1", "ua");
         assertFalse(unlocked.locked());
@@ -80,11 +80,11 @@ class StudentCredentialResetServiceTest {
     }
 
     @Test
-    void fourWrongPasswordsOrAResetMeanNotLocked() {
+    void nineteenWrongPasswordsOrAResetMeanNotLocked() {
         givenStudentInClass("student.workspace.access");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         List<LoginAttemptSignal> signals = new java.util.ArrayList<>();
-        for (int i = 0; i < 4; i++) signals.add(new LoginAttemptSignal("FAILED", "invalid_credentials", now.minusMinutes(1)));
+        for (int i = 0; i < 19; i++) signals.add(new LoginAttemptSignal("FAILED", "invalid_credentials", now.minusMinutes(1)));
         when(loginAttempts.findSignalsByUserId(eq("u1"), any())).thenReturn(signals);
         assertFalse(service.lockStatus(teacherOf("c1"), "c1", "stu-1").locked());
         signals.add(new LoginAttemptSignal(AuthLoginAttemptRepository.RESULT_RESET, "credential_reset", now.minusMinutes(2)));
