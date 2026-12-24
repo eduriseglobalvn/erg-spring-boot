@@ -361,4 +361,10 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             where counted.percent is not null
             """, nativeQuery = true)
     List<Object[]> scoreSchoolStudents(String tenantId, String schoolId, Collection<String> scoredStates);
+
+    /** Scored states from {@code LmsStatePolicy}: handed in, minus those still awaiting grading. */
+    default List<Object[]> scoreSchoolStudents(String tenantId, String schoolId) {
+        return scoreSchoolStudents(tenantId, schoolId, com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates().stream()
+                .filter(state -> !com.erg.ergspringboot.lms.LmsStatePolicy.attemptNeedsReview(state)).toList());
+    }
 }
