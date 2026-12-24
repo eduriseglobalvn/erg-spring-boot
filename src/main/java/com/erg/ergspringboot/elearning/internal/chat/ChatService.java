@@ -433,13 +433,19 @@ public class ChatService {
         MapSqlParameterSource byId = params(actor).addValue("ids", rows.stream().map(ConversationRow::id).toList());
         Map<String, List<ParticipantView>> participants = new HashMap<>();
         namedJdbc.query("""
-                select p.conversation_id, p.user_id, coalesce(u.full_name, '') display_name, p.role, p.last_read_message_id
+                select p.conversation_id, p.user_id, coalesce(u.full_name, '') display_name, p.role, p.last_read_message_id,
+                  k.class_label, k.school_name
                 from chat_participants p left join users u on u.tenant_id = p.tenant_id and u.id = p.user_id
+                left join lateral (select c.name class_label, e.name school_name from lms_students s
+                  join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
+                  left join education_units e on e.tenant_id = c.tenant_id and e.id = c.school_id
+                  where s.tenant_id = p.tenant_id and s.auth_user_id = p.user_id order by s.id limit 1) k
+                  on p.role = 'STUDENT'
                 where p.tenant_id = :tenantId and p.conversation_id in (:ids) order by p.user_id
                 """, byId, rs -> {
             participants.computeIfAbsent(rs.getString("conversation_id"), key -> new ArrayList<>())
                     .add(new ParticipantView(rs.getString("user_id"), rs.getString("display_name"), rs.getString("role"),
-                            rs.getString("last_read_message_id")));
+                            rs.getString("last_read_message_id"), rs.getString("class_label"), rs.getString("school_name")));
         });
         Map<String, MessageView> last = namedJdbc.query("select distinct on (x.conversation_id) x.* from ("
                 + MESSAGE_SELECT + " and m.conversation_id in (:ids)) x"

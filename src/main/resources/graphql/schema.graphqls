@@ -1502,7 +1502,7 @@ input ChatSetPresenceHiddenInput { tenantId: String, hidden: Boolean! }
 
 "kind: DIRECT, SUPPORT, GROUP (made by a user, managed by ownerUserId) or ROOM (one per class); supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
 type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String!, ownerUserId: ID }
-type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID }
+type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID, "A student's class and school" classLabel: String, schoolName: String }
 type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String!, "Per emoji, most used first" reactions: [ChatReaction!]!, myReaction: String }
 type ChatReaction { emoji: String!, count: Int! }
 type ChatAttachment { id: ID!, url: String, width: Int, height: Int }

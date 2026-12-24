@@ -380,7 +380,8 @@ class ChatServiceIntegrationTest {
         assertThat(chat.createSupport(A, "Không nộp được bài", null, context, "s1").id()).isEqualTo(ticket.id());
         assertThat(count("chat_conversations")).isEqualTo(1);
         assertThat(ticket.kind()).isEqualTo("SUPPORT");
-        assertThat(ticket.participants()).extracting("role").containsExactly("STUDENT");
+        assertThat(ticket.participants()).extracting("role", "classLabel", "schoolName")
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("STUDENT", "Lớp 9A1", "School"));
         assertThat(ticket.title()).isEqualTo("Hỗ trợ IT");
         assertThat(ticket.supportStatus()).isEqualTo("OPEN");
         assertThat(ticket.lastMessage().body()).isEqualTo("Không nộp được bài");
