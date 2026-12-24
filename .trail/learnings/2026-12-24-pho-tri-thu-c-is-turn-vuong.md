@@ -31,4 +31,4 @@ touches:
 - The order of the 32 squares and of the 8 cards is duplicated in the frontend (`town-board.ts`); change both together.
 - Deadlines are on the game clock (`now - room.clockZero`), which stands still while the room is paused.
 
-In the code: `lms/internal/game/TownEngine.java`, `TownBoard.java`, `games/TOWN.json` (`"turns": true`), `GameRoomManager.sendTables`.
+In the code: `lms/internal/game/TownEngine.java` (the rules), `TownTable.java` (state, rent, worth, what clients get), `TownBoard.java`, `games/TOWN.json` (`"turns": true`), `GameRoomManager.sendTables`.

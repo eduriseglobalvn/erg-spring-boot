@@ -12,9 +12,9 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Rules;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
-import com.erg.ergspringboot.lms.internal.game.TownEngine.Plot;
-import com.erg.ergspringboot.lms.internal.game.TownEngine.Seat;
-import com.erg.ergspringboot.lms.internal.game.TownEngine.Table;
+import com.erg.ergspringboot.lms.internal.game.TownTable.Plot;
+import com.erg.ergspringboot.lms.internal.game.TownTable.Seat;
+import com.erg.ergspringboot.lms.internal.game.TownTable.Table;
 import com.erg.ergspringboot.lms.internal.quiz.runtime.GradingEngine;
 import com.erg.ergspringboot.platform.realtime.RealtimeSink;
 import java.math.BigDecimal;
@@ -157,7 +157,8 @@ class TownEngineTest {
         // A bid near the end gives the others a few seconds more, but never past the auction's limit.
         now += TownEngine.AUCTION_MS - 1000;
         engine.bid(room, room.players.get("u2"), 100, now);
-        assertThat(table(room).auction.deadline - table(room).auction.latest).isEqualTo(TownEngine.BID_EXTENDS_MS - 1000 - TownEngine.AUCTION_MAX_MS + TownEngine.AUCTION_MS);
+        assertThat(table(room).auction.deadline - table(room).auction.latest)
+                .isEqualTo(TownEngine.BID_EXTENDS_MS - 1000 - TownEngine.AUCTION_MAX_MS + TownEngine.AUCTION_MS);
         now = room.clockZero + table(room).auction.latest - 1;
         engine.bid(room, room.players.get("u1"), 110, now);
         engine.bid(room, room.players.get("u2"), 120, now);
@@ -173,7 +174,7 @@ class TownEngineTest {
     void rentIsHalfForARightAnswerAndTheOwnerEarnsForTheirs() {
         Room room = room("u1", "u2");
         give(room, 3, "u2", 2);
-        assertThat(TownEngine.rent(table(room), 3)).as("level 2 of a 100 square").isEqualTo(50);
+        assertThat(TownTable.rent(table(room), 3)).as("level 2 of a 100 square").isEqualTo(50);
 
         roll(room, "u1", 1, 2);
         assertThat(table(room).ask.purpose).isEqualTo("RENT");
@@ -189,13 +190,13 @@ class TownEngineTest {
         Room room = room("u1", "u2");
         give(room, 1, "u1", 1);
         give(room, 3, "u1", 1);
-        assertThat(TownEngine.rent(table(room), 1)).isEqualTo(20);
+        assertThat(TownTable.rent(table(room), 1)).isEqualTo(20);
         give(room, 5, "u1", 3);
-        assertThat(TownEngine.rent(table(room), 1)).isEqualTo(40);
-        assertThat(TownEngine.rent(table(room), 5)).as("120 at level 3, doubled").isEqualTo(240);
+        assertThat(TownTable.rent(table(room), 1)).isEqualTo(40);
+        assertThat(TownTable.rent(table(room), 5)).as("120 at level 3, doubled").isEqualTo(240);
         give(room, 4, "u2", 1);
         give(room, 12, "u2", 1);
-        assertThat(TownEngine.rent(table(room), 4)).isEqualTo(80);
+        assertThat(TownTable.rent(table(room), 4)).isEqualTo(80);
     }
 
     @Test
@@ -207,7 +208,7 @@ class TownEngineTest {
         give(room, 1, "u1", 2);
         seat(room, "u1").cash = 100;
         seat(room, "u1").pos = 28;
-        assertThat(TownEngine.rent(table(room), 31)).isEqualTo(680);
+        assertThat(TownTable.rent(table(room), 31)).isEqualTo(680);
 
         roll(room, "u1", 1, 2);
         answer(room, "u1", false);

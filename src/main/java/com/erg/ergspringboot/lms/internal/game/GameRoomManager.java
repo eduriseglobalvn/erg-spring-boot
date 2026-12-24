@@ -459,10 +459,10 @@ public class GameRoomManager {
 
     /** Every table that changed goes to the players sitting at it. */
     private void sendTables(Room room, long now) {
-        for (TownEngine.Table table : room.town.values()) {
+        for (TownTable.Table table : room.town.values()) {
             if (!table.dirty) continue;
             table.dirty = false;
-            String json = envelope(room, "town", TownEngine.view(room, table, now));
+            String json = envelope(room, "town", TownTable.view(room, table, now));
             for (String id : table.order) {
                 Conn to = room.connections.get(id);
                 if (to != null) room.outbox.add(new Out(to, json));
