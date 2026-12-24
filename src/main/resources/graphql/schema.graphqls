@@ -1412,9 +1412,9 @@ type ClassStudentRemark { studentId: String!, remark: String!, version: Int!, up
 
 """filter: ALL (default), UNANSWERED (no reply yet) or MINE. subject narrows by the subject chip."""
 input StudentDiscussionFeedInput { tenantId: String, page: Int, size: Int, filter: String, subject: String }
-input CreateStudentDiscussionInput { tenantId: String, idempotencyKey: String!, title: String!, content: String!, assignmentId: String, attachmentIds: [String!], subject: String }
-input CreateTeacherDiscussionInput { tenantId: String, classId: String!, idempotencyKey: String!, title: String!, content: String!, subject: String }
-input ReplyStudentDiscussionInput { tenantId: String, idempotencyKey: String!, postId: String!, parentCommentId: String, content: String!, attachmentIds: [String!] }
+input CreateStudentDiscussionInput { tenantId: String, idempotencyKey: String!, title: String!, content: String!, assignmentId: String, attachmentIds: [String!], subject: String, "People named with @ in the text; each gets a notice that opens the post" mentionUserIds: [String!] }
+input CreateTeacherDiscussionInput { tenantId: String, classId: String!, idempotencyKey: String!, title: String!, content: String!, subject: String, mentionUserIds: [String!] }
+input ReplyStudentDiscussionInput { tenantId: String, idempotencyKey: String!, postId: String!, parentCommentId: String, content: String!, attachmentIds: [String!], mentionUserIds: [String!] }
 input SetStudentDiscussionReactionInput { tenantId: String, targetType: String!, targetId: String!, reaction: String! }
 input MarkStudentAnnouncementReadInput { tenantId: String, announcementId: String! }
 input StudentDiscussionModerationFeedInput { tenantId: String, classId: String!, page: Int, size: Int }

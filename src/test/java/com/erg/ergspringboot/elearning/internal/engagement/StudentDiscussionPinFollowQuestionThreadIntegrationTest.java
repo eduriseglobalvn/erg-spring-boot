@@ -124,6 +124,32 @@ class StudentDiscussionPinFollowQuestionThreadIntegrationTest {
     }
 
     @Test
+    void mentionedClassmatesGetANoticeThatOpensThePost() {
+        StudentEngagementService student = studentService(STUDENT_USER);
+        // The classmate must be a real account (foreign key); the seeded user stands in for one.
+        String classmate = TEACHER_USER;
+        Map<String, Object> before = jdbc.queryForMap("select auth_user_id, academic_class_id from lms_students where tenant_id = ? and id = ?", tenantId, studentId);
+        jdbc.update("update lms_students set auth_user_id = ?, academic_class_id = ? where tenant_id = ? and id = ?",
+                classmate, classId, tenantId, studentId);
+        try {
+            String post = student.createDiscussion(create("men-1", "Nhắc bạn", "Tin")).id();
+            DiscussionMentionService mentions = new DiscussionMentionService(jdbc,
+                    new com.erg.ergspringboot.elearning.internal.chat.ChatAccessPolicy(jdbc, identities), events::add);
+
+            mentions.notifyMentioned(tenantId, STUDENT_USER, post, post, List.of(classmate, STUDENT_USER, "nobody"));
+
+            assertThat(events).hasSize(1);
+            assertNotice("DISCUSSION_MENTION", classmate, "elearning", "/student?tab=discussion&post=" + post);
+            // Only the writer of a post names people in it.
+            mentions.notifyMentioned(tenantId, OTHER_USER, post, post, List.of(STUDENT_USER));
+            assertThat(events).hasSize(1);
+        } finally {
+            jdbc.update("update lms_students set auth_user_id = ?, academic_class_id = ? where tenant_id = ? and id = ?",
+                    before.get("auth_user_id"), before.get("academic_class_id"), tenantId, studentId);
+        }
+    }
+
+    @Test
     void followersAreNoticedOfNewRepliesExceptTheirOwn() {
         StudentEngagementService student = studentService(STUDENT_USER);
         StudentEngagementService other = studentService(OTHER_USER);
