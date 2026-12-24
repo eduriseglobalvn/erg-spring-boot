@@ -16,6 +16,7 @@ import com.erg.ergspringboot.lms.persistence.StudentEnrollment;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import jakarta.persistence.EntityManager;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -47,6 +48,9 @@ class ClassLeaderboardIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private StudentPetService pets;
 
     @BeforeEach
     void seed() {
@@ -107,12 +111,44 @@ class ClassLeaderboardIntegrationTest {
                 .containsExactly("An", "Em", "Bình", "Cường", "Dũng");
         assertThat(board.entries()).extracting(ClassLeaderboardEntryResponse::xp).containsExactly(85, 70, 25, 20, 0);
         assertThat(board.entries()).extracting(ClassLeaderboardEntryResponse::rank).containsExactly(1, 2, 3, 4, null);
-        assertThat(board.entries()).extracting(ClassLeaderboardEntryResponse::streakDays).containsExactly(1, 1, 1, 1, 0);
+        // No PET row yet (nothing ran the PET ledger): the board no longer counts calendar days of its own (#279).
+        assertThat(board.entries()).extracting(ClassLeaderboardEntryResponse::streakDays).containsOnly(0);
         // Cường led last week alone and is 4th now; nobody else was ranked last week.
         assertThat(board.entries()).extracting(ClassLeaderboardEntryResponse::rankChange)
                 .containsExactly(null, null, null, -3, null);
         assertThat(board.entries()).extracting(ClassLeaderboardEntryResponse::isViewer)
                 .containsExactly(true, false, false, false, false);
+    }
+
+    @Test
+    void theBoardShowsThePetStreakOfEachStudent() {
+        // #279: the podium said 12 days where the sidebar (the PET) said 2. Both now read StudentPetService.streaks.
+        java.util.Map<String, Integer> pet = new java.util.HashMap<>();
+        for (String id : List.of("s-an", "s-binh", "s-cuong", "s-dung", "s-em")) pet.put(id, pets.myPet(TENANT, "usr-" + id).streak());
+        service.clearBoardCache();
+
+        ClassLeaderboardResponse board = service.forStudent(TENANT, "usr-s-an", null, null, null);
+
+        assertThat(pet.get("s-an")).isEqualTo(1);
+        assertThat(board.entries()).hasSize(5).allSatisfy(entry -> assertThat(entry.streakDays()).isEqualTo(pet.get(entry.studentId())));
+    }
+
+    @Test
+    void aMissedDueDayBreaksTheStreakAndADayOffDoesNot() {
+        LocalDate today = LocalDate.now(LeaderboardXp.ZONE);
+        // a3 (class A) fell due yesterday: Cường handed it in last week, An and Bình never did; class B had nothing due.
+        entityManager.createNativeQuery("update lms_assignments set due_at = :due, created_at = :created where id = 'a3'")
+                .setParameter("due", today.minusDays(1).atTime(12, 0).atZone(LeaderboardXp.ZONE).toOffsetDateTime())
+                .setParameter("created", NOW.minusDays(5)).executeUpdate();
+        for (String id : List.of("s-an", "s-cuong", "s-other", "s-binh")) {
+            entityManager.createNativeQuery("insert into student_pet (tenant_id, student_id, streak, streak_day) values (:t, :s, 4, :day)")
+                    .setParameter("t", TENANT).setParameter("s", id)
+                    .setParameter("day", id.equals("s-binh") ? today.minusDays(1) : today.minusDays(3)).executeUpdate();
+        }
+
+        // An skipped the due day; Giang (class B) had three free days; Bình's last streak day is the due day itself; Dũng has no PET.
+        assertThat(pets.streaks(TENANT, List.of("s-an", "s-cuong", "s-other", "s-binh", "s-dung"))).containsOnly(
+                java.util.Map.entry("s-cuong", 4), java.util.Map.entry("s-other", 4), java.util.Map.entry("s-binh", 4));
     }
 
     @Test

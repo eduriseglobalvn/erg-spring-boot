@@ -13673,6 +13673,10 @@
       },
       "LatestSubmittedAttemptResponse": {
         "properties": {
+          "answerKey": {
+            "additionalProperties": {},
+            "type": "object"
+          },
           "answers": {
             "additionalProperties": {},
             "type": "object"

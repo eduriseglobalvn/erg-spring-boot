@@ -6,7 +6,6 @@ import java.time.Month;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Periods and windows of the "Thi đua" board (design H03): only XP ranks students, never their scores. The XP is the rank
@@ -73,17 +72,6 @@ public final class LeaderboardXp {
     /** The most XP a first hand-in can earn ({@link RankEngine}): full accuracy and speed, plus on time before the deadline. */
     public static int maxHandInXp(boolean beforeDeadline) {
         return RankEngine.Rules.V2.accuracy() + RankEngine.Rules.V2.speed() + (beforeDeadline ? RankEngine.Rules.V2.onTime() : 0);
-    }
-
-    /** Consecutive days with a hand-in, ending today or (not yet done today) yesterday. */
-    static int streak(Set<LocalDate> days, LocalDate today) {
-        LocalDate day = days.contains(today) ? today : today.minusDays(1);
-        int count = 0;
-        while (days.contains(day)) {
-            count++;
-            day = day.minusDays(1);
-        }
-        return count;
     }
 
     /** School year (start year) a day belongs to: 1 Sep - 31 Aug. */

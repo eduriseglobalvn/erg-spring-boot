@@ -534,12 +534,12 @@ class AuthOperationsFlowTest {
         User user = activeUser("user-1", "active@example.com", "secret123");
         stubLogin("active@example.com").thenReturn(Optional.of(user));
         OffsetDateTime now = OffsetDateTime.now(java.time.ZoneOffset.UTC);
-        List<AuthLoginAttempt> failures = java.util.stream.IntStream.range(0, 5).mapToObj(index -> {
+        List<AuthLoginAttempt> failures = java.util.stream.IntStream.range(0, 20).mapToObj(index -> {
             AuthLoginAttempt attempt = new AuthLoginAttempt();
             attempt.setUserId("user-1");
             attempt.setResult("FAILED");
             attempt.setReason("invalid_credentials");
-            attempt.setCreatedAt(now.minusMinutes(index));
+            attempt.setCreatedAt(now.minusSeconds(index * 5L));
             return attempt;
         }).toList();
         when(loginAttemptRepository.findSignalsByUserId(eq("user-1"), any(org.springframework.data.domain.Pageable.class)))
@@ -556,15 +556,30 @@ class AuthOperationsFlowTest {
     }
 
     @Test
+    void aFewMistypedPasswordsNeverLockTheAccount() {
+        // #282: a child who gets the password wrong 19 times in a row still signs in with the right one.
+        User user = activeUser("user-1", "active@example.com", "secret123");
+        stubLogin("active@example.com").thenReturn(Optional.of(user));
+        OffsetDateTime now = OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        when(loginAttemptRepository.findSignalsByUserId(eq("user-1"), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(java.util.stream.IntStream.range(0, 19).mapToObj(index -> new com.erg.ergspringboot.users.persistence.auth.LoginAttemptSignal(
+                        "FAILED", "invalid_credentials", now.minusSeconds(index * 5L))).toList());
+
+        assertNotNull(authService.login(
+                new LoginRequest("active@example.com", "secret123", "web-1", "Chrome", null, "lms", false),
+                new AuthClientContext("127.0.0.1", "JUnit", "web-1", "Chrome", null)).accessToken());
+    }
+
+    @Test
     void lockoutExpiresAfterBlockDurationAndSuccessResetsTheCounter() {
         User user = activeUser("user-1", "active@example.com", "secret123");
         stubLogin("active@example.com").thenReturn(Optional.of(user));
         OffsetDateTime old = OffsetDateTime.now(java.time.ZoneOffset.UTC).minusHours(1);
-        List<AuthLoginAttempt> failures = java.util.stream.IntStream.range(0, 5).mapToObj(index -> {
+        List<AuthLoginAttempt> failures = java.util.stream.IntStream.range(0, 20).mapToObj(index -> {
             AuthLoginAttempt attempt = new AuthLoginAttempt();
             attempt.setResult("FAILED");
             attempt.setReason("invalid_credentials");
-            attempt.setCreatedAt(old.minusMinutes(index));
+            attempt.setCreatedAt(old.minusSeconds(index * 5L));
             return attempt;
         }).toList();
         when(loginAttemptRepository.findSignalsByUserId(eq("user-1"), any(org.springframework.data.domain.Pageable.class)))

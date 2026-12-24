@@ -336,9 +336,10 @@ erg:
   auth:
     # Per-account lockout (LoginFailureEnforcementService): after max-failed-login wrong
     # passwords within failed-login-window the account is refused for block-duration.
-    max-failed-login: ${AUTH__MAX_FAILED_LOGIN:5}
-    failed-login-window: ${AUTH__FAILED_LOGIN_WINDOW:15m}
-    block-duration: ${AUTH__BLOCK_DURATION:15m}
+    # Only login spam locks (#282): a few mistyped passwords never do.
+    max-failed-login: ${AUTH__MAX_FAILED_LOGIN:20}
+    failed-login-window: ${AUTH__FAILED_LOGIN_WINDOW:5m}
+    block-duration: ${AUTH__BLOCK_DURATION:5m}
     # Argon2 hashes running at once (~16 MB each). Extra logins wait up to 2s, then get 429.
     password-hash-concurrency: ${ERG_AUTH_PASSWORD_HASH_CONCURRENCY:3}
     # Signed-in devices per account (BUG-056/057): a student needs the class teacher for one more, staff

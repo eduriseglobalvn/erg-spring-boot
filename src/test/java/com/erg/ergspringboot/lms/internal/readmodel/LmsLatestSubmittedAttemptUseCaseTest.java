@@ -101,10 +101,32 @@ class LmsLatestSubmittedAttemptUseCaseTest {
         assertThat(outcome.awardedPoints()).isEqualTo(2.0);
         assertThat(outcome.maxPoints()).isEqualTo(2.0);
         assertThat(outcome.needsManualGrade()).isFalse();
-        assertThat(result.toString()).doesNotContain("answerKey").doesNotContain("policySnapshot");
+        // Practice has the key in its package; a test with no class-wide end never hands it out.
+        assertThat(result.answerKey()).isEmpty();
+        org.mockito.Mockito.verify(grading, org.mockito.Mockito.never()).versionQuestions(org.mockito.ArgumentMatchers.any());
         assertThat(LatestSubmittedAttemptResponse.class.getRecordComponents())
                 .extracting(java.lang.reflect.RecordComponent::getName)
-                .doesNotContain("answerKey", "policySnapshot");
+                .doesNotContain("policySnapshot");
+    }
+
+    @Test
+    void aTestWhoseWindowIsOverShowsItsAnswerKey() {
+        when(repository.findLatestByStatuses(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(Pageable.class)))
+                .thenReturn(List.of(attempt("att-1", "graded")));
+        com.erg.ergspringboot.lms.persistence.Assignment test = new com.erg.ergspringboot.lms.persistence.Assignment();
+        test.setKind("testing");
+        test.setDueAt(OffsetDateTime.now().minusHours(1));
+        when(assignments.findByTenantIdAndId("t1", "a1")).thenReturn(Optional.of(test));
+        var question = new com.erg.ergspringboot.lcms.persistence.quiz.version.QuizVersionQuestion();
+        question.setRuntimeQuestionId("q-1");
+        question.setAnswerKey(Map.of("correctChoiceIds", List.of("B")));
+        when(grading.versionQuestions("qv-1")).thenReturn(List.of(question));
+
+        LatestSubmittedAttemptResponse result = useCase.latestSubmitted("a1", "user-1", access);
+
+        assertThat(result.resultsAvailableAt()).isNull();
+        assertThat(result.answerKey()).containsEntry("q-1", Map.of("correctChoiceIds", List.of("B")));
     }
 
     @Test
@@ -126,8 +148,10 @@ class LmsLatestSubmittedAttemptUseCaseTest {
         assertThat(result.percent()).isNull();
         assertThat(result.passed()).isNull();
         assertThat(result.results()).isEmpty();
+        assertThat(result.answerKey()).isEmpty();
         assertThat(result.answers()).containsEntry("q-1", "B");
         org.mockito.Mockito.verifyNoInteractions(rows);
+        org.mockito.Mockito.verify(grading, org.mockito.Mockito.never()).versionQuestions(org.mockito.ArgumentMatchers.any());
     }
 
     private static Attempt attempt(String id, String status) {

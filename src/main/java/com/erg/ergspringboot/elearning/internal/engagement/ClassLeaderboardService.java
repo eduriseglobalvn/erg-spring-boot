@@ -52,7 +52,6 @@ public class ClassLeaderboardService {
     private static final String CLASS_ROWS = "select c.id, c.name, c.leaderboard_enabled, c.grade, c.academic_year, "
             + "(select u.name from education_units u where u.id = c.school_id and u.tenant_id = c.tenant_id) as school_name "
             + "from academic_classes c where c.tenant_id = :tenantId";
-    private static final int STREAK_LOOKBACK_DAYS = 60;
 
     /** Every member, the class's hidden test student (preview) included: for cache eviction only. */
     private static final String ALL_MEMBERS = """
@@ -90,14 +89,6 @@ public class ClassLeaderboardService {
             where tenant_id = :tenantId and student_id in (:studentIds) and at >= :since and kind <> 'SEASON_RESET'
             """;
 
-    static final String ACTIVE_DAYS = """
-            select distinct a.student_id, cast(a.submitted_at at time zone 'Asia/Ho_Chi_Minh' as date) as day
-            from lms_attempts a
-            where a.tenant_id = :tenantId and a.student_id in (:studentIds)
-              and a.submitted_at >= :since and lower(a.status) in (:states)
-              and coalesce(a.submitted_count, 0) > 0
-            """;
-
     /** The student's own class row and, in the same statement, whether they belong to it (1 = hides themselves, 0 = visible, null = not a member). */
     private static final String STUDENT_TARGET = """
             select c.id, c.name, c.leaderboard_enabled, c.grade,
@@ -121,13 +112,16 @@ public class ClassLeaderboardService {
     private final LmsReadCacheInvalidator caches;
     private final StudentTierService tiers;
     private final StudentRankReader ranks;
+    private final StudentPetService pets;
     private final NamedParameterJdbcTemplate jdbc;
     // Per instance on purpose: a board holds no per-viewer data (isViewer and "me" are applied after the read), so classmates share it.
     private final Cache<String, Board> boards = Caffeine.newBuilder().expireAfterWrite(Duration.ofSeconds(45))
             .maximumWeight(MAX_BOARD_WEIGHT).<String, Board>weigher((key, board) -> board.ranked().size() + 1).build();
 
     public ClassLeaderboardService(ClassroomRepository classrooms, LmsStudentIdentityLookup identities,
-                                   LmsReadCacheInvalidator caches, JdbcTemplate jdbc, StudentTierService tiers, StudentRankReader ranks) {
+                                   LmsReadCacheInvalidator caches, JdbcTemplate jdbc, StudentTierService tiers, StudentRankReader ranks,
+                                   StudentPetService pets) {
+        this.pets = pets;
         this.tiers = tiers;
         this.ranks = ranks;
         this.classrooms = classrooms;
@@ -314,13 +308,8 @@ public class ClassLeaderboardService {
             List<String> ids = members.stream().map(Member::studentId).toList();
             LocalDate today = LocalDate.now(LeaderboardXp.ZONE);
             ZonedDateTime todayStart = today.atStartOfDay(LeaderboardXp.ZONE);
-            LocalDate daysSince = course ? current.start().toLocalDate().minusDays(7) : today.minusDays(STREAK_LOOKBACK_DAYS);
-            Map<String, Set<LocalDate>> days = new HashMap<>();
-            jdbc.query(ACTIVE_DAYS, Map.of("tenantId", tenantId, "studentIds", ids, "states", LmsStatePolicy.completedAttemptStates(),
-                    "since", daysSince.atStartOfDay(LeaderboardXp.ZONE).toOffsetDateTime()), rs -> {
-                days.computeIfAbsent(rs.getString("student_id"), key -> new HashSet<>()).add(rs.getObject("day", LocalDate.class));
-            });
-            days.forEach((studentId, set) -> streaks.put(studentId, LeaderboardXp.streak(set, today)));
+            // The PET's streak, the one the student's sidebar shows (#279).
+            streaks.putAll(pets.streaks(tenantId, ids));
             ZonedDateTime since = course ? current.start() : previous.start();
             Map<String, Object> params = Map.of("tenantId", tenantId, "studentIds", ids, "states", LmsStatePolicy.completedAttemptStates(),
                     "since", since.toOffsetDateTime());
