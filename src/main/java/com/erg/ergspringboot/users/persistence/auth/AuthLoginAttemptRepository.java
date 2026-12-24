@@ -94,9 +94,13 @@ public interface AuthLoginAttemptRepository extends JpaRepository<AuthLoginAttem
             @Param("createdAt") OffsetDateTime createdAt
     );
 
-    Page<AuthLoginAttempt> findByTenantIdOrderByCreatedAtDescIdDesc(String tenantId, Pageable pageable);
+    // The feed shows sign-ins; a RESET row only ends a lockout, and the reset or unlock has its own activity row.
+    @Query("select a from AuthLoginAttempt a where a.tenantId = :tenantId"
+            + " and a.result is distinct from '" + RESULT_RESET + "' order by a.createdAt desc, a.id desc")
+    Page<AuthLoginAttempt> findSecurityFeedByTenant(@Param("tenantId") String tenantId, Pageable pageable);
 
-    Page<AuthLoginAttempt> findByTenantIdAndUserIdOrderByCreatedAtDescIdDesc(
-            String tenantId, String userId, Pageable pageable);
+    @Query("select a from AuthLoginAttempt a where a.tenantId = :tenantId and a.userId = :userId"
+            + " and a.result is distinct from '" + RESULT_RESET + "' order by a.createdAt desc, a.id desc")
+    Page<AuthLoginAttempt> findSecurityFeedByTenantAndUser(
+            @Param("tenantId") String tenantId, @Param("userId") String userId, Pageable pageable);
 }
-

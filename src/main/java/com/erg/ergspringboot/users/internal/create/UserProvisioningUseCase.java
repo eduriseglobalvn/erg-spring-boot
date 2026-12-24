@@ -8,11 +8,13 @@ import com.erg.ergspringboot.common.response.users.UserResponses.UserCreatedResp
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ConflictException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
+import com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.authorization.Role;
 import com.erg.ergspringboot.users.persistence.organization.UserAccessScope;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserActivity;
+import com.erg.ergspringboot.platform.security.ErgAuthProperties;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.ProtectedRolePolicy;
 import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
@@ -32,8 +34,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,13 +50,15 @@ public class UserProvisioningUseCase {
     private final UserActivityRepository activities; private final CredentialHasher passwords;
     private final AccountMailSender mail; private final ProtectedRolePolicy rolePolicy = new ProtectedRolePolicy();
     private final UserRoleAssignmentRepository assignments;
-    private final com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository loginAttempts;
+    private final AuthLoginAttemptRepository loginAttempts;
+    private final ErgAuthProperties authProperties;
 
     public UserProvisioningUseCase(UserRepository users, AuthSessionRepository sessions, RoleRepository roles,
             UserAccessScopeRepository scopes, UserActivityRepository activities,
             CredentialHasher passwords, AccountMailSender mail, UserRoleAssignmentRepository assignments,
-            com.erg.ergspringboot.users.persistence.auth.AuthLoginAttemptRepository loginAttempts) {
-        this.loginAttempts = loginAttempts;
+            AuthLoginAttemptRepository loginAttempts,
+            ErgAuthProperties authProperties) {
+        this.loginAttempts = loginAttempts; this.authProperties = authProperties;
         this.users = users; this.sessions = sessions; this.roles = roles; this.scopes = scopes;
         this.activities = activities; this.passwords = passwords; this.mail = mail; this.assignments = assignments;
     }
@@ -123,6 +129,27 @@ public class UserProvisioningUseCase {
                 Map.of("mustChangePassword", Boolean.TRUE.equals(user.getMustChangePassword()), "credentialDelivery", delivery, "revokedSessions", active.size()));
         return new CredentialDeliveryResponse("EMAIL_INVITE".equals(delivery) ? "QUEUED_FOR_DELIVERY" : "READY",
                 "ONE_TIME_PASSWORD".equals(delivery) ? credential : null);
+    }
+
+    /** End of the temporary lockout after repeated wrong passwords; empty when the login is not locked. */
+    @Transactional(readOnly = true)
+    public Optional<OffsetDateTime> loginLockedUntil(String userId) {
+        return AuthLoginAttemptRepository.lockedUntil(
+                loginAttempts.findSignalsByUserId(userId, PageRequest.of(0, AuthLoginAttemptRepository.LOCKOUT_SCAN_LIMIT)),
+                authProperties.getMaxFailedLogin(), authProperties.getFailedLoginWindow(), authProperties.getBlockDuration(),
+                OffsetDateTime.now(ZoneOffset.UTC));
+    }
+
+    /** Lifts the temporary lockout; password, status and sessions stay as they are. Does nothing when not locked. */
+    @Transactional
+    public void unlockLogin(String userId, String tenantId, UserAuditContext audit) {
+        User user = users.findByIdAndTenantId(userId, tenant(tenantId))
+                .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+        loginLockedUntil(userId).ifPresent(until -> {
+            loginAttempts.recordCredentialReset(user.getTenantId(), userId, OffsetDateTime.now(ZoneOffset.UTC));
+            record(user, audit, "EMPLOYEE_LOGIN_UNLOCKED", "Employee login lockout lifted",
+                    Map.of("lockedUntil", until.toString()), Map.of("locked", false));
+        });
     }
 
     private void record(User target, UserAuditContext audit, String action, String description,

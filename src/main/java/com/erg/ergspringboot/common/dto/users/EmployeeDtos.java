@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.List;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -85,9 +86,11 @@ public final class EmployeeDtos {
     ) {
     }
 
+    /** {@code loginLockedUntil}: end of the lockout after repeated wrong passwords; null when not locked. */
     public record EmployeeDetailResponse(
             UserDetailResponse account,
-            EmployeeProfileResponse profile
+            EmployeeProfileResponse profile,
+            OffsetDateTime loginLockedUntil
     ) {
     }
 
