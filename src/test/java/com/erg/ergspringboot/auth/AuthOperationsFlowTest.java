@@ -545,14 +545,24 @@ class AuthOperationsFlowTest {
         when(loginAttemptRepository.findSignalsByUserId(eq("user-1"), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(failures.stream().map(a -> new com.erg.ergspringboot.users.persistence.auth.LoginAttemptSignal(a.getResult(), a.getReason(), a.getCreatedAt())).toList());
 
-        assertThrows(AuthFailure.InvalidCredentials.class, () -> authService.login(
-                new LoginRequest("active@example.com", "secret123", "web-1", "Chrome", null, "lms", false),
-                new AuthClientContext("127.0.0.1", "JUnit", "web-1", "Chrome", null)));
+        loginFlow.setAuthLoginRateLimiter(new AuthLoginRateLimiter(null, true, 2, 100, 100));
+        AuthClientContext context = new AuthClientContext("127.0.0.1", "JUnit", "web-1", "Chrome", null);
+
+        // #214: the lock is told apart from a wrong password, the same way whether the password is right or wrong.
+        for (String password : List.of("secret123", "wrong-password")) {
+            AuthFailure.AccountTemporarilyLocked locked = assertThrows(AuthFailure.AccountTemporarilyLocked.class,
+                    () -> authService.login(
+                            new LoginRequest("active@example.com", password, "web-1", "Chrome", null, "lms", false), context));
+            org.assertj.core.api.Assertions.assertThat(locked.retryAfterSeconds().orElseThrow()).isBetween(290L, 300L);
+        }
 
         verify(sessionRepository, never()).save(any(AuthSession.class));
         ArgumentCaptor<AuthLoginAttempt> recorded = ArgumentCaptor.forClass(AuthLoginAttempt.class);
-        verify(loginAttemptRepository).save(recorded.capture());
+        verify(loginAttemptRepository, times(2)).save(recorded.capture());
         assertEquals("account_temporarily_locked", recorded.getValue().getReason());
+        // Refused attempts still use up the source address's allowance (2 here), or a lock would lift that limit.
+        assertThrows(AuthFailure.TooManyAttempts.class, () -> authService.login(
+                new LoginRequest("active@example.com", "wrong-password", "web-1", "Chrome", null, "lms", false), context));
     }
 
     @Test

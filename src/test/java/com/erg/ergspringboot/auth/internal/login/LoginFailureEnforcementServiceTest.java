@@ -94,12 +94,12 @@ class LoginFailureEnforcementServiceTest {
         LoginFailureEnforcementService service = new LoginFailureEnforcementService(userRepository, sessionRepository, attemptRepository);
 
         when(attemptRepository.findSignalsByUserId(eq("user-1"), any())).thenReturn(signals(failures));
-        assertThat(service.isTemporarilyLocked(user())).isTrue();
+        assertThat(service.temporarilyLockedUntil(user())).contains(now.minusMinutes(2).plusMinutes(5));
 
         List<AuthLoginAttempt> afterReset = new java.util.ArrayList<>(failures);
         afterReset.add(0, attempt(AuthLoginAttemptRepository.RESULT_RESET, now.minusMinutes(1)));
         when(attemptRepository.findSignalsByUserId(eq("user-1"), any())).thenReturn(signals(afterReset));
-        assertThat(service.isTemporarilyLocked(user())).isFalse();
+        assertThat(service.temporarilyLockedUntil(user())).isEmpty();
     }
 
     private static java.util.List<LoginAttemptSignal> signals(List<AuthLoginAttempt> attempts) {

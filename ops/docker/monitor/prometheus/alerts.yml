@@ -152,7 +152,7 @@ groups:
           description: '{{ $value | printf "%.0f" }} thông báo mới bị bỏ trong 1 giờ qua. Người nhận vẫn đọc được trong mục Thông báo trên web, chỉ không nhận được tin đẩy. {{ $c := $labels.errorCode }}{{ if eq $c "WEB_PUSH_NOT_CONFIGURED" }}Máy chủ thiếu khoá VAPID nên không gửi được thông báo đẩy. Kiểm NOTIFICATIONS__WEB_PUSH__PUBLIC_KEY / PRIVATE_KEY.{{ else if match "WEB_PUSH_HTTP_40[013]" $c }}Dịch vụ đẩy của trình duyệt từ chối (sai khoá VAPID hoặc đăng ký cũ). Nhiều cái cùng lúc: kiểm khoá VAPID có vừa đổi không.{{ else if match "WEB_PUSH_(TIMEOUT|TRANSPORT_ERROR|INTERRUPTED|HTTP_429|HTTP_5..)" $c }}Dịch vụ đẩy của trình duyệt không phản hồi dù đã thử lại hết số lần. Kiểm mạng ra ngoài của server.{{ else if match "WEB_PUSH_(ENDPOINT_NOT_ALLOWED|SUBSCRIPTION_INVALID|REDIRECT_REFUSED)" $c }}Đăng ký thông báo của thiết bị đó không hợp lệ. Người dùng tắt rồi bật lại thông báo là hết.{{ else }}Xem mã lỗi trong bảng notification_outbox (last_error_code).{{ end }}'
 
       - alert: LoginFailureSpike
-        expr: sum(rate(http_server_requests_seconds_count{uri="/api/v1/auth/login",status=~"401|403"}[5m])) * 60 > 30
+        expr: sum(rate(http_server_requests_seconds_count{uri="/api/v1/auth/login",status=~"401|403|423"}[5m])) * 60 > 30
         for: 5m
         labels:
           severity: warning

@@ -207,9 +207,9 @@ public class AuthLoginUseCase {
         CredentialVerifier.VerifiedLogin verified;
         try {
             verified = credentialVerifier.verify(found, identifier, password, context, portal);
-        } catch (AuthFailure.InvalidCredentials wrongPassword) {
+        } catch (AuthFailure.InvalidCredentials | AuthFailure.AccountTemporarilyLocked refused) {
             rateLimiter.recordFailedLogin(context);
-            throw wrongPassword;
+            throw refused;
         }
         User user = verified.user();
 
