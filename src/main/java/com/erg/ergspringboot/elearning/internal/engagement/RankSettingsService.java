@@ -7,6 +7,7 @@ import com.erg.ergspringboot.exception.BadRequestException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -16,12 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * BUG-100: the admin's rank resets (a new season with 5 placement games starts on the date) and events (an XP multiplier over a time
- * range, or 1 for a notice only). The ledger is final: a change only counts for hand-ins after it.
+ * range, or 1 for a notice only; an EGG_* event changes the PET eggs instead). The ledger is final: a change only counts for hand-ins after it.
  */
 @Service
 public class RankSettingsService {
 
     static final double MAX_MULTIPLIER = 3;
+    private static final Set<String> KINDS = Set.of(RankSeasons.XP, RankSeasons.EGG_LEGEND, RankSeasons.EGG_SPEED, RankSeasons.EGG_SPECIES);
 
     private final NamedParameterJdbcTemplate jdbc;
     private final StudentRankReader reader;
@@ -78,10 +80,13 @@ public class RankSettingsService {
                 params(tenantId).addValue("d", futureDay(startsOn))) > 0;
     }
 
-    /** {@code id} null: a new event. */
+    /**
+     * {@code id} null: a new event. {@code kind} null: XP, or on an edit the stored kind and species, so a client that does not know
+     * kinds cannot turn an egg event into an XP one.
+     */
     @Transactional
     public RankEventResponse saveEvent(String tenantId, String userId, String id, String title, String note, String startsAt, String endsAt,
-                                       Double multiplier) {
+                                       Double multiplier, String kind, String species) {
         String name = trim(title, 160);
         if (name == null) throw new BadRequestException("title is required.");
         OffsetDateTime from = time(startsAt, "startsAt");
@@ -90,14 +95,27 @@ public class RankSettingsService {
         double m = multiplier == null ? 1 : Math.round(multiplier * 100) / 100.0;
         if (m < 1 || m > MAX_MULTIPLIER) throw new BadRequestException("multiplier must be between 1 and 3.");
         String key = id == null || id.isBlank() ? UUID.randomUUID().toString() : id.trim();
+        String pet = species == null || species.isBlank() ? null : species.trim();
+        if (kind == null) {
+            RankEventResponse stored = jdbc.query("select * from student_rank_event where tenant_id = :t and id = :id",
+                    params(tenantId).addValue("id", key), StudentRankReader::event).stream().findFirst().orElse(null);
+            kind = stored == null ? RankSeasons.XP : stored.kind();
+            if (pet == null && stored != null) pet = stored.species();
+        }
+        if (!KINDS.contains(kind)) throw new BadRequestException("kind must be XP, EGG_LEGEND, EGG_SPEED or EGG_SPECIES.");
+        if (!RankSeasons.EGG_SPECIES.equals(kind)) {
+            if (pet != null) throw new BadRequestException("species only goes with kind EGG_SPECIES.");
+        } else if (pet == null || !PetEngine.SPECIES.contains(pet)) {
+            throw new BadRequestException("species must be a known PET species.");
+        }
         jdbc.update("""
-                insert into student_rank_event (tenant_id, id, title, note, starts_at, ends_at, multiplier, created_by, created_at)
-                values (:t, :id, :title, :note, :from, :to, :m, :by, now())
+                insert into student_rank_event (tenant_id, id, title, note, starts_at, ends_at, multiplier, kind, species, created_by, created_at)
+                values (:t, :id, :title, :note, :from, :to, :m, :kind, :species, :by, now())
                 on conflict (tenant_id, id) do update set title = excluded.title, note = excluded.note, starts_at = excluded.starts_at,
-                    ends_at = excluded.ends_at, multiplier = excluded.multiplier
+                    ends_at = excluded.ends_at, multiplier = excluded.multiplier, kind = excluded.kind, species = excluded.species
                 """, params(tenantId).addValue("id", key).addValue("title", name).addValue("note", trim(note, 2000))
-                .addValue("from", from).addValue("to", to).addValue("m", m).addValue("by", userId));
-        return new RankEventResponse(key, name, trim(note, 2000), from.toString(), to.toString(), m);
+                .addValue("from", from).addValue("to", to).addValue("m", m).addValue("kind", kind).addValue("species", pet).addValue("by", userId));
+        return new RankEventResponse(key, name, trim(note, 2000), from.toString(), to.toString(), m, kind, pet);
     }
 
     @Transactional

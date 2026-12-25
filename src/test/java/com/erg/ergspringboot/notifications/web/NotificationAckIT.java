@@ -110,7 +110,26 @@ class NotificationAckIT {
                 .andExpect(jsonPath("$.data.priorityLevel").value("IMPORTANT"))
                 .andExpect(jsonPath("$.data.requireReadAck").value(false))
                 .andExpect(jsonPath("$.data.campaignId").doesNotExist())
-                .andExpect(jsonPath("$.data.senderName").doesNotExist());
+                .andExpect(jsonPath("$.data.senderName").doesNotExist())
+                .andExpect(jsonPath("$.data.expiresAt").doesNotExist())
+                .andExpect(jsonPath("$.data.showBanner").value(true));
+    }
+
+    @Test
+    void campaignBodyIsReturnedWholeWhileThePreviewStaysCut() throws Exception {
+        String whole = "a".repeat(2000);
+        entityManager.createQuery("update NotificationCampaignEntity c set c.body = :body where c.tenantId = :t")
+                .setParameter("body", whole).setParameter("t", TENANT).executeUpdate();
+
+        mockMvc.perform(student(get(BASE + "/" + ackMessage).param("portal", "elearning")))
+                .andExpect(jsonPath("$.data.body").value(whole))
+                .andExpect(jsonPath("$.data.bodyPreview").value("Tối thứ 6"));
+        String list = mockMvc.perform(student(get(BASE).param("portal", "elearning")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(list, "$.data.items[*].body")).containsExactly(whole, whole);
+        // Not a campaign: body repeats the stored text, so a client reads one field for every notice.
+        mockMvc.perform(as(get(BASE + "/" + legacyMessage), "stu-ack", TENANT, "lms").param("portal", "lms"))
+                .andExpect(jsonPath("$.data.body").value("Tối thứ 6"));
     }
 
     @Test

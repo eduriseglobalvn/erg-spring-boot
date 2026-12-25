@@ -211,8 +211,12 @@ public final class StudentEngagementResponses {
     public record RankResetResponse(String startsOn, String name, String announcement) {
     }
 
-    /** An admin's rank event: XP gains between startsAt and endsAt are multiplied (1 = announcement only). */
-    public record RankEventResponse(String id, String title, String note, String startsAt, String endsAt, double multiplier) {
+    /**
+     * An admin's event between startsAt and endsAt (multiplier 1 = announcement only). kind: XP multiplies XP gains, EGG_LEGEND the
+     * S chance of a random egg, EGG_SPEED the warmth of a correct answer, EGG_SPECIES the weight of {@code species} at the hatch.
+     */
+    public record RankEventResponse(String id, String title, String note, String startsAt, String endsAt, double multiplier, String kind,
+                                    String species) {
     }
 
     /** rankPaused, petPaused: the admin's switch is on now (exam weeks); nothing is earned or lost while on. */

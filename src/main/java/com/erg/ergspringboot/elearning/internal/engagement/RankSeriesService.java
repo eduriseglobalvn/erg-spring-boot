@@ -240,7 +240,7 @@ public class RankSeriesService {
                 where tenant_id = :t and student_id = :s and season_key = :k order by at, id
                 """, key, (rs, n) -> new Row(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6),
                 (Integer) rs.getObject(7), rs.getInt(8), rs.getObject(9, OffsetDateTime.class).toInstant(), rs.getString(10)));
-        return replay(stored.state(), rows, ranks.events(tenantId, studentId, season), seasons.boosts(tenantId));
+        return replay(stored.state(), rows, ranks.events(tenantId, studentId, season), seasons.boosts(tenantId, RankSeasons.XP));
     }
 
     /** Pure part of {@link #plan}: {@code rows} the student's ledger of the season in order, {@code all} its facts, {@code stored} its state. */

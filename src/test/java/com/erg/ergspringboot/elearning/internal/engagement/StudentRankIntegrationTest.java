@@ -79,6 +79,9 @@ class StudentRankIntegrationTest {
     private StudentWalletService wallets;
 
     @Autowired
+    private RankSettingsService settings;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -504,6 +507,74 @@ class StudentRankIntegrationTest {
         assertThat(pets.release(TENANT, "usr-s-b")).extracting(StudentPetResponse::restingPet, StudentPetResponse::collected)
                 .containsExactly(null, awake.collected());
         assertThatThrownBy(() -> pets.release(TENANT, "usr-s-b")).hasMessageContaining("no resting");
+    }
+
+    @Test
+    void theComebackHandInThatHatchesTheFirstEggFreesItsSlotForTheGift() {
+        pets.myPet(TENANT, "usr-s-b");
+        for (String id : List.of("gift-1", "gift-2")) {
+            jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (?, ?, 's-b', 'gio', 'C', 60)", id, TENANT);
+        }
+        jdbc.update("update student_pet set warmth = 29, streak_day = ? where tenant_id = ? and student_id = 's-b'",
+                NOW.toLocalDate().minusDays(10), TENANT);
+        assignment("w11", NOW.plusDays(2));
+        attempt("s-b", "w11", 8, NOW.minusMinutes(5));
+        entityManager.flush();
+
+        StudentPetResponse back = pets.myPet(TENANT, "usr-s-b");
+        assertThat(back.hatched()).isTrue();
+        assertThat(back.recent()).extracting("kind").contains("GIFT");
+        assertThat(back.eggs()).hasSize(3);
+    }
+
+    @Test
+    void eggEventsChangeTheEggsAndNeverTheRankXp() {
+        String from = NOW.minusHours(8).toString();
+        String to = NOW.plusHours(1).toString();
+        settings.saveEvent(TENANT, "admin", "speed", "Ấp nhanh", null, from, to, 2.0, "EGG_SPEED", null);
+        settings.saveEvent(TENANT, "admin", "legend-2", "Huyền thoại x2", null, from, to, 2.0, "EGG_LEGEND", null);
+        settings.saveEvent(TENANT, "admin", "legend-3", "Huyền thoại x3", null, from, to, 3.0, "EGG_LEGEND", null);
+        settings.saveEvent(TENANT, "admin", "legend-over", "Đã hết", null, from, NOW.minusHours(1).toString(), 3.0, "EGG_LEGEND", null);
+
+        // Bình's three 4/10 hand-ins, 7 hours ago: 12 correct answers, twice the warmth.
+        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(24);
+        ranks.recompute(TENANT, "s-b", NOW.toInstant());
+        String reasons = "select string_agg(reasons, ',') from student_rank_lp_change where tenant_id = ? and student_id = ?";
+        assertThat(jdbc.queryForObject(reasons, String.class, TENANT, "s-b")).contains("ACCURACY").doesNotContain("EVENT_BONUS");
+
+        wallets.myWallet(TENANT, "usr-s-b");
+        jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
+        PetEggResponse random = wallets.buyEgg(TENANT, "usr-s-b", "egg_random");
+        PetEggResponse common = wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
+        String legend = "select legend_event_id from student_pet_egg where id = ?";
+        assertThat(jdbc.queryForObject(legend, String.class, random.id())).isEqualTo("legend-3");
+        assertThat(jdbc.queryForObject(legend, String.class, common.id())).isNull();
+
+        // An event without a kind is an XP one, as before.
+        assertThat(settings.saveEvent(TENANT, "admin", "xp", "XP x2", null, from, to, 2.0, null, null).kind()).isEqualTo("XP");
+        ranks.recompute(TENANT, "s-h", NOW.toInstant());
+        assertThat(jdbc.queryForObject(reasons, String.class, TENANT, "s-h")).contains("EVENT_BONUS");
+    }
+
+    @Test
+    void anOpenedEggUsesTheSpeciesEventsRunningNowAndTheSpeciesIsValidated() {
+        String from = NOW.minusHours(1).toString();
+        String to = NOW.plusHours(1).toString();
+        assertThatThrownBy(() -> settings.saveEvent(TENANT, "admin", null, "x", null, from, to, 2.0, "EGG_SPECIES", null)).hasMessageContaining("species");
+        assertThatThrownBy(() -> settings.saveEvent(TENANT, "admin", null, "x", null, from, to, 2.0, "EGG_SPECIES", "robot")).hasMessageContaining("species");
+        assertThatThrownBy(() -> settings.saveEvent(TENANT, "admin", null, "x", null, from, to, 2.0, "EGG_SPEED", "cuuvi")).hasMessageContaining("species");
+        assertThatThrownBy(() -> settings.saveEvent(TENANT, "admin", null, "x", null, from, to, 2.0, "OTHER", null)).hasMessageContaining("kind");
+        settings.saveEvent(TENANT, "admin", "fox", "Cửu vĩ", null, from, to, 2.0, "EGG_SPECIES", "cuuvi");
+        settings.saveEvent(TENANT, "admin", "fox-3", "Cửu vĩ", null, from, to, 3.0, "EGG_SPECIES", "cuuvi");
+        // A client that does not know kinds edits the title: the kind and the species stay.
+        assertThat(settings.saveEvent(TENANT, "admin", "fox", "Tên mới", null, from, to, 2.0, null, null))
+                .extracting("title", "kind", "species").containsExactly("Tên mới", "EGG_SPECIES", "cuuvi");
+        assertThat(reader.events(TENANT, false)).extracting("id", "kind", "species")
+                .containsExactlyInAnyOrder(tuple("fox", "EGG_SPECIES", "cuuvi"), tuple("fox-3", "EGG_SPECIES", "cuuvi"));
+
+        pets.myPet(TENANT, "usr-s-b");
+        jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, warmth) values ('full', ?, 's-b', 'lua', 'S', 100, 100)", TENANT);
+        assertThat(pets.openEgg(TENANT, "usr-s-b", "full", null).restingPet().species()).isIn("cuuvi", "phuonghoang");
     }
 
     @Test

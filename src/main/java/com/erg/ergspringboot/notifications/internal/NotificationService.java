@@ -244,7 +244,10 @@ public class NotificationService {
                 Boolean.TRUE.equals(projection.campaignRequiresAck()),
                 projection.ackedAt(),
                 projection.campaignId(),
-                projection.campaignId() == null ? null : senderName
+                projection.campaignId() == null ? null : senderName,
+                projection.campaignBody() == null ? projection.bodyPreview() : projection.campaignBody(),
+                projection.expiresAt(),
+                !Boolean.FALSE.equals(projection.campaignShowBanner())
         );
     }
 

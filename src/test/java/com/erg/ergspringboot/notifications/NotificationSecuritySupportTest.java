@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** STU-04: learners read their own inbox; LMS assignment notices are stored under the "lms" portal. */
+/** STU-04: learners read their own inbox; LMS assignment notices up to 12/2026 are stored under the "lms" portal. */
 class NotificationSecuritySupportTest {
 
     private final NotificationSecuritySupport support = new NotificationSecuritySupport();

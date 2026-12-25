@@ -38,6 +38,8 @@ public class NotificationCommandService {
 
     public static final String CAMPAIGN_EVENT_TYPE = "CAMPAIGN";
     public static final String CAMPAIGN_PORTAL = "lms";
+    /** The inbox the student client reads; the inbox query hides every other portal's non-campaign rows. */
+    public static final String STUDENT_PORTAL = "elearning";
     /** Outbox payload marker: URGENT campaigns are pushed even to users who opted out of campaign pushes. */
     public static final String BYPASS_PREFERENCES_KEY = "bypassPreferences";
     private static final int BODY_PREVIEW_MAX = 500;
@@ -348,6 +350,7 @@ public class NotificationCommandService {
             message.setVisibility("private");
             message.setCreatedBy(actorOrNull(delivery.createdBy()));
             message.setPayloadData(data);
+            message.setExpiresAt(delivery.expiresAt());
             messages.put(userId, message);
         }
         // Persist (not merge): ids are assigned by @PrePersist, so recipients are linked after saving.

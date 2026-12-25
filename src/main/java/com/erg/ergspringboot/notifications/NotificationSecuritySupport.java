@@ -21,7 +21,7 @@ public class NotificationSecuritySupport {
 
     public String verifiedPortal(ErgPrincipal principal, String requestedPortal) {
         String portal = requestedPortal == null || requestedPortal.isBlank() ? "lms" : requestedPortal.trim().toLowerCase();
-        // A learner's session portal is "elearning", but its assignment notices are stored under "lms" (STU-04);
+        // A learner's session portal is "elearning", but its assignment notices up to 12/2026 are stored under "lms" (STU-04);
         // the same workspace rule as the API guard lets the student workspace into the lms family.
         if (principal.portals().contains("*") || principal.portals().contains(portal)
                 || new AuthorizationCapabilityPolicy().hasWorkspace(principal, portal)) {

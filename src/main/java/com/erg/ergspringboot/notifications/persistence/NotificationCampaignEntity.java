@@ -75,4 +75,10 @@ public class NotificationCampaignEntity extends BaseEntity {
 
     @Column(name = "sent_at")
     private OffsetDateTime sentAt;
+
+    @Column(name = "expires_at")
+    private OffsetDateTime expiresAt;
+
+    @Column(name = "show_banner", nullable = false)
+    private boolean showBanner = true;
 }

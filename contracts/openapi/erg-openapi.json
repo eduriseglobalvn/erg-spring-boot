@@ -9649,6 +9649,11 @@
             "minLength": 0,
             "type": "string"
           },
+          "expiresAt": {
+            "description": "When the notice stops being current; in the future and after the scheduled send time (default none)",
+            "format": "date-time",
+            "type": "string"
+          },
           "priority": {
             "description": "INFO | IMPORTANT | URGENT (default INFO)",
             "type": "string"
@@ -9658,6 +9663,10 @@
             "type": "boolean"
           },
           "requireReadAck": {
+            "type": "boolean"
+          },
+          "showBanner": {
+            "description": "Raise the message as an on-screen banner; false lists it in the inbox only (default true)",
             "type": "boolean"
           },
           "title": {
@@ -9716,6 +9725,10 @@
             "format": "int32",
             "type": "integer"
           },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -9752,6 +9765,9 @@
           "sentAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "showBanner": {
+            "type": "boolean"
           },
           "status": {
             "enum": [
@@ -14887,6 +14903,10 @@
           "actionUrl": {
             "type": "string"
           },
+          "body": {
+            "description": "full text of the notification: a campaign's whole body (bodyPreview stops at 500 characters), otherwise the same as bodyPreview",
+            "type": "string"
+          },
           "bodyPreview": {
             "type": "string"
           },
@@ -14907,6 +14927,11 @@
             "type": "object"
           },
           "eventType": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "when the notice stops being current; null when it never does. Expired rows stay in the inbox",
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -14938,6 +14963,10 @@
           "senderName": {
             "description": "display name of the campaign creator; null when unknown",
             "type": "string"
+          },
+          "showBanner": {
+            "description": "false: list it in the inbox only, without an on-screen banner; true for every non-campaign row",
+            "type": "boolean"
           },
           "sourceId": {
             "type": "string"

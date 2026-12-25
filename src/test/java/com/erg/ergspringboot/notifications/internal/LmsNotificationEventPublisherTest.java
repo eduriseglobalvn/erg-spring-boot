@@ -52,7 +52,7 @@ class LmsNotificationEventPublisherTest {
         assertThat(cmd.sourceType()).isEqualTo("assignment");
         assertThat(cmd.sourceId()).isEqualTo(ASSIGNMENT_ID);
         assertThat(cmd.priority()).isEqualTo("normal");
-        assertThat(cmd.portal()).isEqualTo("lms");
+        assertThat(cmd.portal()).as("the inbox the student client reads").isEqualTo("elearning");
         assertThat(cmd.createdBy()).isEqualTo(CREATED_BY);
         assertThat(cmd.idempotencyKey()).isEqualTo("evt-1");
         assertThat(cmd.userIds()).isEqualTo(studentUserIds);
@@ -79,6 +79,7 @@ class LmsNotificationEventPublisherTest {
         verify(notificationCommandService).enqueue(commandCaptor.capture());
         NotificationCommand cmd = commandCaptor.getValue();
         assertThat(cmd.eventType()).isEqualTo("ASSIGNMENT_DUE_SOON");
+        assertThat(cmd.portal()).isEqualTo("elearning");
         assertThat(cmd.createdBy()).as("no users row named system; FK to users").isNull();
         assertThat(cmd.priority()).isEqualTo("normal");
         assertThat(cmd.title()).contains("Sắp đến hạn");
@@ -90,6 +91,7 @@ class LmsNotificationEventPublisherTest {
         verify(notificationCommandService).enqueue(commandCaptor.capture());
         NotificationCommand cmd = commandCaptor.getValue();
         assertThat(cmd.eventType()).isEqualTo("ASSIGNMENT_OVERDUE");
+        assertThat(cmd.portal()).isEqualTo("elearning");
         assertThat(cmd.createdBy()).isNull();
         assertThat(cmd.priority()).isEqualTo("high");
         assertThat(cmd.title()).contains("Quá hạn");
@@ -136,6 +138,7 @@ class LmsNotificationEventPublisherTest {
         verify(notificationCommandService).enqueue(commandCaptor.capture());
         NotificationCommand cmd = commandCaptor.getValue();
         assertThat(cmd.eventType()).isEqualTo("ATTEMPT_SUBMITTED_LATE");
+        assertThat(cmd.portal()).as("teachers keep the lms inbox").isEqualTo("lms");
         assertThat(cmd.idempotencyKey()).isEqualTo("evt-1");
         assertThat(cmd.title()).contains("trễ hạn");
     }
