@@ -20,6 +20,12 @@ final class RankTopicXp {
     /** Self-practice XP a Vietnam day can give, the same for every tier (BUG-035; was half a division, 50 ... 300). */
     static final int PRACTICE_DAILY_CAP = 1000;
 
+    /**
+     * Rank v5 (owner, 25/12/2026): self-study pays the topic's XP once more at the first 100% of a week, so a part pays at most twice its
+     * XP a week (this undoes "never for self-study" of v4). A Monday, so no week mixes the two rules.
+     */
+    static final Instant V5_START = LocalDate.of(2026, 12, 28).atStartOfDay(LeaderboardXp.ZONE).toInstant();
+
     private RankTopicXp() {
     }
 
@@ -69,10 +75,22 @@ final class RankTopicXp {
         }
     }
 
-    /** Rank v4: the topic's XP times the accuracy, less what this part was paid this week. */
+    /** Rank v4: the topic's XP times the accuracy (from v5 on once more at 100%), less what this part was paid this week. */
     static int practiceOwed(Event event, Paid paid) {
-        return Math.max(0, (int) Math.round(topicOf(event) * event.accuracy())
+        return Math.max(0, (int) Math.round(topicOf(event) * event.accuracy()) + practiceFull(event)
                 - paid.paid().getOrDefault(paid.weekKey(event.assignmentId(), event.at()), 0));
+    }
+
+    private static int practiceFull(Event event) {
+        return event.accuracy() >= 1 && !event.at().isBefore(V5_START) ? topicOf(event) : 0;
+    }
+
+    /** The reasons of {@link #practiceOwed}. PRACTICE_REST: not a better run, only the rest of what a full day cut off. */
+    static void addPractice(Event event, Paid paid, List<Reason> reasons) {
+        int owed = practiceOwed(event, paid);
+        int full = event.better() ? Math.min(owed, practiceFull(event)) : 0;
+        reasons.add(new Reason(event.better() ? "PRACTICE" : "PRACTICE_REST", owed - full));
+        if (full > 0) reasons.add(new Reason("PRACTICE_FULL", full));
     }
 
     /**
