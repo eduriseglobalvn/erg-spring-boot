@@ -213,7 +213,7 @@ public final class StudentEngagementResponses {
 
     /**
      * An admin's event between startsAt and endsAt (multiplier 1 = announcement only). kind: XP multiplies XP gains, EGG_LEGEND the
-     * S chance of a random egg, EGG_SPEED the warmth of a correct answer, EGG_SPECIES the weight of {@code species} at the hatch.
+     * S chance of a random egg, EGG_SPEED the warmth of a correct answer, EGG_SPECIES the weight of {@code species} in an egg added.
      */
     public record RankEventResponse(String id, String title, String note, String startsAt, String endsAt, double multiplier, String kind,
                                     String species) {

@@ -519,6 +519,33 @@ class RankEngineTest {
     }
 
     @Test
+    void v5SelfStudyPaysTheTopicOnceMoreAtTheFirstFullMarksOfAWeek() {
+        Instant monday = RankTopicXp.V5_START;
+        Map<String, String> work = Map.of("p0", "q|1", "p1", "q|1", "p2", "q|1", "p3", "q|1", "p4", "q|1", "p5", "q|1");
+        Result result = v4(State.of("bk", 4, 0), paid(work),
+                Event.practice("p0", monday.minusSeconds(1), 10, 10, null, 1, true).withTopic(100, 0), // the last second of v4
+                Event.practice("p1", monday, 6, 10, null, 2, true).withTopic(100, 0),
+                Event.practice("p2", monday.plusSeconds(60), 10, 10, null, 3, true).withTopic(100, 0.6),
+                Event.practice("p3", monday.plusSeconds(120), 10, 10, null, 4, false).withTopic(100, 1),
+                Event.practice("p4", monday.plusSeconds(180), 7, 10, null, 5, false).withTopic(100, 1),
+                Event.practice("p5", monday.plusSeconds(7 * 86_400), 10, 10, null, 6, true).withTopic(100, 0));
+        assertThat(result.changes()).extracting(Change::delta).containsExactly(100, 60, 140, 0, 0, 200);
+        assertThat(result.changes().get(2).reasons()).containsExactly(new Reason("PRACTICE", 40), new Reason("PRACTICE_FULL", 100));
+    }
+
+    @Test
+    void v5WhatTheDayLimitCutsOffTheFullMarksIsOwedTheNextDay() {
+        Instant monday = RankTopicXp.V5_START;
+        Map<String, String> work = Map.of("p1", "q|1", "p2", "q|1", "p3", "q|1");
+        Result result = v4(State.of("bk", 4, 0), paid(work),
+                Event.practice("p1", monday, 10, 10, null, 1, true).withTopic(600, 0),
+                Event.practice("p2", monday.plusSeconds(86_400), 10, 10, null, 2, false).withTopic(600, 1),
+                Event.practice("p3", monday.plusSeconds(86_460), 10, 10, null, 3, false).withTopic(600, 1));
+        assertThat(result.changes()).extracting(Change::delta).containsExactly(1000, 200, 0);
+        assertThat(result.changes().get(1).reasons()).containsExactly(new Reason("PRACTICE_REST", 200));
+    }
+
+    @Test
     void v4AMemorisedSelfStudyIsNoSeriesGameButABetterOneLaterThatDayIs() {
         State series = new State("bk", 1, 1500, true, 1, 0, 0);
         Event known = Event.practice("p1", V4, 10, 10, null, 5, false).withTopic(100, 1);

@@ -298,7 +298,7 @@ public class StudentPetService {
         if (firstPick && (species == null || !PetEngine.STARTER.contains(species))) {
             throw new BadRequestException("The first PET is one of the starter species.");
         }
-        String chosen = firstPick ? species : eggs.hatch(tenantId, egg);
+        String chosen = firstPick ? species : PetEggs.hatch(egg);
         jdbc.update("""
                 update student_pet set species = :species, name = coalesce(cast(:name as varchar), name),
                     hunger_day = greatest(hunger_day, cast(:day as date)), updated_at = now()
@@ -363,7 +363,8 @@ public class StudentPetService {
         PetEggResponse egg = jdbc.query("select * " + EGG + " and id = :id for update", key, rs -> rs.next() ? egg(rs) : null);
         if (egg == null) throw new ResourceNotFoundException("The egg was not found.");
         if (egg.warmth() < egg.need()) throw new ConflictException("The egg is not ready to hatch.");
-        String hatched = eggs.hatch(tenantId, new Egg(egg.element(), egg.rarity()));
+        String hatched = PetEggs.hatch(new Egg(egg.element(), egg.rarity(),
+                jdbc.queryForObject("select species " + EGG + " and id = :id", key, String.class)));
         int added = jdbc.update("insert into student_pet_rest (tenant_id, student_id, species, name) values (:t, :s, :species, :name) on conflict do nothing",
                 new MapSqlParameterSource(key.getValues()).addValue("species", hatched).addValue("name", trimmed));
         if (added == 0) throw new ConflictException("Both PET places are taken.");
