@@ -356,7 +356,7 @@ type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean!,
 type RankReset { startsOn: String!, name: String, announcement: String }
 """startsAt, endsAt: ISO date-times; positive XP x multiplier in [startsAt, endsAt); 1 is a notice only"""
 type RankEvent { id: ID!, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float!, "What the multiplier acts on" kind: RankEventKind!, "The PET species of an EGG_SPECIES event, else null" species: String }
-"XP: rank XP gains. EGG_LEGEND: the S chance of a random egg (2% x multiplier, taken from C). EGG_SPEED: the warmth of each correct answer. EGG_SPECIES: the weight of species when an egg that can hold it hatches. An EGG_* event never changes XP"
+"XP: rank XP gains. EGG_LEGEND: the S chance of a random egg (2% x multiplier, taken from C). EGG_SPEED: the warmth of each correct answer. EGG_SPECIES: the weight of species among its rarity when an egg is bought or given. An EGG_* event never changes XP"
 enum RankEventKind { XP EGG_LEGEND EGG_SPEED EGG_SPECIES }
 "A student's promotion series after a teacher's CANCEL or WIN; promoted: the win was the second and moved the tier up"
 type RankSeriesState { studentId: String!, action: String!, tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, promoted: Boolean! }
