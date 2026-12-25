@@ -87,7 +87,7 @@ public class LmsNotificationEventPublisher {
                 bodyPreview,
                 null,                           // actionUrl
                 "normal",
-                "lms",
+                NotificationCommandService.STUDENT_PORTAL,
                 studentUserIds,
                 null,                           // topicName
                 Map.of("assignmentId", assignmentId, "classId", classId)
@@ -138,7 +138,7 @@ public class LmsNotificationEventPublisher {
                     bodyPreview,
                     null,                           // actionUrl
                     "normal",
-                    "lms",
+                    NotificationCommandService.STUDENT_PORTAL,
                     studentUserIds,
                     null,                           // topicName
                     Map.of("assignmentId", assignmentId, "dueAt", safeLabel(dueAt))
@@ -193,7 +193,7 @@ public class LmsNotificationEventPublisher {
                     bodyPreview,
                     null,                           // actionUrl
                     "high",
-                    "lms",
+                    NotificationCommandService.STUDENT_PORTAL,
                     studentUserIds,
                     null,                           // topicName
                     Map.of("assignmentId", assignmentId, "dueAt", safeLabel(dueAt))

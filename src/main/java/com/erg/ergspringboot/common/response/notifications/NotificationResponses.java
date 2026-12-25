@@ -35,7 +35,10 @@ public final class NotificationResponses {
             OffsetDateTime ackedAt,
             String campaignId,
             @Schema(description = "display name of the campaign creator; null when unknown")
-            String senderName
+            String senderName,
+            @Schema(description = "full text of the notification: a campaign's whole body (bodyPreview stops at 500 characters), "
+                    + "otherwise the same as bodyPreview")
+            String body
     ) {
     }
 

@@ -507,6 +507,24 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theComebackHandInThatHatchesTheFirstEggFreesItsSlotForTheGift() {
+        pets.myPet(TENANT, "usr-s-b");
+        for (String id : List.of("gift-1", "gift-2")) {
+            jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (?, ?, 's-b', 'gio', 'C', 60)", id, TENANT);
+        }
+        jdbc.update("update student_pet set warmth = 29, streak_day = ? where tenant_id = ? and student_id = 's-b'",
+                NOW.toLocalDate().minusDays(10), TENANT);
+        assignment("w11", NOW.plusDays(2));
+        attempt("s-b", "w11", 8, NOW.minusMinutes(5));
+        entityManager.flush();
+
+        StudentPetResponse back = pets.myPet(TENANT, "usr-s-b");
+        assertThat(back.hatched()).isTrue();
+        assertThat(back.recent()).extracting("kind").contains("GIFT");
+        assertThat(back.eggs()).hasSize(3);
+    }
+
+    @Test
     void aFullShelfTakesNoEggAndSelfStudyWarmsTheFirstOne() {
         practiceQuiz();
         practice("s-b", 1, 9, NOW.minusHours(6));

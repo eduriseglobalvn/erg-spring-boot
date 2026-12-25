@@ -14887,6 +14887,10 @@
           "actionUrl": {
             "type": "string"
           },
+          "body": {
+            "description": "full text of the notification: a campaign's whole body (bodyPreview stops at 500 characters), otherwise the same as bodyPreview",
+            "type": "string"
+          },
           "bodyPreview": {
             "type": "string"
           },
