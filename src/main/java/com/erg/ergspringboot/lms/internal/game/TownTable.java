@@ -5,6 +5,7 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.TownBoard.Kind;
 import com.erg.ergspringboot.lms.internal.game.TownBoard.Tile;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,12 +61,21 @@ final class TownTable {
         public long latest;
     }
 
+    /** A choice of the player whose turn it is, on the square they stand on, after the answers. */
+    public static class Deal {
+        /** BUILD (buy a free square or build higher on one's own) or TAKEOVER (a rival's square). */
+        public String kind;
+        public int tile;
+        /** BUILD: how high the square is built now, 0 when it is still free. */
+        public int level;
+    }
+
     public static class Table {
         public int no;
         public List<String> order = new ArrayList<>();
         public int turn;
         public int turnNo = 1;
-        /** ROLL, ROLLED, FLY, QUESTION, RESULT or AUCTION. */
+        /** ROLL, ROLLED, FLY, QUESTION, RESULT, DEAL or AUCTION. */
         public String phase = "ROLL";
         public long deadline;
         public int[] dice = {0, 0};
@@ -76,6 +86,7 @@ final class TownTable {
         public Map<Integer, Plot> plots = new LinkedHashMap<>();
         public Ask ask;
         public Auction auction;
+        public Deal deal;
         /** A square nobody bought in this turn: it goes to auction after the result was shown. */
         public int unsold = -1;
         public List<Integer> queue = new ArrayList<>();
@@ -119,6 +130,49 @@ final class TownTable {
             worth += price + (owned.getValue().level - 1) * price / 2;
         }
         return worth;
+    }
+
+    private static final int MAX_EVENTS = 16;
+
+    static void event(Table t, String type, Map<String, Object> what) {
+        Map<String, Object> event = new LinkedHashMap<>(what);
+        event.put("type", type);
+        event.put("seq", ++t.eventSeq);
+        t.events.add(event);
+        if (t.events.size() > MAX_EVENTS) t.events.remove(0);
+    }
+
+    static void own(Table t, int tile, Seat seat) {
+        Plot plot = new Plot();
+        plot.owner = seat.id;
+        t.plots.put(tile, plot);
+    }
+
+    /**
+     * Moves money to another player, or to the bank when {@code to} is null. Who cannot pay sells: a level first,
+     * then the square, the cheapest first, for half of what it cost. Returns what was really paid.
+     */
+    static int pay(Table t, Seat from, Seat to, int amount) {
+        from.cash -= amount;
+        while (from.cash < 0) {
+            Integer cheapest = t.plots.entrySet().stream().filter(e -> e.getValue().owner.equals(from.id)).map(Map.Entry::getKey)
+                    .min(Comparator.comparingInt(tile -> TownBoard.tile(tile).price())).orElse(null);
+            if (cheapest == null) break;
+            Plot plot = t.plots.get(cheapest);
+            int price = TownBoard.tile(cheapest).price();
+            if (plot.level > 1) {
+                plot.level--;
+                from.cash += price / 4;
+            } else {
+                t.plots.remove(cheapest);
+                from.cash += price / 2;
+            }
+            event(t, "sold", Map.of("by", from.id, "tile", cheapest, "level", t.plots.containsKey(cheapest) ? plot.level : 0));
+        }
+        int paid = amount + Math.min(0, from.cash);
+        from.cash = Math.max(0, from.cash);
+        if (to != null) to.cash += paid;
+        return paid;
     }
 
     static boolean online(Room room, String id) {
@@ -178,6 +232,10 @@ final class TownTable {
             auction.put("bidder", t.auction.bidder);
             auction.put("deadline", t.auction.deadline);
             view.put("auction", auction);
+        }
+        if (t.deal != null && t.phase.equals("DEAL")) {
+            view.put("deal", Map.of("kind", t.deal.kind, "tile", t.deal.tile, "level", t.deal.level,
+                    "step", upgradeCost(t, t.deal.tile), "cost", TownDeals.takeover(t, t.deal.tile)));
         }
         if (!t.bell.isEmpty()) {
             long clock = now - room.clockZero;

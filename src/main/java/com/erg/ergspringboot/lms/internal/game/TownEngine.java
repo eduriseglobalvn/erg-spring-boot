@@ -1,6 +1,9 @@
 package com.erg.ergspringboot.lms.internal.game;
 
+import static com.erg.ergspringboot.lms.internal.game.TownTable.event;
 import static com.erg.ergspringboot.lms.internal.game.TownTable.online;
+import static com.erg.ergspringboot.lms.internal.game.TownTable.own;
+import static com.erg.ergspringboot.lms.internal.game.TownTable.pay;
 import static com.erg.ergspringboot.lms.internal.game.TownTable.rent;
 import static com.erg.ergspringboot.lms.internal.game.TownTable.upgradeCost;
 import static com.erg.ergspringboot.lms.internal.game.TownTable.worth;
@@ -31,7 +34,7 @@ import java.util.random.RandomGenerator;
 /**
  * Rules of the TOWN game (Phố Tri Thức): the players of a group sit at one table and take turns. A turn is a roll,
  * a walk, and one question the whole table answers; what the player whose turn it is answered decides the square
- * (buy, rent, fee, duel), and a right answer charges anybody's energy. The server decides everything; clients only
+ * (buy and build, rent, fee, duel), and a right answer charges anybody's energy. The server decides everything; clients only
  * show a table and send what their player chose.
  *
  * <p>No I/O. Times inside a table are on the game clock ({@code now - room.clockZero}), which stands still while
@@ -39,8 +42,8 @@ import java.util.random.RandomGenerator;
  */
 public final class TownEngine {
 
-    static final int START_CASH = 800;
-    static final int SALARY = 150;
+    static final int START_CASH = 1500;
+    static final int SALARY = 200;
     static final int BONUS = 50;
     static final int DUEL = 100;
     static final int OWNER_BONUS = 30;
@@ -66,7 +69,6 @@ public final class TownEngine {
     static final long BELL_LASTS_MS = 50_000;
     /** GOLD: salary and bonus doubled. MARKET: upgrades at half price. ORAL: a wrong answer costs a fine. */
     static final List<String> BELLS = List.of("GOLD", "MARKET", "ORAL");
-    private static final int MAX_EVENTS = 16;
 
     private final Grader grader;
     private final RandomGenerator random;
@@ -132,6 +134,10 @@ public final class TownEngine {
             case "FLY" -> ask(room, t, "BONUS", active(t).pos, clock, 0);
             case "QUESTION" -> resolve(room, t, clock);
             case "RESULT" -> afterResult(room, t, clock);
+            case "DEAL" -> {
+                TownDeals.close(t, active(t), TownDeals.DEFAULT);
+                afterDeal(room, t, clock);
+            }
             case "AUCTION" -> closeAuction(room, t, clock);
             default -> nextTurn(room, t, clock);
         }
@@ -231,22 +237,11 @@ public final class TownEngine {
         touch(room, t);
     }
 
-    /** Any time but in an auction, and not on the square a question is being asked about. */
-    public void upgrade(Room room, Player player, int tile) {
-        Table t = table(room, player);
-        Plot plot = t.plots.get(tile);
-        boolean mine = plot != null && plot.owner.equals(player.userId) && TownBoard.tile(tile).kind() == Kind.PLOT;
-        // The square the table is asked about waits for the answers; once they are in, its new owner may build on at once.
-        boolean asked = t.ask != null && t.ask.tile == tile && !t.phase.equals("RESULT");
-        if (room.status != Status.RUNNING || !mine || plot.level >= MAX_LEVEL || t.phase.equals("AUCTION") || asked) {
-            throw new GameException("BAD_UPGRADE", "This square cannot be upgraded now");
-        }
-        Seat seat = t.seats.get(player.userId);
-        int cost = upgradeCost(t, tile);
-        if (seat.cash < cost) throw new GameException("NO_MONEY", "Not enough money");
-        seat.cash -= cost;
-        plot.level++;
-        event(t, "upgraded", Map.of("by", seat.id, "tile", tile, "level", plot.level));
+    /** The player's choice on the square they stand on: what to build (0 for nothing), or 1 to take a rival's square over. */
+    public void deal(Room room, Player player, int level, long now) {
+        Table t = myTurn(room, player, "DEAL");
+        TownDeals.close(t, active(t), level);
+        afterDeal(room, t, now - room.clockZero);
         touch(room, t);
     }
 
@@ -366,11 +361,7 @@ public final class TownEngine {
         Tile at = TownBoard.tile(ask.tile);
         switch (ask.purpose) {
             case "BUY" -> {
-                if (right && seat.cash >= at.price()) {
-                    seat.cash -= at.price();
-                    own(t, ask.tile, seat);
-                    event(t, "bought", Map.of("by", seat.id, "tile", ask.tile, "price", at.price()));
-                } else {
+                if (!right || seat.cash < at.price()) {
                     t.unsold = ask.tile;
                     event(t, "nobuy", Map.of("by", seat.id, "tile", ask.tile));
                 }
@@ -381,22 +372,15 @@ public final class TownEngine {
                     seat.shield = false;
                     event(t, "shielded", Map.of("by", seat.id, "tile", ask.tile));
                 } else {
-                    int due = rent(t, ask.tile) / (right ? 2 : 1);
-                    int paid = pay(t, seat, owner, due);
-                    event(t, "rent", Map.of("by", seat.id, "to", owner.id, "tile", ask.tile, "amount", paid, "half", right));
+                    // A right answer takes a little off: more for a question that is harder to answer.
+                    String kind = room.questions.get(ask.question).kind;
+                    int off = !right ? 0 : "single_choice".equals(kind) || "true_false".equals(kind) ? 5 : 10;
+                    int paid = pay(t, seat, owner, rent(t, ask.tile) * (100 - off) / 100);
+                    event(t, "rent", Map.of("by", seat.id, "to", owner.id, "tile", ask.tile, "amount", paid, "off", off));
                 }
                 if (right(ask, owner.id)) {
                     owner.cash += OWNER_BONUS;
                     event(t, "ownerBonus", Map.of("by", owner.id, "amount", OWNER_BONUS));
-                }
-            }
-            case "UPGRADE" -> {
-                Plot plot = t.plots.get(ask.tile);
-                int cost = upgradeCost(t, ask.tile);
-                if (right && plot.level < MAX_LEVEL && seat.cash >= cost) {
-                    seat.cash -= cost;
-                    plot.level++;
-                    event(t, "upgraded", Map.of("by", seat.id, "tile", ask.tile, "level", plot.level));
                 }
             }
             case "FEE" -> {
@@ -427,14 +411,26 @@ public final class TownEngine {
             }
             if (!fined.isEmpty()) event(t, "oral", Map.of("ids", fined, "amount", ORAL_FINE));
         }
+        t.deal = TownDeals.offer(t, seat, ask, right);
         t.phase = "RESULT";
         t.deadline = clock + RESULT_MS;
     }
 
+    /** The result was shown: the player whose turn it is may now have a choice to make on the square. */
     private void afterResult(Room room, Table t, long clock) {
+        t.ask = null;
+        if (t.deal == null) {
+            afterDeal(room, t, clock);
+            return;
+        }
+        t.phase = "DEAL";
+        t.deadline = clock + (online(room, active(t).id) ? TownDeals.DEAL_MS : 0);
+    }
+
+    private void afterDeal(Room room, Table t, long clock) {
         int tile = t.unsold;
         t.unsold = -1;
-        t.ask = null;
+        t.deal = null;
         if (tile < 0 || t.seats.size() < 2) {
             nextTurn(room, t, clock);
             return;
@@ -452,7 +448,6 @@ public final class TownEngine {
     private void closeAuction(Room room, Table t, long clock) {
         Auction a = t.auction;
         Seat winner = a.bidder == null ? null : t.seats.get(a.bidder);
-        // The money may be gone since the bid: rent was not due meanwhile, but an upgrade could have been bought.
         if (winner != null && winner.cash >= a.bid) {
             winner.cash -= a.bid;
             own(t, a.tile, winner);
@@ -484,44 +479,9 @@ public final class TownEngine {
         t.deadline = clock + (online(room, seat.id) ? ROLL_MS : AWAY_MS);
     }
 
-    // ---- money ---------------------------------------------------------------------------------------------
-
-    private static void own(Table t, int tile, Seat seat) {
-        Plot plot = new Plot();
-        plot.owner = seat.id;
-        t.plots.put(tile, plot);
-    }
-
-    /**
-     * Moves money to another player, or to the bank when {@code to} is null. Who cannot pay sells: a level first,
-     * then the square, the cheapest first, for half of what it cost. Returns what was really paid.
-     */
-    private int pay(Table t, Seat from, Seat to, int amount) {
-        from.cash -= amount;
-        while (from.cash < 0) {
-            Integer cheapest = t.plots.entrySet().stream().filter(e -> e.getValue().owner.equals(from.id)).map(Map.Entry::getKey)
-                    .min(Comparator.comparingInt(tile -> TownBoard.tile(tile).price())).orElse(null);
-            if (cheapest == null) break;
-            Plot plot = t.plots.get(cheapest);
-            int price = TownBoard.tile(cheapest).price();
-            if (plot.level > 1) {
-                plot.level--;
-                from.cash += price / 4;
-            } else {
-                t.plots.remove(cheapest);
-                from.cash += price / 2;
-            }
-            event(t, "sold", Map.of("by", from.id, "tile", cheapest, "level", t.plots.containsKey(cheapest) ? plot.level : 0));
-        }
-        int paid = amount + Math.min(0, from.cash);
-        from.cash = Math.max(0, from.cash);
-        if (to != null) to.cash += paid;
-        return paid;
-    }
-
     // ---- helpers -------------------------------------------------------------------------------------------
 
-    private static Seat active(Table t) {
+    static Seat active(Table t) {
         return t.seats.get(t.order.get(t.turn));
     }
 
@@ -541,14 +501,6 @@ public final class TownEngine {
             throw new GameException("NOT_YOUR_TURN", "Not your turn");
         }
         return t;
-    }
-
-    private static void event(Table t, String type, Map<String, Object> what) {
-        Map<String, Object> event = new LinkedHashMap<>(what);
-        event.put("type", type);
-        event.put("seq", ++t.eventSeq);
-        t.events.add(event);
-        if (t.events.size() > MAX_EVENTS) t.events.remove(0);
     }
 
     /** The table changed: its members get it again, and the scores follow what the players own. */

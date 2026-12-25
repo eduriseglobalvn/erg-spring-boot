@@ -73,6 +73,8 @@ class TownEngineTest {
             room.connections.put(user, new Conn(user, false, null));
         }
         engine.tick(room, now);
+        // The sums of these tests were worked out for 800 in hand.
+        if (table(room) != null) table(room).seats.values().forEach(seat -> seat.cash = 800);
         return room;
     }
 
@@ -118,18 +120,66 @@ class TownEngineTest {
     }
 
     @Test
-    void theBuyerChoosesWhatToBuildAsSoonAsTheAnswersAreIn() {
+    void theBuyerChoosesWhatToBuildOrLeavesTheSquareToTheAuction() {
         Room room = room("u1", "u2");
         roll(room, "u1", 1, 2);
         answer(room, "u1", true);
-        assertThatThrownBy(() -> engine.upgrade(room, room.players.get("u1"), 3)).as("still asked").isInstanceOf(GameException.class);
         answer(room, "u2", true);
-        assertThat(table(room).phase).isEqualTo("RESULT");
+        assertThat(table(room).plots).as("nothing is bought before the choice").isEmpty();
+        pass(room, TownEngine.RESULT_MS);
+        assertThat(table(room).phase).isEqualTo("DEAL");
+        assertThatThrownBy(() -> engine.deal(room, room.players.get("u2"), 1, now)).as("not their turn").isInstanceOf(GameException.class);
+        assertThatThrownBy(() -> engine.deal(room, room.players.get("u1"), 4, now)).isInstanceOf(GameException.class);
 
-        engine.upgrade(room, room.players.get("u1"), 3);
-        engine.upgrade(room, room.players.get("u1"), 3);
+        engine.deal(room, room.players.get("u1"), 3, now);
         assertThat(table(room).plots.get(3).level).isEqualTo(3);
         assertThat(seat(room, "u1").cash).as("100 for the square, 50 a level").isEqualTo(600);
+        assertThat(table(room).phase).isEqualTo("ROLL");
+
+        // The next player answers right too, and does not want the square: the table bids for it.
+        roll(room, "u2", 2, 3);
+        pass(room, TownEngine.ROLLED_MS);
+        answer(room, "u1", false);
+        answer(room, "u2", true);
+        pass(room, TownEngine.RESULT_MS);
+        engine.deal(room, room.players.get("u2"), 0, now);
+        assertThat(table(room).phase).isEqualTo("AUCTION");
+        assertThat(table(room).auction.tile).isEqualTo(5);
+    }
+
+    @Test
+    void anOwnerBuildsHigherOnlyWhenTheyComeByAndAnswerRight() {
+        Room room = room("u1", "u2");
+        give(room, 3, "u1", 1);
+        roll(room, "u1", 1, 2);
+        assertThat(table(room).ask.purpose).isEqualTo("UPGRADE");
+        answer(room, "u1", true);
+        answer(room, "u2", false);
+        pass(room, TownEngine.RESULT_MS);
+        assertThat(table(room).phase).isEqualTo("DEAL");
+        pass(room, TownDeals.DEAL_MS);
+        assertThat(table(room).plots.get(3).level).as("time ran out: one step").isEqualTo(2);
+        assertThat(seat(room, "u1").cash).as("the bonus of a right answer, less half the square's price for the level")
+                .isEqualTo(800 + TownEngine.BONUS - 50);
+    }
+
+    @Test
+    void aRightAnswerOnARivalsSquareLetsThePlayerTakeItForTwiceItsWorth() {
+        Room room = room("u1", "u2");
+        give(room, 3, "u2", 2);
+        roll(room, "u1", 1, 2);
+        answer(room, "u1", true);
+        answer(room, "u2", false);
+        assertThat(seat(room, "u1").cash).as("rent 50, 5% off").isEqualTo(800 - 47);
+        pass(room, TownEngine.RESULT_MS);
+        assertThat(table(room).phase).isEqualTo("DEAL");
+        assertThat(table(room).deal.kind).isEqualTo("TAKEOVER");
+
+        engine.deal(room, room.players.get("u1"), 1, now);
+        assertThat(table(room).plots.get(3).owner).isEqualTo("u1");
+        assertThat(table(room).plots.get(3).level).isEqualTo(2);
+        assertThat(seat(room, "u1").cash).as("twice 150").isEqualTo(800 - 47 - 300);
+        assertThat(seat(room, "u2").cash).isEqualTo(800 + 47 + 300);
     }
 
     @Test
@@ -144,12 +194,14 @@ class TownEngineTest {
         answer(room, "u2", true);
 
         assertThat(table(room).phase).isEqualTo("RESULT");
-        assertThat(table(room).plots.get(3).owner).isEqualTo("u1");
+        assertThat(seat(room, "u2").energy).as("a right answer charges anybody").isEqualTo(1);
+        pass(room, TownEngine.RESULT_MS);
+        assertThat(table(room).phase).as("the buyer may choose a building").isEqualTo("DEAL");
+
+        pass(room, TownDeals.DEAL_MS);
+        assertThat(table(room).plots.get(3).owner).as("no choice made: the stall").isEqualTo("u1");
         assertThat(seat(room, "u1").cash).isEqualTo(700);
         assertThat(room.players.get("u1").score).as("the square counts at its price").isEqualTo(800);
-        assertThat(seat(room, "u2").energy).as("a right answer charges anybody").isEqualTo(1);
-
-        pass(room, TownEngine.RESULT_MS);
         assertThat(table(room).phase).isEqualTo("ROLL");
         assertThat(table(room).order.get(table(room).turn)).isEqualTo("u2");
         assertThatThrownBy(() -> roll(room, "u1", 1, 1)).isInstanceOf(GameException.class);
@@ -186,7 +238,7 @@ class TownEngineTest {
     }
 
     @Test
-    void rentIsHalfForARightAnswerAndTheOwnerEarnsForTheirs() {
+    void aRightAnswerTakesALittleOffTheRentAndTheOwnerEarnsForTheirs() {
         Room room = room("u1", "u2");
         give(room, 3, "u2", 2);
         assertThat(TownTable.rent(table(room), 3)).as("level 2 of a 100 square").isEqualTo(50);
@@ -196,8 +248,20 @@ class TownEngineTest {
         answer(room, "u1", true);
         answer(room, "u2", true);
 
-        assertThat(seat(room, "u1").cash).isEqualTo(800 - 25);
-        assertThat(seat(room, "u2").cash).isEqualTo(800 + 25 + TownEngine.OWNER_BONUS);
+        assertThat(seat(room, "u1").cash).as("5% off for a single choice").isEqualTo(800 - 47);
+        assertThat(seat(room, "u2").cash).isEqualTo(800 + 47 + TownEngine.OWNER_BONUS);
+
+        // A question that takes more than one click takes 10% off.
+        room.questions.forEach(q -> q.kind = "fill_blank");
+        toNextRoll(room);
+        seat(room, "u1").pos = 0;
+        table(room).turn = 0;
+        roll(room, "u1", 1, 2);
+        pass(room, TownEngine.ROLLED_MS);
+        answer(room, "u1", true);
+        answer(room, "u2", false);
+        assertThat(events(room)).contains("rent");
+        assertThat(table(room).events.getLast().get("amount")).isEqualTo(45);
     }
 
     @Test
@@ -316,21 +380,6 @@ class TownEngineTest {
         assertThatThrownBy(() -> engine.reroll(room, room.players.get("u1"), now)).isInstanceOf(GameException.class);
         pass(room, TownEngine.ROLLED_MS);
         assertThat(seat(room, "u1").pos).as("the second throw counts").isEqualTo(5);
-    }
-
-    @Test
-    void anOwnerUpgradesAtAnyTimeAndTheMarketBellHalvesThePrice() {
-        Room room = room("u1", "u2");
-        give(room, 3, "u2", 1);
-        engine.upgrade(room, room.players.get("u2"), 3);
-        assertThat(seat(room, "u2").cash).isEqualTo(750);
-        assertThatThrownBy(() -> engine.upgrade(room, room.players.get("u1"), 3)).isInstanceOf(GameException.class);
-
-        table(room).bell = "MARKET";
-        engine.upgrade(room, room.players.get("u2"), 3);
-        assertThat(seat(room, "u2").cash).isEqualTo(725);
-        assertThat(table(room).plots.get(3).level).isEqualTo(3);
-        assertThatThrownBy(() -> engine.upgrade(room, room.players.get("u2"), 3)).isInstanceOf(GameException.class);
     }
 
     @Test

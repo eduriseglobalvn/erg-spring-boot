@@ -15,7 +15,10 @@ touches:
   - src/main/java/com/erg/ergspringboot/lms/internal/game/GameViews.java
   - src/main/resources/games/TOWN.json
   - src/test/java/com/erg/ergspringboot/lms/internal/game/ClimbRoomTest.java
+  - src/main/java/com/erg/ergspringboot/lms/internal/game/TownEngine.java
 ---
+
+The owner (25 Dec 2026) asked for: a choice of building when buying, upgrades only when the player lands on their own square, buying a rival's square, and a rent discount of 5-10% for a right answer instead of half. So TownEngine no longer has upgrade(): after RESULT the player whose turn it is gets phase DEAL (TownDeals, 12 s, message town.deal {level}) when their answer was right. BUILD: level 0 on a free square declines and sends it to auction; letting the time run out builds one step. TAKEOVER (plots only, not bus stops): twice the square's worth, all of it to the owner. Rent discount: 5% for single_choice/true_false, 10% for any other kind. START_CASH 1500, SALARY 200. The tests still count from 800: TownEngineTest.room() sets it. pay/own/event moved to TownTable because TownEngine was at the 600-line limit of ClassSizeRatchetTest.
 
 ## Decided
 - The first version (every player rolled at once, the browsers of a table synced plots and rent between them) was rejected by the project owner on 24 Dec 2026: "just rolling and walking, no turns". The game is now turn-based at tables of 4 (3 when the class does not divide), no solo mode.

@@ -262,7 +262,7 @@ public class GameRoomManager {
             case "town.answer" -> send(room, conn, "town.answered",
                     town.answer(room, player(room, conn), mapper.convertValue(data.path("answer"), Object.class), now));
             case "town.bid" -> town.bid(room, player(room, conn), data.path("amount").asInt(0), now);
-            case "town.upgrade" -> town.upgrade(room, player(room, conn), data.path("tile").asInt(-1));
+            case "town.deal" -> town.deal(room, player(room, conn), data.path("level").asInt(-1), now);
             case "town.pet" -> town.pet(room, player(room, conn), data.path("species").asString(""), data.path("stage").asInt(0));
             case "host.settings" -> {
                 requireHost(conn);
