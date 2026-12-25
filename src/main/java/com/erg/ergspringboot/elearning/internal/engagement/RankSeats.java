@@ -1,5 +1,7 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import java.time.Instant;
+
 /** The titles of the best Cao thủ, by their seat in the school + grade (ties broken by student id). */
 final class RankSeats {
 
@@ -28,5 +30,16 @@ final class RankSeats {
     /** Đại cao thủ. */
     static boolean grandmaster(String tier, Integer seat) {
         return RankEngine.TOP.equals(tier) && seat != null && seat > CHALLENGER_SEATS && seat <= GRANDMASTER_SEATS;
+    }
+
+    /** Games of a series: 3; from {@link RankTopicXp#V5_START} the series above Bạch kim (to Kim cương, Cao thủ) take 5 (owner, 25/12/2026). */
+    static int seriesGames(String tier, Instant at) {
+        return RankEngine.LADDER.indexOf(tier) > RankEngine.LADDER.indexOf(RankEngine.SERIES_FROM)
+                && !at.isBefore(RankTopicXp.V5_START) ? 5 : 3;
+    }
+
+    /** Wins a series of {@code games} needs: more than half, so 2 of 3 and 3 of 5. */
+    static int seriesWinsNeeded(int games) {
+        return games / 2 + 1;
     }
 }

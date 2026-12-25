@@ -205,7 +205,7 @@ public final class StudentEngagementResponses {
                                       int gradeSize, int shieldRemaining, RankSeasonResponse season, List<RankLpChangeResponse> recentChanges,
                                       RankMoveResponse pendingMove, int placementRemaining, int placementWins,
                                       RankResetResponse nextReset, List<RankEventResponse> events, boolean paused,
-                                      boolean grandmaster) {
+                                      boolean grandmaster, int seriesGames) {
     }
 
     /** A rank reset set by the admin (BUG-100): a new season starts on startsOn (yyyy-MM-dd, Vietnam day) with 5 placement games. */
@@ -253,8 +253,8 @@ public final class StudentEngagementResponses {
                                            int questionCount, List<SelfPracticePartResponse> parts) {
     }
 
-    /** bestPercent: the learner's best submitted percent on this part, null before the first hand-in. */
-    public record SelfPracticePartResponse(int part, int questionCount, Double bestPercent) {
+    /** bestPercent: the learner's best submitted percent on this part this week, null before the first; weekXpLeft of weekXpMax: still to earn this week. */
+    public record SelfPracticePartResponse(int part, int questionCount, Double bestPercent, int runsThisWeek, int weekXpMax, int weekXpLeft) {
     }
 
     /** BUG-050 admin row: a curriculum topic, its Tự ôn bank questions and parts, and whether students see it in Tự ôn. */
@@ -269,7 +269,7 @@ public final class StudentEngagementResponses {
     public record ClassRankStudentResponse(String studentId, String name, String tierKey, Integer division, int lp, boolean challenger,
                                            Integer gradeRank, int gradeSize, int weekXp, List<RankReasonCountResponse> weekReasons,
                                            RankMoveResponse weekMove, boolean inSeries, int seriesWins, int seriesLosses,
-                                           boolean grandmaster) {
+                                           boolean grandmaster, int seriesGames) {
     }
 
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {

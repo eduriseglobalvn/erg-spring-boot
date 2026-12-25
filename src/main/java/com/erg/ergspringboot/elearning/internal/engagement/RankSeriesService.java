@@ -85,7 +85,7 @@ public class RankSeriesService {
 
     // ---- teacher control ----
 
-    /** CANCEL: the series ends as a lost one (half a division of XP); WIN: one more win, the second promotes. The reason is required. */
+    /** CANCEL: the series ends as a lost one (half a division of XP); WIN: one more win, the last one needed promotes. The reason is required. */
     @Transactional
     public RankSeriesStateResponse control(Manager manager, String classId, String studentId, String action, String reason,
             int expectedWins, int expectedLosses) {
@@ -101,7 +101,7 @@ public class RankSeriesService {
         Stored stored = stored(key, true);
         State before = stored == null ? null : stored.state();
         expect(before, expectedWins, expectedLosses);
-        State after = decide(before, stored == null ? 0 : stored.placementLeft(), act);
+        State after = decide(before, stored == null ? 0 : stored.placementLeft(), act, now);
         boolean promoted = !Objects.equals(after.tier(), before.tier());
 
         String controlId = UUID.randomUUID().toString();
@@ -127,7 +127,7 @@ public class RankSeriesService {
                 .addValue("reason", why).addValue("actor", manager.userId()).addValue("before", describe(before)).addValue("after", describe(after)));
         evict(tenantId, member.authUserId());
         return new RankSeriesStateResponse(member.studentId(), act, after.tier(), after.division(), after.lp(), after.series(),
-                after.seriesWins(), after.seriesLosses(), after.seriesGamesLeft(), promoted);
+                after.seriesWins(), after.seriesLosses(), after.seriesGamesLeft(now), promoted);
     }
 
     /** The client acts on the series it saw: a double click or a stale screen must not count a second win. */
@@ -158,10 +158,10 @@ public class RankSeriesService {
     }
 
     /** The series after a teacher's {@code act}; the student must have a rank and be in a series. */
-    static State decide(State before, int placementLeft, String act) {
+    static State decide(State before, int placementLeft, String act, Instant now) {
         if (before == null || before.tier() == null || placementLeft > 0) throw new ConflictException("The student has no rank yet.");
         if (!before.series()) throw new ConflictException("The student is not in a promotion series.");
-        return act.equals("CANCEL") ? cancelled(before) : RankEngine.move(before, 0, true, true);
+        return act.equals("CANCEL") ? cancelled(before) : RankEngine.move(before, 0, true, true, now);
     }
 
     /** A cancelled series ends like a lost one: back to half a division of XP, out of the series. */
@@ -332,7 +332,9 @@ public class RankSeriesService {
             if (!won && !lost) continue;
             wins += won ? 1 : 0;
             losses += lost ? 1 : 0;
-            String outcome = wins >= RankEngine.SERIES_WINS ? "PROMOTED" : losses > RankEngine.SERIES_GAMES - RankEngine.SERIES_WINS ? "FAILED" : "CONTINUE";
+            int seriesGames = RankSeats.seriesGames(change.fromTier(), change.at());
+            int needed = RankSeats.seriesWinsNeeded(seriesGames);
+            String outcome = wins >= needed ? "PROMOTED" : losses > seriesGames - needed ? "FAILED" : "CONTINUE";
             boolean before = old.get(i).reasons().stream().anyMatch(r -> r.reason().startsWith("SERIES_"));
             games.add(new RankSeriesGameResponse(change.assignmentId(), titles.get(change.assignmentId()), change.kind(), time(change.at()), won, before,
                     wins, losses, outcome));
