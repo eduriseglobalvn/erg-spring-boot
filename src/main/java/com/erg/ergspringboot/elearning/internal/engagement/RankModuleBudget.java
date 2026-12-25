@@ -51,7 +51,6 @@ final class RankModuleBudget {
     /**
      * Questions of each quiz's Module (#269): the active-version questions of the Tu on bank quizzes of the same curriculum
      * level whose topic is not hidden. A quiz with no level is left out.
-     * shortcut: does not drop bank quizzes reused by a testing assignment, as the Tu on list does; fine while those are rare.
      */
     private Map<String, Integer> moduleQuestions(String tenantId, List<String> quizIds) {
         Map<String, Integer> result = new HashMap<>();
