@@ -14,16 +14,19 @@ public final class ChatViews {
     public record ChatActor(String tenantId, String userId, boolean supportStaff) {
     }
 
-    /** {@code ownerUserId}: who manages a GROUP (rename, add, remove); null for the other kinds. */
+    /**
+     * {@code ownerUserId}: who manages a GROUP (rename, add, remove); null for the other kinds.
+     * {@code peerLocked}: read-only because a teacher or admin locked chat between students.
+     */
     public record ConversationView(String id, String kind, String title, List<ParticipantView> participants,
             MessageView lastMessage, int unreadCount, String supportStatus, String assigneeUserId, boolean readOnly,
-            Instant lastMessageAt, String ownerUserId) {
+            Instant lastMessageAt, String ownerUserId, boolean peerLocked) {
 
         public ConversationView(String id, String kind, String title, List<ParticipantView> participants,
                 MessageView lastMessage, int unreadCount, String supportStatus, String assigneeUserId, boolean readOnly,
                 Instant lastMessageAt) {
             this(id, kind, title, participants, lastMessage, unreadCount, supportStatus, assigneeUserId, readOnly,
-                    lastMessageAt, null);
+                    lastMessageAt, null, false);
         }
     }
 
@@ -50,6 +53,14 @@ public final class ChatViews {
     }
 
     public record AttachmentView(String id, String url, Integer width, Integer height) {
+    }
+
+    /**
+     * Whether students may message each other in a CLASS, SCHOOL or the TENANT. {@code lockedAbove}: SCHOOL or TENANT
+     * when a wider lock already closes it, else null.
+     */
+    public record PeerLockView(String scope, String scopeId, String name, String schoolId, String schoolName,
+            boolean locked, String lockedByName, Instant lockedAt, String lockedAbove) {
     }
 
     /** Someone a ticket may be assigned to. */

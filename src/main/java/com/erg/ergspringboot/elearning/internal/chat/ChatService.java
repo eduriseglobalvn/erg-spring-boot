@@ -332,6 +332,7 @@ public class ChatService {
             List<String> removeUserIds) {
         ConversationRow row = requireVisible(actor, conversationId);
         if (!GROUP.equals(row.kind())) throw new BadRequestException("Not a group.");
+        if (title != null) requireWritable(actor, row); // a title reaches the members like a message
         boolean leaving = membership.updateGroup(actor, row.id(), row.createdBy(), title, addUserIds, removeUserIds);
         return leaving ? null : conversation(actor, row.id());
     }
@@ -458,6 +459,8 @@ public class ChatService {
         Set<String> writable = rows.stream().noneMatch(row -> DIRECT.equals(row.kind())) ? Set.of()
                 : policy.contacts(actor.tenantId(), actor.userId()).stream().map(ChatContact::userId)
                         .collect(Collectors.toSet());
+        Set<String> locked = policy.lockedConversations(actor.tenantId(), actor.userId(),
+                rows.stream().map(ConversationRow::id).toList());
         return rows.stream().map(row -> {
             List<ParticipantView> people = participants.getOrDefault(row.id(), List.of());
             boolean direct = DIRECT.equals(row.kind());
@@ -470,8 +473,8 @@ public class ChatService {
                             .findFirst().orElse("");
             return new ConversationView(row.id(), row.kind(), title, people, last.get(row.id()),
                     unread.getOrDefault(row.id(), 0), row.supportStatus(), row.assigneeUserId(),
-                    direct && !writable.contains(titleUser), row.lastMessageAt(),
-                    GROUP.equals(row.kind()) ? row.createdBy() : null);
+                    locked.contains(row.id()) || direct && !writable.contains(titleUser), row.lastMessageAt(),
+                    GROUP.equals(row.kind()) ? row.createdBy() : null, locked.contains(row.id()));
         }).toList();
     }
 
@@ -487,8 +490,14 @@ public class ChatService {
         return rows.getFirst();
     }
 
-    /** A DIRECT turns read-only once the pair may no longer message each other (class change, teacher left, archive). */
+    /**
+     * A DIRECT turns read-only once the pair may no longer message each other (class change, teacher left, archive);
+     * a locked class closes every conversation between its students.
+     */
     private void requireWritable(ChatActor actor, ConversationRow row) {
+        if (!policy.lockedConversations(actor.tenantId(), actor.userId(), List.of(row.id())).isEmpty()) {
+            throw new ForbiddenException("CHAT_LOCKED");
+        }
         if (!DIRECT.equals(row.kind())) return;
         List<String> people = jdbc.queryForList("select user_id from chat_participants"
                 + " where tenant_id = ? and conversation_id = ?", String.class, actor.tenantId(), row.id());

@@ -6,10 +6,12 @@ import com.erg.ergspringboot.lms.persistence.ScheduleAccessWindow;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Who may message whom: a student their classmates and the class's teachers, a teacher the students of those classes.
  * Nothing else — students reach IT through bug reports only. Archived classes grant nothing; inactive teachers,
  * inactive students and preview (test) students are on neither side.
+ * While a class is locked ({@link ChatPeerLocks}) its students reach their teachers and IT only, never each other.
  */
 @Component
 @Transactional(readOnly = true)
@@ -25,7 +28,7 @@ public class ChatAccessPolicy {
     private static final String ACTIVE_STUDENT = "(%1$s.status is null or lower(%1$s.status) in ('active', 'enrolled'))"
             + " and not %1$s.preview";
 
-    private static final String OPEN_CLASS = " upper(coalesce(c.status, '')) <> 'ARCHIVED'";
+    static final String OPEN_CLASS = " upper(coalesce(c.status, '')) <> 'ARCHIVED'";
 
     /**
      * Whether user %1$s holds a teacher role in tenant %2$s, in either role store: the SQL form of
@@ -62,6 +65,35 @@ public class ChatAccessPolicy {
 
     private static final String ACTIVE_TEACHER = " (u.status is null or lower(u.status) = 'active')";
 
+    /** Class {@code c} is taught by a user. Takes the parameters of {@link #CLASS_TEACHERS}, then the user. */
+    static final String TAUGHT_BY = "c.id in (select t.academic_class_id from " + CLASS_TEACHERS + " where t.user_id = ?)";
+
+    /** Class {@code c} is locked itself, through its school or tenant-wide. */
+    private static final String LOCKED_CLASS = """
+            exists (select 1 from chat_peer_locks k where k.tenant_id = c.tenant_id and (k.scope = 'TENANT'
+              or (k.scope = 'SCHOOL' and k.scope_id = c.school_id) or (k.scope = 'CLASS' and k.scope_id = c.id)))
+            """;
+
+    /**
+     * The conversations (of :ids) where student :userId would be writing to other students under a lock. A group is
+     * locked as soon as one of its students is in a locked class. Teachers and tickets are never locked.
+     */
+    private static final String LOCKED_FOR_STUDENT = """
+            select v.id from chat_conversations v
+            join chat_participants me on me.tenant_id = v.tenant_id and me.conversation_id = v.id
+              and me.user_id = :userId and me.role = 'STUDENT'
+            where v.tenant_id = :tenantId and v.id in (:ids) and (
+              (v.kind = 'ROOM' and exists (select 1 from academic_classes c
+                 where c.tenant_id = v.tenant_id and c.id = v.academic_class_id and %1$s))
+              or (v.kind in ('DIRECT', 'GROUP')
+                and exists (select 1 from chat_participants o where o.tenant_id = v.tenant_id
+                   and o.conversation_id = v.id and o.role = 'STUDENT' and o.user_id <> me.user_id)
+                and exists (select 1 from chat_participants p
+                   join lms_students s on s.tenant_id = p.tenant_id and s.auth_user_id = p.user_id
+                   join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
+                   where p.tenant_id = v.tenant_id and p.conversation_id = v.id and p.role = 'STUDENT' and %1$s)))
+            """.formatted(LOCKED_CLASS);
+
     private static final String CLASSMATES = """
             select s.auth_user_id as user_id, s.full_name as name, 'STUDENT' as role, c.id as class_id, c.name as label
             from lms_students me
@@ -70,6 +102,8 @@ public class ChatAccessPolicy {
             where me.tenant_id = ? and me.id = ? and %s and %s and %s
               and s.auth_user_id is not null and s.auth_user_id <> me.auth_user_id
             """.formatted(OPEN_CLASS, ACTIVE_STUDENT.formatted("me"), ACTIVE_STUDENT.formatted("s"));
+
+    private static final String UNLOCKED_CLASSMATES = CLASSMATES + " and not " + LOCKED_CLASS;
 
     private static final String MY_TEACHERS = """
             select distinct u.id as user_id, u.full_name as name, 'TEACHER' as role, c.id as class_id, c.name as label
@@ -101,24 +135,39 @@ public class ChatAccessPolicy {
         this.identities = identities;
     }
 
-    /** One entry per person and shared class. */
+    /** Whom the user may message now, one entry per person and shared class: no classmates while the class is locked. */
     public List<ChatContact> contacts(String tenantId, String userId) {
+        return people(tenantId, userId, UNLOCKED_CLASSMATES);
+    }
+
+    /** The same people whether locked or not: class rooms and the reading of reports do not depend on a lock. */
+    List<ChatContact> classPeople(String tenantId, String userId) {
+        return people(tenantId, userId, CLASSMATES);
+    }
+
+    /** Of {@code conversationIds}, those a lock closes for this user; always empty for a teacher. */
+    Set<String> lockedConversations(String tenantId, String userId, List<String> conversationIds) {
+        return new LinkedHashSet<>(new NamedParameterJdbcTemplate(jdbc).queryForList(LOCKED_FOR_STUDENT,
+                Map.of("tenantId", tenantId, "userId", userId, "ids", conversationIds), String.class));
+    }
+
+    private List<ChatContact> people(String tenantId, String userId, String classmates) {
         StudentIdentity me = identities.byAuthUser(tenantId, userId);
         OffsetDateTime since = ScheduleAccessWindow.since();
         if (!me.exists()) {
             return jdbc.query(MY_STUDENTS, CONTACT, tenantId, tenantId, tenantId, tenantId, since, tenantId, userId);
         }
-        return jdbc.query(CLASSMATES + " union all " + MY_TEACHERS, CONTACT,
+        return jdbc.query(classmates + " union all " + MY_TEACHERS, CONTACT,
                 tenantId, me.studentId(), tenantId, tenantId, tenantId, tenantId, since, tenantId, me.studentId());
     }
 
     public boolean canDirect(String tenantId, String fromUserId, String toUserId) {
-        return sharedClassId(tenantId, fromUserId, toUserId).isPresent();
+        return contacts(tenantId, fromUserId).stream().anyMatch(contact -> contact.userId().equals(toUserId));
     }
 
-    /** The class that lets {@code a} message {@code b}; empty when they may not. */
+    /** The class {@code a} and {@code b} share, locked or not; empty when there is none. */
     public Optional<String> sharedClassId(String tenantId, String a, String b) {
-        return contacts(tenantId, a).stream().filter(contact -> contact.userId().equals(b))
+        return classPeople(tenantId, a).stream().filter(contact -> contact.userId().equals(b))
                 .map(ChatContact::academicClassId).findFirst();
     }
 
