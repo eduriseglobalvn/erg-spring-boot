@@ -122,7 +122,7 @@ public class StudentPetService {
         List<Event> events = new ArrayList<>(jdbc.query(RankFacts.FACTS, facts, (rs, n) -> event(rs)).stream()
                 .filter(e -> !written.contains(e.assignmentId() + "|" + e.kind()) && !written.contains(e.assignmentId() + "|SUBMIT"))
                 .toList());
-        // Self-study fills the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
+        // Self-study warms the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
         List<PracticeRun> runs = jdbc.query(RankFacts.WALLET_PRACTICES, facts, (rs, n) -> new PracticeRun(
                 rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
                 practiceCorrect(rs), rs.getLong("answer_count") == 0));
@@ -176,8 +176,8 @@ public class StudentPetService {
             }
             settled = after.isAfter(yesterday) ? after : yesterday;
         }
-        // No correct answer is lost: what the companion's egg did not take pours into the bought eggs, then the bank.
-        int spare = events.stream().mapToInt(Event::warmth).sum() - result.rows().stream().mapToInt(Row::warmthDelta).sum();
+        // No degree is lost: what the companion's egg did not take pours into the bought eggs, then the bank.
+        int spare = result.rows().stream().mapToInt(row -> row.event().warmth() - row.warmthDelta()).sum();
         if (spare > 0) pour(key, spare);
         List<SqlParameterSource> ledger = new ArrayList<>(result.rows().stream().map(row -> ledgerRow(key, row)).toList());
         // Owner 24/12/2026: a starved PET no longer leaves; it sleeps at 0 and the next hand-in wakes it.
@@ -228,7 +228,7 @@ public class StudentPetService {
     }
 
     /**
-     * Adds {@code extra} correct answers to the bank and pours the bank into the bought eggs, the chosen one first, then oldest
+     * Adds {@code extra} degrees to the bank and pours the bank into the bought eggs, the chosen one first, then oldest
      * ({@link PetEngine#fill}); the first egg still not full becomes the incubating one, so eggs follow each other without a tap.
      */
     private void pour(MapSqlParameterSource key, int extra) {
@@ -506,10 +506,12 @@ public class StudentPetService {
     /**
      * One PRACTICE event per run. A retry adds only the correct answers beyond the best earlier run of the same part in the same
      * local week (Monday start, like the rank's weekly self-study reset), so repeating a part cannot be farmed.
+     * The egg gets 1 degree for a part's first run of the week, at most {@link PetEngine#PRACTICE_WARMTH_PER_DAY} a local day; a retry gives none.
      * shortcut: a run earlier than the season window is unseen, so a retry just after a season start may count in full.
      */
     static List<Event> practiceEvents(List<PracticeRun> runs, Set<String> zeroWritten) {
         java.util.Map<String, Integer> best = new java.util.HashMap<>();
+        java.util.Map<LocalDate, Integer> warmed = new java.util.HashMap<>();
         List<Event> events = new ArrayList<>();
         List<PracticeRun> ordered = runs.stream()
                 .sorted(java.util.Comparator.comparing(PracticeRun::at).thenComparing(PracticeRun::attemptId)).toList();
@@ -521,10 +523,10 @@ public class StudentPetService {
             best.put(key, Math.max(before, r.correct()));
             // A part's first run of the week counts whole; a retry only what beats it.
             if (r.correct() <= before) continue;
+            int warmth = before == 0 && warmed.merge(PetEngine.day(r.at()), 1, Integer::sum) <= PetEngine.PRACTICE_WARMTH_PER_DAY ? 1 : 0;
             // Only a run without answer rows can have been written as 0 by the old code; its top-up has its own key.
-            events.add(r.noAnswers() && zeroWritten.contains(r.attemptId())
-                    ? new Event(r.attemptId(), "PRACFIX", r.at(), 0, false, false, r.correct() - before)
-                    : Event.practice(r.attemptId(), r.at(), r.correct() - before));
+            String kind = r.noAnswers() && zeroWritten.contains(r.attemptId()) ? "PRACFIX" : "PRACTICE";
+            events.add(new Event(r.attemptId(), kind, r.at(), 0, false, false, r.correct() - before, warmth));
         }
         return events;
     }

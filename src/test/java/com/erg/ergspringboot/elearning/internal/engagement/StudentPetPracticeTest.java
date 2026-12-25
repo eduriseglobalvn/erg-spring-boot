@@ -31,6 +31,18 @@ class StudentPetPracticeTest {
                 new PracticeRun("a5", at(28, 8), "q|1", 9, false)), Set.of());
         assertThat(events).extracting(Event::assignmentId).containsExactly("a1", "a3", "a4", "a5");
         assertThat(events).extracting(Event::correct).containsExactly(10, 4, 5, 9);
+        // The egg: a part's first run of the week, never its retry.
+        assertThat(events).extracting(Event::warmth).containsExactly(1, 0, 1, 1);
+    }
+
+    @Test
+    void selfStudyWarmsTheEggThreeDegreesADayAtMost() {
+        List<Event> events = StudentPetService.practiceEvents(List.of(
+                new PracticeRun("a1", at(22, 8), "q|1", 5, false), new PracticeRun("a2", at(22, 9), "q|2", 5, false),
+                new PracticeRun("a3", at(22, 10), "q|3", 5, false), new PracticeRun("a4", at(22, 11), "q|4", 5, false),
+                new PracticeRun("a5", at(23, 8), "q|5", 5, false)), Set.of());
+        assertThat(events).extracting(Event::warmth).containsExactly(1, 1, 1, 0, 1);
+        assertThat(events).extracting(Event::correct).containsOnly(5);
     }
 
     @Test
