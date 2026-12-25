@@ -281,9 +281,16 @@ public class GameRoomManager {
                 broadcast(room, "room.phase", GameViews.phase(room));
             }
             case "sea.fire" -> {
-                sea.fire(room, player(room, conn), data.path("cell").asInt(-1));
+                sea.fire(room, player(room, conn), data.path("target").asString(""), data.path("cell").asInt(-1));
                 seaStep(room, now);
             }
+            case "sea.place" -> {
+                List<SeaEngine.Berth> berths = new ArrayList<>();
+                data.path("ships").forEach(ship -> berths.add(new SeaEngine.Berth(ship.path("cell").asInt(-1), ship.path("across").asBoolean(false))));
+                sea.place(room, player(room, conn), berths, data.path("ready").asBoolean(false));
+                seaStep(room, now);
+            }
+            case "sea.pet" -> sea.pet(room, player(room, conn), data.path("look").asString(""));
             case "host.pause" -> {
                 requireHost(conn);
                 engine.pause(room, now);
