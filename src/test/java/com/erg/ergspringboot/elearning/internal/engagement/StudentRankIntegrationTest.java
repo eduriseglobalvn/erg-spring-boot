@@ -443,6 +443,29 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void winningATableOfPhoTriThucPaysOneGemADay() {
+        int before = wallets.myWallet(TENANT, "usr-s-b").gems();
+        // Bình wins table 1 of two matches on the same day and loses a third on the day before; An wins nothing.
+        townRoom("town-1", NOW.minusHours(3), 900, 700);
+        townRoom("town-2", NOW.minusHours(2), 1200, 300);
+        townRoom("town-3", NOW.minusDays(1), 100, 800);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(before + 1);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(before + 1); // a second read pays nothing again
+        assertThat(walletRows("s-b")).extracting(row -> row.get("kind")).containsOnlyOnce("GAME");
+        assertThat(walletRows("s-a")).extracting(row -> row.get("kind")).doesNotContain("GAME");
+    }
+
+    private void townRoom(String id, OffsetDateTime endedAt, int binh, int an) {
+        jdbc.update("""
+                insert into game_room (id, tenant_id, game_type, join_code, quiz_version_id, class_id, host_user_id, status,
+                    duration_minutes, question_count, created_at, ended_at, mode)
+                values (?, ?, 'TOWN', 'CODE', 'qv', ?, 'usr-teacher-rank', 'ENDED', 15, 10, ?, ?, 'GROUP')
+                """, id, TENANT, CLASS_ID, endedAt, endedAt);
+        jdbc.update("insert into game_player (room_id, user_id, display_name, correct_count, score, team_no) values (?, 'usr-s-b', 'Bình', 3, ?, 1)", id, binh);
+        jdbc.update("insert into game_player (room_id, user_id, display_name, correct_count, score, team_no) values (?, 'usr-s-a', 'An', 3, ?, 1)", id, an);
+    }
+
+    @Test
     void boughtEggsFillTheSlotsHatchIntoARestingPetAndAStarvedPetSleepsUntilAHandIn() {
         pets.myPet(TENANT, "usr-s-b"); // an unhatched first egg takes one of the three slots
         wallets.myWallet(TENANT, "usr-s-b");
