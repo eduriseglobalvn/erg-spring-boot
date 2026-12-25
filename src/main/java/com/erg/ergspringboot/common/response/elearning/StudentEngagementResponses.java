@@ -290,7 +290,7 @@ public final class StudentEngagementResponses {
                                      List<String> collected) {
     }
 
-    /** warmth: correct answers so far, of need; at need it can be opened. */
+    /** warmth: degrees so far, of need; at need it can be opened. */
     public record PetEggResponse(String id, String element, String rarity, int warmth, int need, boolean incubating) {
     }
 

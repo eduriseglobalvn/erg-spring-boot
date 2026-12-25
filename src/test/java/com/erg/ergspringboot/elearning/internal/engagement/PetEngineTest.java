@@ -37,31 +37,32 @@ class PetEngineTest {
     }
 
     @Test
-    void everyCorrectAnswerWarmsTheEggAndMissedTakesNothingBack() {
-        Result result = PetEngine.run(PetEngine.fresh(), List.of(
+    void everyHandInWarmsTheEggOneDegreeAndMissedTakesNothingBack() {
+        Result result = PetEngine.run(egg(26), List.of(
                 Event.submit("a1", at(1), 6.5, false, false, 6),
                 Event.submit("a2", at(2), 9.0, false, true, 9),
                 Event.submit("a3", at(3), 8.0, false, false, 8),
                 Event.submit("a4", at(4), 8.1, true, false, 8),
                 Event.missed("a5", at(5))), Set.of());
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(6, 9, 8, 7, 0);
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1, 1, 1, 0);
         assertThat(result.rows()).extracting(Row::seedsDelta).containsExactly(1, 3, 2, 0, 0);
         assertThat(result.state().warmth()).isEqualTo(30);
         assertThat(result.state().hatchedAt()).isEqualTo(at(4));
         assertThat(result.state().streak()).isEqualTo(1);
-        assertThat(PetEngine.run(PetEngine.fresh(), List.of(Event.missed("m", at(1))), Set.of()).rows().get(0).warmthDelta()).isZero();
+        assertThat(PetEngine.run(PetEngine.fresh(), List.of(Event.missed("m", at(1)), Event.submit("zero", at(2), 0, false, false, 0)), Set.of()).rows())
+                .extracting(Row::warmthDelta).containsExactly(0, 0);
     }
 
     @Test
-    void theFirstHandInOfTheNextDayKeepsTheStreakWhichWarmsNothing() {
+    void theFirstHandInOfTheNextDayKeepsTheStreakWhichWarmsOneDegreeMore() {
         Result result = PetEngine.run(egg(0), List.of(
                 Event.submit("a", at(0), 9, false, false, 9),
                 Event.submit("b", at(24), 9, false, false, 9),
                 Event.submit("c", at(25), 9, false, false, 9)), Set.of());
         assertThat(result.rows()).extracting(r -> r.event().kind()).containsExactly("SUBMIT", "SUBMIT", "STREAK", "SUBMIT");
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(9, 9, 0, 9);
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1, 1, 1);
         assertThat(result.rows().get(2).streak()).isEqualTo(2);
-        assertThat(result.state()).extracting(State::warmth, State::streak, State::streakDay).containsExactly(27, 2, D0.plusDays(1));
+        assertThat(result.state()).extracting(State::warmth, State::streak, State::streakDay).containsExactly(4, 2, D0.plusDays(1));
     }
 
     @Test
@@ -69,11 +70,11 @@ class PetEngineTest {
         State onStreak = new State(5, PetEngine.STARTER_NEED, null, 0, 0, false, 100, 4, D0);
         Result kept = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false, 9)), Set.of());
         assertThat(kept.state().streak()).isEqualTo(5);
-        assertThat(kept.state().warmth()).isEqualTo(14);
+        assertThat(kept.state().warmth()).isEqualTo(7);
 
         Result broken = PetEngine.run(onStreak, List.of(Event.submit("a", at(48), 9, false, false, 9)), Set.of(D0.plusDays(1)));
         assertThat(broken.rows()).hasSize(1);
-        assertThat(broken.state()).extracting(State::warmth, State::streak).containsExactly(14, 1);
+        assertThat(broken.state()).extracting(State::warmth, State::streak).containsExactly(6, 1);
     }
 
     @Test
@@ -116,8 +117,8 @@ class PetEngineTest {
 
     @Test
     void selfStudyWarmsTheEggAndGrowsAHatchedPetUpToTheDailyCapWithoutCheeringIt() {
-        Result result = PetEngine.run(egg(0), List.of(Event.practice("t1", at(0), 12), Event.practice("t2", at(1), 25)), Set.of());
-        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(12, 18);
+        Result result = PetEngine.run(egg(28), List.of(Event.practice("t1", at(0), 12), Event.practice("t2", at(1), 25)), Set.of());
+        assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1);
         assertThat(result.state()).extracting(State::hatchedAt, State::streak, State::seeds).containsExactly(at(1), 0, 0);
 
         Result later = PetEngine.run(hatched(200, true, 100), List.of(Event.practice("t3", at(2), 9)), Set.of());
@@ -146,9 +147,9 @@ class PetEngineTest {
     @Test
     void aRarerEggNeedsMoreAnswers() {
         assertThat(java.util.Arrays.asList(null, "C", "B", "A", "S")).extracting(PetEngine::need).containsExactly(30, 30, 45, 60, 100);
-        State rare = new State(0, PetEngine.need("B"), null, 0, 0, false, 100, 0, null);
-        assertThat(PetEngine.run(rare, List.of(Event.practice("t", at(0), 44)), Set.of()).state().hatched()).isFalse();
-        assertThat(PetEngine.run(rare, List.of(Event.practice("t", at(0), 45)), Set.of()).state().hatched()).isTrue();
+        java.util.function.IntFunction<State> rare = warmth -> new State(warmth, PetEngine.need("B"), null, 0, 0, false, 100, 0, null);
+        assertThat(PetEngine.run(rare.apply(43), List.of(Event.practice("t", at(0), 9)), Set.of()).state().hatched()).isFalse();
+        assertThat(PetEngine.run(rare.apply(44), List.of(Event.practice("t", at(0), 9)), Set.of()).state().hatched()).isTrue();
     }
 
     @Test
@@ -189,10 +190,10 @@ class PetEngineTest {
         List<RankEngine.Boost> speed = List.of(new RankEngine.Boost(at(1), at(3), 2), new RankEngine.Boost(at(2), at(3), 1.5));
         List<Event> events = List.of(Event.practice("before", at(0), 3), Event.practice("start", at(1), 3),
                 Event.submit("both", at(2), 5, false, false, 5), Event.practice("end", at(3), 3)).stream().map(e -> e.sped(speed)).toList();
-        assertThat(PetEngine.run(egg(0), events, Set.of()).rows()).extracting(Row::warmthDelta).containsExactly(3, 6, 10, 3);
+        assertThat(PetEngine.run(egg(0), events, Set.of()).rows()).extracting(Row::warmthDelta).containsExactly(1, 2, 2, 1);
         assertThat(PetEngine.run(hatched(0, false, 100), events, Set.of()).rows()).extracting(Row::growthDelta).containsExactly(3, 3, 10, 3);
         // Rounded half up per fact.
-        assertThat(Event.practice("half", at(0), 5).sped(List.of(new RankEngine.Boost(at(0), at(1), 1.5))).warmth()).isEqualTo(8);
+        assertThat(Event.practice("half", at(0), 5).sped(List.of(new RankEngine.Boost(at(0), at(1), 1.5))).warmth()).isEqualTo(2);
     }
 
     @Test
