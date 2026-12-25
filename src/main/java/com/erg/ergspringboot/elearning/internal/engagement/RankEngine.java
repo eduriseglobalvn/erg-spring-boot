@@ -51,7 +51,8 @@ final class RankEngine {
     static final Instant V3_START = LocalDate.of(2026, 12, 22).atStartOfDay(LeaderboardXp.ZONE).toInstant();
     /**
      * Rank v4 (owner, 22/12/2026, issues #304-#305): the topic's XP is paid once more per assignment at the first 90%, never for
-     * self-study; self-study pays up to the topic's XP a week, so what a full day cut off is still owed; a self-study that does not
+     * self-study (until {@link RankTopicXp#V5_START});
+     * self-study pays up to the topic's XP a week, so what a full day cut off is still owed; a self-study that does not
      * beat the week's best is no series game; rushed is under 3 s per question and below 5/10. XP before stays.
      */
     static final Instant V4_START = LocalDate.of(2026, 12, 23).atStartOfDay(LeaderboardXp.ZONE).toInstant();
@@ -432,8 +433,7 @@ final class RankEngine {
                 LocalDate day = event.at().atZone(LeaderboardXp.ZONE).toLocalDate();
                 int left = Math.max(0, RankTopicXp.PRACTICE_DAILY_CAP - practiced.getOrDefault(day, 0));
                 if (v4) {
-                    // PRACTICE_REST: not a better run, only the rest of what a full day cut off.
-                    reasons.add(new Reason(event.better() ? "PRACTICE" : "PRACTICE_REST", RankTopicXp.practiceOwed(event, paid)));
+                    RankTopicXp.addPractice(event, paid, reasons);
                 } else if (v3) {
                     reasons.add(new Reason("PRACTICE", RankTopicXp.topicGain(event)));
                 } else {
