@@ -119,3 +119,7 @@ Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret valu
   that follows raises no false "erg-backend-next" alarm), sha256 `a0ea1670…`, installed with `install.sh`, service active,
   `/tmp/botinst` removed. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-24b`. The owner paused Zalo and
   uses Telegram only for now; the Zalo settings stay as they are.
+- **2026-12-25, new Zalo group.** Owner gave a new group id. Changed `BOT_ZALO_CHAT_ID` in `bot.env`, `ZALO_CHAT_ID` in
+  `/opt/erg/ops/docker/.env.production` and the GitHub secret `ZALO_CHAT_ID`; restarted `erg-ops-bot`, service active.
+  A test message to the new group was accepted (HTTP 200), so the 422 above does not affect this group so far.
+  Undo: copy back the `.bak-zalo-20261225` file next to each env file, restart, and set the GitHub secret back.
