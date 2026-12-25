@@ -183,7 +183,7 @@ public class StudentPetService {
             hunger = new Hunger(Math.max(hunger.fullness(), PetEngine.WAKE_FULLNESS), 0);
         }
         Instant back = PetEngine.comeback(start.streakDay(), events);
-        if (back != null && gift(key, season)) {
+        if (back != null && gift(key, season, state.hatched())) {
             ledger.add(new MapSqlParameterSource(key.getValues())
                     .addValue("id", StudentRankService.id(tenantId, studentId, "pet", "gift", back.toString()))
                     .addValue("assignment", null).addValue("kind", "GIFT").addValue("score", null).addValue("late", false)
@@ -210,14 +210,14 @@ public class StudentPetService {
 
     /**
      * The comeback gift: a random egg into a free slot, at most {@link PetEngine#COMEBACKS_PER_SEASON} a season.
+     * {@code hatched} is the state after this run: the stored row still shows an egg that has just hatched.
      * shortcut: with the slots full the gift is skipped, not queued; queue it if students complain.
      */
-    private boolean gift(MapSqlParameterSource key, Season season) {
+    private boolean gift(MapSqlParameterSource key, Season season, boolean hatched) {
         int given = jdbc.queryForObject("select count(*) from student_pet_ledger where tenant_id = :t and student_id = :s and kind = 'GIFT' "
                 + "and at >= cast(:from as timestamptz)", new MapSqlParameterSource(key.getValues())
                 .addValue("from", season.start().toOffsetDateTime()), Integer.class);
-        int held = jdbc.queryForObject("select count(*) " + ROW + " and hatched_at is null", key, Integer.class)
-                + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
+        int held = (hatched ? 0 : 1) + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (given >= PetEngine.COMEBACKS_PER_SEASON || held >= PetEngine.EGG_SLOTS) return false;
         Egg egg = PetEngine.randomEgg(DRAW);
         jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (:id, :t, :s, :element, :rarity, :need)",
@@ -363,6 +363,8 @@ public class StudentPetService {
         String studentId = requireStudent(tenantId, userId);
         String trimmed = petName(name);
         MapSqlParameterSource key = key(tenantId, studentId).addValue("id", eggId);
+        // The PET row before the egg, as append and pour lock them: the other order deadlocks with a hand-in.
+        jdbc.queryForList("select 1 " + ROW + " for update", key);
         PetEggResponse egg = jdbc.query("select * " + EGG + " and id = :id for update", key, rs -> rs.next() ? egg(rs) : null);
         if (egg == null) throw new ResourceNotFoundException("The egg was not found.");
         if (egg.warmth() < egg.need()) throw new ConflictException("The egg is not ready to hatch.");
