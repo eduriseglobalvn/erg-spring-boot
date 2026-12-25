@@ -230,8 +230,8 @@ public class ElearningOperations {
     }
 
     public RankEventResponse saveRankEvent(String tenantId, String userId, String id, String title, String note, String startsAt,
-                                           String endsAt, Double multiplier) {
-        return rankSettings.saveEvent(tenantId, userId, id, title, note, startsAt, endsAt, multiplier);
+                                           String endsAt, Double multiplier, String kind, String species) {
+        return rankSettings.saveEvent(tenantId, userId, id, title, note, startsAt, endsAt, multiplier, kind, species);
     }
 
     public boolean deleteRankEvent(String tenantId, String id) {

@@ -59,7 +59,7 @@ public class RankSettingsGraphQlController {
     public RankEventResponse saveRankEvent(@Argument RankEventInput input) {
         LeaderboardManager admin = rankAdmin(input.tenantId());
         return service.saveRankEvent(admin.tenantId(), admin.userId(), input.id(), input.title(), input.note(), input.startsAt(),
-                input.endsAt(), input.multiplier());
+                input.endsAt(), input.multiplier(), input.kind(), input.species());
     }
 
     @MutationMapping
@@ -92,5 +92,5 @@ public class RankSettingsGraphQlController {
     public record StudentRankHistoryInput(String tenantId, String classId, String studentId) { }
     public record RankResetInput(String tenantId, String startsOn, String name, String announcement) { }
     public record RankEventInput(String tenantId, String id, String title, String note, String startsAt, String endsAt,
-                                 Double multiplier) { }
+                                 Double multiplier, String kind, String species) { }
 }

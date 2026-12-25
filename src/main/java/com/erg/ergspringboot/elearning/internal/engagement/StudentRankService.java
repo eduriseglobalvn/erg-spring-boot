@@ -105,7 +105,7 @@ public class StudentRankService {
                 """, key, rs -> {
             practiced.put(rs.getObject(1, LocalDate.class), rs.getInt(2));
         });
-        Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId), missed, practiced, events, RankEngine.PracticeGames.ON,
+        Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId, RankSeasons.XP), missed, practiced, events, RankEngine.PracticeGames.ON,
                 Set.of(), paid(key, work));
 
         List<SqlParameterSource> changeRows = new ArrayList<>();

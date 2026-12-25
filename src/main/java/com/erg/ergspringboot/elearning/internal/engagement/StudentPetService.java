@@ -21,7 +21,6 @@ import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,7 +31,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,7 +55,6 @@ public class StudentPetService {
     private static final String ROW = "from student_pet where tenant_id = :t and student_id = :s";
     private static final String EGG = "from student_pet_egg where tenant_id = :t and student_id = :s";
     private static final String REST = "from student_pet_rest where tenant_id = :t and student_id = :s";
-    private static final Random DRAW = new SecureRandom();
 
     /**
      * Local days in [from, to] on which the student had open work: an assignment of theirs with a due date, open by the day's end,
@@ -89,12 +86,14 @@ public class StudentPetService {
     private final NamedParameterJdbcTemplate jdbc;
     private final RankSeasons seasons;
     private final Clock clock;
+    private final PetEggs eggs;
 
     public StudentPetService(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, Clock clock) {
         this.identities = identities;
         this.clock = clock;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.seasons = new RankSeasons(jdbc);
+        this.eggs = new PetEggs(this.jdbc, seasons, clock);
     }
 
     private record Stored(State state, LocalDate hungerDay, int hungryDays, String species, String name) { }
@@ -138,6 +137,10 @@ public class StudentPetService {
         // A hatched PET without a settled day (written before V219 or by hand) starts counting today.
         LocalDate hungerDay = stored.hungerDay() == null ? yesterday : stored.hungerDay();
         if (events.isEmpty() && !(start.hatched() && hungerDay.isBefore(yesterday))) return;
+        if (!events.isEmpty()) {
+            List<RankEngine.Boost> speed = seasons.boosts(tenantId, RankSeasons.EGG_SPEED);
+            events.replaceAll(e -> e.sped(speed));
+        }
 
         LocalDate from = start.hatched() ? hungerDay.plusDays(1) : null;
         for (Event e : events) from = min(from, PetEngine.day(e.at()));
@@ -174,7 +177,7 @@ public class StudentPetService {
             settled = after.isAfter(yesterday) ? after : yesterday;
         }
         // No correct answer is lost: what the companion's egg did not take pours into the bought eggs, then the bank.
-        int spare = events.stream().mapToInt(Event::correct).sum() - result.rows().stream().mapToInt(Row::warmthDelta).sum();
+        int spare = events.stream().mapToInt(Event::warmth).sum() - result.rows().stream().mapToInt(Row::warmthDelta).sum();
         if (spare > 0) pour(key, spare);
         List<SqlParameterSource> ledger = new ArrayList<>(result.rows().stream().map(row -> ledgerRow(key, row)).toList());
         // Owner 24/12/2026: a starved PET no longer leaves; it sleeps at 0 and the next hand-in wakes it.
@@ -219,10 +222,7 @@ public class StudentPetService {
                 .addValue("from", season.start().toOffsetDateTime()), Integer.class);
         int held = (hatched ? 0 : 1) + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (given >= PetEngine.COMEBACKS_PER_SEASON || held >= PetEngine.EGG_SLOTS) return false;
-        Egg egg = PetEngine.randomEgg(DRAW);
-        jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (:id, :t, :s, :element, :rarity, :need)",
-                new MapSqlParameterSource(key.getValues()).addValue("id", UUID.randomUUID().toString()).addValue("element", egg.element())
-                        .addValue("rarity", egg.rarity()).addValue("need", PetEngine.need(egg.rarity())));
+        eggs.add(key, null, false);
         pour(key, 0);
         return true;
     }
@@ -298,7 +298,7 @@ public class StudentPetService {
         if (firstPick && (species == null || !PetEngine.STARTER.contains(species))) {
             throw new BadRequestException("The first PET is one of the starter species.");
         }
-        String chosen = firstPick ? species : PetEngine.hatch(egg, DRAW);
+        String chosen = firstPick ? species : eggs.hatch(tenantId, egg);
         jdbc.update("""
                 update student_pet set species = :species, name = coalesce(cast(:name as varchar), name),
                     hunger_day = greatest(hunger_day, cast(:day as date)), updated_at = now()
@@ -328,14 +328,9 @@ public class StudentPetService {
         int held = jdbc.queryForObject("select count(*) " + ROW + " and hatched_at is null", key, Integer.class)
                 + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (held >= PetEngine.EGG_SLOTS) throw new ConflictException("The egg slots are full.");
-        Egg egg = weekly ? PetEngine.weeklyEgg(LocalDate.now(clock.withZone(LeaderboardXp.ZONE)))
-                : rarity == null ? PetEngine.randomEgg(DRAW) : PetEngine.egg(rarity, DRAW);
-        PetEggResponse added = new PetEggResponse(UUID.randomUUID().toString(), egg.element(), egg.rarity(), 0, PetEngine.need(egg.rarity()), false);
-        jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (:id, :t, :s, :element, :rarity, :need)",
-                new MapSqlParameterSource(key.getValues()).addValue("id", added.id()).addValue("element", added.element())
-                        .addValue("rarity", added.rarity()).addValue("need", added.need()));
+        String id = eggs.add(key, rarity, weekly);
         pour(key, 0);
-        return jdbc.query("select * " + EGG + " and id = :id", new MapSqlParameterSource(key.getValues()).addValue("id", added.id()), rs -> {
+        return jdbc.query("select * " + EGG + " and id = :id", new MapSqlParameterSource(key.getValues()).addValue("id", id), rs -> {
             rs.next();
             return egg(rs);
         });
@@ -368,7 +363,7 @@ public class StudentPetService {
         PetEggResponse egg = jdbc.query("select * " + EGG + " and id = :id for update", key, rs -> rs.next() ? egg(rs) : null);
         if (egg == null) throw new ResourceNotFoundException("The egg was not found.");
         if (egg.warmth() < egg.need()) throw new ConflictException("The egg is not ready to hatch.");
-        String hatched = PetEngine.hatch(new Egg(egg.element(), egg.rarity()), DRAW);
+        String hatched = eggs.hatch(tenantId, new Egg(egg.element(), egg.rarity()));
         int added = jdbc.update("insert into student_pet_rest (tenant_id, student_id, species, name) values (:t, :s, :species, :name) on conflict do nothing",
                 new MapSqlParameterSource(key.getValues()).addValue("species", hatched).addValue("name", trimmed));
         if (added == 0) throw new ConflictException("Both PET places are taken.");

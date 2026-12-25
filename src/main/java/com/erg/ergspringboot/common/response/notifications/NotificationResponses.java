@@ -38,7 +38,11 @@ public final class NotificationResponses {
             String senderName,
             @Schema(description = "full text of the notification: a campaign's whole body (bodyPreview stops at 500 characters), "
                     + "otherwise the same as bodyPreview")
-            String body
+            String body,
+            @Schema(description = "when the notice stops being current; null when it never does. Expired rows stay in the inbox")
+            OffsetDateTime expiresAt,
+            @Schema(description = "false: list it in the inbox only, without an on-screen banner; true for every non-campaign row")
+            boolean showBanner
     ) {
     }
 

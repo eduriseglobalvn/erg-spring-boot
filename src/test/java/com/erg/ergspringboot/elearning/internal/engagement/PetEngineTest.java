@@ -160,8 +160,8 @@ class PetEngineTest {
         Random random = new Random(42);
         int n = 100_000;
         for (int i = 0; i < n; i++) {
-            PetEngine.Egg egg = PetEngine.randomEgg(random);
-            String species = PetEngine.hatch(egg, random);
+            PetEngine.Egg egg = PetEngine.randomEgg(1, random);
+            String species = PetEngine.hatch(egg, Map.of(), random);
             assertThat(PetEngine.TIERS.get(egg.rarity())).contains(species);
             assertThat(PetEngine.ELEMENTS.get(species)).isEqualTo(egg.element());
             counts.merge(egg.rarity(), 1, Integer::sum);
@@ -175,11 +175,47 @@ class PetEngineTest {
     }
 
     @Test
+    void aLegendEventMultipliesTheLegendaryOddsAndTakesThePointsFromCommon() {
+        assertThat(PetEngine.odds(1)).isEqualTo(Map.of("C", 6000, "B", 2800, "A", 1000, "S", 200));
+        assertThat(PetEngine.odds(2)).isEqualTo(Map.of("C", 5800, "B", 2800, "A", 1000, "S", 400));
+        assertThat(PetEngine.odds(3)).isEqualTo(Map.of("C", 5600, "B", 2800, "A", 1000, "S", 600));
+        for (double m : List.of(1.0, 1.25, 2.0, 2.37, 3.0)) {
+            assertThat(PetEngine.odds(m).values().stream().mapToInt(Integer::intValue).sum()).isEqualTo(10_000);
+        }
+    }
+
+    @Test
+    void aSpeedEventWarmsMoreOnlyForFactsInsideItsWindowAndNeverChangesExp() {
+        List<RankEngine.Boost> speed = List.of(new RankEngine.Boost(at(1), at(3), 2), new RankEngine.Boost(at(2), at(3), 1.5));
+        List<Event> events = List.of(Event.practice("before", at(0), 3), Event.practice("start", at(1), 3),
+                Event.submit("both", at(2), 5, false, false, 5), Event.practice("end", at(3), 3)).stream().map(e -> e.sped(speed)).toList();
+        assertThat(PetEngine.run(egg(0), events, Set.of()).rows()).extracting(Row::warmthDelta).containsExactly(3, 6, 10, 3);
+        assertThat(PetEngine.run(hatched(0, false, 100), events, Set.of()).rows()).extracting(Row::growthDelta).containsExactly(3, 3, 10, 3);
+        // Rounded half up per fact.
+        assertThat(Event.practice("half", at(0), 5).sped(List.of(new RankEngine.Boost(at(0), at(1), 1.5))).warmth()).isEqualTo(8);
+    }
+
+    @Test
+    void aSpeciesEventWeighsItsSpeciesOnlyAmongTheCandidatesOfTheEgg() {
+        PetEngine.Egg fireLegend = new PetEngine.Egg("lua", "S"); // phuonghoang or cuuvi
+        Random random = new Random(7);
+        int n = 40_000;
+        int weighted = 0;
+        int other = 0;
+        for (int i = 0; i < n; i++) {
+            if (PetEngine.hatch(fireLegend, Map.of("cuuvi", 3.0), random).equals("cuuvi")) weighted++;
+            if (PetEngine.hatch(fireLegend, Map.of("kylan", 3.0), random).equals("cuuvi")) other++;
+        }
+        assertThat(weighted / (double) n).isCloseTo(0.75, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(other / (double) n).isCloseTo(0.50, org.assertj.core.data.Offset.offset(0.01));
+    }
+
+    @Test
     void theWeeklyEggKeepsItsElementFromMondayToSundayAndAlwaysHoldsASpecies() {
         LocalDate monday = LocalDate.parse("2026-12-14");
         assertThat(PetEngine.weeklyEgg(monday.plusDays(6))).isEqualTo(PetEngine.weeklyEgg(monday));
         assertThat(PetEngine.weeklyEgg(monday.plusDays(7)).element()).isNotEqualTo(PetEngine.weeklyEgg(monday).element());
-        for (int week = 0; week < 4; week++) assertThat(PetEngine.hatch(PetEngine.weeklyEgg(monday.plusWeeks(week)), new Random(1))).isNotNull();
+        for (int week = 0; week < 4; week++) assertThat(PetEngine.hatch(PetEngine.weeklyEgg(monday.plusWeeks(week)), Map.of(), new Random(1))).isNotNull();
     }
 
     @Test

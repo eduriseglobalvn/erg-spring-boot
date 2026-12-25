@@ -171,6 +171,46 @@ class NotificationCampaignControllerIT {
     }
 
     @Test
+    void theRecipientReadsTheExpiryAndTheBannerChoiceOfTheCampaign() throws Exception {
+        String expiresAt = OffsetDateTime.now().plusDays(1).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                .withOffsetSameInstant(java.time.ZoneOffset.UTC).toString();
+        String quiet = createDraft(",\"expiresAt\":\"" + expiresAt + "\",\"showBanner\":false");
+        String plain = createDraft();
+        mockMvc.perform(as(get(BASE + "/" + quiet), "admin-1", "admin"))
+                .andExpect(jsonPath("$.data.showBanner").value(false))
+                .andExpect(jsonPath("$.data.expiresAt").isNotEmpty());
+        for (String id : List.of(quiet, plain)) {
+            mockMvc.perform(as(post(BASE + "/" + id + "/send"), "admin-1", "admin")).andExpect(status().isOk());
+        }
+        job.run();
+        entityManager.flush();
+        entityManager.clear();
+
+        String list = mockMvc.perform(asStudent(get("/api/v1/notifications")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<java.util.Map<String, Object>> items = JsonPath.read(list, "$.data.items");
+        assertThat(items).hasSize(2);
+        for (java.util.Map<String, Object> item : items) {
+            boolean isQuiet = quiet.equals(item.get("campaignId"));
+            assertThat(item.get("showBanner")).isEqualTo(!isQuiet);
+            assertThat(item.get("expiresAt") == null).isEqualTo(!isQuiet);
+            if (isQuiet) {
+                assertThat(OffsetDateTime.parse((String) item.get("expiresAt")).toInstant())
+                        .isEqualTo(OffsetDateTime.parse(expiresAt).toInstant());
+            }
+            mockMvc.perform(asStudent(get("/api/v1/notifications/" + item.get("id"))))
+                    .andExpect(jsonPath("$.data.showBanner").value(!isQuiet));
+        }
+    }
+
+    @Test
+    void anExpiryInThePastIsABadRequest() throws Exception {
+        mockMvc.perform(as(post(BASE), "admin-1", "admin").contentType("application/json")
+                        .content(draftJson(",\"expiresAt\":\"2020-01-01T00:00:00Z\"")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void teacherCannotReadAnotherTeachersCampaign() throws Exception {
         NotificationCampaignEntity other = campaigns.saveAndFlush(
                 campaign("teacher-2", CampaignStatus.DRAFT, null));
@@ -462,11 +502,18 @@ class NotificationCampaignControllerIT {
     }
 
     private String createDraft() throws Exception {
-        String body = """
+        return createDraft("");
+    }
+
+    private static String draftJson(String extra) {
+        return """
                 {"title":"Họp phụ huynh","body":"Tối thứ Sáu","priority":"IMPORTANT","requireReadAck":true,
-                 "audience":%s}
-                """.formatted(classAudienceJson());
-        String response = mockMvc.perform(as(post(BASE), "admin-1", "admin").contentType("application/json").content(body))
+                 "audience":%s%s}
+                """.formatted(classAudienceJson(), extra);
+    }
+
+    private String createDraft(String extra) throws Exception {
+        String response = mockMvc.perform(as(post(BASE), "admin-1", "admin").contentType("application/json").content(draftJson(extra)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DRAFT"))
                 .andExpect(jsonPath("$.data.estimatedCount").value(3))
@@ -485,6 +532,11 @@ class NotificationCampaignControllerIT {
                 // Tenant-wide admin is the wildcard holder alone; a teacher needs the teacher workspace gate (V160).
                 .header("X-Roles", "admin".equals(role) ? "system.super_admin" : "lms.instructor")
                 .header("X-Permissions", "admin".equals(role) ? "*" : "notification.campaign.send,teacher.workspace.access");
+    }
+
+    private static MockHttpServletRequestBuilder asStudent(MockHttpServletRequestBuilder request) {
+        return request.param("portal", "elearning").header("X-Tenant-ID", TENANT).header("X-User-ID", "stu-1")
+                .header("X-Roles", "student").header("X-Permissions", "profile.self").header("X-Portals", "elearning");
     }
 
     private static String classAudienceJson() {

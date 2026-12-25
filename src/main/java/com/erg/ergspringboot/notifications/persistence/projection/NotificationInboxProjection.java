@@ -26,6 +26,8 @@ public record NotificationInboxProjection(
         OffsetDateTime ackedAt,
         Boolean campaignRequiresAck,
         String campaignCreatedBy,
-        String campaignBody
+        String campaignBody,
+        OffsetDateTime expiresAt,
+        Boolean campaignShowBanner
 ) {
 }

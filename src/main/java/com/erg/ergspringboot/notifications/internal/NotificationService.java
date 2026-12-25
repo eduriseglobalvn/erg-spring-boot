@@ -245,7 +245,9 @@ public class NotificationService {
                 projection.ackedAt(),
                 projection.campaignId(),
                 projection.campaignId() == null ? null : senderName,
-                projection.campaignBody() == null ? projection.bodyPreview() : projection.campaignBody()
+                projection.campaignBody() == null ? projection.bodyPreview() : projection.campaignBody(),
+                projection.expiresAt(),
+                !Boolean.FALSE.equals(projection.campaignShowBanner())
         );
     }
 

@@ -5,6 +5,7 @@ import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,9 +62,28 @@ public class RankSeasons {
         return paused(pauses(tenantId, scope), Instant.now());
     }
 
-    List<Boost> boosts(String tenantId) {
-        return jdbc.query("select starts_at, ends_at, multiplier from student_rank_event where tenant_id = :t and multiplier > 1",
-                Map.of("t", tenantId), (rs, n) -> new Boost(rs.getObject(1, OffsetDateTime.class).toInstant(),
+    /** Kinds of admin event: XP boosts the rank, the EGG_* ones only the PET eggs (V254). */
+    static final String XP = "XP";
+    static final String EGG_LEGEND = "EGG_LEGEND";
+    static final String EGG_SPEED = "EGG_SPEED";
+    static final String EGG_SPECIES = "EGG_SPECIES";
+
+    /** The boosts of the events of {@code kind}. */
+    List<Boost> boosts(String tenantId, String kind) {
+        return jdbc.query("select starts_at, ends_at, multiplier from student_rank_event where tenant_id = :t and kind = :k and multiplier > 1",
+                Map.of("t", tenantId, "k", kind), (rs, n) -> new Boost(rs.getObject(1, OffsetDateTime.class).toInstant(),
                         rs.getObject(2, OffsetDateTime.class).toInstant(), rs.getDouble(3)));
+    }
+
+    record Running(String id, String species, double multiplier) { }
+
+    /** The boosting events of {@code kind} running at {@code at}, the biggest multiplier first. */
+    List<Running> running(String tenantId, String kind, Instant at) {
+        return jdbc.query("""
+                select id, species, multiplier from student_rank_event
+                where tenant_id = :t and kind = :k and multiplier > 1 and starts_at <= :at and ends_at > :at
+                order by multiplier desc, id
+                """, Map.of("t", tenantId, "k", kind, "at", at.atOffset(ZoneOffset.UTC)),
+                (rs, n) -> new Running(rs.getString(1), rs.getString(2), rs.getDouble(3)));
     }
 }

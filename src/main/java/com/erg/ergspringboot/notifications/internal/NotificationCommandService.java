@@ -350,6 +350,7 @@ public class NotificationCommandService {
             message.setVisibility("private");
             message.setCreatedBy(actorOrNull(delivery.createdBy()));
             message.setPayloadData(data);
+            message.setExpiresAt(delivery.expiresAt());
             messages.put(userId, message);
         }
         // Persist (not merge): ids are assigned by @PrePersist, so recipients are linked after saving.
