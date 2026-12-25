@@ -7,8 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** In-memory state of a game room. Public mutable fields on purpose: Jackson snapshots them to Redis. */
@@ -20,17 +22,22 @@ public final class GameModel {
 
     public enum Status { LOBBY, COUNTDOWN, RUNNING, PAUSED, ENDING, ENDED, CANCELLED }
 
-    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, LOOT_PICK, LOOT_RESULT, HACK_TARGET, HACK_GUESS, DONE_WAITING, PLAYING, ENDED }
+    public enum Screen { LOBBY, COUNTDOWN, QUESTION, EXPLAIN, HACK_TYPE, HACK_TARGET, DONE_WAITING, PLAYING, ENDED }
 
     public record Rules(boolean allowHack, boolean emergencyPatch, boolean showLeaderboard, boolean showSolution,
                         boolean allowLateJoin, String questionOrder) { }
 
-    public record Loot(String kind, int coins) { }
-
     public record FeedItem(long at, String text, String tone) { }
 
-    /** One live subscriber of the room topic; {@code sink} may be written from any thread. */
-    public record Conn(String userId, boolean host, RealtimeSink sink) { }
+    /**
+     * One live subscriber of the room topic. {@code pending} is filled under the room lock and emptied by one thread at
+     * a time under {@code sending}, so frames leave in {@code seq} order and a stuck socket holds up nobody else's.
+     */
+    public record Conn(String userId, boolean host, RealtimeSink sink, Queue<Out> pending, ReentrantLock sending) {
+        public Conn(String userId, boolean host, RealtimeSink sink) {
+            this(userId, host, sink, new ConcurrentLinkedQueue<>(), new ReentrantLock());
+        }
+    }
 
     /** A serialized message waiting to be written once the room lock is released. */
     public record Out(Conn conn, String json) { }
@@ -66,7 +73,6 @@ public final class GameModel {
         public int coins;
         public int streak;
         public int longestStreak;
-        public boolean firewall;
         public int correct;
         public int answered;
         public Screen screen = Screen.LOBBY;
@@ -75,16 +81,8 @@ public final class GameModel {
         public List<Integer> queue = new ArrayList<>();
         public Set<Integer> everWrong = new LinkedHashSet<>();
         public Map<Integer, Integer> attempts = new LinkedHashMap<>();
-        public List<Loot> slots = new ArrayList<>();
-        public int pickedSlot = -1;
-        /** The word others must guess to take coins from this player. */
-        public String password;
-        public String hackTarget;
-        /** Whom the player may pick for a hack command, richest first. */
-        public List<String> hackChoices = new ArrayList<>();
-        public List<String> guessOptions = new ArrayList<>();
-        /** Result of the last guess, so a reconnect can show it again. */
-        public Map<String, Object> hackResult;
+        /** The HACK game's own state; null in every other game. */
+        public HackEngine.State hack;
         public long lastAnswerAt;
         public long questionShownAt;
         public Map<String, Object> lastResult;

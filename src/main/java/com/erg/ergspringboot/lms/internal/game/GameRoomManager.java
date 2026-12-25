@@ -130,15 +130,23 @@ public class GameRoomManager {
         } finally {
             out = room.outbox;
             room.outbox = new ArrayList<>();
+            for (Out message : out) message.conn().pending().add(message);
             room.lock.unlock();
         }
-        flush(out);
+        for (Out message : out) flush(message.conn());
     }
 
-    private void flush(List<Out> out) {
-        for (Out message : out) {
-            if (message.json() == null) message.conn().sink().close();
-            else message.conn().sink().send(message.json());
+    /** A client drops a frame older than the last it saw, so whoever is already writing also writes what others queue meanwhile. */
+    private void flush(Conn conn) {
+        while (!conn.pending().isEmpty() && conn.sending().tryLock()) {
+            try {
+                for (Out message = conn.pending().poll(); message != null; message = conn.pending().poll()) {
+                    if (message.json() == null) conn.sink().close();
+                    else conn.sink().send(message.json());
+                }
+            } finally {
+                conn.sending().unlock();
+            }
         }
     }
 
@@ -197,27 +205,12 @@ public class GameRoomManager {
                 Map<String, Object> result = engine.answer(room, p, data.path("questionId").asString(""),
                         mapper.convertValue(data.path("answer"), Object.class), now);
                 send(room, conn, "answer.result", result);
-                if (p.screen == Screen.LOOT_PICK) send(room, conn, "loot.offer", Map.of("slots", 3));
             }
-            case "loot.pick" -> {
+            case "hack.type" -> {
                 Player p = player(room, conn);
-                send(room, conn, "loot.result", engine.pick(room, p, data.path("slot").asInt(-1), now));
-            }
-            case "password" -> {
-                engine.password(room, player(room, conn), data.path("word").asString(""));
-                send(room, conn, "room.state", GameViews.state(room, conn, now));
-            }
-            case "hack.aim" -> send(room, conn, "hack.aimed",
-                    engine.hackAim(room, player(room, conn), data.path("playerId").asString(""), now));
-            case "hack.guess" -> {
-                Map<String, Object> result = engine.hackGuess(room, player(room, conn), data.path("option").asInt(-1), now);
-                send(room, conn, "hack.result", result);
-                Conn victim = room.connections.get(String.valueOf(result.get("targetId")));
-                Player robbed = room.players.get(String.valueOf(result.get("targetId")));
-                if (Boolean.TRUE.equals(result.get("correct")) && victim != null && robbed != null) {
-                    send(room, victim, "hacked", Map.of("by", player(room, conn).displayName, "amount", result.get("amount"),
-                            "me", GameViews.playerState(room, robbed)));
-                }
+                Screen before = p.screen;
+                notify(room, engine.hackTyped(room, p, data.path("text").asString(""), now));
+                if (p.screen == Screen.QUESTION && before != Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
             }
             case "next" -> {
                 Player p = player(room, conn);
@@ -330,6 +323,7 @@ public class GameRoomManager {
             }
         }
         if (!room.open()) return;
+        notify(room, engine.hackTick(room, now));
         if (room.lobbyDirty) {
             room.lobbyDirty = false;
             for (Conn c : room.connections.values()) send(room, c, "room.lobby", GameViews.lobby(room, c.host()));
@@ -426,6 +420,14 @@ public class GameRoomManager {
 
     private void send(Room room, Conn conn, String type, Object data) {
         room.outbox.add(new Out(conn, envelope(room, type, data)));
+    }
+
+    /** Hands the HACK game's messages to the connections they are for; a player who is away misses them. */
+    private void notify(Room room, List<HackEngine.Notice> notices) {
+        for (HackEngine.Notice notice : notices) {
+            Conn to = room.connections.get(notice.userId());
+            if (to != null) send(room, to, notice.type(), notice.data());
+        }
     }
 
     private void broadcast(Room room, String type, Object data) {

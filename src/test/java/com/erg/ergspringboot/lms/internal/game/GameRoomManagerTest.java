@@ -15,8 +15,11 @@ import com.erg.ergspringboot.lms.internal.quiz.runtime.GradingEngine;
 import com.erg.ergspringboot.platform.realtime.RealtimeSink;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -30,7 +33,7 @@ class GameRoomManagerTest {
             new GradingEngine(), new GameBalance(), mapper, mock(GameSnapshotStore.class), writer);
     private long now = 5_000_000L;
 
-    private static final class Wire implements RealtimeSink {
+    private static class Wire implements RealtimeSink {
         final List<JsonNode> received = new ArrayList<>();
         final ObjectMapper mapper;
         boolean closed;
@@ -93,6 +96,67 @@ class GameRoomManagerTest {
         manager.onMessage(room, wire.conn, tree.path("type").asString(""), tree.path("data"));
     }
 
+    /** The client drops a frame older than the last one it saw, so a late one (a question, say) would be lost for good. */
+    @Test
+    void framesOfTwoThreadsArriveInTheOrderTheyWereNumbered() throws Exception {
+        Room room = room();
+        CountDownLatch firstIsOnItsWay = new CountDownLatch(1);
+        CountDownLatch laterOneArrived = new CountDownLatch(1);
+        List<Long> order = Collections.synchronizedList(new ArrayList<>());
+        Conn conn = manager.connect(new Wire(mapper) {
+            @Override
+            public void send(String frameJson) {
+                long seq = mapper.readTree(frameJson).path("seq").asLong();
+                if (seq == room.seq && firstIsOnItsWay.getCount() == 1 && Thread.currentThread().getName().equals("slow")) {
+                    firstIsOnItsWay.countDown();
+                    try {
+                        laterOneArrived.await(300, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException stop) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                order.add(seq);
+                if (!Thread.currentThread().getName().equals("slow") && firstIsOnItsWay.getCount() == 0) laterOneArrived.countDown();
+            }
+        }, room, "s1");
+        JsonNode nothing = mapper.readTree("{}");
+        Thread slow = new Thread(() -> manager.onMessage(room, conn, "resume", nothing), "slow");
+        slow.start();
+        assertThat(firstIsOnItsWay.await(5, TimeUnit.SECONDS)).isTrue();
+        manager.onMessage(room, conn, "resume", nothing);
+        slow.join(5_000);
+        assertThat(order).containsExactly(1L, 2L, 3L);
+    }
+
+    @Test
+    void aStuckSocketHoldsUpNobodyElse() throws Exception {
+        Room room = room();
+        CountDownLatch stuck = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Conn sleeping = manager.connect(new Wire(mapper) {
+            @Override
+            public void send(String frameJson) {
+                if (!Thread.currentThread().getName().equals("slow")) return;
+                stuck.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException stop) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }, room, "s1");
+        Wire host = new Wire(mapper);
+        host.conn = manager.connect(host, room, "teacher");
+        Thread slow = new Thread(() -> manager.onMessage(room, sleeping, "resume", mapper.readTree("{}")), "slow");
+        slow.start();
+        assertThat(stuck.await(5, TimeUnit.SECONDS)).isTrue();
+        int before = host.received.size();
+        send(room, host, "{\"type\":\"resume\",\"data\":{}}");
+        assertThat(host.received).hasSize(before + 1);
+        release.countDown();
+        slow.join(5_000);
+    }
+
     @Test
     void fullGameOverTheSocketLogic() throws Exception {
         manager.clock = () -> now;
@@ -125,18 +189,21 @@ class GameRoomManagerTest {
         JsonNode result = student.last("answer.result");
         assertThat(result.path("correct").asBoolean()).isTrue();
         assertThat(result.path("starsGained").asInt()).isZero();
-        assertThat(student.types()).contains("loot.offer");
+        String command = result.path("me").path("hack").path("command").asString("");
+        assertThat(command).startsWith("quet ");
 
-        send(room, student, "{\"type\":\"loot.pick\",\"data\":{\"slot\":2}}");
-        assertThat(student.last("loot.result").path("slots")).hasSize(3);
-        send(room, student, "{\"type\":\"next\",\"data\":{}}");
+        now += 200;
+        send(room, student, type(command));
+        assertThat(student.last("hack.event").path("event").path("kind").asString("")).isEqualTo("LAYER");
+        assertThat(student.last("hack.event").path("me").path("coins").asInt()).isEqualTo(30);
         assertThat(student.last("question").path("question").path("id").asString("")).isEqualTo("q1");
 
         // Leaderboard is throttled to one a second and reaches the host too.
         tick(room);
         assertThat(student.last("leaderboard").path("me").path("total").asInt()).isGreaterThanOrEqualTo(0);
         assertThat(host.last("leaderboard").path("top")).hasSize(1);
-        assertThat(host.last("leaderboard").path("top").get(0).path("firewall").asBoolean(true)).isFalse();
+        assertThat(host.last("leaderboard").path("hack").get(0).path("code").asString("")).isEqualTo("m01");
+        assertThat(student.last("leaderboard").path("hack").isMissingNode()).as("the map is the host's").isTrue();
         int boards = (int) host.types().stream().filter("leaderboard"::equals).count();
         tick(room);
         assertThat(host.types().stream().filter("leaderboard"::equals).count()).isEqualTo(boards);
@@ -241,34 +308,52 @@ class GameRoomManagerTest {
         assertThat(students.get(0).last("room.state").path("leaderboard").path("me").path("rank").asInt()).isPositive();
     }
 
+    private static String type(String line) {
+        return "{\"type\":\"hack.type\",\"data\":{\"text\":\"" + line + "\"}}";
+    }
+
     @Test
-    void aHackCommandGoesOverTheSocketAndTheVictimIsTold() throws Exception {
+    void anAttackGoesOverTheSocketAndTheVictimTheAttackerAndTheHostAreTold() throws Exception {
         manager.clock = () -> now;
         Room room = room();
+        room.rules = new GameModel.Rules(true, false, true, true, true, "LESSON");
         room.roster.put("s2", "Binh");
         Wire host = join(room, "teacher");
         Wire s1 = join(room, "s1");
         Wire s2 = join(room, "s2");
-        send(room, s2, "{\"type\":\"password\",\"data\":{\"word\":\"Robot\"}}");
-        assertThat(s2.last("room.state").path("me").path("password").asString("")).isEqualTo("Robot");
         start(room, host);
         now += 1_100;
-        send(room, s1, answer("q0", "a"));
         room.players.get("s2").coins = 400;
-        room.players.get("s1").slots.set(0, new GameModel.Loot("HACK_COMMAND", 0));
-        send(room, s1, "{\"type\":\"loot.pick\",\"data\":{\"slot\":0}}");
-        JsonNode guess = s1.last("loot.result").path("hackGuess");
-        assertThat(guess.path("targetName").asString("")).isEqualTo("Binh");
-        int right = -1;
-        for (int i = 0; i < guess.path("options").size(); i++) if (guess.path("options").get(i).asString("").equals("Robot")) right = i;
-        assertThat(right).isNotNegative();
-        send(room, s1, "{\"type\":\"hack.guess\",\"data\":{\"option\":" + right + "}}");
-        assertThat(s1.last("hack.result").path("amount").asInt()).isEqualTo(100);
-        assertThat(s1.last("hack.result").path("me").path("coins").asInt()).isEqualTo(100);
-        assertThat(s2.last("hacked").path("by").asString("")).isEqualTo("An");
-        assertThat(s2.last("hacked").path("me").path("coins").asInt()).isEqualTo(300);
-        send(room, s1, "{\"type\":\"next\",\"data\":{}}");
+        room.players.get("s1").hack.layer = 2;
+        send(room, s1, answer("q0", "a"));
+        now += 200;
+        send(room, s1, type(s1.last("answer.result").path("me").path("hack").path("command").asString("")));
+        JsonNode vault = s1.last("hack.event");
+        assertThat(vault.path("event").path("kind").asString("")).isEqualTo("VAULT");
+        assertThat(vault.path("me").path("hack").path("targets").get(0).path("code").asString("")).isEqualTo("m02");
+        assertThat(s1.types()).as("no question while the target prompt is open").doesNotContain("question");
+        int had = vault.path("me").path("coins").asInt();
+
+        now += 200;
+        send(room, s1, type("m02"));
+        assertThat(s1.last("hack.event").path("event").path("kind").asString("")).isEqualTo("SENT");
         assertThat(s1.last("question").path("question").path("id").asString("")).isEqualTo("q1");
+        JsonNode alert = s2.last("hack.event");
+        assertThat(alert.path("event").path("kind").asString("")).isEqualTo("ALERT");
+        assertThat(alert.path("event").path("name").asString("")).isEqualTo("An");
+        assertThat(alert.path("me").path("hack").path("incoming").path("block").asString("")).startsWith("chan ");
+        assertThat(host.last("hack.attack").path("state").asString("")).isEqualTo("SENT");
+        assertThat(s1.received.toString()).as("the block code goes to the victim only").doesNotContain("chan ");
+
+        // Nobody types the code: the clock settles the attack.
+        now += 10_000;
+        tick(room);
+        assertThat(s2.last("hack.event").path("event").path("kind").asString("")).isEqualTo("ROBBED");
+        assertThat(s2.last("hack.event").path("me").path("coins").asInt()).isEqualTo(320);
+        assertThat(s1.last("hack.event").path("event").path("amount").asInt()).isEqualTo(80);
+        assertThat(s1.last("hack.event").path("me").path("coins").asInt()).isEqualTo(had + 80);
+        assertThat(host.last("hack.attack").path("state").asString("")).isEqualTo("STOLE");
+        assertThat(host.last("feed").path("items").get(0).path("text").asString("")).contains("An", "80", "Binh");
     }
 
     @Test
@@ -284,8 +369,7 @@ class GameRoomManagerTest {
         send(room, s1, answer("q0", "b"));
         send(room, s2, answer("q0", "a"));
         send(room, s1, "{\"type\":\"next\",\"data\":{}}");
-        send(room, s2, "{\"type\":\"loot.pick\",\"data\":{\"slot\":0}}");
-        send(room, s2, "{\"type\":\"next\",\"data\":{}}");
+        send(room, s2, type(s2.last("answer.result").path("me").path("hack").path("command").asString("")));
         now += 1_100;
         send(room, s1, answer("q1", "b"));
         send(room, s2, answer("q1", "b"));
@@ -302,7 +386,6 @@ class GameRoomManagerTest {
         assertThat(stats.path("playersOnline").asInt()).isEqualTo(2);
         assertThat(stats.path("avgProgress").asDouble()).isEqualTo(0.5);
         assertThat(stats.path("questionTotal").asInt()).isEqualTo(3);
-        assertThat(stats.path("firewallOn").asInt()).isZero();
         assertThat(stats.path("hackWins").asInt()).isZero();
     }
 
@@ -312,6 +395,13 @@ class GameRoomManagerTest {
         room.quizId = "quiz-1";
         room.questionSet = "CLASS_WRONG";
         room.questionStats.put("q0", new int[] {3, 1});
+        GameModel.Player player = new GameModel.Player();
+        player.userId = "s1";
+        player.hack = new HackEngine.State();
+        player.hack.code = "m01";
+        player.hack.incomingBy = "s2";
+        player.screen = GameModel.Screen.HACK_TYPE;
+        room.players.put("s1", player);
         Room copy = mapper.readValue(mapper.writeValueAsString(room), Room.class);
         assertThat(copy.id).isEqualTo(room.id);
         assertThat(copy.quizId).isEqualTo("quiz-1");
@@ -322,5 +412,8 @@ class GameRoomManagerTest {
         assertThat(copy.questionStats.get("q0")).containsExactly(3, 1);
         assertThat(copy.lock).isNotNull();
         assertThat(copy.connections).isEmpty();
+        assertThat(copy.players.get("s1").hack.code).isEqualTo("m01");
+        assertThat(copy.players.get("s1").hack.incomingBy).isEqualTo("s2");
+        assertThat(copy.players.get("s1").screen).isEqualTo(GameModel.Screen.HACK_TYPE);
     }
 }

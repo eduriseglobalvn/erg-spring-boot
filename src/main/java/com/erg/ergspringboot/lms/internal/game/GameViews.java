@@ -50,9 +50,7 @@ final class GameViews {
         state.put("displayName", p.displayName);
         state.put("stars", p.stars);
         state.put("coins", p.coins);
-        state.put("password", p.password);
         state.put("streak", p.streak);
-        state.put("firewall", p.firewall);
         state.put("rank", rank(room, p));
         state.put("playerCount", room.players.size());
         state.put("answeredCount", p.answered);
@@ -62,35 +60,8 @@ final class GameViews {
         state.put("stage", p.stage);
         state.put("lives", p.lives);
         state.put("team", p.team);
+        if (p.hack != null) state.put("hack", HackEngine.view(room, p));
         return state;
-    }
-
-    /**
-     * Whom a hack command may go for, richest first: the others outside the player's group who have coins;
-     * while nobody has any, any of them, so a small room still sees hacks.
-     */
-    static List<Player> hackTargets(Room room, Player hacker) {
-        List<Player> others = new ArrayList<>();
-        for (Player p : ranking(room)) {
-            if (p != hacker && p.password != null && (hacker.team == 0 || p.team != hacker.team)) others.add(p);
-        }
-        List<Player> rich = others.stream().filter(p -> p.coins > 0).toList();
-        return rich.isEmpty() ? others : rich;
-    }
-
-    static List<Map<String, Object>> hackChoices(Room room, Player p) {
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (String id : p.hackChoices) {
-            Player t = room.players.get(id);
-            if (t != null) rows.add(Map.of("playerId", id, "displayName", t.displayName, "coins", t.coins));
-        }
-        return rows;
-    }
-
-    static Map<String, Object> hackGuess(Room room, Player p) {
-        Player target = room.players.get(p.hackTarget);
-        return Map.of("targetId", p.hackTarget, "targetName", target == null ? "" : target.displayName,
-                "coins", target == null ? 0 : target.coins, "options", List.copyOf(p.guessOptions));
     }
 
     static Map<String, Object> round(Round r) {
@@ -148,7 +119,6 @@ final class GameViews {
             row.put("coins", p.coins);
             row.put("total", p.total());
             row.put("rank", i + 1);
-            row.put("firewall", p.firewall);
             row.put("team", p.team);
             top.add(row);
         }
@@ -209,12 +179,8 @@ final class GameViews {
             per.add(row);
         }
         per.sort(Comparator.comparingInt((Map<String, Object> r) -> (int) r.get("wrongPlayers")).reversed());
-        int firewallOn = 0;
         int progress = 0;
-        for (Player p : room.players.values()) {
-            if (p.firewall) firewallOn++;
-            progress += p.correct;
-        }
+        for (Player p : room.players.values()) progress += p.correct;
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("answeredTotal", answered);
         stats.put("accuracy", answered == 0 ? 0.0 : (double) (answered - wrong) / answered);
@@ -223,7 +189,6 @@ final class GameViews {
         stats.put("playerCount", room.players.size());
         stats.put("avgProgress", room.players.isEmpty() ? 0.0 : Math.round(progress * 10.0 / room.players.size()) / 10.0);
         stats.put("questionTotal", room.questions.size());
-        stats.put("firewallOn", firewallOn);
         stats.put("hackWins", room.hackWins);
         return stats;
     }
@@ -282,6 +247,7 @@ final class GameViews {
         data.put("top", top);
         if (p != null) data.put("me", Map.of("rank", rank(room, p), "total", p.total()));
         if (room.groupSize > 0) data.put("teams", teamTotals(room));
+        if (p == null && HackEngine.plays(room)) data.put("hack", HackEngine.map(room));
         return data;
     }
 
@@ -317,20 +283,7 @@ final class GameViews {
         };
         state.put("screen", screen.name());
         if (p != null && (screen == Screen.QUESTION || screen == Screen.EXPLAIN) && p.current >= 0) state.put("question", questionMessage(room, p));
-        if (p != null && (screen == Screen.EXPLAIN || screen == Screen.LOOT_PICK || screen == Screen.LOOT_RESULT)) {
-            state.put("lastResult", p.lastResult);
-        }
-        // Not in the contract table: lets a reconnect rebuild the loot screens.
-        if (p != null && screen == Screen.LOOT_PICK) state.put("loot", Map.of("slots", 3));
-        if (p != null && screen == Screen.LOOT_RESULT) {
-            List<Map<String, Object>> slots = new ArrayList<>();
-            p.slots.forEach(l -> slots.add(Map.of("kind", l.kind(), "coins", l.coins())));
-            state.put("loot", Map.of("pickedSlot", p.pickedSlot, "slots", slots));
-            if (p.hackResult != null) state.put("hackResult", p.hackResult);
-        }
-        if (p != null && screen == Screen.HACK_GUESS) state.put("hackGuess", hackGuess(room, p));
-        if (p != null && screen == Screen.HACK_TARGET) state.put("hackTargets", hackChoices(room, p));
-        if (p != null) state.put("passwords", GameBalance.PASSWORDS);
+        if (p != null && screen == Screen.EXPLAIN) state.put("lastResult", p.lastResult);
         if (room.rules.showLeaderboard() || conn.host()) {
             state.put("leaderboard", leaderboard(room, p, top(room, conn.host() ? HOST_TOP : STUDENT_TOP)));
         }

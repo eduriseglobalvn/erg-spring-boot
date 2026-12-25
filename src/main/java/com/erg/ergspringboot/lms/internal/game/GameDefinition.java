@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * @param questionKinds kinds the game can show; null for every kind that can be graded
  * @param rounds        questions come in sets the client asks for: name of the set to its size. Null: one question
- *                      after another, each right one followed by a loot pick
+ *                      after another, each right one followed by a line to type
  * @param progress      the client reports how far the player got, and the best is the score; null when it does not
  * @param modes         ways to play; a mode with {@code sizes} plays in random groups, the first size is the default
  * @param options       choices of the host that only the clients use: name to allowed values, the first is the default

@@ -1,66 +1,72 @@
 package com.erg.ergspringboot.lms.internal.game;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * Tunable numbers of the HACK game: what the boxes hold and how much a hack takes. Bound from {@code erg.games.balance.*}.
- * Weights are relative (they need not sum to 100).
+ * Tunable numbers of the HACK game: what a broken layer pays and what an attack takes. Bound from
+ * {@code erg.games.balance.*}. Weights are relative (they need not sum to 100).
  */
 @Component
 @ConfigurationProperties(prefix = "erg.games.balance")
 public class GameBalance {
 
-    /** Gift kinds in roll order. */
-    public static final String[] GIFT_ORDER = {"EMPTY", "SCRAP", "SMALL_WALLET", "DOUBLE", "TRIPLE", "HACK_COMMAND"};
+    /** Data packs a broken vault can hold, in roll order. */
+    public static final String[] VAULT_ORDER = {"SMALL", "MEDIUM", "BIG", "RARE"};
 
-    private Map<String, Integer> weights = new LinkedHashMap<>(Map.of(
-            "EMPTY", 6, "SCRAP", 18, "SMALL_WALLET", 19, "DOUBLE", 19, "TRIPLE", 19, "HACK_COMMAND", 19));
-    private Map<String, Integer> coins = new LinkedHashMap<>(Map.of(
-            "EMPTY", 0, "SCRAP", 30, "SMALL_WALLET", 50, "DOUBLE", 0, "TRIPLE", 0, "HACK_COMMAND", 0));
-    /** Passwords a player chooses from; a hacker sees the right one among {@link #guessOptions} of them. */
-    public static final List<String> PASSWORDS = List.of("Sao Băng", "Cá Heo", "Rồng Lửa", "Bàn Phím", "Tên Lửa", "Bão Cát",
-            "Núi Tuyết", "Kim Cương", "Sóng Thần", "Robot", "La Bàn", "Thiên Hà");
-    private int stealPercent = 25;
-    private int guessOptions = 3;
-    private int baseStars = 100;
-    private int streakStars = 10;
+    private Map<String, Integer> vaultWeights = new LinkedHashMap<>(Map.of("SMALL", 40, "MEDIUM", 35, "BIG", 18, "RARE", 7));
+    private Map<String, Integer> vaultData = new LinkedHashMap<>(Map.of("SMALL", 60, "MEDIUM", 100, "BIG", 160, "RARE", 300));
+    /** What a layer before the vault pays. */
+    private int layerData = 25;
+    /** Added per right answer in a row, up to {@link #streakCap} of them. */
+    private int streakData = 5;
     private int streakCap = 5;
-    private int firewallStreak = 3;
+    private int stealPercent = 20;
+    /** How long an attacked player has to type the block code. */
+    private int defendMs = 10_000;
+    /** After an attack, blocked or not, nobody can attack this player for so long. */
+    private int immuneMs = 20_000;
+    private int blockBonus = 30;
+    /** How many classmates an attack offers to pick from. */
+    private int targetChoices = 4;
+    /** In the last stretch of the match every gain is doubled, so the board can still turn. */
+    private int rushMs = 60_000;
     private int requeueAfter = 3;
     private int countdownMs = 3000;
     private int maxOpenRooms = 200;
 
-    public int weight(String kind, boolean allowHack) {
-        int base = weights.getOrDefault(kind, 0);
-        if ("HACK_COMMAND".equals(kind)) return allowHack ? base : 0;
-        // With hack off the hack-command share becomes scrap.
-        return "SCRAP".equals(kind) && !allowHack ? base + weights.getOrDefault("HACK_COMMAND", 0) : base;
+    public int vaultWeight(String kind) {
+        return vaultWeights.getOrDefault(kind, 0);
     }
 
-    public int coinsOf(String kind) {
-        return coins.getOrDefault(kind, 0);
+    public int vaultDataOf(String kind) {
+        return vaultData.getOrDefault(kind, 0);
     }
 
-    public Map<String, Integer> getWeights() { return weights; }
-    public void setWeights(Map<String, Integer> weights) { this.weights = weights; }
-    public Map<String, Integer> getCoins() { return coins; }
-    public void setCoins(Map<String, Integer> coins) { this.coins = coins; }
-    public int getStealPercent() { return stealPercent; }
-    public void setStealPercent(int stealPercent) { this.stealPercent = stealPercent; }
-    public int getGuessOptions() { return guessOptions; }
-    public void setGuessOptions(int guessOptions) { this.guessOptions = guessOptions; }
-    public int getBaseStars() { return baseStars; }
-    public void setBaseStars(int baseStars) { this.baseStars = baseStars; }
-    public int getStreakStars() { return streakStars; }
-    public void setStreakStars(int streakStars) { this.streakStars = streakStars; }
+    public Map<String, Integer> getVaultWeights() { return vaultWeights; }
+    public void setVaultWeights(Map<String, Integer> vaultWeights) { this.vaultWeights = vaultWeights; }
+    public Map<String, Integer> getVaultData() { return vaultData; }
+    public void setVaultData(Map<String, Integer> vaultData) { this.vaultData = vaultData; }
+    public int getLayerData() { return layerData; }
+    public void setLayerData(int layerData) { this.layerData = layerData; }
+    public int getStreakData() { return streakData; }
+    public void setStreakData(int streakData) { this.streakData = streakData; }
     public int getStreakCap() { return streakCap; }
     public void setStreakCap(int streakCap) { this.streakCap = streakCap; }
-    public int getFirewallStreak() { return firewallStreak; }
-    public void setFirewallStreak(int firewallStreak) { this.firewallStreak = firewallStreak; }
+    public int getStealPercent() { return stealPercent; }
+    public void setStealPercent(int stealPercent) { this.stealPercent = stealPercent; }
+    public int getDefendMs() { return defendMs; }
+    public void setDefendMs(int defendMs) { this.defendMs = defendMs; }
+    public int getImmuneMs() { return immuneMs; }
+    public void setImmuneMs(int immuneMs) { this.immuneMs = immuneMs; }
+    public int getBlockBonus() { return blockBonus; }
+    public void setBlockBonus(int blockBonus) { this.blockBonus = blockBonus; }
+    public int getTargetChoices() { return targetChoices; }
+    public void setTargetChoices(int targetChoices) { this.targetChoices = targetChoices; }
+    public int getRushMs() { return rushMs; }
+    public void setRushMs(int rushMs) { this.rushMs = rushMs; }
     public int getRequeueAfter() { return requeueAfter; }
     public void setRequeueAfter(int requeueAfter) { this.requeueAfter = requeueAfter; }
     public int getCountdownMs() { return countdownMs; }
