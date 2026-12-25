@@ -182,12 +182,14 @@ public class StudentTierService {
         if (studentIds.isEmpty()) return result;
         Map<String, String> current = new HashMap<>();
         Map<String, Integer> divisions = new HashMap<>();
+        Map<String, Integer> lps = new HashMap<>();
         jdbc.query("""
-                select student_id, tier_key, division from student_rank
+                select student_id, tier_key, division, lp from student_rank
                 where tenant_id = :t and student_id in (:ids) and season_key = :season and tier_key is not null
                 """, Map.of("t", tenantId, "ids", studentIds, "season", seasonKey(tenantId)), rs -> {
             current.put(rs.getString("student_id"), rs.getString("tier_key"));
             divisions.put(rs.getString("student_id"), (Integer) rs.getObject("division"));
+            lps.put(rs.getString("student_id"), rs.getInt("lp"));
         });
         Map<String, String> chosen = new HashMap<>();
         Set<String> hasChoice = new HashSet<>();
@@ -200,7 +202,7 @@ public class StudentTierService {
         for (String id : studentIds) {
             String frame = hasChoice.contains(id) ? chosen.get(id) : current.get(id);
             if (current.containsKey(id) || frame != null) {
-                result.put(id, new Tier(current.get(id), divisions.get(id), frame,
+                result.put(id, new Tier(current.get(id), divisions.get(id), lps.getOrDefault(id, 0), frame,
                         RankSeats.challenger(current.get(id), seats.get(id)), RankSeats.grandmaster(current.get(id), seats.get(id))));
             }
         }
