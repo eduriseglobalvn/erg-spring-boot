@@ -376,8 +376,10 @@ public final class GameEngine {
             player.screen = Screen.EXPLAIN;
         } else if (correct) {
             // A right answer pays nothing by itself: it opens a box, and the box is the whole reward.
+            // The questions go round until the clock stops: nobody sits out with a vault others can still rob.
+            player.queue.add(player.current);
             boolean firewallOn = player.streak >= balance.getFirewallStreak();
-            if (firewallOn && !player.firewall) feed(room, now, player.displayName + " bật tường lửa", "firewall");
+            if (firewallOn && !player.firewall) feed(room, now, player.displayName + " đúng " + balance.getFirewallStreak() + " câu liên tiếp", "firewall");
             player.firewall = firewallOn;
             player.slots = rollSlots(room.rules.allowHack() && !GameViews.hackTargets(room, player).isEmpty());
             player.pickedSlot = -1;
