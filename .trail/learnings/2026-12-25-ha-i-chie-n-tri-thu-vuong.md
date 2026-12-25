@@ -3,7 +3,7 @@ title: "Hải Chiến Tri Thức: both players of a pair play a turn at once and
 author: Vuong
 date: 2026-12-25
 branch: claude/sea-battle-game-d827aa
-cost: { minutes: 110, tokens: 978078 }
+cost: { minutes: 140, tokens: 1099647 }
 id: l-18fec679
 scope: repo
 status: active
@@ -32,10 +32,16 @@ touches:
 - Whoever hits sends their PET to cheer, then to tease the one who was hit.
 - The look the owner wants is a real sea and detailed ships. It is our own art; nothing of the commercial game is copied.
 - Only two seas are drawn in 3D however many play (yours and the one you aim at); the others are small cards. That keeps it light enough for 4 GB machines.
+- The owner found that nothing changed during a match and asked for about ten levels, because students play fast. Each level brings one new thing: coral, radar, treasure, big shell, islands, a bonus shell, shells that come back, lightning, double points.
+- A group moves on after three turns, or as soon as one fleet is all sunk. Everybody then places new ships in 25 seconds. The last level goes on until the time is up.
+- The first two levels have a small sea and three ships, so that the first hits come early.
+- Whoever got the most points of the group in a level gets 100 more, also shown on the banner of the next level.
 
 ## Tried and ruled out
 - 20 seconds to answer: too short for typed and drag questions, so it is 30. The turn ends early once everybody present has answered.
 - Pairs only, ships placed by the server, and a ring of three (A shoots B, B shoots C): refused by the owner.
+- Levels by share of the match time, the same for the whole class: fast groups would wait for slow ones.
+- A new level only when a fleet is sunk: a fleet takes far more shells than three turns give, slow groups would never see level two.
 
 ## Watch out
 - A player is only ever sent their own ships, the squares shot, and the ships already sunk. Adding a field to the view of the target can leak a fleet: a test checks it.
@@ -46,3 +52,7 @@ In the code: `lms/internal/game/SeaEngine.java` (rules and view), `games/SEA.jso
 - In a browser that draws 3D on the processor the clocks look wrong by many seconds: the page was blocked, the server is right. Test with the real graphics card.
 
 In the code: SeaEngine.java and games/SEA.json here; src/features/games/sea in the frontend repo.
+- No new level starts with less than 45 seconds left: placing ships for nothing is no fun.
+- The radar's answer goes to the player who asked only, and treasure is never announced to the owner of the sea. Keep both out of what the others are sent.
+- Lightning never strikes the last square of a fleet, so nobody loses a fleet to chance.
+- In the code: rules in SeaLevels.java and SeaEngine.java; names, colours and explanations in the frontend's sea-levels.ts, matched by level number only. Change both together.

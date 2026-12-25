@@ -113,7 +113,7 @@ final class SeaEngine {
     public record Scan(String to, int no, int cell, int count) { }
 
     /** A shell of this turn, for everybody of the group to see. */
-    public record Shot(String by, String to, int cell, boolean hit, boolean sunk) { }
+    public record Shot(String by, String to, int cell, boolean hit, boolean sunk, boolean chest) { }
 
     public static class Table {
         public int no;
@@ -291,7 +291,7 @@ final class SeaEngine {
             if (ship != null && left == 1) continue;
             s.fleet.shot[cell] = ship == null ? MISS : HIT;
             if (ship != null) ship.hits++;
-            t.shots.add(new Shot(LIGHTNING, s.id, cell, ship != null, ship != null && ship.sunk()));
+            t.shots.add(new Shot(LIGHTNING, s.id, cell, ship != null, ship != null && ship.sunk(), false));
         }
     }
 
@@ -444,7 +444,7 @@ final class SeaEngine {
         boolean chest = fleet.chests.remove((Object) cell);
         fleet.shot[cell] = ship != null ? HIT : chest ? CHEST : MISS;
         if (ship != null) ship.hits++;
-        t.shots.add(new Shot(s.id, rival.id, cell, ship != null, ship != null && ship.sunk()));
+        t.shots.add(new Shot(s.id, rival.id, cell, ship != null, ship != null && ship.sunk(), chest));
         if (chest) score(room, p, CHEST_POINTS);
         if (ship == null) return;
         if (level.again() && s.again < AGAIN) {

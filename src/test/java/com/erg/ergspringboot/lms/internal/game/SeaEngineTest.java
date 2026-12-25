@@ -190,7 +190,7 @@ class SeaEngineTest {
         assertThat(rival(a, b).path("shot").get(0).asInt()).isEqualTo(SeaEngine.HIT);
         assertThat(rival(a, c).path("shot").get(48).asInt()).isEqualTo(SeaEngine.MISS);
         assertThat(view(c).path("shots").get(0).toString())
-                .isEqualTo("{\"by\":\"" + a + "\",\"to\":\"" + b + "\",\"cell\":0,\"hit\":true,\"sunk\":false}");
+                .isEqualTo("{\"by\":\"" + a + "\",\"to\":\"" + b + "\",\"cell\":0,\"hit\":true,\"sunk\":false,\"chest\":false}");
         assertThat(wires.get("teacher").last("sea")).isNull();
     }
 
@@ -547,6 +547,7 @@ class SeaEngineTest {
         fire("s0", "s1", cell);
         assertThat(rival("s0", "s1").path("shot").get(cell).asInt()).isEqualTo(SeaEngine.CHEST);
         assertThat(room.players.get("s0").score).isEqualTo(before + SeaEngine.CHEST_POINTS);
+        assertThat(view("s0").path("shots").get(0).path("chest").asBoolean()).isTrue();
         assertThat(seat("s1").fleet.chests).hasSize(4);
     }
 
