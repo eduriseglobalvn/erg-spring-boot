@@ -74,7 +74,12 @@ final class PetEngine {
     static final int COMEBACK_AFTER_DAYS = 7;
     static final int COMEBACKS_PER_SEASON = 2;
 
-    record Egg(String element, String rarity) { }
+    /** species: drawn when the egg is added; null for a weekly egg and one stored before V255, which draw it when opened. */
+    record Egg(String element, String rarity, String species) {
+        Egg(String element, String rarity) {
+            this(element, rarity, null);
+        }
+    }
 
     /** need: correct answers the egg hatches at. streakDay: the local day of the last hand-in that counted for the streak. */
     record State(int warmth, int need, Instant hatchedAt, int growth, int seeds, boolean sad, int fullness, int streak, LocalDate streakDay) {
@@ -259,19 +264,19 @@ final class PetEngine {
     }
 
     /** A random egg: its rarity by {@link #odds}. */
-    static Egg randomEgg(double legendMultiplier, Random random) {
+    static Egg randomEgg(double legendMultiplier, Map<String, Double> weights, Random random) {
         int roll = random.nextInt(10_000);
         for (Map.Entry<String, Integer> tier : odds(legendMultiplier).entrySet()) {
             roll -= tier.getValue();
-            if (roll < 0) return egg(tier.getKey(), random);
+            if (roll < 0) return egg(tier.getKey(), weights, random);
         }
         throw new IllegalStateException("Odds must sum to 10000.");
     }
 
-    /** An egg of {@code rarity} whose element is that of a species drawn from it, so each species stays equally likely. */
-    static Egg egg(String rarity, Random random) {
-        List<String> species = TIERS.get(rarity);
-        return new Egg(ELEMENTS.get(species.get(random.nextInt(species.size()))), rarity);
+    /** An egg of {@code rarity} holding a species drawn from it, with its element; {@code weights}: of the EGG_SPECIES events, 1 when absent. */
+    static Egg egg(String rarity, Map<String, Double> weights, Random random) {
+        String species = draw(TIERS.get(rarity), weights, random);
+        return new Egg(ELEMENTS.get(species), rarity, species);
     }
 
     /** The egg on sale in the Monday-to-Sunday week of {@code day}. */
@@ -280,9 +285,13 @@ final class PetEngine {
         return new Egg(WEEKLY.get(Math.floorMod(week, WEEKLY.size())), "B");
     }
 
-    /** The species inside an egg, among those of its element and rarity; {@code weights}: of the EGG_SPECIES events, 1 when absent. */
-    static String hatch(Egg egg, Map<String, Double> weights, Random random) {
-        List<String> species = TIERS.get(egg.rarity()).stream().filter(s -> ELEMENTS.get(s).equals(egg.element())).toList();
+    /** The species inside an egg: the one it was added with, else one among those of its element and rarity. */
+    static String hatch(Egg egg, Random random) {
+        if (egg.species() != null) return egg.species();
+        return draw(TIERS.get(egg.rarity()).stream().filter(s -> ELEMENTS.get(s).equals(egg.element())).toList(), Map.of(), random);
+    }
+
+    private static String draw(List<String> species, Map<String, Double> weights, Random random) {
         double roll = random.nextDouble() * species.stream().mapToDouble(s -> weights.getOrDefault(s, 1.0)).sum();
         for (String s : species) {
             roll -= weights.getOrDefault(s, 1.0);

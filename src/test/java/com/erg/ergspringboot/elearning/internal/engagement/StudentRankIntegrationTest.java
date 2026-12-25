@@ -557,7 +557,7 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void anOpenedEggUsesTheSpeciesEventsRunningNowAndTheSpeciesIsValidated() {
+    void anEggKeepsTheSpeciesItWasBoughtWithAndTheEventSpeciesIsValidated() {
         String from = NOW.minusHours(1).toString();
         String to = NOW.plusHours(1).toString();
         assertThatThrownBy(() -> settings.saveEvent(TENANT, "admin", null, "x", null, from, to, 2.0, "EGG_SPECIES", null)).hasMessageContaining("species");
@@ -574,7 +574,17 @@ class StudentRankIntegrationTest {
 
         pets.myPet(TENANT, "usr-s-b");
         jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, warmth) values ('full', ?, 's-b', 'lua', 'S', 100, 100)", TENANT);
-        assertThat(pets.openEgg(TENANT, "usr-s-b", "full", null).restingPet().species()).isIn("cuuvi", "phuonghoang");
+        assertThat(pets.openEgg(TENANT, "usr-s-b", "full", null).restingPet().species()).isIn("cuuvi", "phuonghoang"); // stored before V255
+
+        pets.release(TENANT, "usr-s-b");
+        wallets.myWallet(TENANT, "usr-s-b");
+        jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
+        PetEggResponse bought = wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
+        String inside = jdbc.queryForObject("select species from student_pet_egg where id = ?", String.class, bought.id());
+        assertThat(PetEngine.TIERS.get("C")).contains(inside);
+        assertThat(bought.element()).isEqualTo(PetEngine.ELEMENTS.get(inside));
+        jdbc.update("update student_pet_egg set warmth = need where id = ?", bought.id());
+        assertThat(pets.openEgg(TENANT, "usr-s-b", bought.id(), null).restingPet().species()).isEqualTo(inside);
     }
 
     @Test

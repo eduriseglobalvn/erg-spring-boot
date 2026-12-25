@@ -160,8 +160,8 @@ class PetEngineTest {
         Random random = new Random(42);
         int n = 100_000;
         for (int i = 0; i < n; i++) {
-            PetEngine.Egg egg = PetEngine.randomEgg(1, random);
-            String species = PetEngine.hatch(egg, Map.of(), random);
+            PetEngine.Egg egg = PetEngine.randomEgg(1, Map.of(), random);
+            String species = PetEngine.hatch(egg, random);
             assertThat(PetEngine.TIERS.get(egg.rarity())).contains(species);
             assertThat(PetEngine.ELEMENTS.get(species)).isEqualTo(egg.element());
             counts.merge(egg.rarity(), 1, Integer::sum);
@@ -196,18 +196,25 @@ class PetEngineTest {
     }
 
     @Test
-    void aSpeciesEventWeighsItsSpeciesOnlyAmongTheCandidatesOfTheEgg() {
-        PetEngine.Egg fireLegend = new PetEngine.Egg("lua", "S"); // phuonghoang or cuuvi
+    void aSpeciesEventRaisesEverySpeciesAmongItsWholeRarity() {
         Random random = new Random(7);
         int n = 40_000;
-        int weighted = 0;
-        int other = 0;
-        for (int i = 0; i < n; i++) {
-            if (PetEngine.hatch(fireLegend, Map.of("cuuvi", 3.0), random).equals("cuuvi")) weighted++;
-            if (PetEngine.hatch(fireLegend, Map.of("kylan", 3.0), random).equals("cuuvi")) other++;
-        }
-        assertThat(weighted / (double) n).isCloseTo(0.75, org.assertj.core.data.Offset.offset(0.01));
-        assertThat(other / (double) n).isCloseTo(0.50, org.assertj.core.data.Offset.offset(0.01));
+        PetEngine.TIERS.forEach((rarity, tier) -> tier.forEach(species -> {
+            int drawn = 0;
+            for (int i = 0; i < n; i++) {
+                if (PetEngine.hatch(PetEngine.egg(rarity, Map.of(species, 3.0), random), random).equals(species)) drawn++;
+            }
+            // 3 shares against 1 for each other species: 3/8 in S, 1/2 elsewhere.
+            assertThat(drawn / (double) n).as(species).isCloseTo(3.0 / (tier.size() + 2), org.assertj.core.data.Offset.offset(0.015));
+        }));
+    }
+
+    @Test
+    void anEggWithoutAStoredSpeciesDrawsOneOfItsElementAndRarity() {
+        Random random = new Random(7);
+        Set<String> drawn = new HashSet<>();
+        for (int i = 0; i < 100; i++) drawn.add(PetEngine.hatch(new PetEngine.Egg("lua", "S"), random));
+        assertThat(drawn).containsExactlyInAnyOrder("phuonghoang", "cuuvi");
     }
 
     @Test
@@ -215,7 +222,7 @@ class PetEngineTest {
         LocalDate monday = LocalDate.parse("2026-12-14");
         assertThat(PetEngine.weeklyEgg(monday.plusDays(6))).isEqualTo(PetEngine.weeklyEgg(monday));
         assertThat(PetEngine.weeklyEgg(monday.plusDays(7)).element()).isNotEqualTo(PetEngine.weeklyEgg(monday).element());
-        for (int week = 0; week < 4; week++) assertThat(PetEngine.hatch(PetEngine.weeklyEgg(monday.plusWeeks(week)), Map.of(), new Random(1))).isNotNull();
+        for (int week = 0; week < 4; week++) assertThat(PetEngine.hatch(PetEngine.weeklyEgg(monday.plusWeeks(week)), new Random(1))).isNotNull();
     }
 
     @Test
