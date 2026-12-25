@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticePartResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentRankResponse;
@@ -796,6 +797,31 @@ class StudentRankIntegrationTest {
     private List<Map<String, Object>> walletRows(String studentId) {
         return jdbc.queryForList("select id, kind, correct, coins_delta from student_wallet_ledger where tenant_id = ? and student_id = ? order by at",
                 TENANT, studentId);
+    }
+
+    /** The catalog counts by the real clock (this week), so its hand-ins are dated from now. */
+    @Test
+    void theSelfStudyCatalogShowsTheWeeksRunsAndTheXpLeftOnAPart() {
+        practiceQuiz();
+        jdbc.update("insert into curriculum_subjects (id, tenant_id, code, name, created_at, updated_at) values ('sub-r', ?, 'sub-r', 'S', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_levels (id, tenant_id, subject_id, code, name, created_at, updated_at) values ('lev-r', ?, 'sub-r', 'lev-r', 'L', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_topics (id, tenant_id, level_id, code, name, created_at, updated_at) values ('top-r', ?, 'lev-r', 'top-r', 'T', now(), now())", TENANT);
+        jdbc.update("update lms_quizzes set subject_id = 'sub-r', level_id = 'lev-r', category_id = 'top-r' where id = 'qz-self'");
+        jdbc.update("update quiz_versions set is_active = true where id = 'qz-self-v1'");
+        int max = RankTopicXp.practiceWeekMax(10, 10, Instant.now()); // the only quiz of its Module: all 1500 XP, from 28/12 twice
+        assertThat(part()).extracting(p -> p.runsThisWeek(), p -> p.weekXpMax(), p -> p.weekXpLeft()).containsExactly(0, max, max);
+
+        OffsetDateTime now = OffsetDateTime.now();
+        practice("s-b", 1, 4, now.minusSeconds(3));
+        practice("s-b", 1, 4, now.minusSeconds(2)); // no better: a run without XP
+        practice("s-b", 1, 6, now.minusSeconds(1));
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", now.toInstant());
+        assertThat(part()).extracting(p -> p.runsThisWeek(), p -> p.bestPercent(), p -> p.weekXpLeft()).containsExactly(3, 60.0, max - 900);
+    }
+
+    private SelfPracticePartResponse part() {
+        return reader.selfPracticeCatalog(TENANT, "usr-s-b").quizzes().getFirst().parts().getFirst();
     }
 
     private void practiceQuiz() {

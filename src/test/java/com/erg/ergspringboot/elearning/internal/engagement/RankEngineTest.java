@@ -147,7 +147,7 @@ class RankEngineTest {
         // From Bạch kim on, a full division I starts the series instead of a tier step.
         Result series = RankEngine.run(State.of("bk", 1, 1400), List.of(submit("a1", 0, 10)));
         assertThat(series.state()).isEqualTo(new State("bk", 1, 1500, true, 0, 0, 0));
-        assertThat(series.state().seriesGamesLeft()).isEqualTo(3);
+        assertThat(series.state().seriesGamesLeft(at(0))).isEqualTo(3);
         assertThat(series.moves()).isEmpty();
         assertThat(RankEngine.run(State.of("lb", 1, 2100), List.of(submit("a1", 0, 10))).state())
                 .isEqualTo(new State("lb", 1, 2200, true, 0, 0, 0));

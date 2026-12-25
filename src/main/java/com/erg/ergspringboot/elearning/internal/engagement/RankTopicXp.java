@@ -81,6 +81,12 @@ final class RankTopicXp {
                 - paid.paid().getOrDefault(paid.weekKey(event.assignmentId(), event.at()), 0));
     }
 
+    /** Most XP one part of {@code total} questions pays in the week of {@code at}: once its XP, from v5 on twice. */
+    static int practiceWeekMax(int total, Integer moduleQuestions, Instant at) {
+        int xp = topicXp(total, moduleQuestions);
+        return (xp > 0 ? xp : TOPIC_XP_FALLBACK) * (at.isBefore(V5_START) ? 1 : 2);
+    }
+
     private static int practiceFull(Event event) {
         return event.accuracy() >= 1 && !event.at().isBefore(V5_START) ? topicOf(event) : 0;
     }
