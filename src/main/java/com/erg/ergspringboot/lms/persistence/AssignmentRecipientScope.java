@@ -87,8 +87,7 @@ final class AssignmentRecipientScope {
     /**
      * The system bank "Tự ôn" draws on (BUG-035): published, non-test quizzes placed in the curriculum (subject + Module + topic),
      * not a teacher's own quiz. A "Bài tập ngoài KCT" package (BUG-034) is never open for practice. A quiz a test assignment
-     * uses is closed only until that test's window ends (the {@code LmsResultRelease} moment, when its key is out anyway);
-     * a test with no end keeps it closed. Before, one test anywhere hid the topic from every class for good (#278).
+     * uses stays open, also while that test runs: the owner chose this on 25/12/2026, since hiding it emptied the topic for every class.
      * Ignores the class and the topic switch, so the admin topic screen counts it too (BUG-050). Param tenantId.
      */
     static final String SELF_PRACTICE_BANK_SQL = """
@@ -99,16 +98,6 @@ final class AssignmentRecipientScope {
               and q.subject_id is not null and q.level_id is not null and q.category_id is not null
               and exists (select 1 from curriculum_topics t where t.tenant_id = q.tenant_id and t.id = q.category_id)
               and exists (select 1 from quiz_versions v where v.tenant_id = q.tenant_id and v.quiz_id = q.id and v.is_active)
-              and not exists (
-                select 1 from lms_assignments test
-                where test.tenant_id = :tenantId and test.kind = 'testing'
-                  and coalesce(test.due_at,
-                               case when test.max_duration_minutes > 0
-                                    then test.start_at + test.max_duration_minutes * interval '1 minute' end,
-                               'infinity') + interval '90 seconds' > now()
-                  and (test.quiz_id = q.id
-                       or exists (select 1 from assignment_resources r
-                                  where r.tenant_id = test.tenant_id and r.assignment_id = test.id and r.quiz_id = q.id)))
             """;
 
     /**

@@ -58,29 +58,26 @@ class SelfPracticeCatalogSqlIntegrationTest {
         quiz("qz_sp_no_topic", subject, level, null, null, true);
         // BUG-050: the admin turned this topic off in "Tự ôn".
         quiz("qz_sp_hidden", subject, level, "top_sp_hidden", null, true);
+        // A test never hides its quiz: one with no end (given to another class) and one running now for the class itself.
         quiz("qz_sp_in_test", subject, level, "top_sp_a", null, true);
+        quiz("qz_sp_test_running", subject, level, "top_sp_a", null, true);
         // BUG-034: a "Bài tập ngoài KCT" package is never self-practice, also in the fallback (both tests assert it is absent).
         quiz("qz_sp_off_kct", subject, level, "top_sp_a", null, true);
         j.update("update lms_quizzes set off_curriculum = true where id = 'qz_sp_off_kct'");
         j.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, quiz_id, kind)"
                 + " values ('asg_sp_test', now(), now(), ?, ?, 'qz_sp_in_test', 'testing')", tenant, otherClass);
-        // #278: a test whose window is over no longer hides the quiz; one still running does.
-        quiz("qz_sp_test_over", subject, level, "top_sp_a", null, true);
-        quiz("qz_sp_test_running", subject, level, "top_sp_a", null, true);
-        j.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, quiz_id, kind, due_at)"
-                + " values ('asg_sp_over', now(), now(), ?, ?, 'qz_sp_test_over', 'testing', now() - interval '1 day')", tenant, otherClass);
         j.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, quiz_id, kind, start_at, max_duration_minutes)"
-                + " values ('asg_sp_running', now(), now(), ?, ?, 'qz_sp_test_running', 'testing', now() - interval '5 minutes', 45)", tenant, otherClass);
+                + " values ('asg_sp_running', now(), now(), ?, ?, 'qz_sp_test_running', 'testing', now() - interval '5 minutes', 45)", tenant, studiedClass);
     }
 
     @Test
     void aClassWithAModuleSeesOnlyThatModulesPublishedBankQuizzes() {
-        assertThat(catalog(studiedClass)).containsExactlyInAnyOrder("qz_sp_studied", "qz_sp_test_over");
+        assertThat(catalog(studiedClass)).containsExactlyInAnyOrder("qz_sp_studied", "qz_sp_in_test", "qz_sp_test_running");
     }
 
     @Test
     void aClassWithoutAllocationsFallsBackToEveryModule() {
-        assertThat(catalog(otherClass)).containsExactlyInAnyOrder("qz_sp_studied", "qz_sp_other_module", "qz_sp_test_over");
+        assertThat(catalog(otherClass)).containsExactlyInAnyOrder("qz_sp_studied", "qz_sp_other_module", "qz_sp_in_test", "qz_sp_test_running");
     }
 
     @Test
