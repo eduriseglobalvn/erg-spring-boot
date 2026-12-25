@@ -108,12 +108,12 @@ class DailyCloseIT {
 
         assertThat(first).containsOnlyKeys("usr_tkc_a", "usr_tkc_b", "usr_tkc_c", "usr_tkc_f", "usr_tkc_g");
         assertThat(first.get("usr_tkc_a")).containsEntry("status", "MISSING_PUNCH").containsEntry("missing", "OUT");
-        assertThat(first.get("usr_tkc_a").get("work_units").toString()).isEqualTo("0.5");
+        assertThat(first.get("usr_tkc_a").get("work_units").toString()).isEqualTo("0.50");
         assertThat(first.get("usr_tkc_b")).containsEntry("status", "ABSENT_UNPAID");
         assertThat(first.get("usr_tkc_c")).containsEntry("status", "LEAVE").containsEntry("leave_kind", "UNPAID");
         assertThat(first.get("usr_tkc_f")).containsEntry("status", "ABSENT_UNPAID");
         assertThat(first.get("usr_tkc_g")).containsEntry("status", "HALF").containsEntry("leave_kind", "ANNUAL");
-        assertThat(first.get("usr_tkc_g").get("work_units").toString()).isEqualTo("0.5");
+        assertThat(first.get("usr_tkc_g").get("work_units").toString()).isEqualTo("0.50");
 
         entityManager.flush();
         entityManager.clear();
@@ -133,7 +133,7 @@ class DailyCloseIT {
         Map<String, Object> row = rows().get("usr_tkc_a");
         assertThat(row).containsEntry("status", "FULL");
         assertThat(row.get("missing")).isNull();
-        assertThat(row.get("work_units").toString()).isEqualTo("1.0");
+        assertThat(row.get("work_units").toString()).isEqualTo("1.00");
     }
 
     @Test

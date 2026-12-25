@@ -5,6 +5,8 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ShiftConfig;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteConfig;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
+import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
+import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
 import com.erg.ergspringboot.timekeeping.internal.schedule.SchoolSetupCache;
 import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
@@ -14,20 +16,24 @@ import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
 import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A04 punch sites and shifts. Rows are read with the caller's tenant, school ids are checked against it, every
  * write is audited (before/after), and a site or shift already used by punches/days/rules is deactivated instead
- * of deleted. One active shift per school and weekday; no overnight shifts (02:00–23:00).
+ * of deleted (a company shift, one without a school, is never deleted). One active shift per weekday within the company
+ * and within a school; no overnight shifts (02:00–23:00).
  */
 @Service
 public class SiteShiftConfigService {
@@ -43,9 +49,12 @@ public class SiteShiftConfigService {
     private final TkDayRepository days;
     private final AdminSupport support;
     private final SchoolSetupCache setups;
+    private final CompanySettingsService companySettings;
 
     SiteShiftConfigService(TkSiteRepository sites, TkShiftRepository shifts, TkRemoteRuleRepository remoteRules,
-            TkPunchRepository punches, TkDayRepository days, AdminSupport support, SchoolSetupCache setups) {
+            TkPunchRepository punches, TkDayRepository days, AdminSupport support, SchoolSetupCache setups,
+            CompanySettingsService companySettings) {
+        this.companySettings = companySettings;
         this.setups = setups;
         this.sites = sites;
         this.shifts = shifts;
@@ -139,11 +148,14 @@ public class SiteShiftConfigService {
 
     @Transactional(readOnly = true)
     public List<ShiftConfig> shifts(String tenantId, SchoolScope scope, String schoolId) {
+        // company shifts are read with the company settings; this list stays the schools' own
         List<TkShift> rows = schoolId == null
-                ? shifts.findByTenantId(tenantId).stream().filter(s -> scope.allows(s.getSchoolId())).toList()
+                ? shifts.findByTenantId(tenantId).stream()
+                        .filter(s -> !s.isCompany() && scope.allows(s.getSchoolId())).toList()
                 : shifts.findByTenantIdAndSchoolIdOrderByStartTimeAsc(tenantId,
                         support.requireSchool(tenantId, scope, schoolId).getId());
-        return rows.stream().map(SiteShiftConfigService::shift).toList();
+        // a replaced row only rebuilds past days: editing it is refused, so it is not offered
+        return rows.stream().filter(s -> s.getReplacedBy() == null).map(SiteShiftConfigService::shift).toList();
     }
 
     @Transactional
@@ -154,10 +166,20 @@ public class SiteShiftConfigService {
     @Transactional
     public ShiftConfig saveShift(String tenantId, SchoolScope scope, String actorId, String id, ShiftCommand c) {
         if (c == null) throw AdminSupport.bad("BODY_REQUIRED", "Thiếu dữ liệu");
+        boolean company = c.schoolId() == null; // no school = a company shift, for the whole tenant
+        if (company) scope.requireWide();
+        // school shifts too: two concurrent edits of one row must not each write a successor
+        support.lockCompanyRule(tenantId);
         TkShift existing = id == null ? null : shifts.findByIdAndTenantId(id, tenantId).orElseThrow(shiftNotFound());
-        if (existing != null) scope.require(existing.getSchoolId());
+        if (existing != null) {
+            scope.requireRow(existing.getSchoolId());
+            requireNotReplaced(existing);
+        }
         Map<String, Object> before = existing == null ? null : AdminSupport.summary(shift(existing));
-        support.requireSchool(tenantId, scope, c.schoolId());
+        if (existing != null && existing.isCompany() != company) {
+            throw AdminSupport.bad("SHIFT_SCOPE_FIXED", "Không chuyển ca giữa công ty và cơ sở được");
+        }
+        if (!company) support.requireSchool(tenantId, scope, c.schoolId());
         String name = AdminSupport.text(c.name(), 255, "NAME_REQUIRED", "Nhập tên ca");
         if (c.startTime() == null || c.endTime() == null || c.startTime().isBefore(EARLIEST_START)
                 || c.endTime().isAfter(LATEST_END) || !c.endTime().isAfter(c.startTime())) {
@@ -176,21 +198,19 @@ public class SiteShiftConfigService {
         TkShift row = existing == null ? new TkShift() : existing;
         String movedFrom = existing == null ? null : existing.getSchoolId();
         boolean revives = existing != null && active && existing.getDeactivatedAt() != null;
+        // a company shift from an earlier day already decided that day, with or without day rows on it
         if (revives || (existing != null && rewritesHistory(existing, c, units, weekdays)
-                && days.existsByTenantIdAndShiftId(tenantId, existing.getId()))) {
+                && (days.existsByTenantIdAndShiftId(tenantId, existing.getId())
+                        || company && ShiftRules.startedBy(existing, support.today().minusDays(1))))) {
             // days built on this row keep it, and a retired row never comes back (it would cover its retired days):
             // the edit becomes a new row in effect from today
             retire(existing, true);
             shifts.save(existing);
             row = new TkShift();
         }
-        String rowId = row.getId();
         if (active) {
-            List<Integer> mine = Arrays.asList(weekdays);
-            boolean overlaps = shifts.findByTenantIdAndSchoolIdAndActiveTrueOrderByStartTimeAsc(tenantId, c.schoolId())
-                    .stream().filter(s -> !s.getId().equals(rowId))
-                    .anyMatch(s -> Arrays.stream(s.getWeekdays()).anyMatch(mine::contains));
-            if (overlaps) throw AdminSupport.conflict("SHIFT_OVERLAP", "Mỗi ngày trong tuần chỉ có một ca");
+            requireNoOverlap(tenantId, c.schoolId(), row.getId(), Arrays.asList(weekdays));
+            if (company) requireClosesAfter(tenantId, c.endTime());
         }
         row.setTenantId(tenantId);
         row.setSchoolId(c.schoolId());
@@ -202,11 +222,13 @@ public class SiteShiftConfigService {
         // a new shift is in effect from today (server clock), never retroactively
         if (row != existing) row.setCreatedAt(support.clock().instant().atOffset(ZoneOffset.UTC));
         retire(row, !active);
+        boolean replaced = existing != null && row != existing;
         ShiftConfig saved = shift(shifts.save(row));
-        setups.evict(tenantId, c.schoolId());
+        if (replaced) existing.setReplacedBy(saved.id());
+        evict(tenantId, c.schoolId());
         setups.evict(tenantId, movedFrom);
-        if (existing != null && row != existing) remoteRules.repointShift(tenantId, existing.getId(), saved.id());
-        String action = existing == null ? "CREATE_SHIFT" : row == existing ? "UPDATE_SHIFT" : "REPLACE_SHIFT";
+        if (replaced) remoteRules.repointShift(tenantId, existing.getId(), saved.id());
+        String action = existing == null ? "CREATE_SHIFT" : replaced ? "REPLACE_SHIFT" : "UPDATE_SHIFT";
         support.auditChange(tenantId, actorId, action, "SHIFT", saved.id(), before, AdminSupport.summary(saved));
         return saved;
     }
@@ -218,32 +240,77 @@ public class SiteShiftConfigService {
 
     @Transactional
     public void deleteShift(String tenantId, SchoolScope scope, String actorId, String id) {
+        support.lockCompanyRule(tenantId); // before the read, so a concurrent replacement is seen
         TkShift row = shifts.findByIdAndTenantId(id, tenantId).orElseThrow(shiftNotFound());
-        scope.require(row.getSchoolId());
-        boolean used = punches.existsByTenantIdAndShiftId(tenantId, id) || days.existsByTenantIdAndShiftId(tenantId, id)
+        scope.requireRow(row.getSchoolId());
+        requireNotReplaced(row);
+        boolean company = row.isCompany();
+        // a company shift is never removed: its creation day is where the company rule starts
+        boolean used = company || punches.existsByTenantIdAndShiftId(tenantId, id) || days.existsByTenantIdAndShiftId(tenantId, id)
                 || remoteRules.existsByTenantIdAndShiftId(tenantId, id);
         if (used) {
             retire(row, true);
         } else {
             shifts.delete(row);
         }
-        setups.evict(tenantId, row.getSchoolId());
+        evict(tenantId, row.getSchoolId());
         support.auditChange(tenantId, actorId, used ? "DEACTIVATE_SHIFT" : "DELETE_SHIFT", "SHIFT", id,
                 AdminSupport.summary(shift(row)), null);
     }
 
+    private static void requireNotReplaced(TkShift row) {
+        if (row.getReplacedBy() != null) {
+            throw AdminSupport.conflict("SHIFT_REPLACED", "Ca này đã được thay bằng bản mới, tải lại danh sách");
+        }
+    }
+
     /** Anything but the name changes how the row's past days are rebuilt. */
     private static boolean rewritesHistory(TkShift row, ShiftCommand c, BigDecimal units, Integer[] weekdays) {
-        return !c.schoolId().equals(row.getSchoolId()) || !c.startTime().equals(row.getStartTime())
+        return !Objects.equals(c.schoolId(), row.getSchoolId()) || !c.startTime().equals(row.getStartTime())
                 || !c.endTime().equals(row.getEndTime()) || units.compareTo(row.getWorkUnits()) != 0
                 || !Arrays.equals(weekdays, row.getWeekdays());
     }
 
-    /** A retired shift keeps rebuilding the days before its deactivation day and applies to none after it. */
+    /**
+     * A retired shift keeps rebuilding the days before its deactivation day and applies to none after it. It retires
+     * today, or tomorrow when someone has already punched on it today so that day's work is kept. For a company shift
+     * any punch of the tenant on a weekday it covers counts: on the rule's first day punches carry a school shift.
+     */
     private void retire(TkShift row, boolean retired) {
-        if (retired && row.getDeactivatedAt() == null) row.setDeactivatedAt(support.clock().instant());
+        if (retired && row.getDeactivatedAt() == null) {
+            LocalDate today = support.today();
+            boolean punched = row.getId() != null && (!row.isCompany()
+                    ? punches.existsByTenantIdAndShiftIdAndWorkDate(row.getTenantId(), row.getId(), today)
+                    : Arrays.asList(row.getWeekdays()).contains(today.getDayOfWeek().getValue())
+                            && punches.existsByTenantIdAndWorkDate(row.getTenantId(), today));
+            row.setDeactivatedAt(punched ? today.plusDays(1).atStartOfDay(WorkContextResolver.ZONE).toInstant()
+                    : support.clock().instant());
+        }
         if (!retired) row.setDeactivatedAt(null);
         row.setActive(!retired);
+    }
+
+    /** One active shift per weekday within the company, and within one school. */
+    private void requireNoOverlap(String tenantId, String schoolId, String rowId, List<Integer> weekdays) {
+        for (TkShift other : shifts.findByTenantIdAndSchoolIdAndActiveTrueOrderByStartTimeAsc(tenantId, schoolId)) {
+            if (other.getId().equals(rowId)) continue;
+            String taken = Arrays.stream(other.getWeekdays()).filter(weekdays::contains).sorted()
+                    .map(d -> d == 7 ? "chủ nhật" : "thứ " + (d + 1)).collect(Collectors.joining(", "));
+            if (!taken.isEmpty()) {
+                throw AdminSupport.conflict("SHIFT_OVERLAP", "Trùng " + taken + " với \"" + other.getName() + "\"");
+            }
+        }
+    }
+
+    /** The company's OUT window must still be open when the shift ends. */
+    private void requireClosesAfter(String tenantId, LocalTime end) {
+        if (end.toSecondOfDay() / 60 >= companySettings.companyPolicy(tenantId, support.today()).getOutClosesAtMin()) {
+            throw AdminSupport.bad("INVALID_SHIFT_TIME", "Giờ tan ca phải trước giờ đóng chấm ra");
+        }
+    }
+
+    private void evict(String tenantId, String schoolId) {
+        setups.evict(tenantId, schoolId == null ? SchoolSetupCache.COMPANY : schoolId);
     }
 
     private static SiteConfig site(TkSite s) {
@@ -251,7 +318,7 @@ public class SiteShiftConfigService {
                 s.getRadiusM(), Boolean.TRUE.equals(s.getActive()));
     }
 
-    private static ShiftConfig shift(TkShift s) {
+    static ShiftConfig shift(TkShift s) {
         return new ShiftConfig(s.getId(), s.getSchoolId(), s.getName(), s.getStartTime(), s.getEndTime(),
                 s.getWorkUnits(), s.getWeekdays() == null ? List.of() : List.of(s.getWeekdays()),
                 Boolean.TRUE.equals(s.getActive()));

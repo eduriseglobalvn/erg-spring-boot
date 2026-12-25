@@ -95,7 +95,7 @@ public class ApprovalChainResolver {
         Holders holders = new Holders(tenantId, schoolId, today);
         List<ChainStep> steps = new ArrayList<>();
         int stepNo = 1;
-        for (String resolver : resolvers(context.policyFor(tenantId, schoolId, today).getApprovalChains(), type, days)) {
+        for (String resolver : resolvers(context.schoolPolicyFor(tenantId, schoolId, today).getApprovalChains(), type, days)) {
             List<String> candidates =
                     holders.canApprove(candidates(tenantId, schoolId, requesterId, resolver), requesterId);
             List<String> approvers = without(candidates.isEmpty() ? holders.approve() : candidates, requesterId);

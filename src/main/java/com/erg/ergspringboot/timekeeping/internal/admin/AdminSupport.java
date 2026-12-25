@@ -5,6 +5,8 @@ import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLog;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLogRepository;
+import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
+import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
@@ -33,8 +35,11 @@ class AdminSupport {
     private final UserRepository users;
     private final TkAuditLogRepository audit;
     private final Clock clock;
+    private final TkRequestRepository requests;
 
-    AdminSupport(EducationUnitRepository units, UserRepository users, TkAuditLogRepository audit, Clock clock) {
+    AdminSupport(EducationUnitRepository units, UserRepository users, TkAuditLogRepository audit, Clock clock,
+            TkRequestRepository requests) {
+        this.requests = requests;
         this.units = units;
         this.users = users;
         this.audit = audit;
@@ -76,6 +81,16 @@ class AdminSupport {
         return LocalDate.now(clock.withZone(WorkContextResolver.ZONE));
     }
 
+    /** Serialises writes of the company rule until commit, so two saves cannot both pass the same check. */
+    void lockCompanyRule(String tenantId) {
+        requests.advisoryLock("tk-company:" + tenantId);
+    }
+
+    /** As {@link #lockCompanyRule}, for one school's policy. */
+    void lockSchoolPolicy(String tenantId, String schoolId) {
+        requests.advisoryLock("tk-school-policy:" + tenantId + ":" + schoolId);
+    }
+
     Clock clock() {
         return clock;
     }
@@ -111,6 +126,31 @@ class AdminSupport {
         if (value == null || value.isBlank()) throw bad(code, message);
         if (value.strip().length() > max) throw bad("TEXT_TOO_LONG", "Tối đa " + max + " ký tự");
         return value.strip();
+    }
+
+    /** {@code value}, else {@code current} when it is not sent; refused outside {@code min..max}. */
+    static int range(Integer value, int current, int min, int max, String label) {
+        int v = value == null ? current : value;
+        if (v < min || v > max) {
+            throw bad("OUT_OF_RANGE", label + " phải từ " + min + " đến " + max);
+        }
+        return v;
+    }
+
+    /** The fields a school's and the company's policy save both set; a null keeps {@code current}'s value. */
+    static void setPolicyFields(TkPolicy row, TkPolicy current, Integer lateToleranceMin, Integer lateBlockMin,
+            Integer explanationsPerMonth, Integer explanationWindowDays, Integer annualLeaveDays,
+            Integer seniorityStepYears, Integer lockDayOfMonth) {
+        row.setLateToleranceMin(range(lateToleranceMin, current.getLateToleranceMin(), 0, 60, "Dung sai đi muộn"));
+        row.setLateBlockMin(range(lateBlockMin, current.getLateBlockMin(), 1, 120, "Block trừ muộn"));
+        row.setExplanationsPerMonth(range(explanationsPerMonth, current.getExplanationsPerMonth(), 0, 31,
+                "Số lần giải trình mỗi tháng"));
+        row.setExplanationWindowDays(range(explanationWindowDays, current.getExplanationWindowDays(), 1, 31,
+                "Hạn giải trình"));
+        row.setAnnualLeaveDays(range(annualLeaveDays, current.getAnnualLeaveDays(), 0, 60, "Số ngày phép năm"));
+        row.setSeniorityStepYears(range(seniorityStepYears, current.getSeniorityStepYears(), 1, 20,
+                "Số năm thâm niên mỗi bậc"));
+        row.setLockDayOfMonth(range(lockDayOfMonth, current.getLockDayOfMonth(), 1, 28, "Ngày chốt công"));
     }
 
     static YearMonth period(String period) {

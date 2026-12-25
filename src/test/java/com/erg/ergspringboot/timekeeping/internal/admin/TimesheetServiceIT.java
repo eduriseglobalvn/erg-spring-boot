@@ -49,8 +49,9 @@ class TimesheetServiceIT extends AdminITBase {
         Timesheet sheet = sheets.timesheet(T, f.school(), "2026-11", null, "TÊN RQ_T", 0, 50);
 
         assertThat(sheet.standardDays()).isEqualTo(21); // 21 weekdays in 11/2026; the paid holiday on Friday 20/11 stays in
+        assertThat(sheet.standardUnits()).isEqualByComparingTo("21"); // school shifts: one unit a day
         assertThat(sheet.stage()).isEqualTo(PeriodStage.COLLECT);
-        assertThat(sheet.reviewUntil()).isEqualTo(LocalDate.of(2026, 12, 8));
+        assertThat(sheet.reviewUntil()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(sheet.issues().missingDays()).isEqualTo(1);
         assertThat(sheet.total()).isEqualTo(1);
         TimesheetRow row = sheet.rows().get(0);
