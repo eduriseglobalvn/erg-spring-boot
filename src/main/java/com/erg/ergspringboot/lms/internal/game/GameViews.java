@@ -108,6 +108,7 @@ final class GameViews {
             row.put("value", p.value);
             row.put("score", p.score);
             row.put("lives", p.lives);
+            row.put("stage", p.stage);
             row.put("activity", p.round != null && p.round.open ? "asked" : p.activity);
             row.put("online", room.connections.containsKey(p.userId));
             row.put("correctCount", p.correct);

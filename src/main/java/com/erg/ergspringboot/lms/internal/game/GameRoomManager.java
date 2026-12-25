@@ -281,7 +281,12 @@ public class GameRoomManager {
                 broadcast(room, "room.phase", GameViews.phase(room));
             }
             case "sea.fire" -> {
-                sea.fire(room, player(room, conn), data.path("target").asString(""), data.path("cell").asInt(-1));
+                sea.fire(room, player(room, conn), data.path("target").asString(""), data.path("cell").asInt(-1),
+                        data.path("big").asBoolean(false));
+                seaStep(room, now);
+            }
+            case "sea.radar" -> {
+                sea.radar(room, player(room, conn), data.path("target").asString(""), data.path("cell").asInt(-1));
                 seaStep(room, now);
             }
             case "sea.place" -> {

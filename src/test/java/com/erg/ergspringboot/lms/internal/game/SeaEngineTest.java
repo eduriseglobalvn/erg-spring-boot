@@ -21,7 +21,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
@@ -112,8 +111,8 @@ class SeaEngineTest {
         });
     }
 
-    /** Ships of 5, 4, 3 and 2 on the first squares of rows 1 to 4; free on every size of sea. */
-    private static final int[] BERTHS = {0, 1, 2, 3};
+    /** The ships of the first level, 4, 3 and 2 long, on the first squares of rows 1 to 3; free on every size of sea. */
+    private static final int[] BERTHS = {0, 1, 2};
 
     private Map<String, Object> layout(String user, int[] rows, boolean ready) {
         // An odd class has seas of two sizes.
@@ -179,17 +178,17 @@ class SeaEngineTest {
         battle();
         assertThat(room.sea.values().stream().map(t -> t.order.size()).sorted().toList()).containsExactly(2, 3);
         Table three = room.sea.values().stream().filter(t -> t.order.size() == 3).findFirst().orElseThrow();
-        assertThat(three.side).isEqualTo(9);
+        assertThat(three.side).isEqualTo(7);
         String a = three.order.get(0);
         String b = three.order.get(1);
         String c = three.order.get(2);
         assertThat(view(a).path("rivals")).hasSize(2);
         for (String id : three.order) answer(id, id.equals(a));
         fire(a, b, 0);
-        fire(a, c, 80);
+        fire(a, c, 48);
         // One shell on each of the two others, and all three are told who shot at whom.
         assertThat(rival(a, b).path("shot").get(0).asInt()).isEqualTo(SeaEngine.HIT);
-        assertThat(rival(a, c).path("shot").get(80).asInt()).isEqualTo(SeaEngine.MISS);
+        assertThat(rival(a, c).path("shot").get(48).asInt()).isEqualTo(SeaEngine.MISS);
         assertThat(view(c).path("shots").get(0).toString())
                 .isEqualTo("{\"by\":\"" + a + "\",\"to\":\"" + b + "\",\"cell\":0,\"hit\":true,\"sunk\":false}");
         assertThat(wires.get("teacher").last("sea")).isNull();
@@ -201,8 +200,8 @@ class SeaEngineTest {
         send("teacher", "host.settings", Map.of("mode", "BATTLE", "groupSize", 5, "minutes", 10, "options", Map.of()));
         battle();
         assertThat(room.sea).hasSize(1);
-        assertThat(view("s0").path("side").asInt()).isEqualTo(11);
-        assertThat(view("s0").path("mine").path("shot")).hasSize(121);
+        assertThat(view("s0").path("side").asInt()).isEqualTo(9);
+        assertThat(view("s0").path("mine").path("shot")).hasSize(81);
         assertThat(view("s0").path("rivals")).hasSize(4);
     }
 
@@ -212,18 +211,18 @@ class SeaEngineTest {
         start();
         assertThat(view("s0").path("phase").asString("")).isEqualTo("PLACE");
         // Two ships on the same row lie on each other.
-        send("s0", "sea.place", layout("s0", new int[] {0, 0, 2, 3}, true));
+        send("s0", "sea.place", layout("s0", new int[] {0, 0, 2}, true));
         assertThat(lastError("s0")).isEqualTo("BAD_FLEET");
-        // The ship of five would leave the sea on the right.
-        send("s0", "sea.place", Map.of("ready", true, "ships", List.of(Map.of("cell", 4, "across", true),
-                Map.of("cell", 8, "across", true), Map.of("cell", 16, "across", true), Map.of("cell", 24, "across", true))));
+        // The ship of four would leave the sea on the right.
+        send("s0", "sea.place", Map.of("ready", true, "ships", List.of(Map.of("cell", 3, "across", true),
+                Map.of("cell", 6, "across", true), Map.of("cell", 12, "across", true))));
         assertThat(lastError("s0")).isEqualTo("BAD_FLEET");
         assertThat(seat("s0").ready).isFalse();
 
-        // Standing up: 5 squares down the last column.
-        send("s0", "sea.place", Map.of("ready", true, "ships", List.of(Map.of("cell", 7, "across", false),
-                Map.of("cell", 8, "across", true), Map.of("cell", 16, "across", true), Map.of("cell", 24, "across", true))));
-        assertThat(view("s0").path("mine").path("ships").get(0).toString()).isEqualTo("[7,15,23,31,39]");
+        // Standing up: 4 squares down the last column.
+        send("s0", "sea.place", Map.of("ready", true, "ships", List.of(Map.of("cell", 5, "across", false),
+                Map.of("cell", 6, "across", true), Map.of("cell", 12, "across", true))));
+        assertThat(view("s0").path("mine").path("ships").get(0).toString()).isEqualTo("[5,11,17,23]");
         assertThat(view("s0").path("phase").asString("")).isEqualTo("PLACE");
         assertThat(rival("s1", "s0").path("ready").asBoolean()).isTrue();
         assertThat(rival("s1", "s0").path("sunk")).isEmpty();
@@ -240,9 +239,9 @@ class SeaEngineTest {
         send("s0", "sea.place", layout("s0", BERTHS, false));
         pass(SeaEngine.PLACE_MS);
         assertThat(view("s0").path("phase").asString("")).isEqualTo("ASK");
-        assertThat(seat("s0").fleet.ships.get(0).cells).containsExactly(0, 1, 2, 3, 4);
+        assertThat(seat("s0").fleet.ships.get(0).cells).containsExactly(0, 1, 2, 3);
         // Nothing came from the other player: the server laid out that fleet.
-        assertThat(seat("s1").fleet.ships).hasSize(4);
+        assertThat(seat("s1").fleet.ships).hasSize(3);
     }
 
     @Test
@@ -299,7 +298,7 @@ class SeaEngineTest {
         battle();
         answer("s0", true);
         answer("s1", true);
-        Ship small = seat("s1").fleet.ships.get(3);
+        Ship small = seat("s1").fleet.ships.get(2);
         fire("s0", "s1", small.cells[0]);
         JsonNode target = rival("s0", "s1");
         assertThat(target.path("sunk")).isEmpty();
@@ -309,14 +308,14 @@ class SeaEngineTest {
         JsonNode state = wires.get("s0").last("room.state").path("sea");
         assertThat(state.path("rivals").get(0).has("ships")).isFalse();
         assertThat(state.path("rivals").get(0).path("sunk")).isEmpty();
-        assertThat(state.path("mine").path("ships")).hasSize(4);
+        assertThat(state.path("mine").path("ships")).hasSize(3);
 
         fire("s0", "s1", small.cells[1]);
         JsonNode sunk = rival("s0", "s1").path("sunk");
         assertThat(sunk).hasSize(1);
         assertThat(sunk.get(0).toString()).isEqualTo("[" + small.cells[0] + "," + small.cells[1] + "]");
         assertThat(room.players.get("s0").score).isEqualTo(SeaEngine.RIGHT_POINTS + 2 * SeaEngine.HIT_POINTS + SeaEngine.SINK_POINTS);
-        assertThat(room.players.get("s1").lives).isEqualTo(3);
+        assertThat(room.players.get("s1").lives).isEqualTo(2);
     }
 
     @Test
@@ -367,39 +366,262 @@ class SeaEngineTest {
         assertThat(seat("s0").shells).isEqualTo(3);
     }
 
-    @Test
-    void aSunkFleetPaysAndANewOneComesWithTheNextTurn() {
-        connect("s0", "s1");
+    /** Takes the group to the start of a level, with the ships of the server. */
+    private void toLevel(int level) {
         battle();
-        Fleet fleet = seat("s1").fleet;
-        // All but one ship part are hit already.
+        Table t = table("s0");
+        while (t.level < level) {
+            t.played = SeaEngine.LEVEL_TURNS;
+            t.phase = "SHOW";
+            t.deadline = 0;
+            pass(250);
+        }
+        assertThat(t.phase).isEqualTo("PLACE");
+        pass(SeaEngine.PLACE_AGAIN_MS);
+        assertThat(t.phase).isEqualTo("ASK");
+    }
+
+    /** Leaves one ship square of the fleet, and tells which. */
+    private static int allButOne(Fleet fleet) {
         for (Ship ship : fleet.ships) {
-            for (int cell : ship.cells) {
-                fleet.shot[cell] = SeaEngine.HIT;
-                ship.hits++;
-            }
+            for (int cell : ship.cells) fleet.shot[cell] = SeaEngine.HIT;
+            ship.hits = ship.cells.length;
         }
         Ship last = fleet.ships.get(0);
         last.hits--;
         fleet.shot[last.cells[0]] = 0;
+        return last.cells[0];
+    }
+
+    @Test
+    void aSunkFleetPaysAndTakesTheGroupToTheNextLevel() {
+        connect("s0", "s1");
+        battle();
+        int cell = allButOne(seat("s1").fleet);
         answer("s0", true);
         answer("s1", false);
-        fire("s0", "s1", last.cells[0]);
-        assertThat(room.players.get("s0").score)
-                .isEqualTo(SeaEngine.RIGHT_POINTS + SeaEngine.HIT_POINTS + SeaEngine.SINK_POINTS + SeaEngine.FLEET_POINTS);
+        fire("s0", "s1", cell);
+        int earned = SeaEngine.RIGHT_POINTS + SeaEngine.HIT_POINTS + SeaEngine.SINK_POINTS + SeaEngine.FLEET_POINTS;
+        assertThat(room.players.get("s0").score).isEqualTo(earned);
         // The second shell has nothing to hit.
         assertThat(view("s0").path("phase").asString("")).isEqualTo("SHOW");
-        assertThat(rival("s0", "s1").path("sunk")).hasSize(4);
+        assertThat(rival("s0", "s1").path("sunk")).hasSize(3);
+        assertThat(rival("s0", "s1").path("down").asBoolean()).isTrue();
         pass(SeaEngine.SHOW_MS);
+        assertThat(view("s0").path("phase").asString("")).isEqualTo("PLACE");
+        assertThat(view("s0").path("level").asInt()).isEqualTo(2);
+        assertThat(view("s0").path("ready").asBoolean()).isFalse();
+        assertThat(view("s0").path("champions").toString()).isEqualTo("[\"s0\"]");
+        assertThat(room.players.get("s0").score).isEqualTo(earned + SeaEngine.LEVEL_POINTS);
         assertThat(rival("s0", "s1").path("no").asInt()).isEqualTo(2);
         assertThat(rival("s0", "s1").path("sunk")).isEmpty();
-        assertThat(view("s1").path("mine").path("no").asInt()).isEqualTo(2);
-        assertThat(room.players.get("s1").lives).isEqualTo(4);
+        assertThat(room.players.get("s1").lives).isEqualTo(3);
 
         send("teacher", "host.end", Map.of());
         JsonNode rows = wires.get("teacher").last("room.ended").path("final");
         assertThat(rows.get(0).path("displayName").asString("")).isEqualTo("Student 0");
         assertThat(rows.get(0).path("score").asInt()).isEqualTo(room.players.get("s0").score);
+    }
+
+    @Test
+    void aLevelIsOverAfterItsTurnsAndTheLastOneGoesOn() {
+        connect("s0", "s1");
+        battle();
+        for (int turn = 0; turn < SeaEngine.LEVEL_TURNS; turn++) {
+            assertThat(view("s0").path("turnsLeft").asInt()).isEqualTo(SeaEngine.LEVEL_TURNS - turn);
+            answer("s0", false);
+            answer("s1", false);
+            pass(SeaEngine.SHOW_MS);
+        }
+        assertThat(view("s0").path("level").asInt()).isEqualTo(2);
+        // Nobody got a point: nobody won the level.
+        assertThat(view("s0").path("champions")).isEmpty();
+
+        Table t = table("s0");
+        t.level = SeaLevels.LAST;
+        t.phase = "SHOW";
+        t.played = 9;
+        t.deadline = 0;
+        pass(250);
+        assertThat(t.phase).isEqualTo("ASK");
+        assertThat(t.level).isEqualTo(SeaLevels.LAST);
+    }
+
+    @Test
+    void noNewLevelStartsWhenTheMatchIsNearlyOver() {
+        connect("s0", "s1");
+        battle();
+        Table t = table("s0");
+        t.phase = "SHOW";
+        t.played = SeaEngine.LEVEL_TURNS;
+        t.deadline = 0;
+        room.endsAt = now + SeaEngine.LEVEL_WORTH_MS - 1;
+        pass(250);
+        assertThat(t.phase).isEqualTo("ASK");
+        assertThat(t.level).isEqualTo(1);
+    }
+
+    @RepeatedTest(10)
+    void everyLevelCanBePlacedAndNoShipLiesOnARockOrAnotherShip() {
+        connect("s0", "s1", "s2");
+        send("teacher", "host.settings", Map.of("mode", "BATTLE", "groupSize", 3, "minutes", 30, "options", Map.of()));
+        battle();
+        Table t = table("s0");
+        for (int level = 1; level <= SeaLevels.LAST; level++) {
+            SeaLevels.Level rules = SeaLevels.of(level);
+            assertThat(t.level).isEqualTo(level);
+            assertThat(t.side).isEqualTo(rules.side() + 1);
+            assertThat(t.rocks).hasSize(rules.rocks()).doesNotHaveDuplicates();
+            for (Seat s : t.seats.values()) {
+                Set<Integer> taken = new HashSet<>(t.rocks);
+                assertThat(s.fleet.ships.stream().map(ship -> ship.cells.length).toList()).isEqualTo(rules.ships());
+                for (Ship ship : s.fleet.ships) {
+                    boolean across = ship.cells[1] - ship.cells[0] == 1;
+                    for (int i = 0; i < ship.cells.length; i++) {
+                        assertThat(ship.cells[i]).isBetween(0, t.side * t.side - 1);
+                        assertThat(taken.add(ship.cells[i])).isTrue();
+                        if (i > 0) assertThat(ship.cells[i] - ship.cells[i - 1]).isEqualTo(across ? 1 : t.side);
+                    }
+                    if (across) assertThat(ship.cells[0] / t.side).isEqualTo(ship.cells[ship.cells.length - 1] / t.side);
+                }
+                assertThat(s.fleet.chests).hasSize(rules.chests()).noneMatch(taken::contains);
+            }
+            t.phase = "SHOW";
+            t.played = SeaEngine.LEVEL_TURNS;
+            t.deadline = 0;
+            pass(250);
+        }
+    }
+
+    @Test
+    void aRockTakesNoShipAndNoShell() {
+        connect("s0", "s1");
+        toLevel(2);
+        Table t = table("s0");
+        t.phase = "PLACE";
+        t.deadline = Long.MAX_VALUE;
+        t.rocks = new ArrayList<>(List.of(1));
+        send("s0", "sea.place", layout("s0", BERTHS, true));
+        assertThat(lastError("s0")).isEqualTo("BAD_FLEET");
+        send("s0", "sea.place", layout("s0", new int[] {1, 2, 3}, true));
+        assertThat(seat("s0").ready).isTrue();
+        send("s1", "sea.place", layout("s1", new int[] {1, 2, 3}, true));
+        answer("s0", true);
+        answer("s1", false);
+        fire("s0", "s1", 1);
+        assertThat(lastError("s0")).isEqualTo("BAD_CELL");
+        assertThat(rival("s0", "s1").path("shot").get(1).asInt()).isEqualTo(SeaEngine.ROCK);
+    }
+
+    @Test
+    void theRadarCountsShipsForOnePlayerOnlyAndTakesNoShell() {
+        connect("s0", "s1");
+        toLevel(3);
+        answer("s0", true);
+        answer("s1", true);
+        Fleet fleet = seat("s1").fleet;
+        long expected = fleet.ships.stream().flatMapToInt(ship -> java.util.Arrays.stream(ship.cells))
+                .filter(cell -> cell / 7 < 3 && cell % 7 < 3).count();
+        send("s0", "sea.radar", Map.of("target", "s1", "cell", 5));
+        assertThat(lastError("s0")).isEqualTo("BAD_CELL");
+        send("s0", "sea.radar", Map.of("target", "s1", "cell", 0));
+        JsonNode scan = view("s0").path("scans").get(0);
+        assertThat(scan.path("to").asString("")).isEqualTo("s1");
+        assertThat(scan.path("count").asLong()).isEqualTo(expected);
+        assertThat(view("s0").path("shells").asInt()).isEqualTo(2);
+        assertThat(view("s0").path("radars").asInt()).isZero();
+        assertThat(view("s1").path("scans")).isEmpty();
+        send("s0", "sea.radar", Map.of("target", "s1", "cell", 0));
+        assertThat(lastError("s0")).isEqualTo("NO_SHELL");
+    }
+
+    @Test
+    void aTreasurePaysWhoeverFindsItAndIsAnnouncedToNobody() {
+        connect("s0", "s1");
+        toLevel(4);
+        answer("s0", true);
+        answer("s1", false);
+        int before = room.players.get("s0").score;
+        int cell = seat("s1").fleet.chests.get(0);
+        assertThat(view("s1").toString()).doesNotContain("chest");
+        fire("s0", "s1", cell);
+        assertThat(rival("s0", "s1").path("shot").get(cell).asInt()).isEqualTo(SeaEngine.CHEST);
+        assertThat(room.players.get("s0").score).isEqualTo(before + SeaEngine.CHEST_POINTS);
+        assertThat(seat("s1").fleet.chests).hasSize(4);
+    }
+
+    @Test
+    void aBigShellFallsOnFourSquaresAndTakesOneShell() {
+        connect("s0", "s1");
+        toLevel(5);
+        answer("s0", true);
+        answer("s1", false);
+        send("s0", "sea.fire", Map.of("target", "s1", "cell", 7, "big", true));
+        assertThat(lastError("s0")).isEqualTo("BAD_CELL");
+        send("s0", "sea.fire", Map.of("target", "s1", "cell", 9, "big", true));
+        for (int cell : new int[] {9, 10, 17, 18}) assertThat(rival("s0", "s1").path("shot").get(cell).asInt()).isPositive();
+        assertThat(view("s0").path("shots")).hasSize(4);
+        assertThat(view("s0").path("shells").asInt()).isEqualTo(1);
+        send("s0", "sea.fire", Map.of("target", "s1", "cell", 40, "big", true));
+        assertThat(lastError("s0")).isEqualTo("NO_SHELL");
+    }
+
+    @Test
+    void theIceGivesAShellMoreAndTheMoonBringsShellsThatHitBackTwice() {
+        connect("s0", "s1");
+        toLevel(7);
+        answer("s0", true);
+        assertThat(seat("s0").shells).isEqualTo(3);
+        toLevelAgain(8);
+        room.players.get("s0").streak = 0;
+        answer("s0", true);
+        answer("s1", false);
+        assertThat(seat("s0").shells).isEqualTo(2);
+        for (int left : new int[] {2, 2, 1, 0}) {
+            fire("s0", "s1", shipCell(seat("s1").fleet));
+            assertThat(seat("s0").shells).isEqualTo(left);
+        }
+    }
+
+    private void toLevelAgain(int level) {
+        Table t = table("s0");
+        t.level = level - 1;
+        t.played = SeaEngine.LEVEL_TURNS;
+        t.phase = "SHOW";
+        t.deadline = 0;
+        pass(250);
+        pass(SeaEngine.PLACE_AGAIN_MS);
+        assertThat(t.level).isEqualTo(level);
+    }
+
+    @Test
+    void lightningStrikesEverySeaButNeverSinksTheLastShip() {
+        connect("s0", "s1");
+        toLevel(9);
+        assertThat(view("s0").path("shots")).hasSize(2);
+        assertThat(view("s0").path("shots").get(0).path("by").asString("")).isEqualTo(SeaEngine.LIGHTNING);
+        assertThat(view("s0").path("phase").asString("")).isEqualTo("ASK");
+        Fleet fleet = seat("s1").fleet;
+        int last = allButOne(fleet);
+        // Nothing else is left to strike.
+        for (int cell = 0; cell < fleet.shot.length; cell++) if (cell != last && fleet.shot[cell] == 0) fleet.shot[cell] = SeaEngine.MISS;
+        answer("s0", false);
+        answer("s1", false);
+        pass(SeaEngine.SHOW_MS);
+        assertThat(fleet.shot[last]).isZero();
+        assertThat(seat("s1").fleet).isSameAs(fleet);
+    }
+
+    @Test
+    void theLastLevelPaysTwiceForAHit() {
+        connect("s0", "s1");
+        toLevel(SeaLevels.LAST);
+        answer("s0", true);
+        answer("s1", false);
+        int before = room.players.get("s0").score;
+        fire("s0", "s1", shipCell(seat("s1").fleet));
+        assertThat(room.players.get("s0").score).isEqualTo(before + 2 * SeaEngine.HIT_POINTS);
+        assertThat(view("s0").path("turnsLeft").asInt()).isZero();
     }
 
     @Test
@@ -419,26 +641,5 @@ class SeaEngineTest {
         assertThat(table("s1")).isSameAs(table("s0"));
         assertThat(rival("s0", "s1").path("name").asString("")).isEqualTo("Student 1");
         assertThat(rival("s1", "s0").path("name").asString("")).isEqualTo("Student 0");
-    }
-
-    @Test
-    void aFleetLiesInsideTheSeaAndNoShipsShareASquare() {
-        SeaEngine engine = new SeaEngine(new Random(7));
-        for (int round = 0; round < 300; round++) {
-            int side = 8 + round % 5;
-            Fleet fleet = engine.deploy(1, side);
-            Set<Integer> cells = new HashSet<>();
-            for (Ship ship : fleet.ships) {
-                boolean across = ship.cells[1] - ship.cells[0] == 1;
-                for (int i = 0; i < ship.cells.length; i++) {
-                    assertThat(ship.cells[i]).isBetween(0, side * side - 1);
-                    assertThat(cells.add(ship.cells[i])).isTrue();
-                    if (i > 0) assertThat(ship.cells[i] - ship.cells[i - 1]).isEqualTo(across ? 1 : side);
-                }
-                // A ship along a row stays in that row.
-                if (across) assertThat(ship.cells[0] / side).isEqualTo(ship.cells[ship.cells.length - 1] / side);
-            }
-            assertThat(fleet.ships.stream().map(ship -> ship.cells.length).toList()).containsExactly(5, 4, 3, 2);
-        }
     }
 }
