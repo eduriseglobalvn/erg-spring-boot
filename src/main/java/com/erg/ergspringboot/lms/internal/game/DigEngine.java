@@ -4,23 +4,22 @@ import com.erg.ergspringboot.lms.internal.game.GameEngine.GameException;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.random.RandomGenerator;
 
 /**
- * Rules of the DIG game (Đảo Ẩn Số): every player digs a beach of their own, a grid of covered squares where some
- * hide a crab. A dug square shows how many of its eight neighbours hide one. Spades are earned by answering: a right
- * answer of an ordinary round ({@code round.request}) gives {@link #SPADES}, and a dig costs one however far it spreads.
+ * Rules of the DIG game (Đảo Ẩn Số): every player has a beach of their own, a grid where some squares carry a number
+ * and a few crabs sit in the open. A number wants that many crabs on the eight squares around it. The player moves the
+ * crabs, one at a time, to any free square of plain sand until every number is met. Moves are earned by answering: a
+ * right answer of an ordinary round ({@code round.request}) gives {@link #MOVES}, and moving a crab costs one.
  *
- * <p>The server keeps every beach. A player is only ever sent the squares already dug and their own flags: where the
- * crabs are never leaves the server, and they are only placed at the first dig of a beach, away from it, so that dig is
- * always safe. Nobody is ever out: a crab costs points and the player digs on.
+ * <p>The server keeps every beach and checks every move. Each beach is made from a layout that meets all its numbers
+ * ({@link Beach#home}), so it can always be finished; that layout never leaves the server, and any other layout that
+ * meets the numbers wins as well. Nothing here costs points and nobody is ever out.
  *
  * <p>{@code games/DIG.json} declares a progress of zero only so that the host gets the {@code players} message: what a
  * client reports gains nothing.
@@ -28,30 +27,35 @@ import java.util.random.RandomGenerator;
 final class DigEngine {
 
     static final String TYPE = "DIG";
-    static final int SPADES = 3;
-    static final int SAFE_POINTS = 10;
-    static final int CRAB_POINTS = 50;
+    static final int MOVES = 3;
+    static final int MATCH_POINTS = 10;
     static final int CLEAR_POINTS = 100;
-    /** Side and crabs of the first beaches; later ones keep the last side and get {@link #MORE_CRABS} more each. */
-    static final int[][] LEVELS = {{8, 8}, {10, 15}, {12, 24}};
-    static final int MORE_CRABS = 2;
-    static final int MOST_CRABS = 34;
-    static final int COVERED = -1;
-    static final int FLAG = -2;
+    /** Side and crabs of the first beaches; later ones keep the last side and get one more crab each. */
+    static final int[][] LEVELS = {{5, 3}, {6, 4}, {7, 6}, {8, 8}};
+    static final int MOST_CRABS = 12;
+    static final int SAND = -1;
     static final int CRAB = 9;
 
     /** Public mutable fields on purpose, as in {@link GameModel}: Jackson snapshots them with the room. */
     public static class Beach {
         public int level = 1;
         public int side;
-        public int crabs;
-        /** Where the crabs are, row by row; null until the first dig. Never part of a view. */
-        public boolean[] hidden;
-        /** Per square: {@link #COVERED}, {@link #FLAG}, 0 to 8 crabs around a dug square, or {@link #CRAB} dug up. */
-        public int[] cells;
-        public int spades = SPADES;
-        /** Safe squares still covered; 0 once the beach is cleared. */
-        public int left;
+        /** Per square: {@link #SAND}, or the number of crabs this square wants around it. Crabs never sit on a number. */
+        public int[] want;
+        /** Where the crabs are now. */
+        public boolean[] crab;
+        /** One layout that meets every number. Never part of a view. */
+        public boolean[] home;
+        public int moves = MOVES;
+        /** Numbers met right now, and how many there are. */
+        public int matched;
+        public int numbers;
+        /** Points brought from the beaches before this one. */
+        public int banked;
+
+        public boolean done() {
+            return matched == numbers;
+        }
     }
 
     private final RandomGenerator random;
@@ -66,59 +70,80 @@ final class DigEngine {
 
     static int crabs(int level) {
         int last = LEVELS.length;
-        return level <= last ? LEVELS[level - 1][1] : Math.min(MOST_CRABS, LEVELS[last - 1][1] + (level - last) * MORE_CRABS);
+        return level <= last ? LEVELS[level - 1][1] : Math.min(MOST_CRABS, LEVELS[last - 1][1] + level - last);
     }
 
     /** The player's beach; made on first use once the game runs. Null before that, and in other games. */
     Beach beach(Room room, Player p) {
         if (!TYPE.equals(room.gameType) || p == null || room.status == Status.LOBBY || room.status == Status.COUNTDOWN) return null;
         return room.dig.computeIfAbsent(p.userId, id -> {
-            Beach first = fresh(1, SPADES);
+            Beach first = fresh(1, MOVES, 0);
             report(room, p, first);
             return first;
         });
     }
 
-    private static Beach fresh(int level, int spades) {
+    private Beach fresh(int level, int moves, int banked) {
         Beach b = new Beach();
         b.level = level;
         b.side = side(level);
-        b.crabs = crabs(level);
-        b.cells = new int[b.side * b.side];
-        java.util.Arrays.fill(b.cells, COVERED);
-        b.left = b.cells.length - b.crabs;
-        b.spades = spades;
+        b.moves = moves;
+        b.banked = banked;
+        int size = b.side * b.side;
+        int crabs = crabs(level);
+        do {
+            b.home = scatter(size, crabs, i -> true);
+            b.want = new int[size];
+            b.numbers = 0;
+            for (int i = 0; i < size; i++) {
+                int around = b.home[i] ? 0 : count(b, b.home, i);
+                // Two numbers in three are shown: enough to reason from, with room left to put the crabs down.
+                b.want[i] = around > 0 && random.nextInt(3) > 0 ? around : SAND;
+                if (b.want[i] != SAND) b.numbers++;
+            }
+            b.crab = scatter(size, crabs, i -> b.want[i] == SAND);
+            b.matched = matched(b);
+        // A beach starts well off: at most half of its numbers met.
+        } while (b.numbers < crabs || b.matched * 2 > b.numbers);
         return b;
     }
 
-    /** A right answer brings spades. */
-    void answered(Room room, Player p, boolean correct) {
-        Beach b = beach(room, p);
-        if (b != null && correct) b.spades += SPADES;
+    private boolean[] scatter(int size, int crabs, java.util.function.IntPredicate allowed) {
+        List<Integer> free = new ArrayList<>();
+        for (int i = 0; i < size; i++) if (allowed.test(i)) free.add(i);
+        Collections.shuffle(free, random);
+        boolean[] at = new boolean[size];
+        for (int i = 0; i < crabs; i++) at[free.get(i)] = true;
+        return at;
     }
 
-    /** Digs one square for one spade; a square with no crab around spreads to its neighbours for free. */
-    void open(Room room, Player p, int cell) {
+    /** A right answer brings moves. */
+    void answered(Room room, Player p, boolean correct) {
+        Beach b = beach(room, p);
+        if (b == null) return;
+        if (correct) b.moves += MOVES;
+        report(room, p, b);
+    }
+
+    /** Moves one crab to a free square of plain sand, for one move. */
+    void move(Room room, Player p, int from, int to) {
         Beach b = playing(room, p);
-        if (cell < 0 || cell >= b.cells.length) throw new GameException("BAD_CELL", "No such square");
-        if (b.cells[cell] != COVERED || b.left == 0) return;
-        if (b.spades <= 0) throw new GameException("NO_SPADES", "Answer a question to get spades");
-        if (b.hidden == null) hide(b, cell);
-        b.spades--;
-        if (b.hidden[cell]) {
-            b.cells[cell] = CRAB;
-            p.score = Math.max(0, p.score - CRAB_POINTS);
-            p.streak = 0;
-        } else {
-            int opened = spread(b, cell);
-            p.score += opened * SAFE_POINTS;
-            if (b.left == 0) p.score += CLEAR_POINTS * b.level;
+        int size = b.crab.length;
+        if (from < 0 || from >= size || to < 0 || to >= size || !b.crab[from] || b.crab[to] || b.want[to] != SAND) {
+            throw new GameException("BAD_MOVE", "A crab moves to a free square of sand");
         }
+        if (b.done()) return;
+        if (b.moves <= 0) throw new GameException("NO_MOVES", "Answer a question to get moves");
+        b.moves--;
+        b.crab[from] = false;
+        b.crab[to] = true;
+        b.matched = matched(b);
         report(room, p, b);
     }
 
     /** What the host's screens and the ranking read: the points, and the number of the beach where other games count lives. */
     private static void report(Room room, Player p, Beach b) {
+        p.score = b.banked + b.matched * MATCH_POINTS + (b.done() ? CLEAR_POINTS * b.level : 0);
         p.value = p.score;
         p.stage = b.level;
         p.lives = Math.min(9, b.level);
@@ -127,21 +152,11 @@ final class DigEngine {
         room.stateDirty = true;
     }
 
-    /** Puts a flag on a covered square or takes it off; costs nothing and changes no rule. */
-    void flag(Room room, Player p, int cell) {
-        Beach b = playing(room, p);
-        if (cell < 0 || cell >= b.cells.length) throw new GameException("BAD_CELL", "No such square");
-        if (b.cells[cell] == COVERED) b.cells[cell] = FLAG;
-        else if (b.cells[cell] == FLAG) b.cells[cell] = COVERED;
-        else return;
-        room.stateDirty = true;
-    }
-
-    /** After a cleared beach: the next, harder one. The spades left over come along. */
+    /** After a finished beach: the next, harder one. The moves left over and the points come along. */
     void next(Room room, Player p) {
         Beach b = playing(room, p);
-        if (b.left > 0) return;
-        Beach following = fresh(b.level + 1, b.spades);
+        if (!b.done()) return;
+        Beach following = fresh(b.level + 1, b.moves, p.score);
         room.dig.put(p.userId, following);
         report(room, p, following);
     }
@@ -152,59 +167,39 @@ final class DigEngine {
         return b;
     }
 
-    /** Places the crabs anywhere but on the first square dug and around it. */
-    private void hide(Beach b, int first) {
-        List<Integer> free = new ArrayList<>();
-        for (int i = 0; i < b.cells.length; i++) {
-            boolean near = Math.abs(i % b.side - first % b.side) <= 1 && Math.abs(i / b.side - first / b.side) <= 1;
-            if (!near) free.add(i);
-        }
-        Collections.shuffle(free, random);
-        b.hidden = new boolean[b.cells.length];
-        for (int i = 0; i < b.crabs; i++) b.hidden[free.get(i)] = true;
+    private static int matched(Beach b) {
+        int matched = 0;
+        for (int i = 0; i < b.want.length; i++) if (b.want[i] != SAND && count(b, b.crab, i) == b.want[i]) matched++;
+        return matched;
     }
 
-    /** Uncovers a safe square and, from squares with no crab around, their neighbours. Returns how many were uncovered. */
-    private static int spread(Beach b, int from) {
-        int opened = 0;
-        Deque<Integer> todo = new ArrayDeque<>(List.of(from));
-        while (!todo.isEmpty()) {
-            int cell = todo.pop();
-            // A flag on a safe square is lifted by the spread, as it would only be in the way.
-            if (b.cells[cell] != COVERED && b.cells[cell] != FLAG) continue;
-            List<Integer> around = around(b, cell);
-            int count = (int) around.stream().filter(i -> b.hidden[i]).count();
-            b.cells[cell] = count;
-            b.left--;
-            opened++;
-            if (count == 0) todo.addAll(around);
-        }
-        return opened;
-    }
-
-    private static List<Integer> around(Beach b, int cell) {
-        List<Integer> around = new ArrayList<>(8);
+    /** How many of the eight squares around one hold a crab of the given layout. */
+    private static int count(Beach b, boolean[] crabs, int cell) {
+        int count = 0;
         int x = cell % b.side;
         int y = cell / b.side;
         for (int dy = -1; dy <= 1; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 int nx = x + dx;
                 int ny = y + dy;
-                if ((dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < b.side && ny < b.side) around.add(ny * b.side + nx);
+                if ((dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < b.side && ny < b.side && crabs[ny * b.side + nx]) count++;
             }
         }
-        return around;
+        return count;
     }
 
-    /** What the player may know of their beach: never {@link Beach#hidden}. */
+    /** What the player sees of their beach: per square a crab, plain sand or the number wanted. Never {@link Beach#home}. */
     static Map<String, Object> view(Beach b, Player p) {
+        int[] cells = b.want.clone();
+        for (int i = 0; i < cells.length; i++) if (b.crab[i]) cells[i] = CRAB;
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("level", b.level);
         view.put("side", b.side);
-        view.put("crabs", b.crabs);
-        view.put("cells", b.cells);
-        view.put("spades", b.spades);
-        view.put("left", b.left);
+        view.put("cells", cells);
+        view.put("moves", b.moves);
+        view.put("matched", b.matched);
+        view.put("numbers", b.numbers);
+        view.put("done", b.done());
         view.put("score", p.score);
         return view;
     }

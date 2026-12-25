@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** The DIG game over the room's socket logic: what a dig gives, what a player is told, and what stays on the server. */
+/** The DIG game over the room's socket logic: what a move does, what a player is told, and what stays on the server. */
 class DigEngineTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -91,8 +91,8 @@ class DigEngineTest {
         manager.onMessage(room, wires.get(user).conn, type, mapper.valueToTree(data));
     }
 
-    private void dig(String user, int cell) {
-        send(user, "dig.open", Map.of("cell", cell));
+    private void move(String user, int from, int to) {
+        send(user, "dig.move", Map.of("from", from, "to", to));
     }
 
     private void answer(String user, boolean right) {
@@ -111,129 +111,130 @@ class DigEngineTest {
         return wires.get(user).last("dig");
     }
 
-    @Test
-    void everyPlayerGetsACoveredBeachAndTheHostNone() {
-        assertThat(view("s0").path("side").asInt()).isEqualTo(8);
-        assertThat(view("s0").path("spades").asInt()).isEqualTo(DigEngine.SPADES);
-        assertThat(view("s0").path("cells")).hasSize(64).allMatch(c -> c.asInt() == DigEngine.COVERED);
-        assertThat(wires.get("teacher").last("dig")).isNull();
-        assertThat(beach("s0").hidden).as("no crab is placed before the first dig").isNull();
-    }
-
     @RepeatedTest(30)
-    void theFirstDigIsSafeAndSpreads() {
-        int cell = (int) (now % 64) + beach("s0").level * 7;
-        dig("s0", cell % 64);
+    void everyPlayerGetsAnUnfinishedBeachWithCrabsOnSandAndTheHostNone() {
         Beach b = beach("s0");
-        assertThat(b.cells[cell % 64]).isZero();
-        assertThat(room.players.get("s0").score).isEqualTo((64 - 8 - b.left) * DigEngine.SAFE_POINTS).isGreaterThanOrEqualTo(40);
-        assertThat(b.spades).isEqualTo(DigEngine.SPADES - 1);
-        now += 137;
-    }
-
-    @Test
-    void aPlayerIsNeverToldWhereTheCrabsAre() {
-        dig("s0", 0);
-        Beach b = beach("s0");
-        // Every message s0 ever got: no field of the hidden layout, and a covered square says nothing.
-        for (JsonNode message : wires.get("s0").received) assertThat(message.toString()).doesNotContain("hidden");
-        JsonNode cells = view("s0").path("cells");
-        for (int i = 0; i < 64; i++) {
-            if (b.hidden[i]) assertThat(cells.get(i).asInt()).isEqualTo(DigEngine.COVERED);
+        JsonNode v = view("s0");
+        assertThat(v.path("side").asInt()).isEqualTo(5);
+        assertThat(v.path("moves").asInt()).isEqualTo(DigEngine.MOVES);
+        assertThat(v.path("done").asBoolean()).isFalse();
+        assertThat(v.path("cells")).hasSize(25).filteredOn(c -> c.asInt() == DigEngine.CRAB).hasSize(3);
+        assertThat(b.numbers).isGreaterThanOrEqualTo(3);
+        assertThat(b.matched * 2).as("a beach starts well off").isLessThanOrEqualTo(b.numbers);
+        for (int i = 0; i < 25; i++) {
+            if (b.crab[i] || b.home[i]) assertThat(b.want[i]).as("no crab ever belongs on a number").isEqualTo(DigEngine.SAND);
         }
-        assertThat(view("s1").path("cells")).allMatch(c -> c.asInt() == DigEngine.COVERED);
+        assertThat(wires.get("teacher").last("dig")).isNull();
     }
 
     @Test
-    void aCrabCostsPointsAndThePlayerDigsOn() {
-        dig("s0", 0);
-        Beach b = beach("s0");
-        Player p = room.players.get("s0");
-        int before = p.score;
-        int crab = firstHidden(b, true);
-        dig("s0", crab);
-        assertThat(b.cells[crab]).isEqualTo(DigEngine.CRAB);
-        assertThat(p.score).isEqualTo(Math.max(0, before - DigEngine.CRAB_POINTS));
-        assertThat(view("s0").path("cells").get(crab).asInt()).isEqualTo(DigEngine.CRAB);
-        dig("s0", firstHidden(b, false));
-        assertThat(b.spades).isZero();
-        assertThat(p.score).isEqualTo(Math.max(0, before - DigEngine.CRAB_POINTS) + DigEngine.SAFE_POINTS);
+    void theLayoutTheBeachWasMadeFromNeverLeavesTheServer() {
+        move("s0", crabAt(beach("s0")), sand(beach("s0")));
+        for (JsonNode message : wires.get("s0").received) assertThat(message.toString()).doesNotContain("home");
+        assertThat(view("s0").properties().stream().map(Map.Entry::getKey))
+                .containsExactly("level", "side", "cells", "moves", "matched", "numbers", "done", "score");
     }
 
     @Test
-    void withoutSpadesNothingIsDugUntilARightAnswer() {
-        dig("s0", 0);
+    void aMoveCostsOneAndNothingMovesWithoutMovesUntilARightAnswer() {
         Beach b = beach("s0");
-        b.spades = 0;
-        int safe = firstHidden(b, false);
-        dig("s0", safe);
-        assertThat(b.cells[safe]).isEqualTo(DigEngine.COVERED);
-        assertThat(wires.get("s0").last("error").path("code").asString()).isEqualTo("NO_SPADES");
+        int from = crabAt(b);
+        int to = sand(b);
+        move("s0", from, to);
+        assertThat(b.crab[from]).isFalse();
+        assertThat(b.crab[to]).isTrue();
+        assertThat(b.moves).isEqualTo(DigEngine.MOVES - 1);
+        assertThat(view("s0").path("cells").get(to).asInt()).isEqualTo(DigEngine.CRAB);
+        b.moves = 0;
+        move("s0", to, from);
+        assertThat(b.crab[to]).as("no move left").isTrue();
+        assertThat(wires.get("s0").last("error").path("code").asString()).isEqualTo("NO_MOVES");
         answer("s0", false);
-        assertThat(b.spades).isZero();
+        assertThat(b.moves).isZero();
         answer("s0", true);
-        assertThat(b.spades).isEqualTo(DigEngine.SPADES);
-        assertThat(view("s0").path("spades").asInt()).isEqualTo(DigEngine.SPADES);
-        dig("s0", safe);
-        assertThat(b.cells[safe]).isBetween(1, 8);
+        assertThat(view("s0").path("moves").asInt()).isEqualTo(DigEngine.MOVES);
+        move("s0", to, from);
+        assertThat(b.crab[from]).isTrue();
     }
 
     @Test
-    void flagsAreFreeKeptOnTheServerAndStopNoDig() {
-        dig("s0", 0);
+    void aCrabOnlyGoesToAFreeSquareOfSand() {
         Beach b = beach("s0");
-        int spades = b.spades;
-        int crab = firstHidden(b, true);
-        send("s0", "dig.flag", Map.of("cell", crab));
-        assertThat(view("s0").path("cells").get(crab).asInt()).isEqualTo(DigEngine.FLAG);
-        dig("s0", crab);
-        assertThat(b.cells[crab]).as("a flagged square is not dug").isEqualTo(DigEngine.FLAG);
-        assertThat(b.spades).isEqualTo(spades);
-        send("s0", "dig.flag", Map.of("cell", crab));
-        assertThat(b.cells[crab]).isEqualTo(DigEngine.COVERED);
+        int crab = crabAt(b);
+        int number = 0;
+        while (b.want[number] == DigEngine.SAND) number++;
+        int other = 24;
+        while (!b.crab[other]) other--;
+        for (int[] bad : new int[][] {{crab, number}, {crab, other}, {sand(b), crab}, {crab, 25}, {-1, sand(b)}}) {
+            wires.get("s0").received.clear();
+            move("s0", bad[0], bad[1]);
+            assertThat(wires.get("s0").last("error").path("code").asString()).isEqualTo("BAD_MOVE");
+        }
+        assertThat(b.moves).isEqualTo(DigEngine.MOVES);
     }
 
     @Test
-    void aClearedBeachPaysABonusAndTheNextOneIsBigger() {
-        dig("s0", 0);
+    void aFinishedBeachPaysABonusStopsMovingAndTheNextOneIsHarder() {
         Beach b = beach("s0");
         Player p = room.players.get("s0");
-        b.spades = 100;
-        for (int i = 0; i < 64; i++) if (!b.hidden[i]) dig("s0", i);
-        assertThat(b.left).isZero();
-        assertThat(p.score).isEqualTo(56 * DigEngine.SAFE_POINTS + DigEngine.CLEAR_POINTS);
+        b.moves = 100;
+        solve("s0", b);
+        assertThat(b.done()).isTrue();
+        assertThat(view("s0").path("done").asBoolean()).isTrue();
+        assertThat(p.score).isEqualTo(b.numbers * DigEngine.MATCH_POINTS + DigEngine.CLEAR_POINTS);
+        int moves = b.moves;
+        move("s0", crabAt(b), sand(b));
+        assertThat(b.moves).as("a finished beach stands still").isEqualTo(moves);
         send("s0", "dig.next", Map.of());
         Beach next = beach("s0");
         assertThat(next.level).isEqualTo(2);
-        assertThat(next.side).isEqualTo(10);
-        assertThat(next.crabs).isEqualTo(15);
-        assertThat(next.spades).isEqualTo(b.spades);
-        assertThat(view("s0").path("cells")).hasSize(100).allMatch(c -> c.asInt() == DigEngine.COVERED);
-        assertThat(DigEngine.crabs(3)).isEqualTo(24);
-        assertThat(DigEngine.crabs(4)).isEqualTo(26);
+        assertThat(next.side).isEqualTo(6);
+        assertThat(next.moves).isEqualTo(moves);
+        assertThat(p.score).isEqualTo(next.banked + next.matched * DigEngine.MATCH_POINTS);
+        assertThat(next.banked).isEqualTo(b.numbers * DigEngine.MATCH_POINTS + DigEngine.CLEAR_POINTS);
+        assertThat(DigEngine.crabs(4)).isEqualTo(8);
+        assertThat(DigEngine.crabs(5)).isEqualTo(9);
         assertThat(DigEngine.crabs(40)).isEqualTo(DigEngine.MOST_CRABS);
     }
 
     @Test
     void theBeachIsStillThereAfterALostConnectionAndStandsStillWhilePaused() {
-        dig("s0", 0);
-        int left = beach("s0").left;
+        move("s0", crabAt(beach("s0")), sand(beach("s0")));
+        String cells = view("s0").path("cells").toString();
         manager.disconnect(room, wires.get("s0").conn);
         connect("s0");
-        assertThat(view("s0").path("left").asInt()).isEqualTo(left);
+        assertThat(view("s0").path("cells").toString()).isEqualTo(cells);
         send("teacher", "host.pause", Map.of());
-        dig("s0", firstHidden(beach("s0"), false));
-        assertThat(beach("s0").left).isEqualTo(left);
+        move("s0", crabAt(beach("s0")), sand(beach("s0")));
+        assertThat(beach("s0").moves).isEqualTo(DigEngine.MOVES - 1);
     }
 
     @Test
     void aClientReportingProgressGainsNothing() {
+        int before = room.players.get("s0").score;
         send("s0", "progress", Map.of("value", 9_999, "stage", 1, "lives", 0, "activity", ""));
-        assertThat(room.players.get("s0").score).isZero();
+        assertThat(room.players.get("s0").score).isEqualTo(before);
     }
 
-    private static int firstHidden(Beach b, boolean crab) {
-        for (int i = 0; i < b.cells.length; i++) if (b.hidden[i] == crab && b.cells[i] == DigEngine.COVERED) return i;
-        throw new AssertionError("no such square");
+    /** Walks every crab that is not at home to a free home square. */
+    private void solve(String user, Beach b) {
+        for (int from = 0; from < b.crab.length; from++) {
+            if (!b.crab[from] || b.home[from]) continue;
+            int to = 0;
+            while (!b.home[to] || b.crab[to]) to++;
+            move(user, from, to);
+        }
+    }
+
+    private static int crabAt(Beach b) {
+        int i = 0;
+        while (!b.crab[i]) i++;
+        return i;
+    }
+
+    private static int sand(Beach b) {
+        int i = 0;
+        while (b.crab[i] || b.want[i] != DigEngine.SAND) i++;
+        return i;
     }
 }

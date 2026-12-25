@@ -279,12 +279,8 @@ public class GameRoomManager {
                 broadcast(room, "room.countdown", Map.of("startsAt", room.countdownEndsAt, "serverNow", now));
                 broadcast(room, "room.phase", GameViews.phase(room));
             }
-            case "dig.open" -> {
-                dig.open(room, player(room, conn), data.path("cell").asInt(-1));
-                digTell(room, conn);
-            }
-            case "dig.flag" -> {
-                dig.flag(room, player(room, conn), data.path("cell").asInt(-1));
+            case "dig.move" -> {
+                dig.move(room, player(room, conn), data.path("from").asInt(-1), data.path("to").asInt(-1));
                 digTell(room, conn);
             }
             case "dig.next" -> {
@@ -310,7 +306,7 @@ public class GameRoomManager {
         }
     }
 
-    /** Tells a DIG player what they may see of their beach; its hidden crabs stay here. */
+    /** Tells a DIG player what they see of their beach; the layout it was made from stays here. */
     private void digTell(Room room, Conn conn) {
         Player p = conn.host() ? null : room.players.get(conn.userId());
         DigEngine.Beach beach = dig.beach(room, p);
