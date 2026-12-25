@@ -1466,6 +1466,8 @@ extend type ElearningQuery {
   "The tenant IT staff: the IT contact group of every chat user, and who a ticket may be assigned to"
   chatSupportStaff(tenantId: String): [ChatSupportStaff!]!
   chatMyPresenceHidden(tenantId: String): Boolean!
+  "Whether students may message each other: the classes the caller teaches, or with admin the tenant, its schools and the locked classes"
+  chatPeerLocks(tenantId: String, admin: Boolean = false): [ChatPeerLock!]!
 }
 
 extend type Mutation {
@@ -1485,6 +1487,7 @@ extend type Mutation {
   chatUpdateSupport(input: ChatUpdateSupportInput!): ChatConversation!
   chatResolveReport(input: ChatResolveReportInput!): Boolean!
   chatSetPresenceHidden(input: ChatSetPresenceHiddenInput!): Boolean!
+  chatSetPeerLock(input: ChatSetPeerLockInput!): Boolean!
 }
 
 input ChatOpenDirectInput { tenantId: String, userId: ID! }
@@ -1501,9 +1504,11 @@ input ChatReportInput { tenantId: String, messageId: ID!, reason: String! }
 input ChatUpdateSupportInput { tenantId: String, conversationId: ID!, status: String, assigneeUserId: ID }
 input ChatResolveReportInput { tenantId: String, reportId: ID! }
 input ChatSetPresenceHiddenInput { tenantId: String, hidden: Boolean! }
+"scope: CLASS, SCHOOL or TENANT (scopeId is ignored for TENANT)"
+input ChatSetPeerLockInput { tenantId: String, scope: String!, scopeId: ID, locked: Boolean! }
 
 "kind: DIRECT, SUPPORT, GROUP (made by a user, managed by ownerUserId) or ROOM (one per class); supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
-type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String!, ownerUserId: ID }
+type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String!, ownerUserId: ID, "Read-only because chat between students is locked" peerLocked: Boolean! }
 type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID, "A student's class and school" classLabel: String, schoolName: String }
 type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String!, "Per emoji, most used first" reactions: [ChatReaction!]!, myReaction: String }
 type ChatReaction { emoji: String!, count: Int! }
@@ -1511,6 +1516,8 @@ type ChatAttachment { id: ID!, url: String, width: Int, height: Int }
 type ChatContact { userId: ID!, displayName: String, role: String!, academicClassId: ID, classLabel: String }
 type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID! }
 type ChatSupportStaff { userId: ID!, displayName: String! }
+"scope: CLASS, SCHOOL or TENANT; lockedAbove: SCHOOL or TENANT when a wider lock already closes it"
+type ChatPeerLock { scope: String!, scopeId: ID!, name: String!, schoolId: ID, schoolName: String, locked: Boolean!, lockedByName: String, lockedAt: String, lockedAbove: String }
 type ChatReportDetail { report: ChatReport!, context: [ChatMessage!]! }
 
 extend type Mutation {

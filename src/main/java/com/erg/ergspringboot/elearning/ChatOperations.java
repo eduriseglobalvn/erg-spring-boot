@@ -2,10 +2,12 @@ package com.erg.ergspringboot.elearning;
 
 import com.erg.ergspringboot.elearning.internal.chat.ChatContact;
 import com.erg.ergspringboot.elearning.internal.chat.ChatModerationService;
+import com.erg.ergspringboot.elearning.internal.chat.ChatPeerLocks;
 import com.erg.ergspringboot.elearning.internal.chat.ChatService;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.PeerLockView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
@@ -21,9 +23,21 @@ public class ChatOperations {
 
     private final ChatModerationService moderation;
 
-    public ChatOperations(ChatService chat, ChatModerationService moderation) {
+    private final ChatPeerLocks locks;
+
+    public ChatOperations(ChatService chat, ChatModerationService moderation, ChatPeerLocks locks) {
         this.chat = chat;
         this.moderation = moderation;
+        this.locks = locks;
+    }
+
+    /** {@code admin}: the tenant, its schools and the locked classes; otherwise the classes the actor teaches. */
+    public List<PeerLockView> peerLocks(ChatActor actor, boolean admin) {
+        return admin ? locks.ofAdmin(actor) : locks.ofTeacher(actor);
+    }
+
+    public void setPeerLock(ChatActor actor, boolean admin, String scope, String scopeId, boolean locked) {
+        locks.set(actor, admin, scope, scopeId, locked);
     }
 
     public ConversationView openDirect(ChatActor actor, String otherUserId) {
