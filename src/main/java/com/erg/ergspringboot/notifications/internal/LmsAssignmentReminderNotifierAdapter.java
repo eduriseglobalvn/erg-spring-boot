@@ -28,7 +28,7 @@ class LmsAssignmentReminderNotifierAdapter implements LmsAssignmentReminderNotif
     public void remind(String tenantId, String actorUserId, String dedupeKey, String assignmentId, String studentUserId,
                        String title, String body) {
         isolated.executeWithoutResult(status -> commands.enqueue(new NotificationCommand(tenantId, actorUserId, dedupeKey,
-                TYPE, "assignment", assignmentId, title, body, "/student", "normal", "lms",
+                TYPE, "assignment", assignmentId, title, body, "/student", "normal", NotificationCommandService.STUDENT_PORTAL,
                 List.of(studentUserId), null, Map.of("assignmentId", assignmentId))));
     }
 }
