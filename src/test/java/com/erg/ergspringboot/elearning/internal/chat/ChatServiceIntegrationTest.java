@@ -95,6 +95,7 @@ class ChatServiceIntegrationTest {
     @BeforeEach
     void clean() {
         jdbc.update("delete from chat_conversations");
+        jdbc.update("delete from chat_peer_locks");
         jdbc.update("delete from media_assets");
         jdbc.update("update lms_students set academic_class_id = '9A1' where id = 's-b'");
         events.clear();
@@ -287,7 +288,7 @@ class ChatServiceIntegrationTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
         try {
-            new ElearningMediaController(lcms, new ChatOperations(chat, null))
+            new ElearningMediaController(lcms, new ChatOperations(chat, null, null))
                     .presign(body, new MockHttpServletRequest());
         } finally {
             SecurityContextHolder.clearContext();
@@ -468,6 +469,66 @@ class ChatServiceIntegrationTest {
     private static int unread(ChatActor actor, String conversationId) {
         return chat.list(actor, null, null, 30).stream().filter(c -> c.id().equals(conversationId))
                 .findFirst().orElseThrow().unreadCount();
+    }
+
+    @Test
+    void lockClosesChatBetweenStudentsButNotWithTeachersOrIt() {
+        ChatPeerLocks locks = new ChatPeerLocks(jdbc);
+        ChatActor teacher = new ChatActor("t", "t1", false);
+        String peers = chat.openDirect(A, "b").id();
+        String withTeacher = chat.openDirect(A, "t1").id();
+        String group = chat.createGroup(teacher, "Nhóm Toán", List.of("a", "b")).id();
+        String room = chat.list(A, "ROOM", null, 0).getFirst().id();
+        MessageView hello = send(A, peers, "chào");
+
+        locks.set(teacher, false, "CLASS", "9A1", true);
+
+        for (String closed : new String[] {peers, group, room}) {
+            assertThatThrownBy(() -> send(A, closed, "x")).isInstanceOf(ForbiddenException.class).hasMessage("CHAT_LOCKED");
+        }
+        assertThatThrownBy(() -> chat.react(B, hello.id(), "\uD83D\uDC4D")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> chat.openDirect(A, "b")).isInstanceOf(ForbiddenException.class);
+        assertThat(chat.list(A, null, null, 0)).filteredOn(ConversationView::peerLocked).extracting(ConversationView::id)
+                .containsExactlyInAnyOrder(peers, group, room);
+        assertThat(chat.contacts(A)).extracting(ChatContact::userId).containsExactly("t1");
+        send(A, withTeacher, "thưa cô");
+        send(teacher, withTeacher, "cô đây");
+        send(teacher, group, "cả nhóm chú ý");
+        chat.createSupport(A, "lỗi", null, null, "lock-support");
+
+        locks.set(teacher, false, "CLASS", "9A1", false);
+        send(A, peers, "mở lại rồi");
+        send(A, room, "cả lớp ơi");
+    }
+
+    @Test
+    void teachersLockOnlyTheirClassesAndCannotOpenAnAdminLock() {
+        ChatPeerLocks locks = new ChatPeerLocks(jdbc);
+        ChatActor teacher = new ChatActor("t", "t1", false);
+        String peers = chat.openDirect(A, "b").id();
+
+        for (String[] refused : new String[][] {{"CLASS", "9A2"}, {"SCHOOL", "school"}, {"TENANT", null}}) {
+            assertThatThrownBy(() -> locks.set(teacher, false, refused[0], refused[1], true))
+                    .isInstanceOf(ForbiddenException.class);
+        }
+        assertThatThrownBy(() -> locks.set(A, false, "CLASS", "9A1", true)).isInstanceOf(ForbiddenException.class);
+
+        for (String[] wide : new String[][] {{"SCHOOL", "school"}, {"TENANT", null}}) {
+            locks.set(IT, true, wide[0], wide[1], true);
+            locks.set(teacher, false, "CLASS", "9A1", false);
+            assertThatThrownBy(() -> send(A, peers, "x")).isInstanceOf(ForbiddenException.class);
+            assertThat(locks.ofTeacher(teacher)).singleElement().satisfies(row -> {
+                assertThat(row.scopeId()).isEqualTo("9A1");
+                assertThat(row.locked()).isFalse();
+                assertThat(row.lockedAbove()).isEqualTo(wide[0]);
+            });
+            locks.set(IT, true, wide[0], wide[1], false);
+        }
+        send(A, peers, "được rồi");
+        locks.set(IT, true, "SCHOOL", "school", true);
+        locks.set(IT, true, "CLASS", "9A2", true);
+        assertThat(locks.ofAdmin(IT)).extracting(row -> row.scope() + ":" + row.locked())
+                .containsExactly("TENANT:false", "SCHOOL:true", "CLASS:true");
     }
 
     @Test

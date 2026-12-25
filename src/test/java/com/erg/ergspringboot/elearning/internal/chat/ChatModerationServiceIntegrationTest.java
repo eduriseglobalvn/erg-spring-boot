@@ -225,6 +225,19 @@ class ChatModerationServiceIntegrationTest {
     }
 
     @Test
+    void homeroomStillSeesReportsWhileTheClassIsLocked() {
+        reportedDirect();
+        ChatPeerLocks locks = new ChatPeerLocks(jdbc);
+        locks.set(IT, true, "TENANT", null, true);
+        try {
+            ReportView report = moderation.reports(T1, true).getFirst();
+            assertThat(moderation.reportDetail(T1, report.id()).report()).isEqualTo(report);
+        } finally {
+            locks.set(IT, true, "TENANT", null, false);
+        }
+    }
+
+    @Test
     void homeroomParticipantCannotSeeReport() {
         String id = chat.openDirect(A, "t1").id();
         chat.report(A, send(T1, id, "gắt"), "gắt");

@@ -7,6 +7,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatContact;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.PeerLockView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
@@ -25,6 +26,9 @@ import tools.jackson.databind.ObjectMapper;
 /** Tin nhắn over GraphQL. {@code link} and {@code context} travel as JSON text. */
 @Controller
 public class ChatGraphQlController {
+
+    /** Phòng đào tạo and Quản trị; not Vận hành, who only read. */
+    private static final String[] LOCK_ADMIN = {"elearning.manage", "*"};
 
     private final ChatOperations chat;
     private final GraphQlAccessSupport accessSupport;
@@ -86,6 +90,15 @@ public class ChatGraphQlController {
     @ElearningChatAccess
     public boolean chatMyPresenceHidden(@Argument String tenantId) {
         return chat.presenceHidden(actor(tenantId));
+    }
+
+    /** {@code admin}: the tenant-wide view, for those who manage e-learning; otherwise the classes the caller teaches. */
+    @SchemaMapping(typeName = "ElearningQuery", field = "chatPeerLocks")
+    @ElearningChatAccess
+    public List<PeerLockView> chatPeerLocks(@Argument String tenantId, @Argument Boolean admin) {
+        boolean wide = Boolean.TRUE.equals(admin);
+        if (wide) accessSupport.assertPermission(accessSupport.currentPrincipal(), LOCK_ADMIN);
+        return chat.peerLocks(actor(tenantId), wide);
     }
 
     /** The module narrows reports to support staff and the homeroom teacher. */
@@ -182,6 +195,15 @@ public class ChatGraphQlController {
         return true;
     }
 
+    /** A teacher for a class they teach; the wider scopes need {@link #LOCK_ADMIN}. */
+    @MutationMapping
+    @ElearningChatAccess
+    public boolean chatSetPeerLock(@Argument ChatSetPeerLockInput input) {
+        chat.setPeerLock(actor(input.tenantId()), accessSupport.isAllowed(accessSupport.currentPrincipal(), LOCK_ADMIN),
+                input.scope(), input.scopeId(), input.locked());
+        return true;
+    }
+
     private ChatActor actor(String requestedTenantId) {
         ErgPrincipal principal = accessSupport.currentPrincipal();
         accessSupport.assertPermission(principal, "elearning.discussion.write_self", "elearning.discussion.moderate",
@@ -226,4 +248,6 @@ public class ChatGraphQlController {
     public record ChatResolveReportInput(String tenantId, String reportId) { }
 
     public record ChatSetPresenceHiddenInput(String tenantId, boolean hidden) { }
+
+    public record ChatSetPeerLockInput(String tenantId, String scope, String scopeId, boolean locked) { }
 }
