@@ -71,7 +71,7 @@ class AssignmentReassignNaming {
 
     /**
      * The title an API caller sent, else "Chủ đề N: &lt;topic&gt;" of the first quiz (BUG-060: N is the topic's place in its level,
-     * as the score sheet numbers it), else the quiz title; null when none resolves.
+     * as the score sheet and "Tự ôn", StudentRankReader.selfPracticeCatalog, number it), else the quiz title; null when none resolves.
      */
     String base(String tenantId, String quizId, String title) {
         if (title != null && !title.isBlank()) return title.trim();

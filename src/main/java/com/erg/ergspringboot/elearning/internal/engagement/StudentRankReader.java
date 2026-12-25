@@ -227,15 +227,18 @@ public class StudentRankReader {
             best.computeIfAbsent(rs.getString("quiz_id"), k -> new HashMap<>()).put(rs.getInt("part"), rs.getDouble("best"));
         });
         List<SelfPracticeQuizResponse> quizzes = jdbc.query("""
-                select q.id, q.title, s.name as subject_name, l.name as level_name, t.name as topic_name,
+                select q.id, q.title, s.name as subject_name, l.name as level_name, t.name as topic_name, n.number as topic_number,
                        (select count(*) from quiz_version_questions vq where vq.quiz_version_id = v.id) as questions
                 from lms_quizzes q
                 join quiz_versions v on v.tenant_id = q.tenant_id and v.quiz_id = q.id and v.is_active
                 left join curriculum_subjects s on s.tenant_id = q.tenant_id and s.id = q.subject_id
                 left join curriculum_levels l on l.tenant_id = q.tenant_id and l.id = q.level_id
                 left join curriculum_topics t on t.tenant_id = q.tenant_id and t.id = q.category_id
+                -- The number assignment names carry (AssignmentReassignNaming.base): a topic hidden from "Tự ôn" keeps its place.
+                left join (select id, cast(row_number() over (partition by level_id order by sort_order nulls last, code) as integer) as number
+                           from curriculum_topics where tenant_id = :t and lower(coalesce(status, '')) <> 'archived') n on n.id = t.id
                 where q.tenant_id = :t and q.id in (:ids)
-                order by s.name nulls last, l.sort_order, l.name, t.sort_order, t.name, q.title
+                order by s.name nulls last, l.sort_order, l.name, t.sort_order, t.code, q.title
                 """, params, (rs, n) -> {
             int questions = rs.getInt("questions");
             Map<Integer, Double> scores = best.getOrDefault(rs.getString("id"), Map.of());
@@ -247,7 +250,7 @@ public class StudentRankReader {
                 parts.add(new SelfPracticePartResponse(part, SelfPracticeParts.slice(Collections.nCopies(questions, 0), part).size(), score));
             }
             return new SelfPracticeQuizResponse(rs.getString("id"), rs.getString("title"), rs.getString("subject_name"),
-                    rs.getString("level_name"), rs.getString("topic_name"), questions, parts);
+                    rs.getString("level_name"), rs.getString("topic_name"), rs.getObject("topic_number", Integer.class), questions, parts);
         });
         return new SelfPracticeCatalogResponse(0, RankTopicXp.PRACTICE_DAILY_CAP,
                 earned == null ? 0 : earned, quizzes);
