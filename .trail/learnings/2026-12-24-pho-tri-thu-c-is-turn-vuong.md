@@ -29,10 +29,13 @@ The owner (25 Dec 2026) asked for: a choice of building when buying, upgrades on
 - An auction ends at most 30 seconds after it started, whatever the bids: in a self-played match the bots kept one auction alive with 150 bids while the others waited.
 The owner said on 25/12/2026: one gem for a win is enough. A win is the most worth at a table of two or more players, with at least one right answer; a tie pays both. The caps (one gem a day, five a week from Monday) come from ticket erg-system#370.
 The wallet pays it when it syncs, reading the saved match results, the same way it pays streak rewards. The game itself writes nothing to the wallet, so no migration and no call from the game module into the PET module.
+The owner changed the rule on 25/12/2026: the top 1 of the match (the whole room, not each table) earns one gem, and a class gives at most ten such gems a week, from Monday. The earlier caps per student (one a day, five a week) are gone.
+A match pays when it has two or more players and its top player answered right at least once. The class's first ten such matches of the week pay; later ones pay nothing. This is worked out from the saved match results alone, so every student's wallet sync agrees on which matches paid.
 
 ## Tried and ruled out
 - Scoring by a `progress.live` flag on the shared engine (first version): removed, the table engine writes each player's `value` and `score` itself.
 Paying from the game when the match ends: the game module (lms) may not depend on the PET module (elearning), and the wallet ledger is built by replaying facts.
+Counting the class's gems in the wallet ledger: each wallet syncs on its own, so the count would depend on who opened their wallet first.
 
 ## Watch out
 - The order of the 32 squares and of the 8 cards is duplicated in the frontend (`town-board.ts`); change both together.
@@ -42,3 +45,6 @@ In the code: `lms/internal/game/TownEngine.java` (the rules), `TownTable.java` (
 Only TOWN rooms pay. The rest of #370 (plays earned by studying, a reward for beating one's own best) is not built.
 
 In the code: WalletEngine.gameGem, the GAME rows of student_wallet_ledger (assignment_id holds the room id), game_player.team_no is the table.
+Only TOWN rooms pay. The wallet pays on sync, not on the result screen.
+
+In the code: WalletEngine.GAME_GEMS_A_CLASS_WEEK, the GAME rows of student_wallet_ledger (assignment_id holds the room id), game_room.class_id, game_player.rank.

@@ -443,26 +443,28 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void winningATableOfPhoTriThucPaysOneGemADay() {
-        int before = wallets.myWallet(TENANT, "usr-s-b").gems();
-        // Bình wins table 1 of two matches on the same day and loses a third on the day before; An wins nothing.
-        townRoom("town-1", NOW.minusHours(3), 900, 700);
-        townRoom("town-2", NOW.minusHours(2), 1200, 300);
-        townRoom("town-3", NOW.minusDays(1), 100, 800);
-        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(before + 1);
-        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(before + 1); // a second read pays nothing again
-        assertThat(walletRows("s-b")).extracting(row -> row.get("kind")).containsOnlyOnce("GAME");
-        assertThat(walletRows("s-a")).extracting(row -> row.get("kind")).doesNotContain("GAME");
+    void theTopPlayerOfAMatchOfPhoTriThucEarnsAGemAndAClassGivesTenAWeek() {
+        int binh = wallets.myWallet(TENANT, "usr-s-b").gems();
+        int an = wallets.myWallet(TENANT, "usr-s-a").gems();
+        // Monday to Tuesday of one week: Bình tops eleven matches, then An tops one. Only the class's first ten pay.
+        for (int i = 11; i >= 1; i--) townRoom("town-" + i, NOW.minusMinutes(10L * i), "usr-s-b", "usr-s-a");
+        townRoom("town-late", NOW.minusMinutes(1), "usr-s-a", "usr-s-b");
+        // The week before has its own ten.
+        townRoom("town-before", NOW.minusDays(5), "usr-s-a", "usr-s-b");
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(binh + 10);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(binh + 10); // a second read pays nothing again
+        assertThat(wallets.myWallet(TENANT, "usr-s-a").gems()).isEqualTo(an + 1);
     }
 
-    private void townRoom(String id, OffsetDateTime endedAt, int binh, int an) {
+    private void townRoom(String id, OffsetDateTime endedAt, String top, String second) {
         jdbc.update("""
                 insert into game_room (id, tenant_id, game_type, join_code, quiz_version_id, class_id, host_user_id, status,
                     duration_minutes, question_count, created_at, ended_at, mode)
                 values (?, ?, 'TOWN', 'CODE', 'qv', ?, 'usr-teacher-rank', 'ENDED', 15, 10, ?, ?, 'GROUP')
                 """, id, TENANT, CLASS_ID, endedAt, endedAt);
-        jdbc.update("insert into game_player (room_id, user_id, display_name, correct_count, score, team_no) values (?, 'usr-s-b', 'Bình', 3, ?, 1)", id, binh);
-        jdbc.update("insert into game_player (room_id, user_id, display_name, correct_count, score, team_no) values (?, 'usr-s-a', 'An', 3, ?, 1)", id, an);
+        String player = "insert into game_player (room_id, user_id, display_name, correct_count, score, rank, team_no) values (?, ?, ?, 3, ?, ?, 1)";
+        jdbc.update(player, id, top, top, 900, 1);
+        jdbc.update(player, id, second, second, 700, 2);
     }
 
     @Test

@@ -282,32 +282,29 @@ public class StudentWalletService {
             gems += addGems;
             insert(key, id, "STREAK", null, null, (Integer) row[1], addCoins, addGems, PetEngine.day(at), at);
         }
-        // A gem for each table of Phố Tri Thức won (#289): the most worth at a table of two or more, with a right answer.
-        // GAME rows carry the room in assignment_id.
-        Set<String> paidRooms = new HashSet<>();
-        List<LocalDate> paidDays = new ArrayList<>();
-        jdbc.query("select assignment_id, day from student_wallet_ledger where tenant_id = :t and student_id = :s and kind = 'GAME'", key, rs -> {
-            paidRooms.add(rs.getString("assignment_id"));
-            paidDays.add(rs.getObject("day", LocalDate.class));
-        });
-        List<Object[]> wins = jdbc.query("""
-                select r.id, r.ended_at from game_room r
-                join game_player p on p.room_id = r.id
-                join lms_students st on st.tenant_id = r.tenant_id and st.auth_user_id = p.user_id
-                where r.tenant_id = :t and st.id = :s and r.game_type = 'TOWN' and r.status = 'ENDED'
-                  and r.ended_at >= cast(:from as timestamptz) and p.team_no is not null and p.correct_count > 0
-                  and exists (select 1 from game_player o where o.room_id = r.id and o.team_no = p.team_no and o.user_id <> p.user_id)
-                  and not exists (select 1 from game_player o where o.room_id = r.id and o.team_no = p.team_no and o.score > p.score)
+        // A gem for the top player of a match of Phố Tri Thức (#289): two or more players, a right answer, and only the
+        // class's first GAME_GEMS_A_CLASS_WEEK such matches of the week. GAME rows carry the room in assignment_id.
+        Set<String> paidRooms = new HashSet<>(jdbc.queryForList(
+                "select assignment_id from student_wallet_ledger where tenant_id = :t and student_id = :s and kind = 'GAME'", key, String.class));
+        String won = """
+                from game_room %1$s join game_player %1$sp on %1$sp.room_id = %1$s.id and %1$sp.rank = 1 and %1$sp.correct_count > 0
+                where %1$s.tenant_id = :t and %1$s.game_type = 'TOWN' and %1$s.status = 'ENDED'
+                  and (select count(*) from game_player o where o.room_id = %1$s.id) > 1
+                """;
+        String week = "date_trunc('week', %s.ended_at at time zone 'Asia/Ho_Chi_Minh')";
+        List<Object[]> wins = jdbc.query("select r.id, r.ended_at " + won.formatted("r") + """
+                  and r.ended_at >= cast(:from as timestamptz)
+                  and rp.user_id = (select auth_user_id from lms_students where tenant_id = :t and id = :s)
+                  and (select count(*) %s and e.class_id = r.class_id and e.ended_at < r.ended_at and %s = %s) < :cap
                 order by r.ended_at
-                """, new MapSqlParameterSource(key.getValues()).addValue("from", offset(from)),
+                """.formatted(won.formatted("e"), week.formatted("e"), week.formatted("r")),
+                new MapSqlParameterSource(key.getValues()).addValue("from", offset(from)).addValue("cap", WalletEngine.GAME_GEMS_A_CLASS_WEEK),
                 (rs, n) -> new Object[] {rs.getString("id"), instant(rs, "ended_at")});
         for (Object[] win : wins) {
-            LocalDate day = PetEngine.day((Instant) win[1]);
-            if (paidRooms.contains((String) win[0]) || !WalletEngine.gameGem(day, paidDays)) continue;
-            paidDays.add(day);
+            if (paidRooms.contains((String) win[0])) continue;
             gems++;
             insert(key, StudentRankService.id(tenantId, studentId, "wallet", "GAME", (String) win[0]), "GAME", (String) win[0], null, 0, 0, 1,
-                    day, (Instant) win[1]);
+                    PetEngine.day((Instant) win[1]), (Instant) win[1]);
         }
         if (coins != 0 || gems != 0) {
             jdbc.update("update student_wallet set coins = coins + :coins, gems = gems + :gems, updated_at = now() where tenant_id = :t and student_id = :s",

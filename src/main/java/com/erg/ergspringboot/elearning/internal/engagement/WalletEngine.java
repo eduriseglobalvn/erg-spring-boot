@@ -1,11 +1,7 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
-import java.time.DayOfWeek;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.temporal.TemporalAdjusters;
-import java.util.Collection;
 import java.util.Map;
 
 /**
@@ -32,15 +28,8 @@ final class WalletEngine {
     static int streakGems(int length) {
         return length > 0 && length % 7 == 0 ? 1 : 0;
     }
-    /** Owner 25/12/2026 (#289): a gem for winning a table of Phố Tri Thức, one a day and GAME_GEMS_A_WEEK a week (Monday to Sunday). */
-    static final int GAME_GEMS_A_WEEK = 5;
-
-    /** paid: the days a game gem was given already. */
-    static boolean gameGem(LocalDate day, Collection<LocalDate> paid) {
-        LocalDate monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        return !paid.contains(day)
-                && paid.stream().filter(d -> !d.isBefore(monday) && d.isBefore(monday.plusDays(7))).count() < GAME_GEMS_A_WEEK;
-    }
+    /** Owner 25/12/2026 (#289): the top player of a match of Phố Tri Thức earns a gem; a class gives this many a week (from Monday). */
+    static final int GAME_GEMS_A_CLASS_WEEK = 10;
 
     /** The one food on sale: FOOD_COINS for PetEngine.FEED_FULLNESS, like a seed. shortcut: one item until the owner prices the others. */
     static final String FOOD = "food";
