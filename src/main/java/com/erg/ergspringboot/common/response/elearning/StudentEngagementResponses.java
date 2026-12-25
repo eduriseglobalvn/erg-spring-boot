@@ -131,12 +131,13 @@ public final class StudentEngagementResponses {
     }
 
     /** {@code rank} is null with no XP in the period (listed last); {@code rankChange} &gt; 0 means moved up since the previous period,
-     * {@code rankDelta} &gt; 0 since yesterday (null when unranked yesterday). */
+     * {@code rankDelta} &gt; 0 since yesterday (null when unranked yesterday). {@code lp}: XP in the division; {@code standing}: what the
+     * board is ordered by (the whole rank climb on the school-year board, else the period's XP). */
     public record ClassLeaderboardEntryResponse(Integer rank, String studentId, String studentName, int xp,
                                                 int streakDays, Integer rankChange, boolean isViewer,
                                                 Integer rankDelta, int submittedInPeriod, int xpToday,
                                                 String tierKey, Integer division, String frameKey, boolean hidden,
-                                                boolean challenger, boolean grandmaster) {
+                                                boolean challenger, boolean grandmaster, Integer lp, int standing) {
     }
 
     /** grade: the class's khối (null when unset), for the teacher's grade filter (BUG-099). schoolName: null on the student board. */

@@ -10,6 +10,16 @@ final class RankSeats {
     private RankSeats() {
     }
 
+    /** XP climbed from the bottom of the ladder to here: orders the ranks, and the difference of two is the XP between them. */
+    static int standing(String tier, Integer division, int lp) {
+        int at = RankEngine.LADDER.indexOf(tier);
+        if (at < 0) return 0;
+        int below = RankEngine.LADDER.subList(0, at).stream().mapToInt(t -> 4 * RankEngine.divisionXp(t)).sum();
+        if (RankEngine.TOP.equals(tier)) return below + lp;
+        // A full division I waits for its promotion series: still below the next tier.
+        return below + (division == null ? 0 : 4 - division) * RankEngine.divisionXp(tier) + Math.min(lp, RankEngine.divisionXp(tier) - 1);
+    }
+
     /** Thách đấu. */
     static boolean challenger(String tier, Integer seat) {
         return RankEngine.TOP.equals(tier) && seat != null && seat <= CHALLENGER_SEATS;
