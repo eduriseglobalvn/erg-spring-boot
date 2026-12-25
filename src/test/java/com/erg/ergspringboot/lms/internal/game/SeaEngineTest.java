@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -107,15 +108,16 @@ class SeaEngineTest {
     private void battle() {
         start();
         wires.forEach((user, wire) -> {
-            if (!user.equals("teacher")) send(user, "sea.place", layout(BERTHS, true));
+            if (!user.equals("teacher")) send(user, "sea.place", layout(user, BERTHS, true));
         });
     }
 
     /** Ships of 5, 4, 3 and 2 on the first squares of rows 1 to 4; free on every size of sea. */
     private static final int[] BERTHS = {0, 1, 2, 3};
 
-    private Map<String, Object> layout(int[] rows, boolean ready) {
-        int side = room.sea.values().iterator().next().side;
+    private Map<String, Object> layout(String user, int[] rows, boolean ready) {
+        // An odd class has seas of two sizes.
+        int side = table(user).side;
         List<Map<String, Object>> ships = new ArrayList<>();
         for (int row : rows) ships.add(Map.of("cell", row * side, "across", true));
         return Map.of("ships", ships, "ready", ready);
@@ -169,7 +171,8 @@ class SeaEngineTest {
         return -1;
     }
 
-    @Test
+    /** Repeated: which players end up in the group of three is drawn at random. */
+    @RepeatedTest(20)
     void anOddClassHasOneGroupOfThreeWhereEverybodyShootsAtEverybody() {
         connect("s0", "s1", "s2", "s3", "s4");
         assertThat(room.mode).isEqualTo("BATTLE");
@@ -209,7 +212,7 @@ class SeaEngineTest {
         start();
         assertThat(view("s0").path("phase").asString("")).isEqualTo("PLACE");
         // Two ships on the same row lie on each other.
-        send("s0", "sea.place", layout(new int[] {0, 0, 2, 3}, true));
+        send("s0", "sea.place", layout("s0", new int[] {0, 0, 2, 3}, true));
         assertThat(lastError("s0")).isEqualTo("BAD_FLEET");
         // The ship of five would leave the sea on the right.
         send("s0", "sea.place", Map.of("ready", true, "ships", List.of(Map.of("cell", 4, "across", true),
@@ -224,9 +227,9 @@ class SeaEngineTest {
         assertThat(view("s0").path("phase").asString("")).isEqualTo("PLACE");
         assertThat(rival("s1", "s0").path("ready").asBoolean()).isTrue();
         assertThat(rival("s1", "s0").path("sunk")).isEmpty();
-        send("s0", "sea.place", layout(BERTHS, true));
+        send("s0", "sea.place", layout("s0", BERTHS, true));
         assertThat(lastError("s0")).isEqualTo("NOT_PLACING");
-        send("s1", "sea.place", layout(BERTHS, true));
+        send("s1", "sea.place", layout("s1", BERTHS, true));
         assertThat(view("s0").path("phase").asString("")).isEqualTo("ASK");
     }
 
@@ -234,7 +237,7 @@ class SeaEngineTest {
     void whenThePlacingTimeIsUpTheShipsStayWhereTheyWereLast() {
         connect("s0", "s1");
         start();
-        send("s0", "sea.place", layout(BERTHS, false));
+        send("s0", "sea.place", layout("s0", BERTHS, false));
         pass(SeaEngine.PLACE_MS);
         assertThat(view("s0").path("phase").asString("")).isEqualTo("ASK");
         assertThat(seat("s0").fleet.ships.get(0).cells).containsExactly(0, 1, 2, 3, 4);
