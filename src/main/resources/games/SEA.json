@@ -1,0 +1,9 @@
+{
+  "type": "SEA",
+  "rounds": { "SHOT": 1 },
+  "progress": { "perSecond": 0, "burst": 0 },
+  "modes": {
+    "DUEL": { "sizes": [2] }
+  },
+  "options": {}
+}
