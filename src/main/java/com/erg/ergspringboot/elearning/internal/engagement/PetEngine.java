@@ -55,9 +55,11 @@ final class PetEngine {
             Map.entry("bachho", "sam"), Map.entry("kylan", "anhsang"));
     /** BUG-097: the first pick is free among these; every later egg is drawn ({@link #hatch}). */
     static final Set<String> STARTER = Set.of("hotrang", "ronglua", "daibang", "sutu");
-    /** Rarity odds of a random egg in percent, shown to the student: C 60 / B 28 / A 10 / S 2. */
-    private static final List<Map.Entry<String, Integer>> ODDS = List.of(Map.entry("C", 60), Map.entry("B", 28), Map.entry("A", 10),
-            Map.entry("S", 2));
+    /** Rarity odds of a random egg in hundredths of a percent, shown to the student: C 60 / B 28 / A 10 / S 2 (see {@link #odds}). */
+    private static final int ODDS_C = 6000;
+    private static final int ODDS_B = 2800;
+    private static final int ODDS_A = 1000;
+    private static final int ODDS_S = 200;
     /** The weekly egg is a B egg whose element changes each Monday, in this order. */
     private static final List<String> WEEKLY = List.of("lua", "nuoc", "gio", "dat");
     private static final LocalDate WEEKLY_FROM = LocalDate.of(2026, 1, 5);
@@ -83,9 +85,18 @@ final class PetEngine {
 
     /**
      * kind SUBMIT (score10, late, early, correct answers), PRACTICE (self-study, correct; its assignmentId is the attempt id), MISSED,
-     * or STREAK (made by {@link #run}).
+     * or STREAK (made by {@link #run}). warmth: what the correct answers give an egg, more than correct in an EGG_SPEED event.
      */
-    record Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean early, int correct) {
+    record Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean early, int correct, int warmth) {
+        Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean early, int correct) {
+            this(assignmentId, kind, at, score10, late, early, correct, correct);
+        }
+
+        /** With the EGG_SPEED event running when the fact happened; rounded half up per fact, so 5 answers at x1.5 give 8. */
+        Event sped(List<RankEngine.Boost> speed) {
+            return new Event(assignmentId, kind, at, score10, late, early, correct, (int) Math.round(correct * RankEngine.multiplier(speed, at)));
+        }
+
         static Event missed(String assignmentId, Instant at) {
             return new Event(assignmentId, "MISSED", at, 0, false, false, 0);
         }
@@ -219,7 +230,7 @@ final class PetEngine {
         boolean submit = "SUBMIT".equals(event.kind());
         boolean good = submit && event.score10() >= 8;
         int seeds = submit && !event.late() ? 1 + (good ? 1 : 0) + (event.early() ? 1 : 0) : 0;
-        int answers = state.hatched() ? 0 : Math.max(0, Math.min(event.correct(), state.need() - state.warmth()));
+        int answers = state.hatched() ? 0 : Math.max(0, Math.min(event.warmth(), state.need() - state.warmth()));
         if (!submit) return new Row(event, answers, 0, 0, 0, 0);
         if (!state.hatched()) return new Row(event, answers, 0, seeds, 0, 0);
         return new Row(event, 0, exp(event.score10()), seeds, bonusPct(state), 0);
@@ -241,14 +252,20 @@ final class PetEngine {
         return new Fill(filled, incubating, Math.min(BANK_MAX, answers));
     }
 
-    /** A random egg: its rarity by {@link #ODDS}. */
-    static Egg randomEgg(Random random) {
-        int roll = random.nextInt(100);
-        for (Map.Entry<String, Integer> tier : ODDS) {
+    /** Rarity odds in hundredths of a percent, summing to 10000: an EGG_LEGEND event multiplies S and takes the added points from C. */
+    static Map<String, Integer> odds(double legendMultiplier) {
+        int legend = (int) Math.round(ODDS_S * legendMultiplier);
+        return Map.of("C", ODDS_C + ODDS_S - legend, "B", ODDS_B, "A", ODDS_A, "S", legend);
+    }
+
+    /** A random egg: its rarity by {@link #odds}. */
+    static Egg randomEgg(double legendMultiplier, Random random) {
+        int roll = random.nextInt(10_000);
+        for (Map.Entry<String, Integer> tier : odds(legendMultiplier).entrySet()) {
             roll -= tier.getValue();
             if (roll < 0) return egg(tier.getKey(), random);
         }
-        throw new IllegalStateException("Odds must sum to 100.");
+        throw new IllegalStateException("Odds must sum to 10000.");
     }
 
     /** An egg of {@code rarity} whose element is that of a species drawn from it, so each species stays equally likely. */
@@ -263,9 +280,14 @@ final class PetEngine {
         return new Egg(WEEKLY.get(Math.floorMod(week, WEEKLY.size())), "B");
     }
 
-    /** The species inside an egg, uniform among those of its element and rarity. */
-    static String hatch(Egg egg, Random random) {
+    /** The species inside an egg, among those of its element and rarity; {@code weights}: of the EGG_SPECIES events, 1 when absent. */
+    static String hatch(Egg egg, Map<String, Double> weights, Random random) {
         List<String> species = TIERS.get(egg.rarity()).stream().filter(s -> ELEMENTS.get(s).equals(egg.element())).toList();
-        return species.get(random.nextInt(species.size()));
+        double roll = random.nextDouble() * species.stream().mapToDouble(s -> weights.getOrDefault(s, 1.0)).sum();
+        for (String s : species) {
+            roll -= weights.getOrDefault(s, 1.0);
+            if (roll < 0) return s;
+        }
+        return species.getLast();
     }
 }

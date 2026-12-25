@@ -137,7 +137,7 @@ public class CampaignFanOut {
             List<String> part = List.copyOf(userIds.subList(from, Math.min(userIds.size(), from + chunk)));
             tx.executeWithoutResult(status -> commands.enqueueCampaign(new CampaignDelivery(tenantId,
                     campaign.getCreatedBy(), campaignId, campaign.getTitle(), campaign.getBody(), campaign.getPriority(),
-                    campaign.isPushEnabled(), part)));
+                    campaign.isPushEnabled(), campaign.getExpiresAt(), part)));
         }
         Integer done = tx.execute(status -> campaigns.completeSending(tenantId, campaignId, userIds.size(), now));
         return done != null && done > 0;

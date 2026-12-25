@@ -189,6 +189,26 @@ class NotificationCampaignServiceTest {
     }
 
     @Test
+    void theExpiryMustBeInTheFutureAndAfterTheScheduledSend() {
+        CampaignDraftRequest past = new CampaignDraftRequest("t", "b", null, CLASS_7A, false, null, at(NOW), null);
+        assertThatThrownBy(() -> service.create(ADMIN, past)).isInstanceOf(BadRequestException.class).hasMessageContaining("tương lai");
+
+        NotificationCampaignEntity campaign = campaign("c1", "admin-1", CampaignStatus.DRAFT, NotificationPriority.INFO);
+        campaign.setExpiresAt(at(NOW.plusSeconds(3600)));
+        when(campaigns.lockByTenantIdAndId(TENANT, "c1")).thenReturn(Optional.of(campaign));
+        assertThatThrownBy(() -> service.schedule(ADMIN, "c1", at(NOW.plusSeconds(3600))))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("hẹn gửi");
+        service.schedule(ADMIN, "c1", at(NOW.plusSeconds(1800)));
+        CampaignDraftRequest tooEarly = new CampaignDraftRequest("t", "b", null, CLASS_7A, false, null, at(NOW.plusSeconds(900)), null);
+        assertThatThrownBy(() -> service.update(ADMIN, "c1", tooEarly))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("hẹn gửi");
+        // A draft left until after its expiry is not sent as an already expired notice.
+        campaign.setExpiresAt(at(NOW.minusSeconds(1)));
+        assertThatThrownBy(() -> service.send(ADMIN, "c1")).isInstanceOf(BadRequestException.class).hasMessageContaining("tương lai");
+        verifyNoInteractions(fanOut);
+    }
+
+    @Test
     void createStopsWhenTheGuardDenies() {
         doThrow(new AccessDeniedException("no")).when(guard).assertAllowed(any(CampaignActor.class), any());
 
@@ -368,7 +388,7 @@ class NotificationCampaignServiceTest {
     }
 
     private static CampaignDraftRequest draft(CampaignAudience audience, String priority) {
-        return new CampaignDraftRequest("Họp phụ huynh", "Nội dung", priority, audience, false, null);
+        return new CampaignDraftRequest("Họp phụ huynh", "Nội dung", priority, audience, false, null, null, null);
     }
 
     private static CampaignAudience audience(List<String> classIds, List<String> userIds) {

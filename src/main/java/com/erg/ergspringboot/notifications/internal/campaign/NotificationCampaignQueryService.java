@@ -210,7 +210,8 @@ public class NotificationCampaignQueryService {
                 campaign.getResolvedCount(), campaign.getScheduledAt(), campaign.getSentAt(), campaign.getCreatedAt(),
                 campaign.getUpdatedAt(), zero(counts.recipients()), zero(counts.viewed()), zero(counts.acked()),
                 campaign.getAudience() == null || campaign.getAudience().userIds() == null
-                        ? 0 : campaign.getAudience().userIds().size());
+                        ? 0 : campaign.getAudience().userIds().size(),
+                campaign.getExpiresAt(), campaign.isShowBanner());
     }
 
     private static long zero(Long value) {

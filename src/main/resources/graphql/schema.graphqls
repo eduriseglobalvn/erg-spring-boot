@@ -355,7 +355,9 @@ type LeaderboardClass { id: String!, name: String, leaderboardEnabled: Boolean!,
 """startsOn: yyyy-MM-dd; the season resets at 00:00 Vietnam time of that day"""
 type RankReset { startsOn: String!, name: String, announcement: String }
 """startsAt, endsAt: ISO date-times; positive XP x multiplier in [startsAt, endsAt); 1 is a notice only"""
-type RankEvent { id: ID!, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float! }
+type RankEvent { id: ID!, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float!, "What the multiplier acts on" kind: RankEventKind!, "The PET species of an EGG_SPECIES event, else null" species: String }
+"XP: rank XP gains. EGG_LEGEND: the S chance of a random egg (2% x multiplier, taken from C). EGG_SPEED: the warmth of each correct answer. EGG_SPECIES: the weight of species when an egg that can hold it hatches. An EGG_* event never changes XP"
+enum RankEventKind { XP EGG_LEGEND EGG_SPEED EGG_SPECIES }
 "A student's promotion series after a teacher's CANCEL or WIN; promoted: the win was the second and moved the tier up"
 type RankSeriesState { studentId: String!, action: String!, tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int!, seriesGamesLeft: Int!, promoted: Boolean! }
 type RankSeriesSnapshot { tierKey: String, division: Int, lp: Int!, inSeries: Boolean!, seriesWins: Int!, seriesLosses: Int! }
@@ -1423,7 +1425,7 @@ input SetClassLeaderboardEnabledInput { tenantId: String, classId: String!, enab
 input ControlRankSeriesInput { tenantId: String, classId: String!, studentId: String!, action: String!, reason: String!, "The series the screen shows: a mismatch (double click, stale screen) is refused with a conflict" expectedWins: Int!, expectedLosses: Int! }
 input BackfillRankSeriesInput { tenantId: String, apply: Boolean = false, "One student only (to try it out); omit for every student in a series" studentId: String }
 input RankResetInput { tenantId: String, startsOn: String!, name: String, announcement: String }
-input RankEventInput { tenantId: String, id: ID, title: String!, note: String, startsAt: String!, endsAt: String!, multiplier: Float }
+input RankEventInput { tenantId: String, id: ID, title: String!, note: String, startsAt: String!, endsAt: String!, "1 to 3, default 1" multiplier: Float, "Default XP; omitted on an edit keeps the stored kind" kind: RankEventKind, "A PET species key; required with EGG_SPECIES, refused with any other kind" species: String }
 input SetMyLeaderboardHiddenInput { tenantId: String, hidden: Boolean! }
 input DeleteStudentDiscussionItemInput { tenantId: String, targetType: String!, targetId: String! }
 input FollowStudentDiscussionInput { tenantId: String, postId: String!, follow: Boolean! }

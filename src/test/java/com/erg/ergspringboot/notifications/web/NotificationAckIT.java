@@ -110,7 +110,9 @@ class NotificationAckIT {
                 .andExpect(jsonPath("$.data.priorityLevel").value("IMPORTANT"))
                 .andExpect(jsonPath("$.data.requireReadAck").value(false))
                 .andExpect(jsonPath("$.data.campaignId").doesNotExist())
-                .andExpect(jsonPath("$.data.senderName").doesNotExist());
+                .andExpect(jsonPath("$.data.senderName").doesNotExist())
+                .andExpect(jsonPath("$.data.expiresAt").doesNotExist())
+                .andExpect(jsonPath("$.data.showBanner").value(true));
     }
 
     @Test

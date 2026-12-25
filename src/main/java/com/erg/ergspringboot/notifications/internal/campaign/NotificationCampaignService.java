@@ -86,6 +86,7 @@ public class NotificationCampaignService {
         NotificationPriority priority = priority(request.priority());
         CampaignAudience audience = validated(request.audience());
         guard.assertAllowed(actor, audience);
+        requireValidExpiry(request.expiresAt(), null);
         NotificationCampaignEntity campaign = new NotificationCampaignEntity();
         campaign.setTenantId(actor.tenantId());
         campaign.setCreatedBy(actor.userId());
@@ -103,6 +104,7 @@ public class NotificationCampaignService {
         NotificationCampaignEntity campaign = lockOwned(actor, id);
         requireEditable(campaign, "Chỉ sửa được thông báo nháp hoặc đang hẹn giờ");
         guard.assertAllowed(actor, audience);
+        requireValidExpiry(request.expiresAt(), campaign.getScheduledAt());
         apply(campaign, request, priority, audience);
         campaign.setEstimatedCount(resolver.resolve(actor.tenantId(), audience).breakdown().total());
         return queries.toResponse(campaigns.save(campaign));
@@ -120,6 +122,7 @@ public class NotificationCampaignService {
         }
         requireEditable(campaign, "Thông báo đã được gửi hoặc đã huỷ");
         guard.assertAllowed(actor, campaign.getAudience());
+        requireValidExpiry(campaign.getExpiresAt(), null);
         startSending(campaign);
         fanOut.triggerAfterCommit(campaign.getTenantId(), campaign.getId());
         return queries.toResponse(campaign);
@@ -137,6 +140,7 @@ public class NotificationCampaignService {
         NotificationCampaignEntity campaign = lockOwned(actor, id);
         requireEditable(campaign, "Thông báo đã được gửi hoặc đã huỷ");
         guard.assertAllowed(actor, campaign.getAudience());
+        requireValidExpiry(campaign.getExpiresAt(), scheduledAt);
         campaign.setScheduledAt(scheduledAt);
         campaign.setStatus(CampaignStatus.SCHEDULED);
         return queries.toResponse(campaigns.save(campaign));
@@ -239,6 +243,19 @@ public class NotificationCampaignService {
         }
     }
 
+    /** {@code scheduledAt} null: sent now or not planned yet. */
+    private void requireValidExpiry(OffsetDateTime expiresAt, OffsetDateTime scheduledAt) {
+        if (expiresAt == null) {
+            return;
+        }
+        if (!expiresAt.isAfter(now())) {
+            throw new BadRequestException("Thời điểm hết hạn phải ở tương lai");
+        }
+        if (scheduledAt != null && !expiresAt.isAfter(scheduledAt)) {
+            throw new BadRequestException("Thời điểm hết hạn phải sau thời điểm hẹn gửi");
+        }
+    }
+
     private static void apply(NotificationCampaignEntity campaign, CampaignDraftRequest request,
             NotificationPriority priority, CampaignAudience audience) {
         campaign.setTitle(request.title().trim());
@@ -247,6 +264,8 @@ public class NotificationCampaignService {
         campaign.setAudience(audience);
         campaign.setRequireReadAck(request.requireReadAck());
         campaign.setPushEnabled(request.pushEnabled() == null || request.pushEnabled());
+        campaign.setExpiresAt(request.expiresAt());
+        campaign.setShowBanner(request.showBanner() == null || request.showBanner());
     }
 
     /** Legacy inbox values ('normal', 'high') stay readable but are never written by campaigns. */

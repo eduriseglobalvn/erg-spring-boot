@@ -318,7 +318,7 @@ public class StudentRankReader {
 
     static RankEventResponse event(ResultSet rs, int row) throws SQLException {
         return new RankEventResponse(rs.getString("id"), rs.getString("title"), rs.getString("note"), time(rs, "starts_at"), time(rs, "ends_at"),
-                rs.getDouble("multiplier"));
+                rs.getDouble("multiplier"), rs.getString("kind"), rs.getString("species"));
     }
 
     /** BUG-099: the student's ledger of every season and every tier move, newest first (the caller checked the teacher's scope). */

@@ -43,7 +43,9 @@ public interface NotificationRecipientRepository extends JpaRepository<Notificat
                 message.ackedAt,
                 campaign.requireReadAck,
                 campaign.createdBy,
-                campaign.body
+                campaign.body,
+                message.expiresAt,
+                campaign.showBanner
             )
             from NotificationRecipientEntity recipient
             join NotificationMessageEntity message

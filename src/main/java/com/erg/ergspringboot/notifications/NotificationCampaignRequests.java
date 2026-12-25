@@ -18,7 +18,11 @@ public final class NotificationCampaignRequests {
             @Schema(description = "INFO | IMPORTANT | URGENT (default INFO)") String priority,
             @NotNull CampaignAudience audience,
             boolean requireReadAck,
-            @Schema(description = "Send a push to the recipients' devices too (default true)") Boolean pushEnabled) {
+            @Schema(description = "Send a push to the recipients' devices too (default true)") Boolean pushEnabled,
+            @Schema(description = "When the notice stops being current; in the future and after the scheduled send time (default none)")
+            OffsetDateTime expiresAt,
+            @Schema(description = "Raise the message as an on-screen banner; false lists it in the inbox only (default true)")
+            Boolean showBanner) {
     }
 
     public record ScheduleCampaignRequest(
