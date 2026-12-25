@@ -190,8 +190,8 @@ public class StudentRankService {
                 + "where tenant_id = :t and student_id = :s and season_key = :k and kind = 'MISSED'", key, String.class));
         int total = owed.stream().mapToInt(e -> RankEngine.redoXp(state, e, missed.contains(e.assignmentId()))).sum();
         if (total <= 0) return 0;
-        State after = RankEngine.move(state, total, false, false);
         Instant now = Instant.now();
+        State after = RankEngine.move(state, total, false, false, now);
         jdbc.update(INSERT_CHANGE, changeRow(key, id, null, "REDO_BACKFILL", total, "REDO_BACKFILL:" + total, after.lp(), after.tier(),
                 after.division(), now).addValue("run", owed.size()));
         if (RankEngine.position(state.tier(), state.division()) != RankEngine.position(after.tier(), after.division())) {
@@ -240,7 +240,7 @@ public class StudentRankService {
             int xp = RankTopicXp.rushedCost(RankEngine.parseReasons((String) row.get("reasons")), event.at(), (Integer) row.get("run_no"),
                     (String) row.get("from_tier"));
             if (xp <= 0) continue;
-            State after = RankEngine.move(state, xp, false, false);
+            State after = RankEngine.move(state, xp, false, false, now);
             String id = id(tenantId, studentId, season.key(), assignmentId, "RUSHED_REFUND", attemptId);
             jdbc.update(INSERT_CHANGE, changeRow(key, id, assignmentId, "RUSHED_REFUND", xp, "RUSHED_REFUND:" + xp, after.lp(), after.tier(),
                     after.division(), now).addValue("attempt", attemptId));

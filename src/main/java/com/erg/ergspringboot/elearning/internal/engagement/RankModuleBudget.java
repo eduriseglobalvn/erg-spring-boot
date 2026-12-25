@@ -52,7 +52,7 @@ final class RankModuleBudget {
      * Questions of each quiz's Module (#269): the active-version questions of the Tu on bank quizzes of the same curriculum
      * level whose topic is not hidden. A quiz with no level is left out.
      */
-    private Map<String, Integer> moduleQuestions(String tenantId, List<String> quizIds) {
+    Map<String, Integer> moduleQuestions(String tenantId, List<String> quizIds) {
         Map<String, Integer> result = new HashMap<>();
         if (quizIds.isEmpty()) return result;
         jdbc.query("""
@@ -72,4 +72,20 @@ final class RankModuleBudget {
         return result;
     }
 
+    /** "quizId|part" -> self-study XP the ledger paid this Vietnam week, without event XP: what {@link RankTopicXp#practiceOwed} takes off. */
+    Map<String, Integer> practicePaidThisWeek(MapSqlParameterSource key) {
+        Map<String, Integer> paid = new HashMap<>();
+        jdbc.query("""
+                select a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0) as part, c.delta, c.reasons
+                from student_rank_lp_change c
+                join lms_attempts a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
+                where c.tenant_id = :t and c.student_id = :s and c.season_key = :k and c.kind = 'PRACTICE'
+                  and date_trunc('week', c.at at time zone 'Asia/Ho_Chi_Minh') = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')
+                """, key, (ResultSet rs) -> {
+            int event = RankEngine.parseReasons(rs.getString("reasons")).stream().filter(r -> "EVENT_BONUS".equals(r.reason()))
+                    .mapToInt(RankEngine.Reason::delta).sum();
+            paid.merge(rs.getString("quiz_id") + "|" + rs.getInt("part"), rs.getInt("delta") - event, Integer::sum);
+        });
+        return paid;
+    }
 }
