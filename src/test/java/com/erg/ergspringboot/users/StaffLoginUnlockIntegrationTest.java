@@ -3,6 +3,7 @@ package com.erg.ergspringboot.users;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,7 +53,10 @@ class StaffLoginUnlockIntegrationTest {
 
         detail(path, admin).andExpect(jsonPath("$.data.loginLockedUntil").isEmpty());
         for (int i = 0; i < 5; i++) login(teacher, "wrong").andExpect(status().isUnauthorized());
-        login(teacher, PASSWORD).andExpect(status().isUnauthorized());
+        // #214: from here the answer names the lock and how long it lasts, for the right password too.
+        login(teacher, PASSWORD).andExpect(status().isLocked())
+                .andExpect(jsonPath("$.errors").value("ACCOUNT_TEMPORARILY_LOCKED"))
+                .andExpect(header().exists("Retry-After"));
         detail(path, admin).andExpect(jsonPath("$.data.loginLockedUntil").isNotEmpty());
 
         // Neither the teacher nor an anonymous caller can lift the lock.

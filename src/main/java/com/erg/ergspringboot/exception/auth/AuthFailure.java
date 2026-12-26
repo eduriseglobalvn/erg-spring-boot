@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.exception.auth;
 
 import com.erg.ergspringboot.exception.ApiException;
+import java.util.OptionalLong;
 import org.springframework.http.HttpStatus;
 
 public abstract class AuthFailure extends ApiException {
@@ -31,6 +32,9 @@ public abstract class AuthFailure extends ApiException {
         public TooManyAttempts() {
             super(HttpStatus.TOO_MANY_REQUESTS, "AUTH_TOO_MANY_ATTEMPTS", "too many login attempts, please try again later");
         }
+
+        @Override
+        public OptionalLong retryAfterSeconds() { return OptionalLong.of(60); }
     }
 
     /** Every password-hash slot stayed busy past the wait limit; the client should retry shortly. */
@@ -38,6 +42,9 @@ public abstract class AuthFailure extends ApiException {
         public PasswordHashBusy() {
             super(HttpStatus.TOO_MANY_REQUESTS, "AUTH_PASSWORD_HASH_BUSY", "server is busy, please try again in a moment");
         }
+
+        @Override
+        public OptionalLong retryAfterSeconds() { return OptionalLong.of(2); }
     }
 
     public static final class IpBlocked extends AuthFailure {
@@ -52,10 +59,24 @@ public abstract class AuthFailure extends ApiException {
         }
     }
 
+    /** Blocked by an administrator; only an administrator can lift it. */
     public static final class AccountLocked extends AuthFailure {
         public AccountLocked() {
-            super(HttpStatus.FORBIDDEN, "ACCOUNT_LOCKED", "account temporarily locked");
+            super(HttpStatus.FORBIDDEN, "ACCOUNT_LOCKED", "account blocked by an administrator");
         }
+    }
+
+    /** Too many wrong passwords in a row; ends by itself after {@link #retryAfterSeconds()} or when someone unlocks it. */
+    public static final class AccountTemporarilyLocked extends AuthFailure {
+        private final long retryAfterSeconds;
+
+        public AccountTemporarilyLocked(long retryAfterSeconds) {
+            super(HttpStatus.LOCKED, "ACCOUNT_TEMPORARILY_LOCKED", "account temporarily locked after too many wrong passwords");
+            this.retryAfterSeconds = Math.max(1, retryAfterSeconds);
+        }
+
+        @Override
+        public OptionalLong retryAfterSeconds() { return OptionalLong.of(retryAfterSeconds); }
     }
 
     public static final class AccountDisabled extends AuthFailure {

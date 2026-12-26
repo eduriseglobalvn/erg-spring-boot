@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetRosterStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankEventResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankResetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankSettingsResponse;
@@ -10,6 +11,7 @@ import com.erg.ergspringboot.elearning.authorization.ElearningLeaderboardManage;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import java.util.List;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
@@ -32,6 +34,13 @@ public class RankSettingsGraphQlController {
     @ElearningLeaderboardManage
     public StudentRankHistoryResponse studentRankHistory(@Argument StudentRankHistoryInput input) {
         return service.studentRankHistory(manager(input.tenantId()), input.classId(), input.studentId());
+    }
+
+    /** Who hatched which PET: a teacher in their classes, an admin in every class. */
+    @SchemaMapping(typeName = "ElearningQuery", field = "petRoster")
+    @ElearningLeaderboardManage
+    public List<PetRosterStudentResponse> petRoster(@Argument String classId, @Argument String tenantId) {
+        return service.petRoster(manager(tenantId), classId);
     }
 
     /** BUG-100: any leaderboard manager reads the resets and events; only a tenant-wide admin changes them. */

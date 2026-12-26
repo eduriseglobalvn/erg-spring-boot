@@ -3,6 +3,9 @@ package com.erg.ergspringboot.auth.internal.login;
 import com.erg.ergspringboot.common.dto.auth.AuthClientContext;
 import com.erg.ergspringboot.exception.auth.AuthFailure;
 import com.erg.ergspringboot.users.persistence.User;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -47,11 +50,13 @@ final class CredentialVerifier {
         });
         String email = user.getEmail();
 
-        // A locked-out account answers exactly like a wrong password and never acts on the password
-        // verdict, so lockout reveals neither account existence nor password validity.
-        if (failureEnforcement.isTemporarilyLocked(user)) {
-            attemptRecorder.recordFailure(user, email, context, portal, "account_temporarily_locked", false);
-            throw new AuthFailure.InvalidCredentials();
+        // A locked-out account says so and for how long (owner decision, #214). That shows the account exists, but
+        // the answer never depends on the password verdict, so guessing during a lockout learns nothing.
+        Optional<OffsetDateTime> lockedUntil = failureEnforcement.temporarilyLockedUntil(user);
+        if (lockedUntil.isPresent()) {
+            attemptRecorder.recordFailure(user, email, context, portal, LoginFailureEnforcementService.TEMPORARILY_LOCKED, false);
+            throw new AuthFailure.AccountTemporarilyLocked(
+                    Duration.between(OffsetDateTime.now(ZoneOffset.UTC), lockedUntil.get()).toSeconds() + 1);
         }
         // Wrong passwords always yield AUTH_INVALID_CREDENTIALS; account status is disclosed
         // only to a caller that proved knowledge of the password.

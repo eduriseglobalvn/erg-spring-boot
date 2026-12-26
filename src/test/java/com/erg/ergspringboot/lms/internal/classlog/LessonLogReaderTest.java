@@ -71,9 +71,9 @@ class LessonLogReaderTest {
     @Test
     void aBackfilledPeriodIsNotOwedAndCountsOnlyOnceConfirmed() {
         LessonLogPeriod late = new LessonLogPeriod("e", LocalDate.of(2026, 9, 14), 1, "a", "a", "s1", "Tin", null, 1, 1, null,
-                List.of(), null, "PENDING", false, true, 0, null, List.of(), true, true);
+                List.of(), List.of(), null, "PENDING", false, true, 0, null, List.of(), true, true, false);
         LessonLogPeriod done = new LessonLogPeriod("e", LocalDate.of(2026, 9, 14), 2, "a", "a", "s1", "Tin", null, 2, 2, null,
-                List.of(), null, "CONFIRMED", false, true, 0, null, List.of(), true, true);
+                List.of(), List.of(), null, "CONFIRMED", false, true, 0, null, List.of(), true, true, false);
 
         var stats = LessonLogReader.stats(List.of(late, done, period("a", 3, 3, true, "PENDING")));
 
@@ -98,7 +98,7 @@ class LessonLogReaderTest {
 
         // PPCT 10, lessons 8-10 in one period: the class caught up
         LessonLogPeriod caughtUp = new LessonLogPeriod("e", LocalDate.of(2026, 11, 9), 1, "6A6", "6A6", "s1", "Tin", null, 10, 8, null,
-                List.of(), null, "PENDING", false, true, 0, null, List.of(9, 10), false, true);
+                List.of(), List.of(), null, "PENDING", false, true, 0, null, List.of(9, 10), false, true, false);
         assertThat(LessonLogReader.lagChip(List.of(caughtUp))).isNull();
     }
 

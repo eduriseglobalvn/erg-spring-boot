@@ -447,6 +447,31 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theTopPlayerOfAMatchOfPhoTriThucEarnsAGemAndAClassGivesTenAWeek() {
+        int binh = wallets.myWallet(TENANT, "usr-s-b").gems();
+        int an = wallets.myWallet(TENANT, "usr-s-a").gems();
+        // Monday to Tuesday of one week: Bình tops eleven matches, then An tops one. Only the class's first ten pay.
+        for (int i = 11; i >= 1; i--) townRoom("town-" + i, NOW.minusMinutes(10L * i), "usr-s-b", "usr-s-a");
+        townRoom("town-late", NOW.minusMinutes(1), "usr-s-a", "usr-s-b");
+        // The week before has its own ten.
+        townRoom("town-before", NOW.minusDays(5), "usr-s-a", "usr-s-b");
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(binh + 10);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(binh + 10); // a second read pays nothing again
+        assertThat(wallets.myWallet(TENANT, "usr-s-a").gems()).isEqualTo(an + 1);
+    }
+
+    private void townRoom(String id, OffsetDateTime endedAt, String top, String second) {
+        jdbc.update("""
+                insert into game_room (id, tenant_id, game_type, join_code, quiz_version_id, class_id, host_user_id, status,
+                    duration_minutes, question_count, created_at, ended_at, mode)
+                values (?, ?, 'TOWN', 'CODE', 'qv', ?, 'usr-teacher-rank', 'ENDED', 15, 10, ?, ?, 'GROUP')
+                """, id, TENANT, CLASS_ID, endedAt, endedAt);
+        String player = "insert into game_player (room_id, user_id, display_name, correct_count, score, rank, team_no) values (?, ?, ?, 3, ?, ?, 1)";
+        jdbc.update(player, id, top, top, 900, 1);
+        jdbc.update(player, id, second, second, 700, 2);
+    }
+
+    @Test
     void boughtEggsFillTheSlotsHatchIntoARestingPetAndAStarvedPetSleepsUntilAHandIn() {
         pets.myPet(TENANT, "usr-s-b"); // an unhatched first egg takes one of the three slots
         wallets.myWallet(TENANT, "usr-s-b");
@@ -797,6 +822,35 @@ class StudentRankIntegrationTest {
     private List<Map<String, Object>> walletRows(String studentId) {
         return jdbc.queryForList("select id, kind, correct, coins_delta from student_wallet_ledger where tenant_id = ? and student_id = ? order by at",
                 TENANT, studentId);
+    }
+
+    /** "Tự ôn" shows the N of "Chủ đề N" that assignment names carry: hidden topics keep their place, archived ones have none. */
+    @Test
+    void selfPracticeCatalogNumbersTopicsLikeAssignmentNames() {
+        jdbc.update("insert into curriculum_subjects (id, tenant_id, code, name, created_at, updated_at) values ('sub-num', ?, 'NUM', 'Tin học', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_levels (id, tenant_id, subject_id, code, name, created_at, updated_at) values ('lvl-num', ?, 'sub-num', 'NUM', 'Module 1', now(), now())", TENANT);
+        curriculumTopicWithQuiz("t-archived", 0, "archived", false);
+        curriculumTopicWithQuiz("t-first", 1, "active", false);
+        curriculumTopicWithQuiz("t-hidden", 2, "active", true);
+        curriculumTopicWithQuiz("t-third", 3, "active", false);
+
+        assertThat(reader.selfPracticeCatalog(TENANT, "usr-s-a").quizzes()).extracting("topicName", "topicNumber")
+                .containsExactly(tuple("t-archived", null), tuple("t-first", 1), tuple("t-third", 3));
+    }
+
+    private void curriculumTopicWithQuiz(String id, int sortOrder, String status, boolean hidden) {
+        jdbc.update("""
+                insert into curriculum_topics (id, tenant_id, level_id, code, name, status, sort_order, self_practice_hidden, created_at, updated_at)
+                values (?, ?, 'lvl-num', ?, ?, ?, ?, ?, now(), now())
+                """, id, TENANT, id, id, status, sortOrder, hidden);
+        jdbc.update("""
+                insert into lms_quizzes (id, created_at, updated_at, tenant_id, title, kind, settings, status, subject_id, level_id, category_id)
+                values (?, now(), now(), ?, ?, 'train', cast('{}' as jsonb), 'published', 'sub-num', 'lvl-num', ?)
+                """, "qz-" + id, TENANT, id, id);
+        jdbc.update("""
+                insert into quiz_versions (id, created_at, updated_at, quiz_id, tenant_id, version_label, version_number, is_active)
+                values (?, now(), now(), ?, ?, 'v1', 1, true)
+                """, "ver-" + id, "qz-" + id, TENANT);
     }
 
     /** The catalog counts by the real clock (this week), so its hand-ins are dated from now. */

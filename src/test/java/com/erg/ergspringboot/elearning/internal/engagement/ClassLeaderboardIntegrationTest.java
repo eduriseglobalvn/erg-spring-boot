@@ -52,6 +52,9 @@ class ClassLeaderboardIntegrationTest {
     @Autowired
     private StudentPetService pets;
 
+    @Autowired
+    private PetRosterService petRoster;
+
     @BeforeEach
     void seed() {
         service.clearBoardCache(); // the 45-second board cache outlives each test's rolled-back transaction
@@ -231,6 +234,37 @@ class ClassLeaderboardIntegrationTest {
                 .extracting(row -> row.id()).containsExactly(CLASS_A, CLASS_B);
         // The admin picker lists every school at once: the school name tells two "4/1" apart.
         assertThat(service.classes(admin)).extracting(row -> row.schoolName()).containsOnly("Leaderboard School");
+    }
+
+    @Test
+    void petRosterShowsEachStudentsPetsInTheClassesTheManagerMayOpen() {
+        for (String[] row : new String[][] {{"s-an", "tho", "2026-12-01T00:00:00Z"}, {"s-an", "rong", "2026-12-02T00:00:00Z"},
+                {"s-em", "meo", "2026-12-03T00:00:00Z"}, {"s-other", "cao", "2026-12-04T00:00:00Z"}, {"s-dung", "tho", "2026-12-05T00:00:00Z"}}) {
+            entityManager.createNativeQuery("insert into student_pet_species (tenant_id, student_id, species, first_at) values (:t, :s, :k, :at)")
+                    .setParameter("t", TENANT).setParameter("s", row[0]).setParameter("k", row[1])
+                    .setParameter("at", OffsetDateTime.parse(row[2])).executeUpdate();
+        }
+        entityManager.createNativeQuery("insert into student_pet (tenant_id, student_id, species) values (:t, 's-an', 'rong')")
+                .setParameter("t", TENANT).executeUpdate();
+        entityManager.createNativeQuery("update lms_students set preview = true where id = 's-dung'").executeUpdate();
+        Manager teacher = new Manager(TENANT, TEACHER, false);
+
+        var members = petRoster.roster(teacher, CLASS_A);
+        assertThat(members).extracting(row -> row.name()).containsExactlyInAnyOrder("An", "Bình", "Cường", "Em"); // Dũng is a test student
+        assertThat(members).filteredOn(row -> row.studentId().equals("s-an")).singleElement().satisfies(an -> {
+            assertThat(an.companion()).isEqualTo("rong");
+            assertThat(an.species()).extracting(pet -> pet.species()).containsExactly("tho", "rong");
+            assertThat(an.species().getFirst().firstAt()).isEqualTo("2026-12-01T00:00:00Z");
+        });
+        assertThat(members).filteredOn(row -> row.studentId().equals("s-binh")).singleElement()
+                .satisfies(binh -> assertThat(binh.species()).isEmpty());
+
+        assertThatThrownBy(() -> petRoster.roster(teacher, CLASS_B)).isInstanceOf(ForbiddenException.class);
+        assertThat(petRoster.roster(teacher, null)).extracting(row -> row.studentId()).containsExactlyInAnyOrder("s-an", "s-em");
+        // An admin sees every class; Em is in both, so is listed once for each.
+        assertThat(petRoster.roster(new Manager(TENANT, "usr-lb-admin", true), null))
+                .extracting(row -> row.studentId() + "@" + row.classId())
+                .containsExactlyInAnyOrder("s-an@" + CLASS_A, "s-em@" + CLASS_A, "s-em@" + CLASS_B, "s-other@" + CLASS_B);
     }
 
     private void user(String id) {

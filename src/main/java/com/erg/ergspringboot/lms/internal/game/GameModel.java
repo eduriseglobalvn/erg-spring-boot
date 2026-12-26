@@ -7,8 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** In-memory state of a game room. Public mutable fields on purpose: Jackson snapshots them to Redis. */
@@ -29,8 +31,29 @@ public final class GameModel {
 
     public record FeedItem(long at, String text, String tone) { }
 
-    /** One live subscriber of the room topic; {@code sink} may be written from any thread. */
-    public record Conn(String userId, boolean host, RealtimeSink sink) { }
+    /**
+     * One live subscriber of the room topic. {@code pending} is filled under the room lock and emptied by one thread at
+     * a time under {@code sending}, so frames leave in {@code seq} order and a stuck socket holds up nobody else's.
+     */
+    public record Conn(String userId, boolean host, RealtimeSink sink, Queue<Out> pending, ReentrantLock sending) {
+        public Conn(String userId, boolean host, RealtimeSink sink) {
+            this(userId, host, sink, new ConcurrentLinkedQueue<>(), new ReentrantLock());
+        }
+
+        /** A client drops a frame older than the last it saw, so whoever is already writing also writes what others queue meanwhile. */
+        void flush() {
+            while (!pending.isEmpty() && sending.tryLock()) {
+                try {
+                    for (Out message = pending.poll(); message != null; message = pending.poll()) {
+                        if (message.json() == null) sink.close();
+                        else sink.send(message.json());
+                    }
+                } finally {
+                    sending.unlock();
+                }
+            }
+        }
+    }
 
     /** A serialized message waiting to be written once the room lock is released. */
     public record Out(Conn conn, String json) { }
@@ -142,6 +165,8 @@ public final class GameModel {
         public long clockZero;
         public long seq;
         public int hackWins;
+        /** Groups of the SEA game, by group number. */
+        public Map<Integer, SeaEngine.Table> sea = new LinkedHashMap<>();
         public List<Question> questions = new ArrayList<>();
         /** userId to display name of the class at creation time; only these users may join. */
         public Map<String, String> roster = new LinkedHashMap<>();
@@ -149,6 +174,10 @@ public final class GameModel {
         /** questionId to {answered, wrong} over all players, for the host's class stats. */
         public Map<String, int[]> questionStats = new LinkedHashMap<>();
         public List<Map<String, Object>> finalRows;
+        /** Beaches of the DIG game, by player. */
+        public Map<String, DigEngine.Beach> dig = new LinkedHashMap<>();
+        /** Tables of a turn-based game, by group number. */
+        public Map<Integer, TownTable.Table> town = new LinkedHashMap<>();
 
         public transient ReentrantLock lock = new ReentrantLock();
         public transient Map<String, Conn> connections = new ConcurrentHashMap<>();
@@ -165,6 +194,8 @@ public final class GameModel {
         public transient long lastFeedAt;
         public transient long lastSnapshotAt;
         public transient boolean persisted;
+        /** Mazes of the POP game by group number; dealt again each round, so they are not saved. */
+        public transient Map<Integer, PopEngine.Table> pop = new LinkedHashMap<>();
 
         public GameDefinition definition() {
             return GameDefinition.of(gameType);

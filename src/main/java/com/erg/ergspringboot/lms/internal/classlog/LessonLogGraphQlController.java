@@ -5,8 +5,11 @@ import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.CurriculumLesso
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogChange;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogClassYear;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogPeriod;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogReopenRequest;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogReview;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogStats;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogWeek;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogWeekApproval;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonReportMatrix;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
@@ -25,18 +28,22 @@ public class LessonLogGraphQlController {
 
     private static final String[] READ = {"lms.class_log.read", "lms.manage", "*"};
     private static final String[] WRITE = {"lms.class_log.write", "lms.manage", "*"};
+    private static final String[] APPROVE = {"lms.class_log.approve", "*"};
     private static final String[] REPORT = {"timekeeping.approve", "lms.manage", "*"};
 
     private final LessonLogQueryUseCase queries;
     private final LessonLogCommandUseCase commands;
     private final LessonReportService reports;
+    private final LessonLogReviewUseCase reviews;
     private final GraphQlAccessSupport access;
 
     public LessonLogGraphQlController(LessonLogQueryUseCase queries, LessonLogCommandUseCase commands, LessonReportService reports,
+                                     LessonLogReviewUseCase reviews,
                                      GraphQlAccessSupport access) {
         this.queries = queries;
         this.commands = commands;
         this.reports = reports;
+        this.reviews = reviews;
         this.access = access;
     }
 
@@ -97,6 +104,57 @@ public class LessonLogGraphQlController {
         return reports.matrix(tenant(principal), weekStart, schoolId, subjectId, access.restrictedEducationUnitIds(principal));
     }
 
+    @SchemaMapping(typeName = "LmsQuery", field = "lessonLogReview")
+    public List<LessonLogReview> lessonLogReview(@Argument String weekStart, @Argument String schoolId, @Argument String teacherId) {
+        ErgPrincipal principal = principal(REPORT);
+        if (schoolId != null) access.assertEducationUnitScope(principal, schoolId);
+        return reviews.review(tenant(principal), weekStart, schoolId, teacherId, access.restrictedEducationUnitIds(principal));
+    }
+
+    @SchemaMapping(typeName = "LmsQuery", field = "lessonLogReviewChanges")
+    public List<LessonLogChange> lessonLogReviewChanges(@Argument String weekStart, @Argument String schoolId, @Argument String teacherId) {
+        ErgPrincipal principal = principal(REPORT);
+        access.assertEducationUnitScope(principal, schoolId);
+        return queries.reviewChanges(tenant(principal), teacherId, schoolId, weekStart);
+    }
+
+    @SchemaMapping(typeName = "LmsQuery", field = "lessonLogReopenRequests")
+    public List<LessonLogReopenRequest> lessonLogReopenRequests() {
+        ErgPrincipal principal = principal(REPORT);
+        return reviews.openRequests(tenant(principal), access.restrictedEducationUnitIds(principal));
+    }
+
+    @MutationMapping
+    public LessonLogWeekApproval approveLessonLogWeek(@Argument LessonLogWeekInput input) {
+        ErgPrincipal principal = approver(input);
+        return reviews.approve(tenant(principal), principal.userId(), input.teacherId(), input.schoolId(), input.weekStart());
+    }
+
+    @MutationMapping
+    public LessonLogWeekApproval reopenLessonLogWeek(@Argument LessonLogWeekInput input, @Argument String note) {
+        ErgPrincipal principal = approver(input);
+        return reviews.reopen(tenant(principal), principal.userId(), input.teacherId(), input.schoolId(), input.weekStart(), note);
+    }
+
+    @MutationMapping
+    public LessonLogWeekApproval declineLessonLogReopen(@Argument LessonLogWeekInput input, @Argument String note) {
+        ErgPrincipal principal = approver(input);
+        return reviews.declineReopen(tenant(principal), principal.userId(), input.teacherId(), input.schoolId(), input.weekStart(), note);
+    }
+
+    /** The teacher's own locked week: the caller is always the teacher, so no school scope is needed. */
+    @MutationMapping
+    public LessonLogWeekApproval requestLessonLogReopen(@Argument String weekStart, @Argument String schoolId, @Argument String reason) {
+        ErgPrincipal principal = principal(WRITE);
+        return reviews.requestReopen(tenant(principal), principal.userId(), schoolId, weekStart, reason);
+    }
+
+    private ErgPrincipal approver(LessonLogWeekInput input) {
+        ErgPrincipal principal = principal(APPROVE);
+        access.assertEducationUnitScope(principal, input.schoolId());
+        return principal;
+    }
+
     @MutationMapping
     public LessonLogPeriod updateLessonLogEntry(@Argument UpdateLessonLogEntryInput input) {
         ErgPrincipal principal = principal(WRITE);
@@ -137,6 +195,8 @@ public class LessonLogGraphQlController {
 
     public record UpdateLessonLogEntryInput(String eventId, String date, int periodNo, int actualPeriod, List<Integer> extraPeriods,
                                             String comment, Integer expectedVersion) {}
+
+    public record LessonLogWeekInput(String teacherId, String schoolId, String weekStart) {}
 
     public record LessonLogAttendanceInput(String studentId, String status) {}
 

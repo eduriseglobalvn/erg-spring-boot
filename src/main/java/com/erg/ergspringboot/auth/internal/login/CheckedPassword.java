@@ -7,7 +7,7 @@ import java.util.Optional;
 /**
  * The Argon2 verdict for one login, computed before the login transaction opens so that hashing
  * (~50 ms of CPU and 16 MB each) never holds a pooled DB connection. Exactly one hash runs per
- * attempt, against the stored hash or a dummy, so timing reveals neither account existence nor lockout.
+ * attempt, against the stored hash or a dummy, so timing does not reveal whether an account exists.
  */
 record CheckedPassword(String verifiedHash, boolean matched) {
 

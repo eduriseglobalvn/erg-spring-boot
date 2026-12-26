@@ -120,6 +120,7 @@ lms.attendance.read
 lms.attendance.write
 lms.class.manage
 lms.class.read
+lms.class_log.approve
 lms.class_log.read
 lms.class_log.write
 lms.dashboard.read
