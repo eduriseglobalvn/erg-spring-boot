@@ -111,7 +111,7 @@ final class ChatMembership {
      */
     void syncRooms(ChatActor actor) {
         Map<String, String> classes = new LinkedHashMap<>();
-        List<ChatContact> contacts = policy.contacts(actor.tenantId(), actor.userId());
+        List<ChatContact> contacts = policy.classPeople(actor.tenantId(), actor.userId());
         contacts.forEach(contact -> {
             if (contact.academicClassId() != null) classes.putIfAbsent(contact.academicClassId(), contact.classLabel());
         });

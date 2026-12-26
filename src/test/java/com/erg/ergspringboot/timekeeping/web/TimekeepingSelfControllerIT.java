@@ -144,7 +144,7 @@ class TimekeepingSelfControllerIT {
                 .andExpect(jsonPath("$.data.shift.name").value("Ca sáng"))
                 .andExpect(jsonPath("$.data.sites[0].name").value("Cơ sở Cầu Giấy"))
                 .andExpect(jsonPath("$.data.sites[0].radiusM").value(150))
-                .andExpect(jsonPath("$.data.requireFace").value(true))
+                .andExpect(jsonPath("$.data.requireFace").value(false))
                 .andExpect(jsonPath("$.data.faceConsented").value(true))
                 .andExpect(jsonPath("$.data.periods[0].className").value("7A"))
                 .andExpect(jsonPath("$.data.periods[0].room").value("P201"));
@@ -159,7 +159,7 @@ class TimekeepingSelfControllerIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.verdict").value("VALID"))
                 .andExpect(jsonPath("$.data.punch.code").value("CC-121126-0001"))
-                .andExpect(jsonPath("$.data.punch.method").value("GPS_FACE"))
+                .andExpect(jsonPath("$.data.punch.method").value("WEB"))
                 .andExpect(jsonPath("$.data.minutesVsShift").value(10))
                 .andExpect(jsonPath("$.data.nextPeriod.className").value("7A"));
 
@@ -225,7 +225,7 @@ class TimekeepingSelfControllerIT {
         mvc.perform(punch("IN", "key-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.punch.remote").value(true))
-                .andExpect(jsonPath("$.data.punch.method").value("REMOTE_FACE"));
+                .andExpect(jsonPath("$.data.punch.method").value("REMOTE"));
         assertThat(jdbc.queryForMap("select lat, lng, distance_m, site_id from tk_punches where tenant_id = ?", TENANT))
                 .allSatisfy((column, value) -> assertThat(value).as(column).isNull());
     }
@@ -233,6 +233,12 @@ class TimekeepingSelfControllerIT {
     @Test
     void dayShowsASignedPhotoThatServesPrivatelyThenPurged() throws Exception {
         mvc.perform(punch("IN", "key-1")).andExpect(status().isOk());
+        // punches take no photo any more: this is one stored before, with its selfie
+        String key = "private/timekeeping/tk-it/2026/11/" + UUID.randomUUID() + ".jpg";
+        localPhotos.put(key, JPEG, "image/jpeg");
+        entityManager.flush();
+        jdbc.update("update tk_punches set photo_key = ? where tenant_id = ?", key, TENANT);
+        entityManager.clear();
 
         String body = mvc.perform(teacher(get(ME + "/days/2026-11-12")))
                 .andExpect(status().isOk())
@@ -285,7 +291,7 @@ class TimekeepingSelfControllerIT {
                 .andExpect(jsonPath("$.data.annualLeaveRemaining").value(12))
                 .andExpect(jsonPath("$.data.pendingRequests").value(0))
                 .andExpect(jsonPath("$.data.periods").value(1))
-                .andExpect(jsonPath("$.data.reviewUntil").value("2026-12-08"))
+                .andExpect(jsonPath("$.data.reviewUntil").value("2026-12-01"))
                 .andExpect(jsonPath("$.data.days[0].date").value("2026-11-12"))
                 .andExpect(jsonPath("$.data.days[0].status").value("LATE_EARLY"));
         mvc.perform(teacher(get(ME + "/month").param("period", "2026-13"))).andExpect(status().isBadRequest());

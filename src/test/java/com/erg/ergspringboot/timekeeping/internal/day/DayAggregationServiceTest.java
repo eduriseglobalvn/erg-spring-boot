@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.timekeeping.internal.day;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -15,6 +16,7 @@ import com.erg.ergspringboot.calendar.TeachingPeriodReadPort;
 import com.erg.ergspringboot.timekeeping.DayPart;
 import com.erg.ergspringboot.timekeeping.DayStatus;
 import com.erg.ergspringboot.timekeeping.HolidayPayMode;
+import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.internal.request.LeaveBalanceService;
 import com.erg.ergspringboot.timekeeping.internal.schedule.SaturdayModeResolver;
 import com.erg.ergspringboot.timekeeping.LeaveKind;
@@ -25,6 +27,8 @@ import com.erg.ergspringboot.timekeeping.RequestStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.internal.schedule.TeacherPeriodReader;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
+import java.time.YearMonth;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import com.erg.ergspringboot.timekeeping.persistence.TkDay;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
@@ -74,7 +78,7 @@ class DayAggregationServiceTest {
 
     @BeforeEach
     void wire() {
-        when(context.schoolOf(T, U)).thenReturn(Optional.of(SCHOOL));
+        when(context.schoolOf(eq(T), eq(U), any())).thenReturn(Optional.of(SCHOOL));
         when(context.shiftFor(eq(T), eq(SCHOOL), any())).thenReturn(Optional.of(shift));
         when(context.policyFor(eq(T), eq(SCHOOL), any())).thenReturn(new TkPolicy());
         when(days.findByTenantIdAndUserIdAndWorkDate(any(), any(), any())).thenReturn(Optional.empty());
@@ -96,7 +100,7 @@ class DayAggregationServiceTest {
         recompute();
 
         var order = org.mockito.Mockito.inOrder(requests, punches);
-        order.verify(requests).lockSubmitsOf("tk-day:" + T + ":" + U + ":" + DAY);
+        order.verify(requests).advisoryLock("tk-day:" + T + ":" + U + ":" + DAY);
         order.verify(punches).findByTenantIdAndUserIdAndWorkDateOrderByServerTimeAscCodeAsc(T, U, DAY);
     }
 
@@ -137,7 +141,7 @@ class DayAggregationServiceTest {
 
         assertThat(day.getStatus()).isEqualTo(DayStatus.HALF);
         assertThat(day.getWorkUnits()).isEqualByComparingTo("0.5");
-        assertThat(day.getWorkUnits().scale()).isEqualTo(1);
+        assertThat(day.getWorkUnits().scale()).isEqualTo(2);
     }
 
     // B11 (2.6 point 4): a paid day off is 1 công (was 0), and a real punch on it is worked out as a working day.
@@ -315,9 +319,26 @@ class DayAggregationServiceTest {
     // ---- daily close (bulk) ----
 
     @Test
+    void closingAMonthIsRefusedWhenACandidatesSchoolCouldNotBeRead() {
+        LocalDate last = LocalDate.of(2026, 11, 30);
+        when(users.findActiveUserIdsHoldingPermission(eq(T), eq("timekeeping.self"), any())).thenReturn(List.of(U, U2));
+        when(context.companyRuleOn(T, last)).thenReturn(true);
+        when(context.schoolsOf(eq(T), anyCollection(), any())).thenReturn(Map.of(U, SCHOOL)); // U2: the read failed
+
+        assertThatThrownBy(() -> service(NEXT_MORNING).closeMonth(T, SCHOOL, YearMonth.of(2026, 11)))
+                .isInstanceOfSatisfying(TimekeepingException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(e.getCode()).isEqualTo("CALENDAR_UNAVAILABLE");
+                    assertThat(e.getMessage())
+                            .isEqualTo("Chưa đọc được lịch dạy nên chưa chốt được kỳ công, thử lại sau ít phút");
+                });
+        org.mockito.Mockito.verify(days, org.mockito.Mockito.never()).saveAll(any());
+    }
+
+    @Test
     void closeMarksNoPunchNoRequestAsAbsentAndPunchedDaysFromThePunches() {
         when(users.findActiveUserIdsHoldingPermission(T, "timekeeping.self", DAY)).thenReturn(List.of(U, U2));
-        when(context.schoolsOf(eq(T), anyCollection())).thenReturn(Map.of(U, SCHOOL, U2, SCHOOL));
+        when(context.schoolsOf(eq(T), anyCollection(), any())).thenReturn(Map.of(U, SCHOOL, U2, SCHOOL));
         when(punches.findByTenantIdAndWorkDateOrderByServerTimeAscCodeAsc(T, DAY)).thenReturn(List.of(
                 punch(U2, PunchDirection.IN, "2026-11-12T00:25:00Z"), punch(U2, PunchDirection.OUT, "2026-11-12T04:31:00Z")));
 
@@ -332,7 +353,7 @@ class DayAggregationServiceTest {
     @Test
     void closeAppliesTenantWideHolidaysButNotAnotherSchoolsHoliday() {
         when(users.findActiveUserIdsHoldingPermission(T, "timekeeping.self", DAY)).thenReturn(List.of(U, U2));
-        when(context.schoolsOf(eq(T), anyCollection())).thenReturn(Map.of(U, SCHOOL, U2, "school-2"));
+        when(context.schoolsOf(eq(T), anyCollection(), any())).thenReturn(Map.of(U, SCHOOL, U2, "school-2"));
         when(context.shiftFor(eq(T), eq("school-2"), any())).thenReturn(Optional.of(shift));
         when(context.policyFor(eq(T), eq("school-2"), any())).thenReturn(new TkPolicy());
         when(holidays.findByTenantIdAndHolidayDate(T, DAY)).thenReturn(List.of(holiday("school-2")));
@@ -351,7 +372,7 @@ class DayAggregationServiceTest {
     void closeSkipsALockedSchoolAndOneFailingPersonDoesNotStopTheOthers() {
         when(users.findActiveUserIdsHoldingPermission(T, "timekeeping.self", DAY))
                 .thenReturn(List.of(U, U2, "teacher-3", "teacher-4"));
-        when(context.schoolsOf(eq(T), anyCollection())).thenReturn(
+        when(context.schoolsOf(eq(T), anyCollection(), any())).thenReturn(
                 Map.of(U, SCHOOL, U2, SCHOOL, "teacher-3", "school-locked", "teacher-4", "school-bad"));
         when(context.isLocked(T, "school-locked", DAY)).thenReturn(true);
         when(context.shiftFor(T, "school-bad", DAY)).thenThrow(new IllegalStateException("bad shift config"));
@@ -379,7 +400,7 @@ class DayAggregationServiceTest {
     @Test
     void closeWritesTheDayWithZeroPeriodsWhenTheCalendarFailsForANewRow() {
         when(users.findActiveUserIdsHoldingPermission(T, "timekeeping.self", DAY)).thenReturn(List.of(U));
-        when(context.schoolsOf(eq(T), anyCollection())).thenReturn(Map.of(U, SCHOOL));
+        when(context.schoolsOf(eq(T), anyCollection(), any())).thenReturn(Map.of(U, SCHOOL));
         when(bulkCalendar.teacherPeriods(eq(T), anyCollection(), eq(DAY), eq(DAY)))
                 .thenThrow(new IllegalStateException("calendar down"));
 
@@ -392,7 +413,7 @@ class DayAggregationServiceTest {
     @Test
     void closeUsesApprovedRequestsLoadedOnceForTheTenant() {
         when(users.findActiveUserIdsHoldingPermission(T, "timekeeping.self", DAY)).thenReturn(List.of(U, U2));
-        when(context.schoolsOf(eq(T), anyCollection())).thenReturn(Map.of(U, SCHOOL, U2, SCHOOL));
+        when(context.schoolsOf(eq(T), anyCollection(), any())).thenReturn(Map.of(U, SCHOOL, U2, SCHOOL));
         TkRequest sick = leave(LeaveKind.SICK, DayPart.FULL);
         when(requests.findApprovedOn(T, DAY)).thenReturn(List.of(sick));
 
@@ -406,7 +427,7 @@ class DayAggregationServiceTest {
     @Test
     void closeReadsThePeriodsOfEveryoneInOneCalendarQuery() {
         when(users.findActiveUserIdsHoldingPermission(T, "timekeeping.self", DAY)).thenReturn(List.of(U, U2));
-        when(context.schoolsOf(eq(T), anyCollection())).thenReturn(Map.of(U, SCHOOL, U2, SCHOOL));
+        when(context.schoolsOf(eq(T), anyCollection(), any())).thenReturn(Map.of(U, SCHOOL, U2, SCHOOL));
         when(bulkCalendar.teacherPeriods(eq(T), anyCollection(), eq(DAY), eq(DAY)))
                 .thenReturn(Map.of(U, List.of(period(1), period(2))));
 

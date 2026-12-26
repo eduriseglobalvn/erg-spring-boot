@@ -22,8 +22,6 @@ import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStep;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStepRepository;
-import com.erg.ergspringboot.timekeeping.persistence.TkShift;
-import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
 import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
 import com.erg.ergspringboot.users.persistence.User;
@@ -65,14 +63,13 @@ public class TodayDashboardService {
     private final TkDayRepository days;
     private final TkRequestRepository requests;
     private final TkRequestStepRepository steps;
-    private final TkShiftRepository shifts;
     private final TkSiteRepository sites;
     private final CalendarReadPort calendar;
     private final NotificationAdminOperations notifications;
     private final AdminSupport support;
 
     TodayDashboardService(UserRepository users, WorkContextResolver context, TkPunchRepository punches,
-            TkDayRepository days, TkRequestRepository requests, TkRequestStepRepository steps, TkShiftRepository shifts,
+            TkDayRepository days, TkRequestRepository requests, TkRequestStepRepository steps,
             TkSiteRepository sites, CalendarReadPort calendar, NotificationAdminOperations notifications,
             AdminSupport support) {
         this.users = users;
@@ -81,7 +78,6 @@ public class TodayDashboardService {
         this.days = days;
         this.requests = requests;
         this.steps = steps;
-        this.shifts = shifts;
         this.sites = sites;
         this.calendar = calendar;
         this.notifications = notifications;
@@ -96,12 +92,21 @@ public class TodayDashboardService {
     /** A scoped caller sees only their managed schools: {@code schoolId} outside them is 403, omitted = all of theirs. */
     public TodayDashboard today(String tenantId, SchoolScope scope, String schoolId, LocalDate date) {
         LocalDate day = date == null ? support.today() : date;
-        Set<String> schools = schoolId != null ? Set.of(support.requireSchool(tenantId, scope, schoolId).getId())
-                : scope.restrict(configuredSchools(tenantId));
         Instant now = support.clock().instant();
 
+        String only = schoolId == null ? null : support.requireSchool(tenantId, scope, schoolId).getId();
+
         Map<String, String> schoolOf = context.schoolsOf(tenantId,
-                users.findActiveUserIdsHoldingPermission(tenantId, AdminSupport.SELF, day));
+                users.findActiveUserIdsHoldingPermission(tenantId, AdminSupport.SELF, day), day);
+        Set<String> schools;
+        if (only != null) {
+            schools = Set.of(only);
+        } else {
+            // under the company rule a person can be listed in a school with nothing configured of its own
+            Set<String> listed = context.configuredSchools(tenantId);
+            listed.addAll(schoolOf.values());
+            schools = scope.restrict(listed);
+        }
         Set<String> roster = schoolOf.entrySet().stream().filter(e -> schools.contains(e.getValue()))
                 .map(Map.Entry::getKey).collect(Collectors.toCollection(LinkedHashSet::new));
         // the school filter runs in SQL: a one-school dashboard no longer loads the whole tenant's day
@@ -191,7 +196,7 @@ public class TodayDashboardService {
                 .findByTenantIdAndUserIdInAndWorkDateBetweenOrderByServerTimeAscCodeAsc(tenantId, known, day, day).stream()
                 .filter(p -> p.getDirection() == PunchDirection.IN && p.getStatus() != PunchStatus.REJECTED)
                 .map(TkPunch::getUserId).collect(Collectors.toSet());
-        Map<String, String> schoolOf = context.schoolsOf(tenantId, known);
+        Map<String, String> schoolOf = context.schoolsOf(tenantId, known, day);
         Set<String> working = schoolsWithShift(tenantId, new HashSet<>(schoolOf.values()), day);
         int sent = 0;
         for (String userId : wanted) {
@@ -218,20 +223,9 @@ public class TodayDashboardService {
                 p.getPhotoKey() != null);
     }
 
-    /** Schools of {@code schools} with a shift in effect on {@code day}, from one read of the tenant's shifts. */
+    /** Schools of {@code schools} with a shift in effect on {@code day}. */
     private Set<String> schoolsWithShift(String tenantId, Set<String> schools, LocalDate day) {
-        if (schools.isEmpty()) return Set.of();
-        Map<String, List<TkShift>> bySchool = shifts.findByTenantId(tenantId).stream()
-                .filter(s -> schools.contains(s.getSchoolId())).collect(Collectors.groupingBy(TkShift::getSchoolId));
-        return bySchool.entrySet().stream().filter(e -> WorkContextResolver.shiftOn(e.getValue(), day).isPresent())
-                .map(Map.Entry::getKey).collect(Collectors.toSet());
-    }
-
-    private Set<String> configuredSchools(String tenantId) {
-        Set<String> schools = new HashSet<>();
-        shifts.findByTenantId(tenantId).forEach(s -> schools.add(s.getSchoolId()));
-        sites.findByTenantIdAndActiveTrue(tenantId).forEach(s -> schools.add(s.getSchoolId()));
-        return schools;
+        return schools.stream().filter(s -> context.shiftFor(tenantId, s, day).isPresent()).collect(Collectors.toSet());
     }
 
     /** Only for today: who of {@code notPunched} has a period starting in the next 30 minutes (one calendar read). */

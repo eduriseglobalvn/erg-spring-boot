@@ -24,11 +24,16 @@ public final class TimekeepingViews {
 
     public record PeriodView(Instant start, Instant end, String className, String subject, String room) {}
 
-    /** {@code method}: GPS, GPS_FACE, REMOTE or REMOTE_FACE. */
+    /** {@code method}: WEB or REMOTE; older punches GPS, GPS_FACE or REMOTE_FACE. */
     public record PunchView(
             String id, String code, PunchDirection direction, Instant serverTime, PunchStatus status, String siteName,
             Integer distanceM, String method, boolean remote, String reason) {}
 
+    /**
+     * {@code nextDirection}: null once OUT is done or there is no shift. {@code blockCode}: NO_SHIFT, NOT_OPEN_YET,
+     * WINDOW_CLOSED, PERIOD_LOCKED or ALREADY_OUT, with {@code blockReason} to show; both null when punching is open.
+     * {@code inOpensAt} / {@code outClosesAt}: "HH:mm", the end of the day being "24:00".
+     */
     public record TodayView(
             LocalDate date,
             Instant serverTime,
@@ -43,7 +48,13 @@ public final class TimekeepingViews {
             PunchView out,
             List<PeriodView> periods,
             LocalTime expectedOut,
-            boolean periodLocked) {}
+            boolean periodLocked,
+            PunchDirection nextDirection,
+            String blockCode,
+            String blockReason,
+            String inOpensAt,
+            String outClosesAt,
+            boolean locationRequired) {}
 
     /**
      * {@code alreadyPunched}: an IN for this shift already existed and is returned unchanged.

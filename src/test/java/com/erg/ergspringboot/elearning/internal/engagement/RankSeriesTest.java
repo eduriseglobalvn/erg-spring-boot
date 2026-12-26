@@ -93,11 +93,27 @@ class RankSeriesTest {
     void aTeacherCancelsToHalfADivisionAndTheSecondManualWinPromotes() {
         State oneWin = new State("bk", 1, 1500, true, 1, 0, 0);
         assertThat(RankSeriesService.cancelled(oneWin)).isEqualTo(new State("bk", 1, RankEngine.divisionXp("bk") / 2, false, 0, 0, 0));
-        assertThat(RankEngine.move(SERIES, 0, true, true)).isEqualTo(oneWin);
-        State promoted = RankEngine.move(oneWin, 0, true, true);
+        assertThat(RankEngine.move(SERIES, 0, true, true, day(18))).isEqualTo(oneWin);
+        State promoted = RankEngine.move(oneWin, 0, true, true, day(18));
         assertThat(promoted.tier()).isEqualTo("lb");
         assertThat(promoted.series()).isFalse();
         assertThat(promoted.shield()).isEqualTo(RankEngine.SHIELD_GAMES);
+    }
+
+    @Test
+    void fromTheFifthRulesOnTheSeriesAboveBachKimTakesThreeWinsOfFive() {
+        State emerald = new State("lb", 1, 2200, true, 2, 0, 0);
+        assertThat(RankEngine.move(emerald, 0, true, true, day(28)).tier()).isEqualTo("kc");
+        assertThat(emerald.seriesGamesLeft(day(28))).isEqualTo(3);
+        // Two losses no longer end it, the third does: back to half a division.
+        State twoLost = new State("lb", 1, 2200, true, 1, 2, 0);
+        assertThat(RankEngine.move(new State("lb", 1, 2200, true, 1, 1, 0), 0, true, false, day(28))).isEqualTo(twoLost);
+        assertThat(RankEngine.move(twoLost, 0, true, false, day(28))).isEqualTo(new State("lb", 1, 1100, false, 0, 0, 0));
+        // One win is not enough any more; before 28/12, and for Bạch kim after it, two still are.
+        State oneWin = new State("lb", 1, 2200, true, 1, 0, 0);
+        assertThat(RankEngine.move(oneWin, 0, true, true, day(28))).isEqualTo(emerald);
+        assertThat(RankEngine.move(oneWin, 0, true, true, day(27)).tier()).isEqualTo("kc");
+        assertThat(RankEngine.move(new State("bk", 1, 1500, true, 1, 0, 0), 0, true, true, day(28)).tier()).isEqualTo("lb");
     }
 
     // ---- the make-up ----
@@ -206,10 +222,10 @@ class RankSeriesTest {
         assertThatThrownBy(() -> RankSeriesService.action("PAUSE")).isInstanceOf(BadRequestException.class);
         assertThat(RankSeriesService.action(" win ")).isEqualTo("WIN");
         assertThat(RankSeriesService.reason(" Bài giấy ")).isEqualTo("Bài giấy");
-        assertThatThrownBy(() -> RankSeriesService.decide(State.of("bk", 1, 10), 0, "WIN")).isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> RankSeriesService.decide(null, 0, "WIN")).isInstanceOf(ConflictException.class);
-        assertThat(RankSeriesService.decide(SERIES, 0, "CANCEL").series()).isFalse();
-        assertThat(RankSeriesService.decide(SERIES, 0, "WIN").seriesWins()).isEqualTo(1);
+        assertThatThrownBy(() -> RankSeriesService.decide(State.of("bk", 1, 10), 0, "WIN", day(18))).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> RankSeriesService.decide(null, 0, "WIN", day(18))).isInstanceOf(ConflictException.class);
+        assertThat(RankSeriesService.decide(SERIES, 0, "CANCEL", day(18)).series()).isFalse();
+        assertThat(RankSeriesService.decide(SERIES, 0, "WIN", day(18)).seriesWins()).isEqualTo(1);
     }
 
     @Test

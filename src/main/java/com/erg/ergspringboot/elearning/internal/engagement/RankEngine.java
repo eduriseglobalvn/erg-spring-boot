@@ -88,8 +88,6 @@ final class RankEngine {
 
     /** The first tier whose division I ends in a promotion series; below it a full division I promotes at once (owner, 10/12/2026). */
     static final String SERIES_FROM = "bk";
-    static final int SERIES_GAMES = 3;
-    static final int SERIES_WINS = 2;
     /** A series game is won with a score of at least this (out of 10). */
     static final double SERIES_WIN_SCORE = 8;
     /**
@@ -104,8 +102,8 @@ final class RankEngine {
             return new State(tier, division, lp, false, 0, 0, 0);
         }
 
-        int seriesGamesLeft() {
-            return series ? SERIES_GAMES - seriesWins - seriesLosses : 0;
+        int seriesGamesLeft(Instant at) {
+            return series ? RankSeats.seriesGames(tier, at) - seriesWins - seriesLosses : 0;
         }
     }
 
@@ -368,7 +366,7 @@ final class RankEngine {
                 if (practiceGame && placement.left() == 0 && state.series()) {
                     boolean won = event.score10() >= SERIES_WIN_SCORE;
                     reasons.add(new Reason(won ? "SERIES_WIN" : "SERIES_LOSS", 0));
-                    state = move(state, 0, true, won);
+                    state = move(state, 0, true, won, event.at());
                 }
             } else if (placement.left() > 0) {
                 boolean wasMissed = missed.contains(event.assignmentId());
@@ -478,7 +476,7 @@ final class RankEngine {
         boolean won = ("SUBMIT".equals(event.kind()) || practiceGame) && event.score10() >= SERIES_WIN_SCORE;
         // Marks the game in the history (0 XP), so the student and the teacher see why the series moved.
         if (game && state.series()) reasons.add(new Reason(won ? "SERIES_WIN" : "SERIES_LOSS", 0));
-        return move(state, delta, game, won);
+        return move(state, delta, game, won, event.at());
     }
 
     private static int sum(List<Reason> reasons) {
@@ -529,7 +527,7 @@ final class RankEngine {
         return Math.max(0, sum(reasons));
     }
 
-    static State move(State state, int delta, boolean game, boolean won) {
+    static State move(State state, int delta, boolean game, boolean won, Instant at) {
         String tier = state.tier();
         Integer division = state.division();
         int shield = Math.max(0, state.shield() - 1);
@@ -539,11 +537,12 @@ final class RankEngine {
             if (!game) return new State(tier, division, lp, true, state.seriesWins(), state.seriesLosses(), shield);
             int wins = state.seriesWins() + (won ? 1 : 0);
             int losses = state.seriesLosses() + (won ? 0 : 1);
-            if (wins >= SERIES_WINS) {
+            int games = RankSeats.seriesGames(tier, at);
+            if (wins >= RankSeats.seriesWinsNeeded(games)) {
                 String next = LADDER.get(LADDER.indexOf(tier) + 1);
                 return new State(next, TOP.equals(next) ? null : 4, 0, false, 0, 0, SHIELD_GAMES);
             }
-            if (losses > SERIES_GAMES - SERIES_WINS) return new State(tier, division, divisionXp(tier) / 2, false, 0, 0, shield);
+            if (losses > games - RankSeats.seriesWinsNeeded(games)) return new State(tier, division, divisionXp(tier) / 2, false, 0, 0, shield);
             return new State(tier, division, lp, true, wins, losses, shield);
         }
         int lp = state.lp() + delta;

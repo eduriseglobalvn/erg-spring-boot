@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface TkShiftRepository extends JpaRepository<TkShift, String> {
 
+    /** A null school: the company's shifts. */
     List<TkShift> findByTenantIdAndSchoolIdOrderByStartTimeAsc(String tenantId, String schoolId);
 
     List<TkShift> findByTenantIdAndSchoolIdAndActiveTrueOrderByStartTimeAsc(String tenantId, String schoolId);

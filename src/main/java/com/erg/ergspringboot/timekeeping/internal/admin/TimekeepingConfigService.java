@@ -7,6 +7,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PolicyConfig;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PolicyVersions;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemoteRuleCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemoteRuleConfig;
+import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.schedule.SchoolSetupCache;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
@@ -17,7 +18,7 @@ import com.erg.ergspringboot.timekeeping.persistence.TkRemoteRuleRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import java.time.LocalDate;
-import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,14 +70,14 @@ public class TimekeepingConfigService {
     public PolicyVersions policy(String tenantId, SchoolScope scope, String schoolId) {
         support.requireSchool(tenantId, scope, schoolId);
         LocalDate today = support.today();
-        return new PolicyVersions(policy(context.policyFor(tenantId, schoolId, today)),
+        return new PolicyVersions(policy(context.schoolPolicyFor(tenantId, schoolId, today)),
                 policies.findFirstByTenantIdAndSchoolIdAndEffectiveFromGreaterThanOrderByEffectiveFromAsc(
                         tenantId, schoolId, today).map(TimekeepingConfigService::policy).orElse(null));
     }
 
     /**
-     * Writes the version that takes effect on the first day of the next month ("thay đổi có hiệu lực từ kỳ công tiếp
-     * theo"), replacing an earlier scheduled version for that day.
+     * Writes the school's version that takes effect today, replacing today's if there is one and dropping the later
+     * scheduled versions, which would override it.
      */
     @Transactional
     public PolicyConfig savePolicy(String tenantId, String actorId, String schoolId, PolicyCommand c) {
@@ -87,29 +88,24 @@ public class TimekeepingConfigService {
     public PolicyConfig savePolicy(String tenantId, SchoolScope scope, String actorId, String schoolId, PolicyCommand c) {
         if (c == null) throw AdminSupport.bad("BODY_REQUIRED", "Thiếu dữ liệu");
         support.requireSchool(tenantId, scope, schoolId);
-        LocalDate effectiveFrom = YearMonth.from(support.today()).plusMonths(1).atDay(1);
+        support.lockSchoolPolicy(tenantId, schoolId); // before the read, so two saves cannot both insert today's row
+        LocalDate effectiveFrom = support.today();
         TkPolicy row = policies.findByTenantIdAndSchoolIdAndEffectiveFrom(tenantId, schoolId, effectiveFrom)
                 .orElseGet(TkPolicy::new);
         Map<String, Object> before = row.getId() == null ? null : AdminSupport.summary(policy(row));
-        // a null field keeps the already scheduled value, else the one in force today (each field reads before its set)
-        TkPolicy now = row.getId() != null ? row : context.policyFor(tenantId, schoolId, support.today());
+        // a null field keeps the value in force today (each field reads before its set)
+        TkPolicy now = row.getId() != null ? row : context.schoolPolicyFor(tenantId, schoolId, effectiveFrom);
         row.setTenantId(tenantId);
         row.setSchoolId(schoolId);
         row.setEffectiveFrom(effectiveFrom);
-        row.setLateToleranceMin(range(c.lateToleranceMin(), now.getLateToleranceMin(), 0, 60, "Dung sai đi muộn"));
-        row.setLateBlockMin(range(c.lateBlockMin(), now.getLateBlockMin(), 1, 120, "Block trừ muộn"));
+        AdminSupport.setPolicyFields(row, now, c.lateToleranceMin(), c.lateBlockMin(), c.explanationsPerMonth(),
+                c.explanationWindowDays(), c.annualLeaveDays(), c.seniorityStepYears(), c.lockDayOfMonth());
         row.setRequireFace(c.requireFace() == null ? now.getRequireFace() : c.requireFace());
         row.setAllowOutside(c.allowOutside() == null ? now.getAllowOutside() : c.allowOutside());
-        row.setExplanationsPerMonth(range(c.explanationsPerMonth(), now.getExplanationsPerMonth(), 0, 31,
-                "Số lần giải trình mỗi tháng"));
-        row.setExplanationWindowDays(range(c.explanationWindowDays(), now.getExplanationWindowDays(), 1, 31,
-                "Hạn giải trình"));
-        row.setAnnualLeaveDays(range(c.annualLeaveDays(), now.getAnnualLeaveDays(), 0, 60, "Số ngày phép năm"));
-        row.setSeniorityStepYears(range(c.seniorityStepYears(), now.getSeniorityStepYears(), 1, 20,
-                "Số năm thâm niên mỗi bậc"));
-        row.setLockDayOfMonth(range(c.lockDayOfMonth(), now.getLockDayOfMonth(), 1, 28, "Ngày chốt công"));
         row.setApprovalChains(c.approvalChains() == null ? now.getApprovalChains() : chains(c.approvalChains()));
         PolicyConfig saved = policy(policies.save(row));
+        // later scheduled versions would override the one just saved
+        policies.deleteByTenantIdAndSchoolIdAndEffectiveFromAfter(tenantId, schoolId, effectiveFrom);
         setups.evict(tenantId, schoolId);
         support.auditChange(tenantId, actorId, "UPDATE_POLICY", "POLICY", saved.id(), before,
                 AdminSupport.summary(saved));
@@ -164,13 +160,13 @@ public class TimekeepingConfigService {
         }
         String shiftId = c.shiftId() == null || c.shiftId().isBlank() ? null : c.shiftId();
         if (shiftId != null && shifts.findByIdAndTenantId(shiftId, tenantId)
-                .filter(s -> s.getSchoolId().equals(c.schoolId())).isEmpty()) {
+                .filter(s -> c.schoolId().equals(s.getSchoolId())).isEmpty()) {
             throw AdminSupport.bad("UNKNOWN_SHIFT", "Ca không thuộc cơ sở này");
         }
         row.setTenantId(tenantId);
         row.setSchoolId(c.schoolId());
         row.setKind(c.kind());
-        row.setUserIds(new java.util.ArrayList<>(userIds));
+        row.setUserIds(new ArrayList<>(userIds));
         row.setWeekday(weekday);
         row.setShiftId(shiftId);
         row.setActive(c.active() == null || c.active());
@@ -224,16 +220,8 @@ public class TimekeepingConfigService {
         }
     }
 
-    private static com.erg.ergspringboot.timekeeping.TimekeepingException invalidChains() {
+    private static TimekeepingException invalidChains() {
         return AdminSupport.bad("INVALID_APPROVAL_CHAINS", "Cấu hình luồng duyệt không hợp lệ");
-    }
-
-    private static int range(Integer value, int current, int min, int max, String label) {
-        int v = value == null ? current : value;
-        if (v < min || v > max) {
-            throw AdminSupport.bad("OUT_OF_RANGE", label + " phải từ " + min + " đến " + max);
-        }
-        return v;
     }
 
     @SuppressWarnings("unchecked")

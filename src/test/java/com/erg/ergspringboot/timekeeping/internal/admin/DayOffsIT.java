@@ -241,8 +241,8 @@ class DayOffsIT extends AdminITBase {
         flush();
 
         assertThat(dayRow(NGVN)).containsEntry("status", "HOLIDAY");
-        assertThat(dayRow(NGVN).get("work_units").toString()).isEqualTo("1.0");
-        assertThat(dayRow(LocalDate.of(2026, 11, 21)).get("work_units").toString()).isEqualTo("0.0"); // not paid twice
+        assertThat(dayRow(NGVN).get("work_units").toString()).isEqualTo("1.00");
+        assertThat(dayRow(LocalDate.of(2026, 11, 21)).get("work_units").toString()).isEqualTo("0.00"); // not paid twice
         assertThat(dayRow(PAST)).containsEntry("status", "FULL"); // punched: worked like a working day
     }
 
@@ -262,7 +262,7 @@ class DayOffsIT extends AdminITBase {
         aggregation.recompute(T, f.teacher(), NGVN);
         flush();
         assertThat(dayRow(NGVN)).containsEntry("status", "LEAVE").containsEntry("leave_kind", LeaveKind.ANNUAL.name());
-        assertThat(dayRow(NGVN).get("work_units").toString()).isEqualTo("0.0");
+        assertThat(dayRow(NGVN).get("work_units").toString()).isEqualTo("0.00");
     }
 
     private Map<String, Object> dayRow(LocalDate date) {
@@ -288,7 +288,7 @@ class DayOffsIT extends AdminITBase {
         flush();
 
         assertThat(dayRow(paidOff)).containsEntry("status", "HOLIDAY");
-        assertThat(dayRow(paidOff).get("work_units").toString()).isEqualTo("1.0");
+        assertThat(dayRow(paidOff).get("work_units").toString()).isEqualTo("1.00");
         assertThat(dayRow(unpaidOff)).containsEntry("status", "UNPAID_OFF");
         assertThat(dayRow(plain)).containsEntry("status", "ABSENT_UNPAID"); // no row: an ordinary working Saturday
         assertThat(status("sat")).isEqualTo("PUBLISHED"); // school periods do not follow the Saturday mode

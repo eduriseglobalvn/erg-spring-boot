@@ -20,12 +20,12 @@ class ClassLeaderboardRankingTest {
             new Member("s-a", "An", "u-a", false),
             new Member("s-c", "Cường", "u-c", true),
             new Member("s-d", "Dũng", "u-d", false));
-    private static final Map<String, Tier> TIERS = Map.of("s-a", new Tier("silver", 2, "silver", false, false), "s-c", new Tier("gold", 1, "gold", false, false));
+    private static final Map<String, Tier> TIERS = Map.of("s-a", new Tier("silver", 2, 30, "silver", false, false), "s-c", new Tier("gold", 1, 60, "gold", false, false));
 
     private static List<ClassLeaderboardEntryResponse> ranked() {
         Map<String, Integer> xp = Map.of("s-a", 50, "s-b", 50, "s-c", 80);
         Map<String, Integer> previous = Map.of("s-a", 70, "s-b", 10);
-        return ClassLeaderboardService.rank(MEMBERS, xp, previous, Map.of("s-a", 40), Map.of("s-a", 3), Map.of("s-a", 2), TIERS);
+        return ClassLeaderboardService.rank(MEMBERS, xp, xp, previous, Map.of("s-a", 40), Map.of("s-a", 40), Map.of("s-a", 3), Map.of("s-a", 2), TIERS);
     }
 
     @Test
@@ -37,6 +37,33 @@ class ClassLeaderboardRankingTest {
         // An and Bình tie on 50 XP: the name decides. An was rank 1 in the previous period (70 XP), now 2.
         assertThat(entries.get(1).rankChange()).isEqualTo(-1);
         assertThat(entries).noneMatch(ClassLeaderboardEntryResponse::isViewer);
+    }
+
+    @Test
+    void theSchoolYearBoardFollowsTheRankNotTheXpSum() {
+        // An has the bigger XP sum but was demoted; Bình stands a tier higher.
+        Map<String, Integer> standing = Map.of("s-a", RankSeats.standing("dong", 1, 400), "s-b", RankSeats.standing("bac", 4, 10));
+        Map<String, Tier> tiers = Map.of("s-a", new Tier("dong", 1, 400, null, false, false), "s-b", new Tier("bac", 4, 10, null, false, false));
+        List<ClassLeaderboardEntryResponse> entries = ClassLeaderboardService.rank(MEMBERS, Map.of("s-a", 5000, "s-b", 3000), standing,
+                Map.of(), Map.of("s-a", 900), Map.of(), Map.of(), Map.of(), tiers);
+
+        assertThat(entries.subList(0, 2)).extracting(ClassLeaderboardEntryResponse::studentId).containsExactly("s-b", "s-a");
+        assertThat(entries.subList(0, 2)).extracting(ClassLeaderboardEntryResponse::lp).containsExactly(10, 400);
+        assertThat(entries.get(1).rankDelta()).isEqualTo(-1);
+        // 50 XP left in Đồng 1, then 10 more to draw level.
+        assertThat(entries.get(0).standing() - entries.get(1).standing()).isEqualTo(60);
+    }
+
+    @Test
+    void aHigherRankAlwaysStandsHigher() {
+        int before = -1;
+        for (String tier : RankEngine.LADDER) {
+            for (int division = 4; division >= 1; division--) {
+                assertThat(RankSeats.standing(tier, division, 0)).isGreaterThan(before);
+                if (RankEngine.TOP.equals(tier)) return;
+                before = RankSeats.standing(tier, division, RankEngine.divisionXp(tier)); // full: waiting for its series
+            }
+        }
     }
 
     @Test

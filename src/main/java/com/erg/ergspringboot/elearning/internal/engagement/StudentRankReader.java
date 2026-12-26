@@ -125,9 +125,11 @@ public class StudentRankReader {
         }
         int[] placement = placement(key, season);
         return new StudentRankResponse(state.tier(), state.division(), state.lp(), state.series(), state.seriesWins(),
-                state.seriesLosses(), state.seriesGamesLeft(), RankSeats.challenger(state.tier(), seat), gradeRank, gradeSize, state.shield(), season(season),
+                state.seriesLosses(), state.seriesGamesLeft(Instant.now()),
+                RankSeats.challenger(state.tier(), seat), gradeRank, gradeSize, state.shield(), season(season),
                 recentChanges(key), pendingMove(key), placement[0], placement[1], nextReset(tenantId), events(tenantId, true),
-                seasons.pausedNow(tenantId, RankSeasons.RANK), RankSeats.grandmaster(state.tier(), seat));
+                seasons.pausedNow(tenantId, RankSeasons.RANK), RankSeats.grandmaster(state.tier(), seat),
+                RankSeats.seriesGames(state.tier(), Instant.now()));
     }
 
     /**
@@ -216,8 +218,9 @@ public class StudentRankReader {
         MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("ids", ids);
         // quizId -> part -> best percent; a pre-BUG-035 attempt (no part) was the whole quiz: key 0.
         Map<String, Map<Integer, Double>> best = new HashMap<>();
+        Map<String, Integer> runs = new HashMap<>(); // "quizId|part" -> hand-ins this week
         jdbc.query("""
-                select quiz_id, coalesce(cast(policy_snapshot ->> 'part' as integer), 0) as part, max(percent) as best
+                select quiz_id, coalesce(cast(policy_snapshot ->> 'part' as integer), 0) as part, max(percent) as best, count(*) as runs
                 from lms_attempts
                 where tenant_id = :t and student_id = :s and assignment_id is null and quiz_id in (:ids) and submitted_at is not null
                   -- rank v3 (#271): the best of this Vietnam week, as the rank counts it
@@ -225,7 +228,10 @@ public class StudentRankReader {
                 group by 1, 2
                 """, params, (ResultSet rs) -> {
             best.computeIfAbsent(rs.getString("quiz_id"), k -> new HashMap<>()).put(rs.getInt("part"), rs.getDouble("best"));
+            runs.put(rs.getString("quiz_id") + "|" + rs.getInt("part"), rs.getInt("runs"));
         });
+        Map<String, Integer> paid = budget.practicePaidThisWeek(key);
+        Map<String, Integer> moduleQuestions = budget.moduleQuestions(tenantId, ids);
         List<SelfPracticeQuizResponse> quizzes = jdbc.query("""
                 select q.id, q.title, s.name as subject_name, l.name as level_name, t.name as topic_name, n.number as topic_number,
                        (select count(*) from quiz_version_questions vq where vq.quiz_version_id = v.id) as questions
@@ -247,7 +253,11 @@ public class StudentRankReader {
             for (int part = 1; part <= count; part++) {
                 Double score = scores.get(part);
                 if (count == 1 && scores.containsKey(0)) score = Math.max(score == null ? 0 : score, scores.get(0));
-                parts.add(new SelfPracticePartResponse(part, SelfPracticeParts.slice(Collections.nCopies(questions, 0), part).size(), score));
+                int size = SelfPracticeParts.slice(Collections.nCopies(questions, 0), part).size();
+                String work = rs.getString("id") + "|" + part;
+                int max = RankTopicXp.practiceWeekMax(size, moduleQuestions.get(rs.getString("id")), Instant.now());
+                parts.add(new SelfPracticePartResponse(part, size, score, runs.getOrDefault(work, 0), max,
+                        Math.max(0, max - paid.getOrDefault(work, 0))));
             }
             return new SelfPracticeQuizResponse(rs.getString("id"), rs.getString("title"), rs.getString("subject_name"),
                     rs.getString("level_name"), rs.getString("topic_name"), rs.getObject("topic_number", Integer.class), questions, parts);
@@ -475,7 +485,7 @@ public class StudentRankReader {
                     reasons.getOrDefault(id, Map.of()).entrySet().stream()
                             .map(e -> new RankReasonCountResponse(e.getKey(), e.getValue()[0], e.getValue()[1])).toList(),
                     moves.get(id), state != null && state.series(), state == null ? 0 : state.seriesWins(),
-                    state == null ? 0 : state.seriesLosses(), RankSeats.grandmaster(tier, seat)));
+                    state == null ? 0 : state.seriesLosses(), RankSeats.grandmaster(tier, seat), RankSeats.seriesGames(tier, Instant.now())));
         });
         return result;
     }

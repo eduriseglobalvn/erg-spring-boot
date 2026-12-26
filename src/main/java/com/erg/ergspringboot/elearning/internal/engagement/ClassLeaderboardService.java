@@ -89,6 +89,13 @@ public class ClassLeaderboardService {
             where tenant_id = :tenantId and student_id in (:studentIds) and at >= :since and kind <> 'SEASON_RESET'
             """;
 
+    /** Where each student stood on the rank ladder before {@code before}: their last ledger row of the season. */
+    private static final String STANDING_BEFORE = """
+            select distinct on (student_id) student_id, tier_key, division, lp_after from student_rank_lp_change
+            where tenant_id = :tenantId and student_id in (:studentIds) and season_key = :season and at < :before and tier_key is not null
+            order by student_id, at desc, id desc
+            """;
+
     /** The student's own class row and, in the same statement, whether they belong to it (1 = hides themselves, 0 = visible, null = not a member). */
     private static final String STUDENT_TARGET = """
             select c.id, c.name, c.leaderboard_enabled, c.grade,
@@ -336,7 +343,9 @@ public class ClassLeaderboardService {
             previousXp.replaceAll((studentId, value) -> Math.max(0, value));
         }
         Map<String, Tier> memberTiers = tiers.tiersFor(tenantId, members.stream().map(Member::studentId).toList());
-        List<ClassLeaderboardEntryResponse> ranked = rank(members, xp, previousXp, yesterdayXp, streaks, submitted, memberTiers);
+        List<ClassLeaderboardEntryResponse> ranked = course
+                ? rank(members, xp, standings(memberTiers), Map.of(), standingsToday(tenantId, members), yesterdayXp, streaks, submitted, memberTiers)
+                : rank(members, xp, xp, previousXp, yesterdayXp, yesterdayXp, streaks, submitted, memberTiers);
         Map<String, Integer> viewerIndex = new HashMap<>();
         for (int i = 0; i < ranked.size(); i++) {
             String login = loginOf.get(ranked.get(i).studentId());
@@ -357,19 +366,40 @@ public class ClassLeaderboardService {
         return ids.isEmpty() ? List.of(classId) : ids;
     }
 
-    /** The whole board ranked once at build time (viewer flag off, tiers of hidden students withheld); per viewer see {@link #forViewer}. */
-    static List<ClassLeaderboardEntryResponse> rank(List<Member> members, Map<String, Integer> xpOf, Map<String, Integer> previousXp,
+    /** The school-year board follows the rank, not the XP sum: a demotion or a lost series moves the rank without moving the sum alike. */
+    private static Map<String, Integer> standings(Map<String, Tier> tiers) {
+        Map<String, Integer> result = new HashMap<>();
+        tiers.forEach((id, tier) -> result.put(id, RankSeats.standing(tier.tierKey(), tier.division(), tier.lp())));
+        return result;
+    }
+
+    /** Standings at the start of today, for the change since yesterday. */
+    private Map<String, Integer> standingsToday(String tenantId, List<Member> members) {
+        Map<String, Integer> result = new HashMap<>();
+        if (members.isEmpty()) return result;
+        jdbc.query(STANDING_BEFORE, Map.of("tenantId", tenantId, "studentIds", members.stream().map(Member::studentId).toList(),
+                "season", tiers.seasonKey(tenantId), "before", LocalDate.now(LeaderboardXp.ZONE).atStartOfDay(LeaderboardXp.ZONE).toOffsetDateTime()),
+                rs -> { result.put(rs.getString("student_id"), RankSeats.standing(rs.getString("tier_key"),
+                        (Integer) rs.getObject("division"), rs.getInt("lp_after"))); });
+        return result;
+    }
+
+    /** The whole board ranked once at build time (viewer flag off, tiers of hidden students withheld); per viewer see {@link #forViewer}.
+     * Ordered by {@code scoreOf}. */
+    static List<ClassLeaderboardEntryResponse> rank(List<Member> members, Map<String, Integer> xpOf, Map<String, Integer> scoreOf,
+                                                            Map<String, Integer> previousScore, Map<String, Integer> yesterdayScore,
                                                             Map<String, Integer> yesterdayXp, Map<String, Integer> streaks,
                                                             Map<String, Integer> submitted, Map<String, Tier> tierOf) {
         List<Member> byName = byName(members);
-        Map<String, Integer> previousRanks = ranks(byName, previousXp);
-        Map<String, Integer> yesterdayRanks = ranks(byName, yesterdayXp);
-        List<Member> order = ordered(byName, xpOf);
+        Map<String, Integer> previousRanks = ranks(byName, previousScore);
+        Map<String, Integer> yesterdayRanks = ranks(byName, yesterdayScore);
+        List<Member> order = ordered(byName, scoreOf);
         List<ClassLeaderboardEntryResponse> entries = new ArrayList<>(order.size());
         for (int i = 0; i < order.size(); i++) {
             Member member = order.get(i);
             int xp = xpOf.getOrDefault(member.studentId(), 0);
-            Integer rank = xp > 0 ? i + 1 : null;
+            int score = scoreOf.getOrDefault(member.studentId(), 0);
+            Integer rank = score > 0 ? i + 1 : null;
             Integer before = previousRanks.get(member.studentId());
             Integer yesterday = yesterdayRanks.get(member.studentId());
             // A student who hid themselves shows no tier or frame to others (spec 5.7).
@@ -382,7 +412,7 @@ public class ClassLeaderboardService {
                     Math.max(0, xp - yesterdayXp.getOrDefault(member.studentId(), 0)),
                     tier == null ? null : tier.tierKey(), tier == null ? null : tier.division(),
                     tier == null ? null : tier.frameKey(), member.hidden(), tier != null && tier.challenger(),
-                    tier != null && tier.grandmaster()));
+                    tier != null && tier.grandmaster(), lpOf(tier), score));
         }
         return entries;
     }
@@ -398,8 +428,13 @@ public class ClassLeaderboardService {
                 own.streakDays(), own.rankChange(), true, own.rankDelta(), own.submittedInPeriod(), own.xpToday(),
                 tier == null ? null : tier.tierKey(), tier == null ? null : tier.division(),
                 tier == null ? null : tier.frameKey(), own.hidden(), tier != null && tier.challenger(),
-                tier != null && tier.grandmaster()));
+                tier != null && tier.grandmaster(), lpOf(tier), own.standing()));
         return entries;
+    }
+
+    /** XP in the division; null without a tier (a worn frame alone is no rank). */
+    private static Integer lpOf(Tier tier) {
+        return tier == null || tier.tierKey() == null ? null : tier.lp();
     }
 
     private static Map<String, Integer> ranks(List<Member> byName, Map<String, Integer> xp) {
@@ -420,7 +455,7 @@ public class ClassLeaderboardService {
         String nextName = null;
         if (mine.rank() != null && mine.rank() > 1) {
             ClassLeaderboardEntryResponse above = entries.get(mine.rank() - 2);
-            toNext = above.xp() - mine.xp() + 1; // strictly more XP passes; ties are broken by name
+            toNext = above.standing() - mine.standing() + 1; // strictly more XP passes; ties are broken by name
             nextName = "Hạng " + (mine.rank() - 1);
         }
         return new LeaderboardMeResponse(mine.rank(), entries.size(), mine.xp(), gradeMine == null ? null : gradeMine.rank(),
@@ -467,7 +502,7 @@ public class ClassLeaderboardService {
     public record Manager(String tenantId, String userId, boolean tenantWide) { }
 
     /** Tier shown next to a student (null fields when untiered or no frame is worn). */
-    record Tier(String tierKey, Integer division, String frameKey, boolean challenger, boolean grandmaster) { }
+    record Tier(String tierKey, Integer division, int lp, String frameKey, boolean challenger, boolean grandmaster) { }
 
     record Member(String studentId, String fullName, String authUserId, boolean hidden) { }
 
