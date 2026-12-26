@@ -51,6 +51,8 @@ public class GameRoomManager {
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final Map<String, String> codes = new ConcurrentHashMap<>();
     private final GameEngine engine;
+    // Not ThreadLocalRandom.current(): beaches are dug from socket threads, not the one that builds this bean.
+    private final DigEngine dig = new DigEngine(new java.util.Random());
     private final GameBalance balance;
     private final ObjectMapper mapper;
     private final GameSnapshotStore store;
@@ -163,6 +165,7 @@ public class GameRoomManager {
             }
             engine.presenceChanged(room);
             send(room, conn, "room.state", GameViews.state(room, conn, now));
+            digTell(room, conn);
             room.lobbyDirty = true;
         });
         return conn;
@@ -191,13 +194,18 @@ public class GameRoomManager {
 
     private void handle(Room room, Conn conn, String type, JsonNode data, long now) {
         switch (type) {
-            case "resume" -> send(room, conn, "room.state", GameViews.state(room, conn, now));
+            case "resume" -> {
+                send(room, conn, "room.state", GameViews.state(room, conn, now));
+                digTell(room, conn);
+            }
             case "answer" -> {
                 Player p = player(room, conn);
                 Map<String, Object> result = engine.answer(room, p, data.path("questionId").asString(""),
                         mapper.convertValue(data.path("answer"), Object.class), now);
                 send(room, conn, "answer.result", result);
                 if (p.screen == Screen.LOOT_PICK) send(room, conn, "loot.offer", Map.of("slots", 3));
+                dig.answered(room, p, Boolean.TRUE.equals(result.get("correct")));
+                digTell(room, conn);
             }
             case "loot.pick" -> {
                 Player p = player(room, conn);
@@ -271,6 +279,14 @@ public class GameRoomManager {
                 broadcast(room, "room.countdown", Map.of("startsAt", room.countdownEndsAt, "serverNow", now));
                 broadcast(room, "room.phase", GameViews.phase(room));
             }
+            case "dig.move" -> {
+                dig.move(room, player(room, conn), data.path("from").asInt(-1), data.path("to").asInt(-1));
+                digTell(room, conn);
+            }
+            case "dig.next" -> {
+                dig.next(room, player(room, conn));
+                digTell(room, conn);
+            }
             case "host.pause" -> {
                 requireHost(conn);
                 engine.pause(room, now);
@@ -288,6 +304,13 @@ public class GameRoomManager {
             }
             default -> throw new GameException("UNKNOWN_TYPE", "Unknown message type");
         }
+    }
+
+    /** Tells a DIG player what they see of their beach; the layout it was made from stays here. */
+    private void digTell(Room room, Conn conn) {
+        Player p = conn.host() ? null : room.players.get(conn.userId());
+        DigEngine.Beach beach = dig.beach(room, p);
+        if (beach != null) send(room, conn, "dig", DigEngine.view(beach, p));
     }
 
     private Player player(Room room, Conn conn) {
@@ -325,6 +348,7 @@ public class GameRoomManager {
             if (room.status == Status.RUNNING) {
                 broadcast(room, "room.phase", GameViews.phase(room));
                 for (Conn c : room.connections.values()) send(room, c, "room.state", GameViews.state(room, c, now));
+                for (Conn c : room.connections.values()) digTell(room, c);
             } else if (room.status == Status.ENDING) {
                 closeOut(room, now);
             }
