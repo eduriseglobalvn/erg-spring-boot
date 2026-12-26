@@ -47,10 +47,19 @@ public class GameRoomManager {
     private static final long ENDED_KEEP_MS = 10 * 60_000L;
     private static final long SNAPSHOT_EVERY_MS = 3_000L;
     private static final long PLAYERS_EVERY_MS = 500L;
+    /** Kernels pop and caught players come back on this clock; only running POP rooms are looked at. */
+    private static final long POP_TICK_MS = 100L;
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final Map<String, String> codes = new ConcurrentHashMap<>();
     private final GameEngine engine;
+    // Not ThreadLocalRandom.current(): beaches are dug from socket threads, not the one that builds this bean.
+    private final DigEngine dig = new DigEngine(new java.util.Random());
+    // Not ThreadLocalRandom.current(): the mazes are dealt by the ticker thread, not the one that builds this bean.
+    private final PopEngine pop = new PopEngine(new java.util.Random());
+    // Not ThreadLocalRandom.current(): the groups are moved by the ticker thread, not the one that builds this bean.
+    private final SeaEngine sea = new SeaEngine(new java.util.Random());
+    private final TownEngine town;
     private final GameBalance balance;
     private final ObjectMapper mapper;
     private final GameSnapshotStore store;
@@ -71,6 +80,8 @@ public class GameRoomManager {
     ) {
         this.balance = balance;
         this.engine = new GameEngine(balance, grading::grade, ThreadLocalRandom.current());
+        // Not ThreadLocalRandom.current(): the tables are moved by the ticker thread, not the one that builds this bean.
+        this.town = new TownEngine(grading::grade, new java.util.Random());
         this.mapper = mapper;
         this.store = store;
         this.writer = writer;
@@ -80,6 +91,7 @@ public class GameRoomManager {
     void start() {
         restore();
         ticker.scheduleWithFixedDelay(this::tickAll, 250, 250, TimeUnit.MILLISECONDS);
+        ticker.scheduleWithFixedDelay(this::popTick, POP_TICK_MS, POP_TICK_MS, TimeUnit.MILLISECONDS);
     }
 
     @PreDestroy
@@ -92,6 +104,12 @@ public class GameRoomManager {
     /** Assigns a 4-digit code unique among open rooms and registers the room. */
     public Room register(Room room) {
         if (openCount() >= balance.getMaxOpenRooms()) throw new ConflictException("Too many open game rooms");
+        GameDefinition game = room.definition();
+        if (!game.modes().containsKey(room.mode)) {
+            // A game without playing alone starts in its first mode, at that mode's first group size.
+            room.mode = game.modes().keySet().iterator().next();
+            room.groupSize = game.sizes(room.mode).isEmpty() ? 0 : game.sizes(room.mode).get(0);
+        }
         for (int attempt = 0; attempt < 100; attempt++) {
             String code = String.format("%04d", ThreadLocalRandom.current().nextInt(10_000));
             if (codes.putIfAbsent(code, room.id) == null) {
@@ -130,16 +148,10 @@ public class GameRoomManager {
         } finally {
             out = room.outbox;
             room.outbox = new ArrayList<>();
+            for (Out message : out) message.conn().pending().add(message);
             room.lock.unlock();
         }
-        flush(out);
-    }
-
-    private void flush(List<Out> out) {
-        for (Out message : out) {
-            if (message.json() == null) message.conn().sink().close();
-            else message.conn().sink().send(message.json());
-        }
+        for (Out message : out) message.conn().flush();
     }
 
     // ---- sockets --------------------------------------------------------------------------------------------
@@ -162,7 +174,8 @@ public class GameRoomManager {
                 room.outbox.add(new Out(old, null));
             }
             engine.presenceChanged(room);
-            send(room, conn, "room.state", GameViews.state(room, conn, now));
+            send(room, conn, "room.state", state(room, conn, now));
+            digTell(room, conn);
             room.lobbyDirty = true;
         });
         return conn;
@@ -180,6 +193,7 @@ public class GameRoomManager {
         locked(room, now -> {
             try {
                 handle(room, conn, type, data, now);
+                sendTables(room, now);
             } catch (GameException rejected) {
                 send(room, conn, "error", error(rejected));
             } catch (RuntimeException failure) {
@@ -191,13 +205,19 @@ public class GameRoomManager {
 
     private void handle(Room room, Conn conn, String type, JsonNode data, long now) {
         switch (type) {
-            case "resume" -> send(room, conn, "room.state", GameViews.state(room, conn, now));
+            case "resume" -> {
+                send(room, conn, "room.state", state(room, conn, now));
+                digTell(room, conn);
+            }
             case "answer" -> {
                 Player p = player(room, conn);
                 Map<String, Object> result = engine.answer(room, p, data.path("questionId").asString(""),
                         mapper.convertValue(data.path("answer"), Object.class), now);
                 send(room, conn, "answer.result", result);
                 if (p.screen == Screen.LOOT_PICK) send(room, conn, "loot.offer", Map.of("slots", 3));
+                dig.answered(room, p, Boolean.TRUE.equals(result.get("correct")));
+                digTell(room, conn);
+                seaStep(room, now);
             }
             case "loot.pick" -> {
                 Player p = player(room, conn);
@@ -205,7 +225,7 @@ public class GameRoomManager {
             }
             case "password" -> {
                 engine.password(room, player(room, conn), data.path("word").asString(""));
-                send(room, conn, "room.state", GameViews.state(room, conn, now));
+                send(room, conn, "room.state", state(room, conn, now));
             }
             case "hack.aim" -> send(room, conn, "hack.aimed",
                     engine.hackAim(room, player(room, conn), data.path("playerId").asString(""), now));
@@ -214,9 +234,13 @@ public class GameRoomManager {
                 send(room, conn, "hack.result", result);
                 Conn victim = room.connections.get(String.valueOf(result.get("targetId")));
                 Player robbed = room.players.get(String.valueOf(result.get("targetId")));
-                if (Boolean.TRUE.equals(result.get("correct")) && victim != null && robbed != null) {
-                    send(room, victim, "hacked", Map.of("by", player(room, conn).displayName, "amount", result.get("amount"),
-                            "me", GameViews.playerState(room, robbed)));
+                if (victim != null && robbed != null) {
+                    String by = player(room, conn).displayName;
+                    if (Boolean.TRUE.equals(result.get("correct"))) {
+                        send(room, victim, "hacked", Map.of("by", by, "amount", result.get("amount"), "me", GameViews.playerState(room, robbed)));
+                    } else {
+                        send(room, victim, "hack.warned", Map.of("by", by));
+                    }
                 }
             }
             case "next" -> {
@@ -224,14 +248,14 @@ public class GameRoomManager {
                 if (engine.next(room, p, now)) {
                     if (p.screen == Screen.PLAYING) send(room, conn, "round", GameViews.round(p.round));
                     else if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
-                    else send(room, conn, "room.state", GameViews.state(room, conn, now));
+                    else send(room, conn, "room.state", state(room, conn, now));
                 }
             }
             case "round.request" -> {
                 Player p = player(room, conn);
                 engine.openRound(room, p, data.path("kind").asString(""), now);
                 if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
-                else send(room, conn, "room.state", GameViews.state(room, conn, now));
+                else send(room, conn, "room.state", state(room, conn, now));
             }
             case "progress" -> engine.progress(room, player(room, conn), data.path("value").asInt(0),
                     data.path("stage").asInt(0), data.path("lives").asInt(0), data.path("activity").asString(""), now);
@@ -244,6 +268,16 @@ public class GameRoomManager {
                     if (to != null) send(room, to, "team", Map.of("from", from.userId, "data", data));
                 }
             }
+            case "town.roll" -> town.roll(room, player(room, conn), now);
+            case "town.reroll" -> town.reroll(room, player(room, conn), now);
+            case "town.go" -> town.go(room, player(room, conn), data.path("nudge").asInt(0), now);
+            case "town.shield" -> town.shield(room, player(room, conn));
+            case "town.fly" -> town.fly(room, player(room, conn), data.path("tile").asInt(-1), now);
+            case "town.answer" -> send(room, conn, "town.answered",
+                    town.answer(room, player(room, conn), mapper.convertValue(data.path("answer"), Object.class), now));
+            case "town.bid" -> town.bid(room, player(room, conn), data.path("amount").asInt(0), now);
+            case "town.deal" -> town.deal(room, player(room, conn), data.path("level").asInt(-1), now);
+            case "town.pet" -> town.pet(room, player(room, conn), data.path("species").asString(""), data.path("stage").asInt(0));
             case "host.settings" -> {
                 requireHost(conn);
                 Map<String, String> options = new LinkedHashMap<>();
@@ -271,6 +305,30 @@ public class GameRoomManager {
                 broadcast(room, "room.countdown", Map.of("startsAt", room.countdownEndsAt, "serverNow", now));
                 broadcast(room, "room.phase", GameViews.phase(room));
             }
+            case "dig.move" -> {
+                dig.move(room, player(room, conn), data.path("from").asInt(-1), data.path("to").asInt(-1));
+                digTell(room, conn);
+            }
+            case "dig.next" -> {
+                dig.next(room, player(room, conn));
+                digTell(room, conn);
+            }
+            case "sea.fire" -> {
+                sea.fire(room, player(room, conn), data.path("target").asString(""), data.path("cell").asInt(-1),
+                        data.path("big").asBoolean(false));
+                seaStep(room, now);
+            }
+            case "sea.radar" -> {
+                sea.radar(room, player(room, conn), data.path("target").asString(""), data.path("cell").asInt(-1));
+                seaStep(room, now);
+            }
+            case "sea.place" -> {
+                List<SeaEngine.Berth> berths = new ArrayList<>();
+                data.path("ships").forEach(ship -> berths.add(new SeaEngine.Berth(ship.path("cell").asInt(-1), ship.path("across").asBoolean(false))));
+                sea.place(room, player(room, conn), berths, data.path("ready").asBoolean(false));
+                seaStep(room, now);
+            }
+            case "sea.pet" -> sea.pet(room, player(room, conn), data.path("look").asString(""));
             case "host.pause" -> {
                 requireHost(conn);
                 engine.pause(room, now);
@@ -286,8 +344,36 @@ public class GameRoomManager {
                 engine.requestEnd(room, now);
                 closeOut(room, now);
             }
+            case "pop.move" -> {
+                Player p = player(room, conn);
+                boolean stepped = pop.move(room, p, data.path("x").asInt(-1), data.path("y").asInt(-1), now);
+                Map<String, Object> spot = stepped ? null : pop.spot(room, p);
+                if (spot != null) send(room, conn, "pop.fix", spot);
+                popStep(room, now);
+            }
+            case "pop.drop" -> {
+                pop.drop(room, player(room, conn), now);
+                popStep(room, now);
+            }
+            case "pop.pet" -> pop.pet(room, player(room, conn), data.path("look").asString(""));
+            case "pop.sync" -> {
+                popStep(room, now);
+                Map<String, Object> table = pop.view(room, player(room, conn));
+                if (table != null) send(room, conn, "pop", table);
+            }
             default -> throw new GameException("UNKNOWN_TYPE", "Unknown message type");
         }
+    }
+
+    /** Tells a DIG player what they see of their beach; the layout it was made from stays here. */
+    private void digTell(Room room, Conn conn) {
+        Player p = conn.host() ? null : room.players.get(conn.userId());
+        DigEngine.Beach beach = dig.beach(room, p);
+        if (beach != null) send(room, conn, "dig", DigEngine.view(beach, p));
+    }
+
+    private Map<String, Object> state(Room room, Conn conn, long now) {
+        return GameViews.state(room, conn, now, sea.view(room, room.players.get(conn.userId())));
     }
 
     private Player player(Room room, Conn conn) {
@@ -316,6 +402,32 @@ public class GameRoomManager {
         }
     }
 
+    private void popTick() {
+        for (Room room : rooms.values()) {
+            if (!PopEngine.TYPE.equals(room.gameType) || room.status != Status.RUNNING) continue;
+            try {
+                locked(room, now -> popStep(room, now));
+            } catch (RuntimeException failure) {
+                LOG.error("Pop tick failed for room {}", room.id, failure);
+            }
+        }
+    }
+
+    /** Moves the mazes of a POP room on and tells the players of every table what changed on it. */
+    void popStep(Room room, long now) {
+        pop.advance(room, now);
+        for (PopEngine.Table table : room.pop.values()) {
+            List<Map<String, Object>> events = PopEngine.drain(table);
+            if (!table.fresh && events.isEmpty()) continue;
+            String json = table.fresh ? envelope(room, "pop", pop.view(room, table)) : envelope(room, "pop.ev", Map.of("events", events));
+            table.fresh = false;
+            for (String id : table.members()) {
+                Conn to = room.connections.get(id);
+                if (to != null) room.outbox.add(new Out(to, json));
+            }
+        }
+    }
+
     void tick(Room room, long now) {
         if (!room.open()) {
             if (now - room.endedAt > ENDED_KEEP_MS) evict(room);
@@ -324,24 +436,29 @@ public class GameRoomManager {
         if (engine.tick(room, now)) {
             if (room.status == Status.RUNNING) {
                 broadcast(room, "room.phase", GameViews.phase(room));
-                for (Conn c : room.connections.values()) send(room, c, "room.state", GameViews.state(room, c, now));
+                for (Conn c : room.connections.values()) send(room, c, "room.state", state(room, c, now));
+                for (Conn c : room.connections.values()) digTell(room, c);
             } else if (room.status == Status.ENDING) {
                 closeOut(room, now);
             }
         }
         if (!room.open()) return;
+        if (room.definition().turnBased()) {
+            town.tick(room, now);
+            sendTables(room, now);
+        }
         if (room.lobbyDirty) {
             room.lobbyDirty = false;
             for (Conn c : room.connections.values()) send(room, c, "room.lobby", GameViews.lobby(room, c.host()));
         }
-        boolean grouped = room.definition().modes().size() > 1;
+        boolean grouped = room.definition().modes().size() > 1 || room.groupSize > 0;
         if (grouped && room.teamsDirty) {
             room.teamsDirty = false;
             broadcast(room, "teams", Map.of("teams", GameViews.teams(room)));
         }
         boolean live = room.status == Status.RUNNING || room.status == Status.PAUSED;
         Conn host = room.connections.get(room.hostUserId);
-        boolean reports = live && host != null && room.definition().progress() != null;
+        boolean reports = live && host != null && (room.definition().progress() != null || room.definition().turnBased());
         if (reports && room.playersDirty && now - room.lastPlayersAt >= PLAYERS_EVERY_MS) {
             room.playersDirty = false;
             room.lastPlayersAt = now;
@@ -368,13 +485,29 @@ public class GameRoomManager {
                 if (c.host()) send(room, c, "class.stats", GameViews.classStats(room, onlinePlayers(room)));
             }
         }
+        seaStep(room, now);
         if (room.stateDirty && now - room.lastSnapshotAt >= SNAPSHOT_EVERY_MS) snapshot(room, now);
+    }
+
+    /** Moves the groups of a SEA room on and tells every player whose group changed what they may see of it. */
+    private void seaStep(Room room, long now) {
+        if (!SeaEngine.TYPE.equals(room.gameType)) return;
+        sea.advance(room, now);
+        for (SeaEngine.Table table : room.sea.values()) {
+            if (!table.dirty) continue;
+            table.dirty = false;
+            for (String id : table.order) {
+                Conn to = room.connections.get(id);
+                if (to != null) send(room, to, "sea", sea.view(room, room.players.get(id)));
+            }
+        }
     }
 
     /** ENDING (or cancelled) to the final result: broadcasts phases and {@code room.ended}, queues the DB write. */
     private void closeOut(Room room, long now) {
         if (room.status == Status.ENDING) {
             broadcast(room, "room.phase", GameViews.phase(room));
+            pop.close(room, now);
             engine.finish(room, now);
         }
         if (room.status != Status.ENDED && room.status != Status.CANCELLED) return;
@@ -431,6 +564,19 @@ public class GameRoomManager {
     private void broadcast(Room room, String type, Object data) {
         String json = envelope(room, type, data);
         for (Conn c : room.connections.values()) room.outbox.add(new Out(c, json));
+    }
+
+    /** Every table that changed goes to the players sitting at it. */
+    private void sendTables(Room room, long now) {
+        for (TownTable.Table table : room.town.values()) {
+            if (!table.dirty) continue;
+            table.dirty = false;
+            String json = envelope(room, "town", TownTable.view(room, table, now));
+            for (String id : table.order) {
+                Conn to = room.connections.get(id);
+                if (to != null) room.outbox.add(new Out(to, json));
+            }
+        }
     }
 
     private void sendLeaderboards(Room room) {

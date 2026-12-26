@@ -130,7 +130,9 @@ final class AssignmentRecipientScope {
                                     and resource.assignment_id = assignment.id and resource.quiz_id = :quizId))
             """ + VISIBLE_TO_LEARNER;
 
-    static final String VISIBLE_QUIZ_FOR_LEARNER_SQL = "select exists (select 1 from lms_assignments assignment " + VISIBLE_ASSIGNMENT_PREDICATE + ")";
+    /** Without an assignment id only assignments already open count; with one, the caller answers with the open time. */
+    static final String VISIBLE_QUIZ_FOR_LEARNER_SQL = "select exists (select 1 from lms_assignments assignment " + VISIBLE_ASSIGNMENT_PREDICATE
+            + " and (cast(:assignmentId as varchar) is not null or assignment.start_at is null or assignment.start_at <= now()))";
 
     /** The assignments {@link #VISIBLE_QUIZ_FOR_LEARNER_SQL} accepts, for the offline import of a result file (same params). */
     static final String VISIBLE_ASSIGNMENT_IDS_SQL = "select assignment.id from lms_assignments assignment " + VISIBLE_ASSIGNMENT_PREDICATE;

@@ -192,6 +192,27 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void aTestNotReleasedYetKeepsItsResultOutOfTheStudentsOwnHistory() {
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
+        entityManager.flush();
+        String handedIn = jdbc.queryForObject("select assignment_id from student_rank_lp_change where tenant_id = ? and student_id = 's-a' "
+                + "and kind = 'SUBMIT' order by at desc limit 1", String.class, TENANT);
+        jdbc.update("update lms_assignments set kind = 'testing', due_at = now() + interval '1 hour' where tenant_id = ? and id = ?", TENANT, handedIn);
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .isNotEmpty().allSatisfy(change -> {
+                    assertThat(change.reasons()).isEmpty();
+                    assertThat(change.correctCount()).isNull();
+                    assertThat(change.questionCount()).isNull();
+                });
+        // The teacher sees everything, and so does the student once the window is over.
+        assertThat(reader.history(TENANT, "s-a", null, true).changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .allSatisfy(change -> assertThat(change.reasons()).isNotEmpty());
+        jdbc.update("update lms_assignments set due_at = now() - interval '2 minutes' where tenant_id = ? and id = ?", TENANT, handedIn);
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .allSatisfy(change -> assertThat(change.reasons()).isNotEmpty());
+    }
+
+    @Test
     void aRetryBelowTheBestIsListedWithZeroXp() {
         practiceQuiz();
         String worse = attempt("s-a", "p1", 6, NOW.minusHours(1));
@@ -273,6 +294,22 @@ class StudentRankIntegrationTest {
         // Coins keep the old rule: only a redo above the all-time best pays.
         wallets.myWallet(TENANT, "usr-s-b");
         assertThat(walletRows("s-b")).extracting(row -> row.get("kind")).doesNotContain("REDO");
+    }
+
+    @Test
+    void aRedoAfterAHandInBelowHalfIsPaidFromZeroUnderV6() {
+        OffsetDateTime v6 = OffsetDateTime.ofInstant(RankTopicXp.V6_START, NOW.getOffset());
+        assignment("w1", v6.plusDays(10)); // both hand-ins under v6: 4/10 earned nothing, so 8/10 pays all of its 80
+        attempt("s-b", "w1", 4, v6.plusHours(1));
+        attempt("s-b", "w1", 8, v6.plusHours(2));
+        assignment("w2", v6.plusDays(10)); // the 4/10 of the day before v6 was paid: the redo pays the other 40 only
+        attempt("s-b", "w2", 4, v6.minusHours(2));
+        attempt("s-b", "w2", 8, v6.plusHours(3));
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", v6.plusHours(4).toInstant());
+        assertThat(jdbc.queryForList("select assignment_id || ':' || kind || ':' || delta from student_rank_lp_change "
+                + "where tenant_id = ? and student_id = 's-b' and assignment_id in ('w1', 'w2')", String.class, TENANT))
+                .containsExactlyInAnyOrder("w1:SUBMIT:0", "w1:REDO:80", "w2:SUBMIT:60", "w2:REDO:40");
     }
 
     @Test
@@ -399,6 +436,17 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void aDueTimePulledForwardAfterTheHandInTakesNoXp() {
+        // x4 was in time when An handed it in; the teacher moved the due time before it afterwards.
+        jdbc.update("update lms_attempts set late = false where tenant_id = ? and student_id = 's-a' and assignment_id = 'x4'", TENANT);
+
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
+
+        assertThat(jdbc.queryForList("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'x4'",
+                String.class, TENANT)).isNotEmpty().noneMatch(reasons -> reasons.contains("LATE"));
+    }
+
+    @Test
     void theEggWarmsWithEveryHandInAndAHatchedPetAddsItsBonusToTheRank() {
         // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (1 degree and 2 seeds each, one streak
         // day), then x4 and m5 MISSED (nothing on an egg).
@@ -444,6 +492,31 @@ class StudentRankIntegrationTest {
         // A later egg's species is drawn on the server from its element and rarity; the client's species is ignored.
         jdbc.update("update student_pet set species = null, egg_element = 'sam', egg_rarity = 'A' where tenant_id = ? and student_id = 's-a'", TENANT);
         assertThat(pets.choose(TENANT, "usr-s-a", "kylan", null).species()).isEqualTo("hotrang");
+    }
+
+    @Test
+    void theTopPlayerOfAMatchOfPhoTriThucEarnsAGemAndAClassGivesTenAWeek() {
+        int binh = wallets.myWallet(TENANT, "usr-s-b").gems();
+        int an = wallets.myWallet(TENANT, "usr-s-a").gems();
+        // Monday to Tuesday of one week: Bình tops eleven matches, then An tops one. Only the class's first ten pay.
+        for (int i = 11; i >= 1; i--) townRoom("town-" + i, NOW.minusMinutes(10L * i), "usr-s-b", "usr-s-a");
+        townRoom("town-late", NOW.minusMinutes(1), "usr-s-a", "usr-s-b");
+        // The week before has its own ten.
+        townRoom("town-before", NOW.minusDays(5), "usr-s-a", "usr-s-b");
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(binh + 10);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").gems()).isEqualTo(binh + 10); // a second read pays nothing again
+        assertThat(wallets.myWallet(TENANT, "usr-s-a").gems()).isEqualTo(an + 1);
+    }
+
+    private void townRoom(String id, OffsetDateTime endedAt, String top, String second) {
+        jdbc.update("""
+                insert into game_room (id, tenant_id, game_type, join_code, quiz_version_id, class_id, host_user_id, status,
+                    duration_minutes, question_count, created_at, ended_at, mode)
+                values (?, ?, 'TOWN', 'CODE', 'qv', ?, 'usr-teacher-rank', 'ENDED', 15, 10, ?, ?, 'GROUP')
+                """, id, TENANT, CLASS_ID, endedAt, endedAt);
+        String player = "insert into game_player (room_id, user_id, display_name, correct_count, score, rank, team_no) values (?, ?, ?, 3, ?, ?, 1)";
+        jdbc.update(player, id, top, top, 900, 1);
+        jdbc.update(player, id, second, second, 700, 2);
     }
 
     @Test
@@ -799,6 +872,35 @@ class StudentRankIntegrationTest {
                 TENANT, studentId);
     }
 
+    /** "Tự ôn" shows the N of "Chủ đề N" that assignment names carry: hidden topics keep their place, archived ones have none. */
+    @Test
+    void selfPracticeCatalogNumbersTopicsLikeAssignmentNames() {
+        jdbc.update("insert into curriculum_subjects (id, tenant_id, code, name, created_at, updated_at) values ('sub-num', ?, 'NUM', 'Tin học', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_levels (id, tenant_id, subject_id, code, name, created_at, updated_at) values ('lvl-num', ?, 'sub-num', 'NUM', 'Module 1', now(), now())", TENANT);
+        curriculumTopicWithQuiz("t-archived", 0, "archived", false);
+        curriculumTopicWithQuiz("t-first", 1, "active", false);
+        curriculumTopicWithQuiz("t-hidden", 2, "active", true);
+        curriculumTopicWithQuiz("t-third", 3, "active", false);
+
+        assertThat(reader.selfPracticeCatalog(TENANT, "usr-s-a").quizzes()).extracting("topicName", "topicNumber")
+                .containsExactly(tuple("t-archived", null), tuple("t-first", 1), tuple("t-third", 3));
+    }
+
+    private void curriculumTopicWithQuiz(String id, int sortOrder, String status, boolean hidden) {
+        jdbc.update("""
+                insert into curriculum_topics (id, tenant_id, level_id, code, name, status, sort_order, self_practice_hidden, created_at, updated_at)
+                values (?, ?, 'lvl-num', ?, ?, ?, ?, ?, now(), now())
+                """, id, TENANT, id, id, status, sortOrder, hidden);
+        jdbc.update("""
+                insert into lms_quizzes (id, created_at, updated_at, tenant_id, title, kind, settings, status, subject_id, level_id, category_id)
+                values (?, now(), now(), ?, ?, 'train', cast('{}' as jsonb), 'published', 'sub-num', 'lvl-num', ?)
+                """, "qz-" + id, TENANT, id, id);
+        jdbc.update("""
+                insert into quiz_versions (id, created_at, updated_at, quiz_id, tenant_id, version_label, version_number, is_active)
+                values (?, now(), now(), ?, ?, 'v1', 1, true)
+                """, "ver-" + id, "qz-" + id, TENANT);
+    }
+
     /** The catalog counts by the real clock (this week), so its hand-ins are dated from now. */
     @Test
     void theSelfStudyCatalogShowsTheWeeksRunsAndTheXpLeftOnAPart() {
@@ -901,10 +1003,13 @@ class StudentRankIntegrationTest {
     }
 
     private String attempt(String studentId, String assignmentId, double score10, OffsetDateTime submittedAt) {
+        Assignment assignment = assignmentId == null ? null : entityManager.find(Assignment.class, assignmentId);
+        // As the hand-in itself records it.
+        boolean late = assignment != null && assignment.getDueAt() != null && submittedAt.isAfter(assignment.getDueAt());
         Attempt attempt = new Attempt();
         attempt.setId("att-rank-" + (++attempts)); attempt.setTenantId(TENANT); attempt.setAssignmentId(assignmentId);
         attempt.setQuizId("qz_math_g6_base"); attempt.setStudentId(studentId); attempt.setStatus("submitted");
-        attempt.setTotalQuestions(10); attempt.setSubmittedCount(10); attempt.setLate(false); attempt.setPercent(score10 * 10);
+        attempt.setTotalQuestions(10); attempt.setSubmittedCount(10); attempt.setLate(late); attempt.setPercent(score10 * 10);
         attempt.setScore(score10); attempt.setMaxScore(10.0D); attempt.setPassed(score10 >= 5);
         attempt.setStartedAt(submittedAt.minus(Duration.ofMinutes(20))); attempt.setSubmittedAt(submittedAt); attempt.setUpdatedAt(submittedAt);
         entityManager.persist(attempt);

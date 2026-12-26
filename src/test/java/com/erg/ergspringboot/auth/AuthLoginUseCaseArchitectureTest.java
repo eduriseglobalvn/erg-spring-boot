@@ -57,7 +57,7 @@ class AuthLoginUseCaseArchitectureTest {
     @Test
     void credentialChecksKeepLockoutBeforePasswordAndPasswordBeforeAccountStatus() throws Exception {
         String verifier = login("CredentialVerifier");
-        int lockout = verifier.indexOf("failureEnforcement.isTemporarilyLocked(user)");
+        int lockout = verifier.indexOf("failureEnforcement.temporarilyLockedUntil(user)");
         int password = verifier.indexOf("password.matches(user.getPasswordHash())");
         int locked = verifier.indexOf("isLocked(user)");
         assertThat(lockout).isPositive().isLessThan(password);

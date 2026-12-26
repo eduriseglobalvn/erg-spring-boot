@@ -98,7 +98,7 @@ public class AuthLoginRateLimiter {
                 windowEnd(windowStart)));
     }
 
-    /** Counts one wrong-password attempt against the source address (password spraying across accounts). */
+    /** Counts one wrong-password or locked-out attempt against the source address (password spraying across accounts). */
     public void recordFailedLogin(AuthClientContext context) {
         if (!enabled) return;
         long now = System.currentTimeMillis();

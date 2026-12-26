@@ -28,6 +28,9 @@ final class WalletEngine {
     static int streakGems(int length) {
         return length > 0 && length % 7 == 0 ? 1 : 0;
     }
+    /** Owner 25/12/2026 (#289): the top player of a match of Phố Tri Thức earns a gem; a class gives this many a week (from Monday). */
+    static final int GAME_GEMS_A_CLASS_WEEK = 10;
+
     /** The one food on sale: FOOD_COINS for PetEngine.FEED_FULLNESS, like a seed. shortcut: one item until the owner prices the others. */
     static final String FOOD = "food";
     static final int FOOD_COINS = 10;

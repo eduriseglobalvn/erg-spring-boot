@@ -38,8 +38,6 @@ class RankEngineTest {
         assertThat(RankEngine.accuracyXp(50, 0.55)).isEqualTo(28);
         assertThat(RankEngine.accuracyXp(100, 0)).isZero();
         assertThat(RankEngine.accuracyXp(100, 1)).isEqualTo(100);
-        assertThat(LeaderboardXp.maxHandInXp(true)).isEqualTo(150);
-        assertThat(LeaderboardXp.maxHandInXp(false)).isEqualTo(130);
         // Without a correct count the score ratio is the accuracy; no timing data, no speed bonus.
         assertThat(RankEngine.run(State.of("bac", 2, 0), List.of(submit("a1", 0, 5))).changes().getFirst().reasons())
                 .containsExactly(new Reason("ACCURACY", 50), new Reason("ON_TIME", 20), new Reason("TIER_BONUS", 25));
@@ -531,6 +529,43 @@ class RankEngineTest {
                 Event.practice("p5", monday.plusSeconds(7 * 86_400), 10, 10, null, 6, true).withTopic(100, 0));
         assertThat(result.changes()).extracting(Change::delta).containsExactly(100, 60, 140, 0, 0, 200);
         assertThat(result.changes().get(2).reasons()).containsExactly(new Reason("PRACTICE", 40), new Reason("PRACTICE_FULL", 100));
+    }
+
+    // ---- rank v6 (27/12/2026, erg-system#539) ----
+
+    @Test
+    void v6WorkWithMoreThanHalfWrongOrRushedEarnsNothing() {
+        Instant v6 = RankTopicXp.V6_START;
+        State start = State.of("bac", 2, 100);
+        assertThat(v4(start, RankTopicXp.Paid.NONE, Event.submit("a1", v6, 4.9, false, true).withTopic(100, 0)).changes().getFirst().reasons())
+                .containsExactly(new Reason("ACCURACY", 0), new Reason("LOW_ACCURACY", 0));
+        assertThat(v4(start, RankTopicXp.Paid.NONE, Event.submit("a1", v6, 5, false, false).withTopic(100, 0)).changes().getFirst().delta())
+                .isEqualTo(50 + 20); // exactly half right still earns
+        assertThat(v4(start, RankTopicXp.Paid.NONE, Event.submit("a1", v6, 4, true, false).withTopic(100, 0)).changes().getFirst().delta())
+                .isEqualTo(-40); // late stays a penalty of its own
+        assertThat(v4(start, RankTopicXp.Paid.NONE, Event.submit("a1", v6.minusSeconds(1), 4, false, true).withTopic(100, 0)).changes()
+                .getFirst().delta()).isEqualTo(40 + 20 - 20); // the last second before v6
+    }
+
+    @Test
+    void v6SelfStudyAndRedosBelowHalfEarnNothingAndTheNextGoodRunIsPaidInFull() {
+        Instant v6 = RankTopicXp.V6_START;
+        Result practice = v4(State.of("bk", 4, 0), paid(Map.of("p1", "q|1", "p2", "q|1")),
+                Event.practice("p1", v6, 4, 10, null, 1, true).withTopic(100, 0),
+                Event.practice("p2", v6.plusSeconds(60), 8, 10, null, 2, true).withTopic(100, 0.4));
+        assertThat(practice.changes()).extracting(Change::delta).containsExactly(0, 80);
+        assertThat(practice.changes().getFirst().reasons()).containsExactly(new Reason("PRACTICE", 0), new Reason("LOW_ACCURACY", 0));
+        Event redo = Event.submit("a1", v6, 4, false, false).asRetry("x2", 2, true).withTopic(100, 0);
+        assertThat(v4(State.of("bk", 4, 0), RankTopicXp.Paid.NONE, redo).changes().getFirst().delta()).isZero();
+    }
+
+    @Test
+    void v6AMissedAssignmentCostsMoreTheHigherTheTier() {
+        Instant v6 = RankTopicXp.V6_START;
+        assertThat(RankEngine.LADDER).extracting(tier -> RankTopicXp.missedXp(V2, tier, v6))
+                .containsExactly(-100, -110, -120, -135, -150, -175, -185, -200, -200);
+        assertThat(RankTopicXp.missedXp(V2, "kc", v6.minusSeconds(1))).isEqualTo(-100);
+        assertThat(RankEngine.run(State.of("vang", 2, 500), List.of(Event.missed("a1", v6))).state()).isEqualTo(State.of("vang", 2, 350));
     }
 
     @Test

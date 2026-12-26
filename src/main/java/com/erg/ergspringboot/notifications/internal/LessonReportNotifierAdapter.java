@@ -24,10 +24,20 @@ class LessonReportNotifierAdapter implements LessonReportNotifier {
 
     @Override
     public void remind(String tenantId, String actorUserId, String dedupeKey, String teacherUserId, String title, String body) {
+        send(tenantId, actorUserId, dedupeKey, "LESSON_REPORT_REMINDER", teacherUserId, title, body, "/teacher/class-log?tab=teacher", "lms");
+    }
+
+    @Override
+    public void notify(String tenantId, String actorUserId, String dedupeKey, String userId, String title, String body, String page, String portal) {
+        send(tenantId, actorUserId, dedupeKey, "LESSON_LOG_REVIEW", userId, title, body, page, portal);
+    }
+
+    private void send(String tenantId, String actorUserId, String dedupeKey, String eventType, String userId, String title, String body,
+                      String page, String portal) {
         // "system" is a job marker, not a users row; notification_messages.created_by is a nullable FK to users
         String createdBy = actorUserId == null || "system".equals(actorUserId) ? null : actorUserId;
-        isolated.executeWithoutResult(status -> commands.enqueue(new NotificationCommand(tenantId, createdBy, dedupeKey, "LESSON_REPORT_REMINDER",
-                "lms_lesson_log", teacherUserId, title, body, "/teacher/class-log?tab=teacher", "normal", "lms",
-                List.of(teacherUserId), null, Map.of())));
+        isolated.executeWithoutResult(status -> commands.enqueue(new NotificationCommand(tenantId, createdBy, dedupeKey, eventType,
+                "lms_lesson_log", userId, title, body, page, "normal", portal,
+                List.of(userId), null, Map.of())));
     }
 }

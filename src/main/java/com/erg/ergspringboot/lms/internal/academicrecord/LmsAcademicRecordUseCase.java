@@ -6,6 +6,7 @@ import static com.erg.ergspringboot.lms.LmsAcademicRecordOperations.*;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.SyncConflictException;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogException;
 import com.erg.ergspringboot.lms.LmsAcademicRecordOperations;
 import com.erg.ergspringboot.lms.LmsReadCacheInvalidator;
 import com.erg.ergspringboot.common.response.sync.SyncMutationResponses.ConflictPayload;
@@ -173,6 +174,7 @@ public class LmsAcademicRecordUseCase implements LmsAcademicRecordOperations {
         if (!ATTENDANCE_STATUSES.contains(status)) throw new BadRequestException("Unsupported attendance status.");
         LocalDate attendanceDate = date(command.attendanceDate(), "attendanceDate");
         if (command.lessonIndex() < 1 || command.lessonIndex() > 20) throw new BadRequestException("lessonIndex must be between 1 and 20.");
+        assertClassLogOpen(command, attendanceDate);
         String entityId = required(command.classId(), "classId", 36) + ":" + required(command.studentId(), "studentId", 36)
                 + ":" + required(command.subjectId(), "subjectId", 100) + ":" + attendanceDate + ":" + command.lessonIndex();
         LmsSyncOperationService.Receipt receipt = reserve(command.tenantId(), command.actorUserId(), command.operationId(),
@@ -211,6 +213,21 @@ public class LmsAcademicRecordUseCase implements LmsAcademicRecordOperations {
             abandon(receipt);
             throw exception;
         }
+    }
+
+    /** The absentees are part of the class log, so a week Phòng đào tạo confirmed (V258) refuses new marks too. */
+    private void assertClassLogOpen(AttendanceCommand command, LocalDate day) {
+        Boolean locked = jdbc.queryForObject("""
+                select exists (
+                  select 1 from lms_lesson_log_entries e
+                  join teaching_schedule_events ev on ev.id = e.event_id
+                  join lateral (select w.action from lms_lesson_log_week_events w
+                                where w.tenant_id = e.tenant_id and w.teacher_user_id = e.teacher_user_id
+                                  and w.school_id = ev.school_id and w.week_start = cast(date_trunc('week', e.lesson_date) as date)
+                                order by w.seq desc limit 1) newest on newest.action <> 'REOPENED'
+                  where e.tenant_id = ? and e.class_id = ? and e.lesson_date = ? and e.period_no = ?)
+                """, Boolean.class, command.tenantId(), command.classId(), day, command.lessonIndex());
+        if (Boolean.TRUE.equals(locked)) throw LessonLogException.weekLocked();
     }
 
     @Override

@@ -343,7 +343,7 @@ public class QuizAttemptGradingService {
                 totalQuestions);
     }
 
-    /** Pass threshold from the pinned version's runtime settings ({@code passPercent}); 50% when unset. */
+    /** Pass threshold from the pinned version's runtime settings ({@code passPercent}, or the editor's {@code passingRate}); 50% when unset. */
     double passPercent(String quizVersionId) {
         return published(quizVersionId).passPercent();
     }
@@ -363,7 +363,6 @@ public class QuizAttemptGradingService {
                 .orElse(DEFAULT_PASS_PERCENT);
     }
 
-    @SuppressWarnings("unchecked")
     static Double configuredPassPercent(Map<String, Object> runtimeQuiz) {
         if (runtimeQuiz == null) return null;
         List<Object> holders = new ArrayList<>();
@@ -374,7 +373,8 @@ public class QuizAttemptGradingService {
         holders.add(runtimeQuiz.get("result"));
         for (Object holder : holders) {
             if (!(holder instanceof Map<?, ?> map)) continue;
-            Object value = ((Map<String, Object>) map).get("passPercent");
+            // The quiz editor saves the threshold as passingRate; the player reads both names in this order.
+            Object value = map.get("passPercent") != null ? map.get("passPercent") : map.get("passingRate");
             if (value instanceof Number number) return Math.max(0.0, Math.min(100.0, number.doubleValue()));
             if (value instanceof String text && !text.isBlank()) {
                 try {

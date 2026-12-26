@@ -43,6 +43,19 @@ class ReportWorkerTest {
     }
 
     @Test
+    void theCsvOpensInExcelWithVietnameseHeadersAndLocalTime() {
+        String csv = ReportWorker.csv(List.of(
+                Map.of("studentName", "Bùi Ánh", "status", "SUBMITTED", "answeredCount", 18, "totalQuestions", 20, "percentComplete", 90.0,
+                        "score", 9.0, "passed", true, "submittedAt", "2026-12-25T17:30:00Z"),
+                Map.of("studentName", "Lê Bình", "status", "not_started", "answeredCount", 0, "totalQuestions", 20)),
+                java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+
+        assertThat(csv).startsWith("\uFEFFHọ và tên,Trạng thái,");
+        assertThat(csv).contains("\"Bùi Ánh\",\"Đã nộp\",\"18\",\"20\",\"90.0\",\"9.0\",\"Có\",\"26/12/2026 00:30\"");
+        assertThat(csv).contains("\"Lê Bình\",\"Chưa mở\",\"0\",\"20\",,,,\n");
+    }
+
+    @Test
     void oversizedAssignmentReportIsNotSilentlyMarkedCompletedWithTruncatedRows() {
         ReportJob job = job();
         when(repository.findDueForUpdate(any(), any(Integer.class))).thenReturn(List.of(job));

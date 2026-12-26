@@ -70,6 +70,24 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void lockoutAndAdminBlockAnswerWithDifferentCodesAndOnlyTheLockoutHasAnEnd() {
+        ServletWebRequest request = new ServletWebRequest(new MockHttpServletRequest("POST", "/api/v1/auth/login"));
+
+        ResponseEntity<ApiResponse<Void>> lockout = handler.handleApiException(
+                new com.erg.ergspringboot.exception.auth.AuthFailure.AccountTemporarilyLocked(240), request);
+        assertThat(lockout.getStatusCode()).isEqualTo(HttpStatus.LOCKED);
+        assertThat(errorCode(lockout)).isEqualTo("ACCOUNT_TEMPORARILY_LOCKED");
+        assertThat(lockout.getHeaders().getFirst("Retry-After")).isEqualTo("240");
+
+        ResponseEntity<ApiResponse<Void>> blocked = handler.handleApiException(
+                new com.erg.ergspringboot.exception.auth.AuthFailure.AccountLocked(), request);
+        assertThat(blocked.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(errorCode(blocked)).isEqualTo("ACCOUNT_LOCKED");
+        assertThat(blocked.getBody().message()).doesNotContain("temporarily");
+        assertThat(blocked.getHeaders().getFirst("Retry-After")).isNull();
+    }
+
+    @Test
     void busyPasswordHashingResponseAsksClientToRetrySoon() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
         ResponseEntity<ApiResponse<Void>> response = handler.handleApiException(

@@ -69,9 +69,12 @@ public final class LeaderboardXp {
         return new Window(start.atStartOfDay(ZONE), end.atStartOfDay(ZONE));
     }
 
-    /** The most XP a first hand-in can earn ({@link RankEngine}): full accuracy and speed, plus on time before the deadline. */
-    public static int maxHandInXp(boolean beforeDeadline) {
-        return RankEngine.Rules.V2.accuracy() + RankEngine.Rules.V2.speed() + (beforeDeadline ? RankEngine.Rules.V2.onTime() : 0);
+    /**
+     * The most XP a first hand-in can earn under rank v4, as {@code assignmentXpPreview}: the topic's XP, the same again as the
+     * bonus from 90%, and speed, plus on time before the deadline.
+     */
+    public static int maxHandInXp(int topicXp, boolean beforeDeadline) {
+        return 2 * topicXp + RankEngine.Rules.V2.speed() + (beforeDeadline ? RankEngine.Rules.V2.onTime() : 0);
     }
 
     /** School year (start year) a day belongs to: 1 Sep - 31 Aug. */

@@ -20,6 +20,8 @@ Retry-After: 60
 
 The FE should display a temporary retry message and avoid immediate retry loops. Do not reveal whether an email exists.
 
+Exception, by owner decision (#214): an account locked after too many wrong passwords answers HTTP 423 `ACCOUNT_TEMPORARILY_LOCKED`, for a right or a wrong password, with `Retry-After` set to the seconds left. Show the wait in minutes. `ACCOUNT_LOCKED` (403) means blocked by an administrator, has no `Retry-After`, and is returned only when the password is right.
+
 ## Suspicious session response
 
 When a session is revoked due to `REFRESH_TOKEN_REUSE`, the next authenticated request returns the normal invalid-token response. Clear local access/refresh tokens, terminate the local session, and restart OIDC login. Do not silently retry the old refresh token.

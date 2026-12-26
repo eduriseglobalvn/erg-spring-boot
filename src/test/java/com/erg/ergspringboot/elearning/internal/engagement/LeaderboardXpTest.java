@@ -37,8 +37,8 @@ class LeaderboardXpTest {
 
     @Test
     void theMostAHandInCanEarnIsTheRankLedgersMaximum() {
-        assertThat(LeaderboardXp.maxHandInXp(true)).isEqualTo(150);
-        assertThat(LeaderboardXp.maxHandInXp(false)).isEqualTo(130);
+        assertThat(LeaderboardXp.maxHandInXp(161, true)).isEqualTo(2 * 161 + 30 + 20); // the topic, its bonus from 90%, speed, on time
+        assertThat(LeaderboardXp.maxHandInXp(161, false)).isEqualTo(2 * 161 + 30);
     }
 
     @Test

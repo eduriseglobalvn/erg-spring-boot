@@ -20,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import com.erg.ergspringboot.platform.security.ErgAuthProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -71,20 +72,20 @@ public class LoginFailureEnforcementService {
     }
 
     /**
-     * Account lockout derived from durable attempt history: {@code maxFailedLogin} consecutive
-     * wrong passwords (no success in between) within {@code failedLoginWindow} lock the account
-     * until {@code blockDuration} after the latest one. Attempts refused while locked are not
-     * counted, so a lock is not extended indefinitely by the attacker.
+     * When the account's lockout ends, empty when it is not locked. The lockout is derived from durable
+     * attempt history: {@code maxFailedLogin} consecutive wrong passwords (no success in between) within
+     * {@code failedLoginWindow} lock the account until {@code blockDuration} after the latest one. Attempts
+     * refused while locked are not counted, so a lock is not extended indefinitely by the attacker.
      */
     @Transactional(readOnly = true)
-    public boolean isTemporarilyLocked(User user) {
+    public Optional<OffsetDateTime> temporarilyLockedUntil(User user) {
         if (user == null || user.getId() == null) {
-            return false;
+            return Optional.empty();
         }
         List<LoginAttemptSignal> signals = attemptRepository.findSignalsByUserId(
                 user.getId(), PageRequest.of(0, AuthLoginAttemptRepository.LOCKOUT_SCAN_LIMIT));
         return AuthLoginAttemptRepository.lockedUntil(signals, maxFailedLogin, failedLoginWindow, blockDuration,
-                OffsetDateTime.now(ZoneOffset.UTC)).isPresent();
+                OffsetDateTime.now(ZoneOffset.UTC));
     }
 
     @Autowired(required = false)

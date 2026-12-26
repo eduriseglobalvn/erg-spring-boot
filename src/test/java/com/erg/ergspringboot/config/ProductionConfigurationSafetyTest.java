@@ -62,6 +62,13 @@ class ProductionConfigurationSafetyTest {
     }
 
     @Test
+    void browsersOnThePortalOriginsMayReadRetryAfter() throws Exception {
+        // #214: the portals call the API from another origin; unexposed, the login page cannot say how long a lockout lasts.
+        assertThat(Files.readString(Path.of("src/main/resources/application.yml")))
+                .containsPattern("\\$\\{HTTP__CORS__EXPOSED_HEADERS:[^}]*Retry-After");
+    }
+
+    @Test
     void localConvenienceIsExplicitlyOptIn() throws Exception {
         String local = Files.readString(Path.of("src/main/resources/application-local.yml"));
 

@@ -7,6 +7,8 @@ import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonReportCel
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonReportMatrix;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonReportRow;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonReportStats;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonReportTeacher;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogWeekLock.Week;
 import com.erg.ergspringboot.lms.persistence.LessonLogEntry;
 import com.erg.ergspringboot.lms.persistence.LessonLogEntryRepository;
 import com.erg.ergspringboot.users.UserAccountProjection;
@@ -42,15 +44,17 @@ public class LessonReportService {
     private final LessonLogEntryRepository entries;
     private final UserDirectoryPort users;
     private final LessonReportNotifier notifier;
+    private final LessonLogWeekLock weeks;
     private final JdbcTemplate jdbc;
     private final Clock clock;
 
     public LessonReportService(LessonScheduleReadPort schedule, LessonLogEntryRepository entries, UserDirectoryPort users,
-                               LessonReportNotifier notifier, JdbcTemplate jdbc, Clock clock) {
+                               LessonReportNotifier notifier, LessonLogWeekLock weeks, JdbcTemplate jdbc, Clock clock) {
         this.schedule = schedule;
         this.entries = entries;
         this.users = users;
         this.notifier = notifier;
+        this.weeks = weeks;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -59,7 +63,7 @@ public class LessonReportService {
     record Taught(String teacherId, String schoolId, LocalDate date, boolean confirmed, boolean late) {}
 
     /**
-     * Teacher x day grid of a Monday-Sunday week. A day with no taught period is NONE; with a taught, unconfirmed period it
+     * Teacher (per school) x day grid of a Monday-Sunday week. A day with no taught period is NONE; with a taught, unconfirmed period it
      * is MISSING once the day is over (today it is still NONE: the deadline is 23:59); else LATE if any confirmation was late.
      * {@code allowedSchools} null means every school.
      */
@@ -67,12 +71,15 @@ public class LessonReportService {
     public LessonReportMatrix matrix(String tenantId, String weekStart, String schoolId, String subjectId,
                                      Collection<String> allowedSchools) {
         LocalDate monday = LessonLogQueryUseCase.monday(weekStart);
-        List<Taught> taught = taught(tenantId, monday, monday.plusDays(6), schoolId, subjectId, allowedSchools);
+        LocalDate sunday = monday.plusDays(6);
+        List<LessonSlot> slots = schedule.publishedWeekSlots(tenantId, monday, sunday, schools(schoolId, allowedSchools), subjectId);
+        List<Taught> taught = taught(tenantId, monday, sunday, slots);
         LocalDate today = today();
-        Map<String, Map<LocalDate, List<Taught>>> byTeacher = new TreeMap<>();
+        Map<Week, Map<LocalDate, List<Taught>>> byTeacher = new HashMap<>();
         Set<LocalDate> daysWithClass = new TreeSet<>();
         for (Taught t : taught) {
-            byTeacher.computeIfAbsent(t.teacherId(), k -> new HashMap<>()).computeIfAbsent(t.date(), k -> new ArrayList<>()).add(t);
+            byTeacher.computeIfAbsent(new Week(t.teacherId(), t.schoolId(), monday), k -> new HashMap<>())
+                    .computeIfAbsent(t.date(), k -> new ArrayList<>()).add(t);
             daysWithClass.add(t.date());
         }
         List<LocalDate> days = new ArrayList<>();
@@ -81,8 +88,10 @@ public class LessonReportService {
             boolean weekend = date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY;
             if (!weekend || daysWithClass.contains(date)) days.add(date);
         }
-        Map<String, String> names = byTeacher.isEmpty() ? Map.of()
-                : users.findByTenantIdAndIds(tenantId, byTeacher.keySet()).stream()
+        Set<String> teacherIds = slots.stream().flatMap(s -> s.mainTeacherIds().stream()).collect(Collectors.toSet());
+        Set<Week> locked = weeks.lockedWeeks(tenantId, teacherIds, monday, monday);
+        Map<String, String> names = teacherIds.isEmpty() ? Map.of()
+                : users.findByTenantIdAndIds(tenantId, teacherIds).stream()
                         .collect(Collectors.toMap(UserAccountProjection::id, UserAccountProjection::fullName, (a, b) -> a));
         Map<String, String> schoolNames = schoolNames(tenantId, taught.stream().map(Taught::schoolId).collect(Collectors.toSet()));
         int onTime = 0;
@@ -103,15 +112,17 @@ public class LessonReportService {
                 }
                 cells.add(new LessonReportCell(date, state, periods));
             }
-            Set<String> schools = new TreeSet<>();
-            teacher.getValue().values().forEach(l -> l.forEach(t -> schools.add(schoolNames.getOrDefault(t.schoolId(), ""))));
-            rows.add(new LessonReportRow(teacher.getKey(), names.getOrDefault(teacher.getKey(), ""),
-                    String.join(", ", schools), cells));
+            Week week = teacher.getKey();
+            rows.add(new LessonReportRow(week.teacherId(), names.getOrDefault(week.teacherId(), ""), week.schoolId(),
+                    schoolNames.getOrDefault(week.schoolId(), ""), locked.contains(week), cells));
         }
         rows.sort(Comparator.comparing(LessonReportRow::schoolName).thenComparing(LessonReportRow::teacherName));
         int schools = (int) taught.stream().map(Taught::schoolId).distinct().count();
+        int teachers = (int) taught.stream().map(Taught::teacherId).distinct().count();
         return new LessonReportMatrix(monday, days,
-                new LessonReportStats(taught.size(), rows.size(), schools, onTime, late, missing), rows);
+                new LessonReportStats(taught.size(), teachers, schools, onTime, late, missing), rows,
+                teacherIds.stream().map(id -> new LessonReportTeacher(id, names.getOrDefault(id, "")))
+                        .sorted(Comparator.comparing(LessonReportTeacher::teacherName)).toList());
     }
 
     static String state(List<Taught> day, LocalDate date, LocalDate today) {
@@ -125,7 +136,8 @@ public class LessonReportService {
     public Map<String, Integer> unconfirmedByTeacher(String tenantId, LocalDate from, LocalDate to, Collection<String> allowedSchools) {
         LocalDate last = to.isBefore(today()) ? to : today().minusDays(1);
         Map<String, Integer> result = new TreeMap<>();
-        for (Taught t : taught(tenantId, from, last, null, null, allowedSchools)) {
+        if (last.isBefore(from)) return result;
+        for (Taught t : taught(tenantId, from, last, schedule.publishedWeekSlots(tenantId, from, last, allowedSchools, null))) {
             if (!t.confirmed()) result.merge(t.teacherId(), 1, Integer::sum);
         }
         return result;
@@ -163,10 +175,7 @@ public class LessonReportService {
         return LocalDate.now(clock.withZone(LessonLogReader.VIETNAM_ZONE));
     }
 
-    private List<Taught> taught(String tenantId, LocalDate from, LocalDate to, String schoolId, String subjectId,
-                                Collection<String> allowedSchools) {
-        if (to.isBefore(from)) return List.of();
-        List<LessonSlot> slots = schedule.publishedWeekSlots(tenantId, from, to, schools(schoolId, allowedSchools), subjectId);
+    private List<Taught> taught(String tenantId, LocalDate from, LocalDate to, List<LessonSlot> slots) {
         if (slots.isEmpty()) return List.of();
         Map<String, LessonLogEntry> saved = new HashMap<>();
         eventIdChunks(slots).forEach(chunk -> entries.findByTenantIdAndEventIdIn(tenantId, chunk)

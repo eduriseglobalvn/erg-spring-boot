@@ -36,7 +36,12 @@ final class StudentDashboardAssignmentQuery {
                 latestAttempt.totalQuestions,
                 (select case when count(ans.attemptId) = 0 then null
                         else sum(case when ans.correct = true then 1 else 0 end) end
-                    from AttemptAnswerRow ans where ans.tenantId = handedIn.tenantId and ans.attemptId = handedIn.id),
+                    from AttemptAnswerRow ans where ans.tenantId = assignment.tenantId and ans.attemptId = (
+                        select top.id from Attempt top
+                        where top.tenantId = assignment.tenantId and top.assignmentId = assignment.id
+                          and top.studentId = :studentId and lower(top.status) in :completedStates
+                        order by top.percent desc nulls last, top.submittedAt desc, top.id
+                        limit 1)),
                 (select max(best.percent) from Attempt best
                     where best.tenantId = assignment.tenantId and best.assignmentId = assignment.id
                       and best.studentId = :studentId and lower(best.status) in :completedStates),

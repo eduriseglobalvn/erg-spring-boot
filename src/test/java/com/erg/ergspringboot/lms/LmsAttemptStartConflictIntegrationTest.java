@@ -166,6 +166,7 @@ class LmsAttemptStartConflictIntegrationTest {
         assertThatThrownBy(() -> start(learner, "start-" + UUID.randomUUID()))
                 .isInstanceOf(ConflictException.class).hasMessage("attempt limit reached");
 
+        setDueAt(learner, OffsetDateTime.now().minusMinutes(2)); // the window is over: the score counts for the learner
         try (var scope = TenantContext.scope(TenantContext.of(TENANT, teacher.userId(), "teacher"))) {
             tx.executeWithoutResult(status -> {
                 assertThat(jdbc.queryForList("select granted_by from lms_attempt_grants where tenant_id = ? and assignment_id = ?",
@@ -175,7 +176,54 @@ class LmsAttemptStartConflictIntegrationTest {
                         studentId, LmsStatePolicy.completedAttemptStates())).isEqualTo(2);
                 assertThat(attemptRepository.summarizeStudentDashboardScores(TENANT, studentId, null).averagePercent())
                         .isEqualTo(40d);
+                // The progress page's "best" of a test is the latest hand-in too.
+                assertThat(attemptRepository.findBestAttemptScoresForRecipients(TENANT, learner.assignmentId(), List.of(studentId)))
+                        .singleElement().satisfies(score -> assertThat(score.id()).isEqualTo(retake.id()));
             });
+        }
+    }
+
+    @Test
+    void aPastDueTestRefusesAGrantItCouldNotHonour() {
+        Learner learner = seed(Assignment.KIND_TESTING);
+        UserAccessContext teacher = teacher(learner, "class-" + suffix(learner));
+        handIn(learner, start(learner, "start-" + UUID.randomUUID()).id(), 90d);
+        setDueAt(learner, OffsetDateTime.now().minusMinutes(5));
+        assertThatThrownBy(() -> asTeacher(teacher,
+                () -> actions.grantRetake(learner.assignmentId(), studentId(learner), teacher)))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("hết hạn");
+    }
+
+    @Test
+    void theLearnersAverageWaitsForTheTestsReleaseAndLeavesOutSelfPractice() {
+        Learner learner = seed(Assignment.KIND_TESTING);
+        handIn(learner, start(learner, "start-" + UUID.randomUUID()).id(), 90d);
+        setDueAt(learner, OffsetDateTime.now().plusHours(1));
+        assertThat(average(learner)).isNull();
+        setDueAt(learner, OffsetDateTime.now().minusMinutes(1)); // over, but still inside the 90 s margin
+        assertThat(average(learner)).isNull();
+        setDueAt(learner, OffsetDateTime.now().minusMinutes(2));
+        assertThat(average(learner)).isEqualTo(90d);
+        inTenant(learner, () -> jdbc.update("update lms_assignments set due_at = null, start_at = now() - interval '10 minutes', "
+                + "max_duration_minutes = 45 where tenant_id = ? and id = ?", TENANT, learner.assignmentId()));
+        assertThat(average(learner)).isNull();
+        inTenant(learner, () -> jdbc.update("update lms_attempts set assignment_id = null where tenant_id = ? and student_id = ?",
+                TENANT, studentId(learner)));
+        assertThat(average(learner)).isNull();
+    }
+
+    private void setDueAt(Learner learner, OffsetDateTime dueAt) {
+        inTenant(learner, () -> jdbc.update("update lms_assignments set due_at = ? where tenant_id = ? and id = ?",
+                dueAt, TENANT, learner.assignmentId()));
+    }
+
+    private Double average(Learner learner) {
+        return inTenant(learner, () -> attemptRepository.summarizeStudentDashboardScores(TENANT, studentId(learner), null).averagePercent());
+    }
+
+    private <T> T inTenant(Learner learner, Supplier<T> call) {
+        try (var scope = TenantContext.scope(TenantContext.of(TENANT, learner.access().userId(), "student"))) {
+            return tx.execute(status -> call.get());
         }
     }
 
