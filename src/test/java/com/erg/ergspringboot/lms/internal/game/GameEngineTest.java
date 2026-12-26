@@ -149,27 +149,31 @@ class GameEngineTest {
     }
 
     @Test
-    void runningOutOfQuestionsReplaysTheOnesGotWrong() {
+    void aWrongQuestionComesBackSoonAndRightOnesGoToTheEndOfTheQueue() {
         Room room = room(2, "LESSON");
         Player p = started(room);
         answer(room, p, "no");
         engine.next(room, p, now);
+        assertThat(p.current).isEqualTo(1);
         answer(room, p, "ok");
         passLoot(room, p);
-        assertThat(p.current).isZero();
+        assertThat(p.current).as("the question got wrong returns").isZero();
         answer(room, p, "ok");
         passLoot(room, p);
-        assertThat(p.current).as("queue empty: replay the ever-wrong question").isZero();
+        assertThat(p.current).as("then the round starts again").isEqualTo(1);
         assertThat(p.screen).isEqualTo(Screen.QUESTION);
     }
 
     @Test
-    void everythingRightAndNothingToReplayWaitsForTheClock() {
+    void everythingRightStartsTheQuestionsAgainInsteadOfWaitingForTheClock() {
         Room room = room(1, "LESSON");
         Player p = started(room);
-        answer(room, p, "ok");
-        passLoot(room, p);
-        assertThat(p.screen).isEqualTo(Screen.DONE_WAITING);
+        for (int i = 0; i < 3; i++) {
+            answer(room, p, "ok");
+            passLoot(room, p);
+            assertThat(p.screen).isEqualTo(Screen.QUESTION);
+            assertThat(p.current).isZero();
+        }
     }
 
     @Test
@@ -182,13 +186,19 @@ class GameEngineTest {
             for (Loot l : engine.rollSlots(false)) off.merge(l.kind(), 1, Integer::sum);
         }
         double all = n * 3;
+        assertThat(on.keySet()).containsExactlyInAnyOrder(GameBalance.GIFT_ORDER);
         assertThat(on.get("EMPTY") / all).isBetween(0.04, 0.08);
-        assertThat(on.get("DOUBLE") / all).isBetween(0.17, 0.21);
-        assertThat(on.get("TRIPLE") / all).isBetween(0.17, 0.21);
+        assertThat(on.get("BIT") / all).isBetween(0.08, 0.12);
+        assertThat(on.get("BYTE") / all).isBetween(0.08, 0.12);
+        assertThat(on.get("SCRAP") / all).isBetween(0.10, 0.14);
+        assertThat(on.get("SMALL_WALLET") / all).isBetween(0.10, 0.14);
+        assertThat(on.get("DOUBLE") / all).isBetween(0.15, 0.19);
+        assertThat(on.get("TRIPLE") / all).isBetween(0.12, 0.16);
         assertThat(on.get("HACK_COMMAND") / all).isBetween(0.17, 0.21);
-        assertThat(on.get("SCRAP") / all + on.get("SMALL_WALLET") / all).isBetween(0.35, 0.39);
         assertThat(off).doesNotContainKey("HACK_COMMAND");
-        assertThat(off.get("SCRAP") / all).as("the hack share becomes the small box").isBetween(0.35, 0.39);
+        assertThat(off.get("SCRAP") / all).as("the hack share becomes the small box").isBetween(0.29, 0.33);
+        assertThat(new Loot("BIT", balance.coinsOf("BIT")).coins()).isEqualTo(10);
+        assertThat(new Loot("BYTE", balance.coinsOf("BYTE")).coins()).isEqualTo(20);
     }
 
     @Test
@@ -264,7 +274,7 @@ class GameEngineTest {
     private Player[] hackers(Room room) {
         Player a = engine.join(room, "u1", T0);
         Player b = engine.join(room, "u2", T0);
-        engine.password(room, b, "Robot");
+        engine.password(room, b, "SAO-BĂNG-07");
         engine.startCountdown(room, T0);
         engine.tick(room, T0 + balance.getCountdownMs());
         b.coins = 1000;
@@ -284,8 +294,8 @@ class GameEngineTest {
         Map<String, Object> guess = (Map<String, Object>) picked.get("hackGuess");
         assertThat(guess).containsEntry("targetId", "u2");
         java.util.List<String> options = (java.util.List<String>) guess.get("options");
-        assertThat(options).hasSize(3).contains("Robot").doesNotHaveDuplicates();
-        Map<String, Object> result = engine.hackGuess(room, ab[0], options.indexOf("Robot"), now);
+        assertThat(options).hasSize(5).containsOnlyOnce("SAO-BĂNG-07").doesNotHaveDuplicates();
+        Map<String, Object> result = engine.hackGuess(room, ab[0], options.indexOf("SAO-BĂNG-07"), now);
         assertThat(result).containsEntry("correct", true).containsEntry("amount", 250);
         assertThat(ab[0].coins).isEqualTo(250);
         assertThat(ab[1].coins).isEqualTo(750);
@@ -300,11 +310,11 @@ class GameEngineTest {
         Room room = room(5, "LESSON");
         Player[] ab = hackers(room);
         java.util.List<String> options = (java.util.List<String>) ((Map<String, Object>) engine.pick(room, ab[0], 0, now).get("hackGuess")).get("options");
-        int wrong = options.indexOf("Robot") == 0 ? 1 : 0;
+        int wrong = options.indexOf("SAO-BĂNG-07") == 0 ? 1 : 0;
         assertThat(engine.hackGuess(room, ab[0], wrong, now)).containsEntry("correct", false).containsEntry("amount", 0);
         assertThat(ab[1].coins).isEqualTo(1000);
         assertThat(room.hackWins).isZero();
-        assertThatThrownBy(() -> engine.hackGuess(room, ab[0], options.indexOf("Robot"), now)).isInstanceOf(GameException.class);
+        assertThatThrownBy(() -> engine.hackGuess(room, ab[0], options.indexOf("SAO-BĂNG-07"), now)).isInstanceOf(GameException.class);
     }
 
     @Test
@@ -313,7 +323,7 @@ class GameEngineTest {
         Room room = room(5, "LESSON");
         Player[] ab = hackers(room);
         for (int i = 3; i <= 8; i++) room.roster.put("u" + i, "Hoc sinh " + i);
-        for (int i = 3; i <= 8; i++) engine.join(room, "u" + i, T0).password = "Robot";
+        for (int i = 3; i <= 8; i++) engine.join(room, "u" + i, T0).password = "SAO-BĂNG-07";
         for (int i = 3; i <= 8; i++) room.players.get("u" + i).coins = i * 10;
         java.util.List<Map<String, Object>> choices = (java.util.List<Map<String, Object>>) engine.pick(room, ab[0], 0, now).get("hackTargets");
         assertThat(ab[0].screen).isEqualTo(Screen.HACK_TARGET);
@@ -331,7 +341,7 @@ class GameEngineTest {
         Player[] ab = hackers(room);
         room.roster.put("u3", "Chi");
         Player c = engine.join(room, "u3", T0);
-        c.password = "Robot";
+        c.password = "SAO-BĂNG-07";
         c.coins = 5;
         ab[0].team = 1;
         ab[1].team = 1;
@@ -346,7 +356,7 @@ class GameEngineTest {
         Room room = room(5, "LESSON");
         Player[] ab = hackers(room);
         assertThat(ab[0].password).as("no choice made: a random word").isIn(GameBalance.PASSWORDS);
-        assertThatThrownBy(() -> engine.password(room, ab[0], "Robot")).as("the word is fixed once the game runs").isInstanceOf(GameException.class);
+        assertThatThrownBy(() -> engine.password(room, ab[0], "SAO-BĂNG-07")).as("the word is fixed once the game runs").isInstanceOf(GameException.class);
         ab[0].coins = 300;
         engine.pick(room, ab[0], 2, now);
         assertThat(ab[0].coins).isEqualTo(600);

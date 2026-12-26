@@ -148,16 +148,10 @@ public class GameRoomManager {
         } finally {
             out = room.outbox;
             room.outbox = new ArrayList<>();
+            for (Out message : out) message.conn().pending().add(message);
             room.lock.unlock();
         }
-        flush(out);
-    }
-
-    private void flush(List<Out> out) {
-        for (Out message : out) {
-            if (message.json() == null) message.conn().sink().close();
-            else message.conn().sink().send(message.json());
-        }
+        for (Out message : out) message.conn().flush();
     }
 
     // ---- sockets --------------------------------------------------------------------------------------------
@@ -240,9 +234,13 @@ public class GameRoomManager {
                 send(room, conn, "hack.result", result);
                 Conn victim = room.connections.get(String.valueOf(result.get("targetId")));
                 Player robbed = room.players.get(String.valueOf(result.get("targetId")));
-                if (Boolean.TRUE.equals(result.get("correct")) && victim != null && robbed != null) {
-                    send(room, victim, "hacked", Map.of("by", player(room, conn).displayName, "amount", result.get("amount"),
-                            "me", GameViews.playerState(room, robbed)));
+                if (victim != null && robbed != null) {
+                    String by = player(room, conn).displayName;
+                    if (Boolean.TRUE.equals(result.get("correct"))) {
+                        send(room, victim, "hacked", Map.of("by", by, "amount", result.get("amount"), "me", GameViews.playerState(room, robbed)));
+                    } else {
+                        send(room, victim, "hack.warned", Map.of("by", by));
+                    }
                 }
             }
             case "next" -> {
