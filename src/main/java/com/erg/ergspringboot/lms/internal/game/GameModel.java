@@ -167,6 +167,8 @@ public final class GameModel {
         public transient long lastFeedAt;
         public transient long lastSnapshotAt;
         public transient boolean persisted;
+        /** Mazes of the POP game by group number; dealt again each round, so they are not saved. */
+        public transient Map<Integer, PopEngine.Table> pop = new LinkedHashMap<>();
 
         public GameDefinition definition() {
             return GameDefinition.of(gameType);
