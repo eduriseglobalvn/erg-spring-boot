@@ -39,6 +39,20 @@ public final class GameModel {
         public Conn(String userId, boolean host, RealtimeSink sink) {
             this(userId, host, sink, new ConcurrentLinkedQueue<>(), new ReentrantLock());
         }
+
+        /** A client drops a frame older than the last it saw, so whoever is already writing also writes what others queue meanwhile. */
+        void flush() {
+            while (!pending.isEmpty() && sending.tryLock()) {
+                try {
+                    for (Out message = pending.poll(); message != null; message = pending.poll()) {
+                        if (message.json() == null) sink.close();
+                        else sink.send(message.json());
+                    }
+                } finally {
+                    sending.unlock();
+                }
+            }
+        }
     }
 
     /** A serialized message waiting to be written once the room lock is released. */

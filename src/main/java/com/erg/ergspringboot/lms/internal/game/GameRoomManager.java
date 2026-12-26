@@ -151,21 +151,7 @@ public class GameRoomManager {
             for (Out message : out) message.conn().pending().add(message);
             room.lock.unlock();
         }
-        for (Out message : out) flush(message.conn());
-    }
-
-    /** A client drops a frame older than the last it saw, so whoever is already writing also writes what others queue meanwhile. */
-    private void flush(Conn conn) {
-        while (!conn.pending().isEmpty() && conn.sending().tryLock()) {
-            try {
-                for (Out message = conn.pending().poll(); message != null; message = conn.pending().poll()) {
-                    if (message.json() == null) conn.sink().close();
-                    else conn.sink().send(message.json());
-                }
-            } finally {
-                conn.sending().unlock();
-            }
-        }
+        for (Out message : out) message.conn().flush();
     }
 
     // ---- sockets --------------------------------------------------------------------------------------------
