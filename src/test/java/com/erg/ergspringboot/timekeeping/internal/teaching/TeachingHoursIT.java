@@ -277,12 +277,7 @@ class TeachingHoursIT extends TeachingScheduleITBase {
     /** Ticket 501: a period counts in the month it is taught (Vietnam date), also when a week spans two months. */
     @Test
     void aWeekAcrossTwoMonthsIsSplitByTheDayTaught() {
-        tenant = id();
-        school = school(tenant, "THCS A");
-        classId = classroom(tenant, school, "6A1");
-        subject = subject(tenant, "Tin hoc");
-        main = user(tenant, "GV mot");
-        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        seedOneClass();
         String[] days = {"2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02"};
         int[] periods = {2, 4, 4, 2, 4};
         for (int d = 0; d < days.length; d++) {
@@ -306,13 +301,8 @@ class TeachingHoursIT extends TeachingScheduleITBase {
     /** The teacher's own view carries ids, so it must never carry another person's, also for a class with two adults. */
     @Test
     void theTeachersOwnRowsCarryOnlyTheCallersId() {
-        tenant = id();
-        school = school(tenant, "THCS A");
-        classId = classroom(tenant, school, "6A1");
-        subject = subject(tenant, "Tin hoc");
-        main = user(tenant, "GV mot");
+        seedOneClass();
         assistant = user(tenant, "GV hai");
-        batch = batch(tenant, school, "PUBLISHED", "HK1");
         publishedEvent("2026-10-06", main, assistant); // both on one class
         publishedEvent("2026-10-07", assistant, main); // roles swapped
 
@@ -327,19 +317,14 @@ class TeachingHoursIT extends TeachingScheduleITBase {
     /** A bulk import may store no session, or any text: the template slot of the stored period says which half-day. */
     @Test
     void anEventWithoutAKnownSessionTakesTheSessionOfItsPeriodsSlot() {
-        tenant = id();
-        school = school(tenant, "THCS A");
-        classId = classroom(tenant, school, "6A1");
-        subject = subject(tenant, "Tin hoc");
-        main = user(tenant, "GV mot");
-        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        seedOneClass();
         template(tenant, true, 5);
         event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-06", "14:00"), 7, main, null, null);
         session(event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-07", "14:00"), 7, main, null, null), "CHIEU");
         event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-08", "07:15"), 1, main, null, null);
         event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-09", "07:15"), 11, main, null, null); // no such slot
 
-        assertThat(hours.periods(tenant, "MAIN", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), null, null, null, 0).rows())
+        assertThat(hours.periods(tenant, "MAIN", OCT.atDay(1), OCT.atEndOfMonth(), null, null, null, 0).rows())
                 .extracting(r -> r.periodNo(), r -> r.sessionPeriod())
                 .containsExactly(tuple(7, 2), tuple(7, 2), tuple(1, 1), tuple(11, 11));
         assertThat(hours.export(tenant, 2026).mainPeriods()).extracting(r -> r.sessionPeriod()).containsExactly(2, 2, 1, 11);
@@ -348,12 +333,7 @@ class TeachingHoursIT extends TeachingScheduleITBase {
     /** The batch's table, else the school's on the event date, else the default; never another tenant's table. */
     @Test
     void theSessionPeriodFollowsTheTableThatAppliesToTheEvent() {
-        tenant = id();
-        school = school(tenant, "THCS A");
-        classId = classroom(tenant, school, "6A1");
-        subject = subject(tenant, "Tin hoc");
-        main = user(tenant, "GV mot");
-        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        seedOneClass();
         String ownTable = batch(tenant, school, "PUBLISHED", "HK1 bis");
         String standard = template(tenant, true, 5);
         String shortMorning = template(tenant, false, 4);
@@ -367,10 +347,20 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         write("update teaching_schedule_events set period_count = 2 where id = ?", twoPeriods);
         event(tenant, ownTable, school, classId, subject, "PUBLISHED", at("2026-10-09", "14:00"), 7, main, null, null);
 
-        assertThat(hours.periods(tenant, "MAIN", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), null, null, null, 0).rows())
+        assertThat(hours.periods(tenant, "MAIN", OCT.atDay(1), OCT.atEndOfMonth(), null, null, null, 0).rows())
                 .extracting(r -> r.periodNo(), r -> r.sessionPeriod())
                 .containsExactly(tuple(7, 2), tuple(7, 3), tuple(8, 4), tuple(7, 2));
         assertThat(hours.export(tenant, 2026).mainPeriods()).extracting(r -> r.sessionPeriod()).containsExactly(2, 3, 4, 2);
+    }
+
+    /** A new tenant with one school, class, subject, main teacher and published batch. */
+    private void seedOneClass() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        classId = classroom(tenant, school, "6A1");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "GV mot");
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
     }
 
     /** Morning periods 1..{@code morning}, afternoon the rest up to 10. */

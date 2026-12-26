@@ -25,6 +25,14 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
 
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
 
+    /** The columns {@link #teachingPeriod} reads, besides {@code session_slots}. */
+    private static final String EVENT_COLUMNS = """
+            e.id, t.teacher_user_id, coalesce(u.full_name, t.display_name_snapshot, '') teacher_name, t.role,
+            e.academic_class_id, coalesce(c.name, '') class_name, e.subject_id, coalesce(s.name, '') subject_name,
+            e.school_id, coalesce(sc.name, '') school_name, e.level_id, coalesce(l.name, '') level_name,
+            e.start_at, e.end_at, e.period_start, e.period_count, c.grade class_grade
+            """;
+
     /**
      * The period numbers of row {@code e}'s session in its timetable template: the batch's, else the school's on the
      * event date, else the tenant default (as {@link PeriodTemplateService#templateForSchool}). A row with no known
@@ -68,12 +76,7 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                 : "";
         String narrowed = (schoolId == null ? "" : " and e.school_id = :school")
                 + (teacherUserId == null ? "" : " and t.teacher_user_id = :teacher");
-        return jdbc.query("""
-                select e.id, t.teacher_user_id, coalesce(u.full_name, t.display_name_snapshot, '') teacher_name, t.role,
-                       e.academic_class_id, coalesce(c.name, '') class_name, e.subject_id, coalesce(s.name, '') subject_name,
-                       e.school_id, coalesce(sc.name, '') school_name, e.level_id, coalesce(l.name, '') level_name,
-                       e.start_at, e.end_at, e.period_start, e.period_count, c.grade class_grade,
-                """ + SESSION_SLOTS + """
+        return jdbc.query("select " + EVENT_COLUMNS + ", " + SESSION_SLOTS + """
                 from teaching_schedule_events e
                 join teaching_schedule_event_teachers t on t.event_id = e.id and t.tenant_id = e.tenant_id
                 left join users u on u.id = t.teacher_user_id
@@ -148,13 +151,8 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                 .addValue("to", Timestamp.from(to.plusDays(1).atStartOfDay(VIETNAM).toInstant()))
                 .addValue("before", before == null ? null : Timestamp.from(before)).addValue("offset", offset).addValue("limit", limit);
         // generate_series spreads an event over its periods like TeachingSheets.expand; "C" collation = Java String order
-        String periods = """
-                with p as (
-                    select e.id, t.teacher_user_id, coalesce(u.full_name, t.display_name_snapshot, '') teacher_name, t.role,
-                           e.academic_class_id, coalesce(c.name, '') class_name, e.subject_id, coalesce(s.name, '') subject_name,
-                           e.school_id, coalesce(sc.name, '') school_name, e.level_id, coalesce(l.name, '') level_name,
-                           e.start_at, e.end_at, e.period_start, e.period_count, c.grade class_grade,
-                           e.tenant_id, e.batch_id, e.session,
+        String periods = "with p as (select " + EVENT_COLUMNS + """
+                           , e.tenant_id, e.batch_id, e.session,
                            greatest(1, e.period_count) n,
                            floor(extract(epoch from (e.end_at - e.start_at)) * 1000)::bigint / greatest(1, e.period_count) each_ms
                     from teaching_schedule_events e

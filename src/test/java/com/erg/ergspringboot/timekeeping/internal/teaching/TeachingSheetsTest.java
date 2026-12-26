@@ -9,6 +9,7 @@ import com.erg.ergspringboot.timekeeping.TeachingWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,7 @@ class TeachingSheetsTest {
     void theSchoolLevelComesFromTheClassGrade() {
         assertThat(List.of("grade-1", "grade-5", "grade-6", "grade-9", "grade-10", "grade-12", "Khối 8", "2"))
                 .extracting(g -> graded(g).schoolLevel()).containsExactly(1, 1, 2, 2, 3, 3, 2, 1);
-        assertThat(java.util.Arrays.asList(null, "", "mam non", "grade-0", "grade-13", "grade-99999999999"))
+        assertThat(Arrays.asList(null, "", "mam non", "grade-0", "grade-13", "grade-99999999999"))
                 .extracting(g -> graded(g).schoolLevel()).containsOnlyNulls();
     }
 
