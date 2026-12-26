@@ -47,7 +47,7 @@ class ApprovalChainResolverTest {
     @BeforeEach
     void wire() {
         when(context.schoolOf(T, REQUESTER)).thenReturn(Optional.of(SCHOOL));
-        when(context.policyFor(eq(T), eq(SCHOOL), any())).thenReturn(policy);
+        when(context.schoolPolicyFor(eq(T), eq(SCHOOL), any())).thenReturn(policy);
         manager("lead-1");
         when(users.findActiveUserIdsHoldingPermission(eq(T), eq("timekeeping.approve"), any()))
                 .thenReturn(List.of("approver-other-school", "approver-1", "lead-1", "vp-1", "vp-2"));

@@ -14,7 +14,7 @@ import java.util.Set;
 
 /**
  * The student PET, pure (owner's rules 11/12/2026; eggs by the "Trứng PET" design board, 16/12/2026). An egg has an element and a
- * rarity and fills with correct answers: those of an assignment's first hand-in or of a self-study part's first run (PRACTICE), up
+ * rarity and warms 1 degree a piece of work: an assignment's first hand-in or a self-study part's first run (PRACTICE), up
  * to {@link #need}; a MISSED changes nothing on the egg. Full, it hatches; then each hand-in grows the PET by its score x 2 EXP
  * and self-study by 1 EXP a correct answer up to {@link #PRACTICE_EXP_PER_DAY} a day,
  * through six stages, each with an LP bonus on positive SUBMIT deltas. The streak counts assignment hand-in days (STREAK rows). A
@@ -26,13 +26,15 @@ import java.util.Set;
  */
 final class PetEngine {
 
-    /** Correct answers an egg needs, by rarity: C Thường, B Hiếm, A Sử thi, S Huyền thoại. */
+    /** Degrees an egg needs, by rarity (owner 26/12/2026: +1 a piece of work, no longer +1 a correct answer): C Thường, B Hiếm, A Sử thi, S Huyền thoại. */
     private static final Map<String, Integer> NEED = Map.of("C", 30, "B", 45, "A", 60, "S", 100);
-    /** The first egg has no rarity: it needs a common egg's answers and ends in a free pick among {@link #STARTER}. */
+    /** The first egg has no rarity: it needs a common egg's degrees and ends in a free pick among {@link #STARTER}. */
     static final int STARTER_NEED = 30;
     /** Eggs a student holds at once, the current unhatched one included. */
     static final int EGG_SLOTS = 3;
-    /** Correct answers kept while no egg can take them (owner 24/12/2026: no answer is lost); the next egg starts with them. */
+    /** Self-study warms an egg at most this many degrees a local day, so an egg cannot be hatched in one day of short quizzes. */
+    static final int PRACTICE_WARMTH_PER_DAY = 3;
+    /** Degrees kept while no egg can take them (owner 24/12/2026: none is lost); the next egg starts with them. */
     static final int BANK_MAX = 100;
     /** Owner 24/12/2026: stage 2 after 2-3 good hand-ins, stage 6 after about a term (was 200 / 600 / 1400 / 2800 / 5000). */
     static final List<Integer> STAGE_FROM = List.of(0, 50, 150, 400, 900, 1800);
@@ -81,7 +83,7 @@ final class PetEngine {
         }
     }
 
-    /** need: correct answers the egg hatches at. streakDay: the local day of the last hand-in that counted for the streak. */
+    /** need: degrees the egg hatches at. streakDay: the local day of the last hand-in that counted for the streak. */
     record State(int warmth, int need, Instant hatchedAt, int growth, int seeds, boolean sad, int fullness, int streak, LocalDate streakDay) {
         boolean hatched() {
             return hatchedAt != null;
@@ -90,16 +92,16 @@ final class PetEngine {
 
     /**
      * kind SUBMIT (score10, late, early, correct answers), PRACTICE (self-study, correct; its assignmentId is the attempt id), MISSED,
-     * or STREAK (made by {@link #run}). warmth: what the correct answers give an egg, more than correct in an EGG_SPEED event.
+     * or STREAK (made by {@link #run}). warmth: the degrees it gives an egg, 1 with any correct answer, more in an EGG_SPEED event.
      */
     record Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean early, int correct, int warmth) {
         Event(String assignmentId, String kind, Instant at, double score10, boolean late, boolean early, int correct) {
-            this(assignmentId, kind, at, score10, late, early, correct, correct);
+            this(assignmentId, kind, at, score10, late, early, correct, Math.min(1, correct));
         }
 
-        /** With the EGG_SPEED event running when the fact happened; rounded half up per fact, so 5 answers at x1.5 give 8. */
+        /** With the EGG_SPEED event running when the fact happened; rounded half up, so x1.5 gives 2 degrees. */
         Event sped(List<RankEngine.Boost> speed) {
-            return new Event(assignmentId, kind, at, score10, late, early, correct, (int) Math.round(correct * RankEngine.multiplier(speed, at)));
+            return new Event(assignmentId, kind, at, score10, late, early, correct, (int) Math.round(warmth * RankEngine.multiplier(speed, at)));
         }
 
         static Event missed(String assignmentId, Instant at) {
@@ -122,7 +124,7 @@ final class PetEngine {
 
     record Hunger(int fullness, int hungryDays) { }
 
-    /** warmth: each egg's answers after the pour. incubating: index of the first egg still not full, -1 when none. */
+    /** warmth: each egg's degrees after the pour. incubating: index of the first egg still not full, -1 when none. */
     record Fill(List<Integer> warmth, int incubating, int bank) { }
 
     private PetEngine() {
@@ -132,7 +134,7 @@ final class PetEngine {
         return new State(0, STARTER_NEED, null, 0, 0, false, 100, 0, null);
     }
 
-    /** Correct answers an egg of {@code rarity} needs; null is the first egg. */
+    /** Degrees an egg of {@code rarity} needs; null is the first egg. */
     static int need(String rarity) {
         return rarity == null ? STARTER_NEED : NEED.get(rarity);
     }
@@ -206,8 +208,9 @@ final class PetEngine {
             state = new State(state.warmth(), state.need(), state.hatchedAt(), state.growth(), state.seeds(), state.sad(), state.fullness(),
                     kept ? state.streak() + 1 : 1, day);
             if (!kept) continue;
-            Event streak = new Event(null, "STREAK", event.at(), 0, false, false, 0);
-            Row streakRow = new Row(streak, 0, 0, 0, 0, state.streak());
+            // Owner 26/12/2026: a day that keeps the streak warms the egg 1 degree more.
+            Event streak = new Event(null, "STREAK", event.at(), 0, false, false, 0, 1);
+            Row streakRow = new Row(streak, warmth(state, streak), 0, 0, 0, state.streak());
             rows.add(streakRow);
             state = next(state, streakRow);
         }
@@ -230,31 +233,36 @@ final class PetEngine {
         return (int) Math.round(Math.max(0, Math.min(10, score10)) * 2);
     }
 
+    /** The degrees of {@code event} the companion's egg takes: none once hatched, never past its need. */
+    private static int warmth(State state, Event event) {
+        return state.hatched() ? 0 : Math.max(0, Math.min(event.warmth(), state.need() - state.warmth()));
+    }
+
     /** One event's deltas; the bonus is the PET's before the event, so the hand-in that clears sadness gets none. */
     static Row apply(State state, Event event) {
         boolean submit = "SUBMIT".equals(event.kind());
         boolean good = submit && event.score10() >= 8;
         int seeds = submit && !event.late() ? 1 + (good ? 1 : 0) + (event.early() ? 1 : 0) : 0;
-        int answers = state.hatched() ? 0 : Math.max(0, Math.min(event.warmth(), state.need() - state.warmth()));
-        if (!submit) return new Row(event, answers, 0, 0, 0, 0);
-        if (!state.hatched()) return new Row(event, answers, 0, seeds, 0, 0);
+        int warmth = warmth(state, event);
+        if (!submit) return new Row(event, warmth, 0, 0, 0, 0);
+        if (!state.hatched()) return new Row(event, warmth, 0, seeds, 0, 0);
         return new Row(event, 0, exp(event.score10()), seeds, bonusPct(state), 0);
     }
 
     /**
-     * Pours {@code answers} into the bought eggs in the given order (the chosen one first, then oldest): each fills to its need and
-     * the rest goes on to the next, so a full egg never swallows answers; what no egg can take is banked up to {@link #BANK_MAX}.
+     * Pours {@code degrees} into the bought eggs in the given order (the chosen one first, then oldest): each fills to its need and
+     * the rest goes on to the next, so a full egg never swallows any; what no egg can take is banked up to {@link #BANK_MAX}.
      */
-    static Fill fill(List<Integer> warmth, List<Integer> need, int answers) {
+    static Fill fill(List<Integer> warmth, List<Integer> need, int degrees) {
         List<Integer> filled = new ArrayList<>();
         int incubating = -1;
         for (int i = 0; i < warmth.size(); i++) {
-            int take = Math.max(0, Math.min(answers, need.get(i) - warmth.get(i)));
-            answers -= take;
+            int take = Math.max(0, Math.min(degrees, need.get(i) - warmth.get(i)));
+            degrees -= take;
             filled.add(warmth.get(i) + take);
             if (incubating < 0 && filled.get(i) < need.get(i)) incubating = i;
         }
-        return new Fill(filled, incubating, Math.min(BANK_MAX, answers));
+        return new Fill(filled, incubating, Math.min(BANK_MAX, degrees));
     }
 
     /** Rarity odds in hundredths of a percent, summing to 10000: an EGG_LEGEND event multiplies S and takes the added points from C. */

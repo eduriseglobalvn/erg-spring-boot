@@ -27,7 +27,8 @@ class WorkContextResolverRemoteTest {
             mock(com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository.class),
             mock(TkShiftRepository.class), mock(TkSiteRepository.class), rules,
             mock(TkPeriodLockRepository.class), requests,
-            mock(SaturdayModeResolver.class), mock(SchoolSetupCache.class), mock(TeacherPeriodReader.class));
+            mock(SaturdayModeResolver.class), mock(SchoolSetupCache.class), mock(TeacherPeriodReader.class),
+            mock(com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository.class));
 
     @Test
     void anApprovedWfhRequestIsRemoteWithoutAnyRule() {

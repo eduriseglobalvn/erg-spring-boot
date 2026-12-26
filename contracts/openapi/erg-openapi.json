@@ -1713,6 +1713,32 @@
         },
         "type": "object"
       },
+      "ApiResponseCompanySettings": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CompanySettings"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseCompetencyResponse": {
         "properties": {
           "data": {
@@ -10108,6 +10134,130 @@
         },
         "type": "object"
       },
+      "CompanyPolicy": {
+        "properties": {
+          "annualLeaveDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "effectiveFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "explanationWindowDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "explanationsPerMonth": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "inOpensBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "inRemindAfterStartMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lateBlockMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lateToleranceMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lockDayOfMonth": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "outClosesAtMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "outRemindAfterEndMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "seniorityStepYears": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CompanySettings": {
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/CompanyPolicy"
+          },
+          "shifts": {
+            "items": {
+              "$ref": "#/components/schemas/ShiftConfig"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CompanySettingsCommand": {
+        "properties": {
+          "annualLeaveDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "expectedUpdatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "explanationWindowDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "explanationsPerMonth": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "inOpensBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "inRemindAfterStartMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lateBlockMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lateToleranceMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lockDayOfMonth": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "outClosesAtMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "outRemindAfterEndMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "seniorityStepYears": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CompetencyResponse": {
         "properties": {
           "code": {
@@ -17622,6 +17772,15 @@
               "UNPAID_OFF"
             ],
             "type": "string"
+          },
+          "shiftEnd": {
+            "type": "string"
+          },
+          "shiftStart": {
+            "type": "string"
+          },
+          "working": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -19763,6 +19922,9 @@
             "format": "int32",
             "type": "integer"
           },
+          "standardUnits": {
+            "type": "number"
+          },
           "total": {
             "format": "int64",
             "type": "integer"
@@ -19922,6 +20084,9 @@
           "standardDays": {
             "format": "int32",
             "type": "integer"
+          },
+          "standardUnits": {
+            "type": "number"
           }
         },
         "type": "object"
@@ -20037,6 +20202,12 @@
           "allowOutside": {
             "type": "boolean"
           },
+          "blockCode": {
+            "type": "string"
+          },
+          "blockReason": {
+            "type": "string"
+          },
           "date": {
             "format": "date",
             "type": "string"
@@ -20050,12 +20221,28 @@
           "in": {
             "$ref": "#/components/schemas/PunchView"
           },
+          "inOpensAt": {
+            "type": "string"
+          },
+          "locationRequired": {
+            "type": "boolean"
+          },
           "maxAccuracyM": {
             "format": "int32",
             "type": "integer"
           },
+          "nextDirection": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
           "out": {
             "$ref": "#/components/schemas/PunchView"
+          },
+          "outClosesAt": {
+            "type": "string"
           },
           "periodLocked": {
             "type": "boolean"
@@ -33768,6 +33955,54 @@
         },
         "tags": [
           "session-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/company-settings": {
+      "get": {
+        "operationId": "companySettings",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCompanySettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "timekeeping-admin-controller"
+        ]
+      },
+      "put": {
+        "operationId": "saveCompanySettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanySettingsCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCompanySettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "timekeeping-admin-controller"
         ]
       }
     },

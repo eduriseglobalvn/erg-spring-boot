@@ -4,6 +4,7 @@ import com.erg.ergspringboot.calendar.CalendarReadPort;
 import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.timekeeping.Missing;
+import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.RequestStatus;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.DayDetailView;
@@ -20,6 +21,8 @@ import com.erg.ergspringboot.timekeeping.internal.evidence.FaceConsentService;
 import com.erg.ergspringboot.timekeeping.internal.evidence.PunchPhotoService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchService;
 import com.erg.ergspringboot.timekeeping.internal.rules.ExplanationSuggester;
+import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
+import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkDay;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
@@ -29,14 +32,13 @@ import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
-import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -51,13 +53,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class SelfViewService {
 
-    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
     private static final int MAX_ACCURACY_M = 100;
 
     private final WorkContextResolver context;
     private final TkPunchRepository punches;
     private final TkDayRepository days;
-    private final TkSiteRepository sites;
     private final TkRequestRepository requests;
     private final FaceConsentService consents;
     private final PunchPhotoService photos;
@@ -65,13 +65,12 @@ public class SelfViewService {
     private final LeaveBalanceService leaveBalance;
     private final Clock clock;
 
-    SelfViewService(WorkContextResolver context, TkPunchRepository punches, TkDayRepository days, TkSiteRepository sites,
+    SelfViewService(WorkContextResolver context, TkPunchRepository punches, TkDayRepository days,
             TkRequestRepository requests, FaceConsentService consents,
             PunchPhotoService photos, CalendarReadPort calendar, LeaveBalanceService leaveBalance, Clock clock) {
         this.context = context;
         this.punches = punches;
         this.days = days;
-        this.sites = sites;
         this.requests = requests;
         this.consents = consents;
         this.photos = photos;
@@ -85,25 +84,49 @@ public class SelfViewService {
         LocalDate date = LocalDate.ofInstant(now, WorkContextResolver.ZONE);
         List<PeriodView> periods = periods(tenantId, userId, date, date);
         boolean consented = consents.hasConsent(tenantId, userId);
-        Optional<String> school = context.schoolOf(tenantId, userId);
+        Optional<String> school = context.schoolOf(tenantId, userId, date);
+        // remote=true and requireFace=false so the current frontend skips GPS and camera; punches are not marked remote
         if (school.isEmpty()) {
-            return new TodayView(date, now, null, List.of(), true, false, consented, false, MAX_ACCURACY_M,
-                    null, null, periods, null, false);
+            return new TodayView(date, now, null, List.of(), false, false, consented, true, MAX_ACCURACY_M,
+                    null, null, periods, null, false, null, "NO_SHIFT",
+                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false);
         }
         String schoolId = school.get();
         TkShift shift = context.shiftFor(tenantId, schoolId, date).orElse(null);
         TkPolicy policy = context.policyFor(tenantId, schoolId, date);
         List<TkPunch> today = punches.findByTenantIdAndUserIdAndWorkDateOrderByServerTimeAscCodeAsc(tenantId, userId, date);
         Map<String, String> siteNames = siteNames(tenantId, schoolId);
+        Optional<TkPunch> in = DayAggregationService.firstIn(today);
+        Optional<TkPunch> out = DayAggregationService.latestOut(today);
+        boolean locked = context.isLocked(tenantId, schoolId, date);
+        PunchWindow window = shift == null ? null : PunchWindow.of(date, shift, policy);
+        Next next = next(window, LocalDateTime.ofInstant(now, WorkContextResolver.ZONE), in.isPresent(), out.isPresent(),
+                locked);
         return new TodayView(date, now, shift(shift),
                 context.activeSites(tenantId, schoolId).stream().map(SelfViewService::site).toList(),
-                policy.getRequireFace(), policy.getAllowOutside(), consented,
-                shift != null && context.isRemote(tenantId, schoolId, userId, date, shift.getId()), MAX_ACCURACY_M,
-                DayAggregationService.firstIn(today).map(p -> PunchService.view(p, siteNames.get(p.getSiteId())))
-                        .orElse(null),
-                DayAggregationService.latestOut(today).map(p -> PunchService.view(p, siteNames.get(p.getSiteId())))
-                        .orElse(null),
-                periods, shift == null ? null : shift.getEndTime(), context.isLocked(tenantId, schoolId, date));
+                false, policy.getAllowOutside(), consented, true, MAX_ACCURACY_M,
+                in.map(p -> PunchService.view(p, siteNames.get(p.getSiteId()))).orElse(null),
+                out.map(p -> PunchService.view(p, siteNames.get(p.getSiteId()))).orElse(null),
+                periods, shift == null ? null : shift.getEndTime(), locked, next.direction(), next.code(), next.reason(),
+                window == null ? null : window.hhmm(window.inOpens()),
+                window == null ? null : window.hhmm(window.outCloses()), false);
+    }
+
+    private record Next(PunchDirection direction, String code, String reason) {}
+
+    /** What the punch button does now, and why it cannot when it cannot. */
+    private static Next next(PunchWindow window, LocalDateTime now, boolean in, boolean out, boolean locked) {
+        if (window == null) {
+            return new Next(null, "NO_SHIFT", "Hôm nay không có ca làm việc. Nếu bạn vẫn đi làm, liên hệ Phòng đào tạo");
+        }
+        // no IN once the shift is over: the only punch left is the OUT
+        PunchDirection direction = out ? null
+                : in || now.isAfter(window.inCloses()) ? PunchDirection.OUT : PunchDirection.IN;
+        if (locked) return new Next(direction, "PERIOD_LOCKED", "Kỳ công đã chốt, liên hệ Phòng đào tạo");
+        if (out) return new Next(null, "ALREADY_OUT", "Bạn đã chấm ra hôm nay");
+        String refused = window.refusal(direction, now);
+        if (refused == null) return new Next(direction, null, null);
+        return new Next(direction, now.isBefore(window.opens(direction)) ? "NOT_OPEN_YET" : "WINDOW_CLOSED", refused);
     }
 
     public MonthView month(String tenantId, String userId, YearMonth period) {
@@ -119,12 +142,15 @@ public class SelfViewService {
         int lateCount = (int) dayRows.stream().filter(d -> d.getLateMinutes() > 0).count();
         int lateMinutes = dayRows.stream().mapToInt(TkDay::getLateMinutes).sum();
 
-        Optional<String> school = context.schoolOf(tenantId, userId);
-        TkPolicy policy = context.policyFor(tenantId, school.orElse(""), from);
-        BigDecimal standard = school.map(s -> standardUnits(tenantId, s, from, to)).orElse(BigDecimal.ZERO);
+        Optional<String> school = context.schoolOf(tenantId, userId, to);
+        LocalDate lockMonth = period.plusMonths(1).atDay(1);
+        TkPolicy policy = context.policyFor(tenantId, school.orElse(""), lockMonth);
+        BigDecimal standard = school
+                .map(s -> ShiftRules.standardUnits(context.shiftsOf(tenantId, s), from, to))
+                .orElse(BigDecimal.ZERO);
         BigDecimal leaveRemaining = leaveBalance.annualBalance(tenantId, userId, period.getYear(), school.orElse(null));
         int lockDay = Math.min(policy.getLockDayOfMonth(), period.plusMonths(1).lengthOfMonth());
-        return new MonthView(period.toString(), actual.setScale(1), standard.setScale(1), lateCount, lateMinutes,
+        return new MonthView(period.toString(), WorkContextResolver.units(actual), WorkContextResolver.units(standard), lateCount, lateMinutes,
                 leaveRemaining, requests.countByTenantIdAndUserIdAndStatus(tenantId, userId, RequestStatus.PENDING),
                 periods(tenantId, userId, from, to).size(), dayViews, period.plusMonths(1).atDay(lockDay),
                 school.map(s -> context.isLocked(tenantId, s, from)).orElse(false));
@@ -135,7 +161,7 @@ public class SelfViewService {
         String userId = principal.userId();
         List<TkPunch> dayPunches = punches.findByTenantIdAndUserIdAndWorkDateOrderByServerTimeAscCodeAsc(tenantId, userId, date);
         Optional<TkDay> day = days.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date);
-        Optional<String> school = context.schoolOf(tenantId, userId);
+        Optional<String> school = context.schoolOf(tenantId, userId, date);
         TkShift shift = school.flatMap(s -> context.shiftFor(tenantId, s, date)).orElse(null);
         TkPolicy policy = context.policyFor(tenantId, school.orElse(""), date);
         Map<String, String> siteNames = school.map(s -> siteNames(tenantId, s)).orElse(Map.of());
@@ -153,7 +179,7 @@ public class SelfViewService {
                 DayAggregationService.firstIn(dayPunches).map(withPhoto).orElse(null),
                 DayAggregationService.latestOut(dayPunches).map(withPhoto).orElse(null),
                 dayPunches.stream().map(withPhoto).toList(),
-                missing, missingReason(missing, shift), periods,
+                missing, missingReason(missing, shift == null ? null : PunchWindow.of(date, shift, policy)), periods,
                 day.map(TkDay::getWorkUnits).orElse(null),
                 day.map(TkDay::getLateMinutes).orElse(0), day.map(TkDay::getEarlyMinutes).orElse(0),
                 day.map(TkDay::getRemote).orElse(false),
@@ -163,24 +189,13 @@ public class SelfViewService {
                 day.map(TkDay::getLeaveKind).orElse(null));
     }
 
-    /** Working days of the month (every shift weekday; a paid day off counts) times the shift's units. */
-    private BigDecimal standardUnits(String tenantId, String schoolId, LocalDate from, LocalDate to) {
-        List<TkShift> schoolShifts = context.shiftsOf(tenantId, schoolId);
-        BigDecimal total = BigDecimal.ZERO;
-        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
-            Optional<TkShift> shift = WorkContextResolver.standardShiftOn(schoolShifts, d);
-            if (shift.isPresent()) total = total.add(shift.get().getWorkUnits());
-        }
-        return total;
-    }
-
     private List<PeriodView> periods(String tenantId, String userId, LocalDate from, LocalDate to) {
         List<TeacherPeriod> found = calendar.teacherPeriods(tenantId, userId, from, to);
         return found.stream().map(p -> new PeriodView(p.start(), p.end(), p.className(), p.subject(), p.room())).toList();
     }
 
     private Map<String, String> siteNames(String tenantId, String schoolId) {
-        return sites.findByTenantIdAndSchoolIdAndActiveTrueOrderByNameAsc(tenantId, schoolId).stream()
+        return context.activeSites(tenantId, schoolId).stream()
                 .collect(Collectors.toMap(TkSite::getId, TkSite::getName));
     }
 
@@ -193,12 +208,11 @@ public class SelfViewService {
         return flags;
     }
 
-    private static String missingReason(Missing missing, TkShift shift) {
+    private static String missingReason(Missing missing, PunchWindow window) {
         if (missing == null) return null;
         if (missing == Missing.IN) return "Không có lượt chấm vào";
-        if (shift == null) return "Không có lượt chấm ra";
-        return "Không có lượt chấm ra trong " + shift.getEndTime().format(HH_MM) + "–"
-                + shift.getEndTime().plusMinutes(60).format(HH_MM);
+        if (window == null) return "Không có lượt chấm ra";
+        return "Không có lượt chấm ra trong " + window.hhmm(window.inCloses()) + "–" + window.hhmm(window.outCloses());
     }
 
     private static ShiftView shift(TkShift s) {

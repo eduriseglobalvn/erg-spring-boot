@@ -21,8 +21,6 @@ import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchResult;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
-import com.erg.ergspringboot.timekeeping.internal.evidence.FaceConsentService;
-import com.erg.ergspringboot.timekeeping.internal.evidence.PunchPhotoService;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
 import com.erg.ergspringboot.timekeeping.persistence.TkPunch;
@@ -54,14 +52,11 @@ class PunchServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-12T00:40:00Z");
     private static final LocalDate DAY = LocalDate.of(2026, 11, 12);
     private static final byte[] PHOTO = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1};
-    private static final String PHOTO_KEY = "private/timekeeping/tenant-a/2026/11/p.jpg";
 
     private final TkPunchRepository punches = mock(TkPunchRepository.class);
     private final TkSiteRepository sites = mock(TkSiteRepository.class);
     private final TkShiftRepository shifts = mock(TkShiftRepository.class);
     private final WorkContextResolver context = mock(WorkContextResolver.class);
-    private final PunchPhotoService photos = mock(PunchPhotoService.class);
-    private final FaceConsentService consents = mock(FaceConsentService.class);
     private final PunchCodeGenerator codes = mock(PunchCodeGenerator.class);
     private final DayAggregationService days = mock(DayAggregationService.class);
     private final CalendarReadPort calendar = mock(CalendarReadPort.class);
@@ -71,7 +66,7 @@ class PunchServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(context.schoolOf(T, U)).thenReturn(Optional.of(SCHOOL));
+        when(context.schoolOf(T, U, DAY)).thenReturn(Optional.of(SCHOOL));
         when(context.shiftFor(T, SCHOOL, DAY)).thenReturn(Optional.of(shift));
         when(context.policyFor(T, SCHOOL, DAY)).thenReturn(policy);
         when(context.activeSites(T, SCHOOL)).thenReturn(List.of(site()));
@@ -84,8 +79,6 @@ class PunchServiceTest {
             p.setId("punch-new");
             return p;
         });
-        when(consents.hasConsent(T, U)).thenReturn(true);
-        when(photos.storePunchPhoto(eq(T), eq(U), any())).thenReturn(PHOTO_KEY);
         when(codes.next(T, DAY)).thenReturn("CC-121126-0001");
         when(calendar.teacherPeriods(eq(T), eq(U), any(), any())).thenReturn(List.of(new TeacherPeriod(
                 Instant.parse("2026-11-12T01:00:00Z"), Instant.parse("2026-11-12T01:45:00Z"), "7A", "Toán", "P201")));
@@ -99,21 +92,21 @@ class PunchServiceTest {
         assertThat(result.alreadyPunched()).isFalse();
         assertThat(result.punch().serverTime()).isEqualTo(NOW);
         assertThat(result.punch().code()).isEqualTo("CC-121126-0001");
-        assertThat(result.punch().method()).isEqualTo("GPS_FACE");
-        assertThat(result.punch().siteName()).isEqualTo("Cơ sở Cầu Giấy");
-        assertThat(result.punch().distanceM()).isZero();
+        assertThat(result.punch().method()).isEqualTo("WEB");
+        assertThat(result.punch().siteName()).isNull();
+        assertThat(result.punch().distanceM()).isNull();
         assertThat(result.minutesVsShift()).isEqualTo(10);
         assertThat(result.nextPeriod().className()).isEqualTo("7A");
         TkPunch saved = savedPunch();
         assertThat(saved.getServerTime()).isEqualTo(NOW);
         assertThat(saved.getWorkDate()).isEqualTo(DAY);
-        assertThat(saved.getPhotoKey()).isEqualTo(PHOTO_KEY);
+        assertThat(saved.getPhotoKey()).isNull();
         assertThat(saved.getSchoolId()).isEqualTo(SCHOOL);
         assertThat(saved.getShiftId()).isEqualTo("shift-1");
-        assertThat(saved.getLat()).isEqualByComparingTo("21.0285");
-        assertThat(saved.getLng()).isEqualByComparingTo("105.8542");
-        assertThat(saved.getAccuracyM()).isEqualTo(20);
-        assertThat(saved.getSiteId()).isEqualTo("site-1");
+        assertThat(saved.getLat()).isNull();
+        assertThat(saved.getLng()).isNull();
+        assertThat(saved.getAccuracyM()).isNull();
+        assertThat(saved.getSiteId()).isNull();
         verify(days).recompute(eq(T), eq(U), eq(DAY), any(Optional.class));
     }
 
@@ -133,13 +126,13 @@ class PunchServiceTest {
         PunchResult original = service(NOW).punch(T, U, "key-1", in(21.0285, 105.8542, 20.0, null, PHOTO));
         TkPunch stored = savedPunch();
         when(punches.findByTenantIdAndUserIdAndIdempotencyKey(T, U, "key-1")).thenReturn(Optional.of(stored));
-        org.mockito.Mockito.clearInvocations(punches, photos, codes);
+        org.mockito.Mockito.clearInvocations(punches, codes);
 
         PunchResult result = service(Instant.parse("2026-11-12T00:55:00Z"))
                 .punch(T, U, "key-1", in(21.0285, 105.8542, 20.0, null, PHOTO));
 
         assertThat(result.punch()).isEqualTo(original.punch());
-        assertThat(result.punch().siteName()).isEqualTo("Cơ sở Cầu Giấy");
+        assertThat(result.punch().siteName()).isNull();
         assertThat(result.minutesVsShift()).isEqualTo(original.minutesVsShift()).isEqualTo(10);
         assertThat(result.nextPeriod()).isEqualTo(original.nextPeriod()).isNotNull();
         assertThat(service(NOW).replay(T, U, "key-1")).hasValueSatisfying(r -> {
@@ -147,7 +140,7 @@ class PunchServiceTest {
             assertThat(r.minutesVsShift()).isEqualTo(10);
         });
         verify(punches, never()).saveAndFlush(any());
-        verifyNoInteractions(photos, codes);
+        verifyNoInteractions(codes);
     }
 
     @Test
@@ -162,11 +155,11 @@ class PunchServiceTest {
         assertThat(result.minutesVsShift()).isEqualTo(-5);
         assertThat(result.nextPeriod().className()).isEqualTo("7A");
         verify(punches, never()).saveAndFlush(any());
-        verifyNoInteractions(photos, codes);
+        verifyNoInteractions(codes);
     }
 
     @Test
-    void inThatAppearsBeforeTheCounterLockDiscardsTheUploadedPhotoAndIsAlreadyPunched() {
+    void inThatAppearsBeforeTheCounterLockIsAlreadyPunched() {
         when(codes.next(T, DAY)).thenAnswer(call -> {
             todays.add(punch("p-race", PunchDirection.IN, PunchStatus.VALID, "CC-121126-0001"));
             return "CC-121126-0002";
@@ -177,19 +170,7 @@ class PunchServiceTest {
         assertThat(result.alreadyPunched()).isTrue();
         assertThat(result.punch().id()).isEqualTo("p-race");
         verify(punches, never()).saveAndFlush(any());
-        verify(photos).discardPhoto(PHOTO_KEY);
         verify(days, never()).recompute(any(), any(), any(), any(Optional.class));
-    }
-
-    @Test
-    void photoIsUploadedBeforeTheCounterLockIsTaken() {
-        service(NOW).punch(T, U, "key-1", in(21.0285, 105.8542, 20.0, null, PHOTO));
-
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(photos, codes, punches);
-        order.verify(photos).storePunchPhoto(T, U, PHOTO);
-        order.verify(codes).next(T, DAY);
-        order.verify(punches).saveAndFlush(any());
-        verify(photos, never()).discardPhoto(anyString());
     }
 
     @Test
@@ -206,25 +187,14 @@ class PunchServiceTest {
     }
 
     @Test
-    void requiredFaceWithoutPhotoIsABadRequest() {
-        assertThatThrownBy(() -> service(NOW).punch(T, U, "key-1", in(21.0285, 105.8542, 20.0, null, null)))
-                .isInstanceOfSatisfying(TimekeepingException.class, ex -> {
-                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(ex.getMessage()).isEqualTo("Cần chụp ảnh khuôn mặt");
-                });
-        verify(punches, never()).saveAndFlush(any());
-    }
+    void noPhotoConsentOrLocationIsAskedFor() {
+        policy.setRequireFace(true);
 
-    @Test
-    void missingFaceConsentIsAConflictAndNothingIsUploaded() {
-        when(consents.hasConsent(T, U)).thenReturn(false);
+        PunchResult result = service(NOW).punch(T, U, "key-1",
+                new PunchCommand(PunchDirection.IN, null, null, null, false, null, null));
 
-        assertThatThrownBy(() -> service(NOW).punch(T, U, "key-1", in(21.0285, 105.8542, 20.0, null, PHOTO)))
-                .isInstanceOfSatisfying(TimekeepingException.class, ex -> {
-                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(ex.getCode()).isEqualTo("FACE_CONSENT_REQUIRED");
-                });
-        verifyNoInteractions(photos);
+        assertThat(result.verdict()).isEqualTo(PunchStatus.VALID);
+        assertThat(savedPunch().getMethod()).isEqualTo("WEB");
     }
 
     @Test
@@ -237,7 +207,6 @@ class PunchServiceTest {
                     assertThat(ex.getCode()).isEqualTo("PERIOD_LOCKED");
                     assertThat(ex.getMessage()).isEqualTo("Kỳ công đã chốt");
                 });
-        verifyNoInteractions(photos);
     }
 
     @Test
@@ -249,7 +218,7 @@ class PunchServiceTest {
         assertThat(result.verdict()).isEqualTo(PunchStatus.VALID);
         assertThat(result.punch().remote()).isTrue();
         assertThat(result.punch().distanceM()).isNull();
-        assertThat(result.punch().method()).isEqualTo("REMOTE_FACE");
+        assertThat(result.punch().method()).isEqualTo("REMOTE");
         TkPunch saved = savedPunch();
         assertThat(saved.getLat()).isNull();
         assertThat(saved.getLng()).isNull();
@@ -259,27 +228,11 @@ class PunchServiceTest {
     }
 
     @Test
-    void outsideTheZoneWithoutPermissionIsRejectedAndNotStored() {
-        assertThatThrownBy(() -> service(NOW).punch(T, U, "key-1", in(21.0385, 105.8542, 20.0, null, PHOTO)))
-                .isInstanceOfSatisfying(TimekeepingException.class, ex -> {
-                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
-                    assertThat(ex.getCode()).isEqualTo("PUNCH_REJECTED");
-                    assertThat(ex.getMessage()).startsWith("Bạn đang ở ngoài vùng chấm (cách ");
-                });
-        verify(punches, never()).saveAndFlush(any());
-        verifyNoInteractions(photos);
-    }
+    void aPunchFarFromTheSchoolIsValidAndStoresNoLocation() {
+        PunchResult result = service(NOW).punch(T, U, "key-1", in(21.0385, 105.8542, 20.0, "Họp phụ huynh", PHOTO));
 
-    @Test
-    void outsideTheZoneWhenAllowedNeedsAReasonAndIsFlagged() {
-        policy.setAllowOutside(true);
-
-        assertThatThrownBy(() -> service(NOW).punch(T, U, "key-1", in(21.0385, 105.8542, 20.0, " ", PHOTO)))
-                .isInstanceOfSatisfying(TimekeepingException.class,
-                        ex -> assertThat(ex.getMessage()).isEqualTo("Nhập lý do chấm ngoài vùng"));
-
-        PunchResult result = service(NOW).punch(T, U, "key-2", in(21.0385, 105.8542, 20.0, "Họp phụ huynh", PHOTO));
-        assertThat(result.verdict()).isEqualTo(PunchStatus.FLAGGED);
+        assertThat(result.verdict()).isEqualTo(PunchStatus.VALID);
+        assertThat(savedPunch().getDistanceM()).isNull();
         assertThat(savedPunch().getReason()).isEqualTo("Họp phụ huynh");
     }
 
@@ -338,13 +291,11 @@ class PunchServiceTest {
     }
 
     @Test
-    void uploadedPhotoIsDiscardedWhenThePunchTransactionFails() {
+    void aFailedPunchTransactionReachesTheCaller() {
         when(punches.saveAndFlush(any(TkPunch.class))).thenThrow(new IllegalStateException("db down"));
 
         assertThatThrownBy(() -> service(NOW).punch(T, U, "key-1", in(21.0285, 105.8542, 20.0, null, PHOTO)))
                 .isInstanceOf(IllegalStateException.class);
-
-        verify(photos).discardPhoto(PHOTO_KEY);
     }
 
     @Test
@@ -358,7 +309,7 @@ class PunchServiceTest {
     }
 
     private PunchService service(Instant now) {
-        return new PunchService(punches, sites, shifts, context, photos, consents, codes, days,
+        return new PunchService(punches, sites, shifts, context, codes, days,
                 new TeacherPeriodReader(calendar,
                         mock(com.erg.ergspringboot.calendar.TeachingPeriodReadPort.class),
                         mock(PlatformTransactionManager.class)),

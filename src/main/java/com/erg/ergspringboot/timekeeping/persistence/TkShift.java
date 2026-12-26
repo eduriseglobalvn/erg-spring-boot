@@ -23,7 +23,7 @@ public class TkShift extends BaseEntity {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "school_id", nullable = false)
+    @Column(name = "school_id")
     private String schoolId;
 
     @Column(name = "name", nullable = false)
@@ -47,4 +47,12 @@ public class TkShift extends BaseEntity {
 
     @Column(name = "deactivated_at")
     private Instant deactivatedAt;
+
+    @Column(name = "replaced_by", length = 36)
+    private String replacedBy;
+
+    /** A company shift has no school. */
+    public boolean isCompany() {
+        return schoolId == null;
+    }
 }

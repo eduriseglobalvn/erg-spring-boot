@@ -176,6 +176,19 @@ public class TimekeepingAdminController {
         timekeeping.deleteShift(principal(), id);
     }
 
+    @GetMapping("/company-settings")
+    @TimekeepingRead
+    public ApiResponse<TimekeepingAdminViews.CompanySettings> companySettings(HttpServletRequest request) {
+        return ok("Company settings loaded", timekeeping.companySettings(principal()), request);
+    }
+
+    @PutMapping("/company-settings")
+    @TimekeepingManage
+    public ApiResponse<TimekeepingAdminViews.CompanySettings> saveCompanySettings(
+            @RequestBody TimekeepingAdminViews.CompanySettingsCommand command, HttpServletRequest request) {
+        return ok("Company settings saved", timekeeping.saveCompanySettings(principal(), command), request);
+    }
+
     @GetMapping("/policies/{schoolId}")
     @TimekeepingRead
     public ApiResponse<PolicyVersions> policy(@PathVariable String schoolId, HttpServletRequest request) {
@@ -186,7 +199,7 @@ public class TimekeepingAdminController {
     @TimekeepingManage
     public ApiResponse<PolicyConfig> savePolicy(@PathVariable String schoolId, @RequestBody PolicyCommand command,
             HttpServletRequest request) {
-        return ok("Policy scheduled", timekeeping.savePolicy(principal(), schoolId, command), request);
+        return ok("Policy saved", timekeeping.savePolicy(principal(), schoolId, command), request);
     }
 
     @GetMapping(TimekeepingPaths.HOLIDAYS)

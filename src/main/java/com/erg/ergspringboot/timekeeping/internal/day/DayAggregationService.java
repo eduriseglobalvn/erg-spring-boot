@@ -9,11 +9,14 @@ import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.SaturdayMode;
+import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.internal.request.LeaveBalanceService;
 import com.erg.ergspringboot.timekeeping.internal.rules.DayInput;
 import com.erg.ergspringboot.timekeeping.internal.rules.DayResult;
 import com.erg.ergspringboot.timekeeping.internal.rules.WorkUnitCalculator;
+import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
 import com.erg.ergspringboot.timekeeping.internal.schedule.SaturdayModeResolver;
+import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
 import com.erg.ergspringboot.timekeeping.internal.schedule.TeacherPeriodReader;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkDay;
@@ -32,6 +35,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -49,6 +53,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -152,13 +157,14 @@ public class DayAggregationService {
     public void recomputeDays(String tenantId, String userId, List<LocalDate> dates,
             Optional<List<TeacherPeriod>> rangePeriods) {
         if (dates.isEmpty()) return;
-        List<TkShift> shifts = context.schoolOf(tenantId, userId).map(school -> context.shiftsOf(tenantId, school))
+        List<TkShift> shifts = context.schoolOf(tenantId, userId, dates.get(dates.size() - 1))
+                .map(school -> context.shiftsOf(tenantId, school))
                 .orElse(List.of());
         Set<LocalDate> punched = punches.findByTenantIdAndUserIdAndWorkDateBetweenOrderByServerTimeAscCodeAsc(tenantId,
                 userId, dates.get(0), dates.get(dates.size() - 1)).stream().map(TkPunch::getWorkDate)
                 .collect(Collectors.toSet());
         for (LocalDate date : dates) {
-            if (!punched.contains(date) && WorkContextResolver.shiftOn(shifts, date).isEmpty()) continue;
+            if (!punched.contains(date) && ShiftRules.shiftOn(shifts, date).isEmpty()) continue;
             recompute(tenantId, userId, date, false, () -> rangePeriods.map(list -> TeacherPeriodReader.onDay(list, date)));
         }
     }
@@ -176,7 +182,7 @@ public class DayAggregationService {
         Map<String, List<TkPunch>> punchesOf = punches
                 .findByTenantIdAndUserIdInAndWorkDateBetweenOrderByServerTimeAscCodeAsc(tenantId, userIds, date, date).stream()
                 .collect(Collectors.groupingBy(TkPunch::getUserId));
-        Map<String, String> schoolOf = context.schoolsOf(tenantId, userIds);
+        Map<String, String> schoolOf = context.schoolsOf(tenantId, userIds, date);
         Map<String, List<TkRequest>> approvedOf = requests.findApprovedBetween(tenantId, userIds, date, date).stream()
                 .collect(Collectors.groupingBy(TkRequest::getUserId));
         Map<String, TkDay> existingOf = days.findByTenantIdAndUserIdInAndWorkDateBetween(tenantId, userIds, date, date).stream()
@@ -212,7 +218,7 @@ public class DayAggregationService {
             Supplier<Optional<List<TeacherPeriod>>> dayPeriods) {
         lockDay(tenantId, userId, date);
         List<TkPunch> dayPunches = punches.findByTenantIdAndUserIdAndWorkDateOrderByServerTimeAscCodeAsc(tenantId, userId, date);
-        String schoolId = schoolOf(dayPunches).or(() -> context.schoolOf(tenantId, userId)).orElse(null);
+        String schoolId = schoolOf(dayPunches).or(() -> context.schoolOf(tenantId, userId, date)).orElse(null);
         if (schoolId == null) return;
         SchoolDay school = schoolDay(tenantId, schoolId, date, holidays.findForSchool(tenantId, schoolId, date, date),
                 saturdays.modeOn(tenantId, date));
@@ -241,7 +247,7 @@ public class DayAggregationService {
                 .stream().collect(Collectors.groupingBy(TkPunch::getUserId, LinkedHashMap::new, Collectors.toList()));
         Set<String> people = new LinkedHashSet<>(users.findActiveUserIdsHoldingPermission(tenantId, SELF_PERMISSION, date));
         people.addAll(punchesByUser.keySet());
-        Map<String, String> schoolOf = context.schoolsOf(tenantId, people);
+        Map<String, String> schoolOf = context.schoolsOf(tenantId, people, date);
         Map<String, List<TkRequest>> requestsByUser = requests.findApprovedOn(tenantId, date).stream()
                 .collect(Collectors.groupingBy(TkRequest::getUserId));
         Map<String, TkDay> existing = days.findByTenantIdAndWorkDate(tenantId, date).stream()
@@ -293,7 +299,17 @@ public class DayAggregationService {
         Set<String> atSchool = punches.findByTenantIdAndSchoolIdAndWorkDateBetweenOrderByServerTimeAscCodeAsc(tenantId,
                 schoolId, first, last).stream().map(TkPunch::getUserId).collect(Collectors.toSet());
         candidates.addAll(atSchool);
-        Map<String, String> schoolOf = context.schoolsOf(tenantId, candidates);
+        // the fallback schools of the company rule must not reach the days before it
+        Map<String, String> schoolOf = context.schoolsOf(tenantId, candidates, last);
+        boolean companyRule = context.companyRuleOn(tenantId, last);
+        // under the company rule everyone has a school (the root unit at least), so a missing one is a failed
+        // calendar read; locking now would seal the month without those people's absences
+        if (companyRule && !schoolOf.keySet().containsAll(candidates)) {
+            throw new TimekeepingException(HttpStatus.SERVICE_UNAVAILABLE, "CALENDAR_UNAVAILABLE",
+                    "Chưa đọc được lịch dạy nên chưa chốt được kỳ công, thử lại sau ít phút");
+        }
+        Map<String, String> before = context.companyRuleOn(tenantId, first) == companyRule
+                ? schoolOf : context.schoolsOf(tenantId, candidates, first);
         // a person closes here when their school is this one, or when they punched here (a punch's school wins that day)
         Set<String> members = candidates.stream()
                 .filter(u -> atSchool.contains(u) || schoolId.equals(schoolOf.get(u))).collect(Collectors.toCollection(LinkedHashSet::new));
@@ -316,13 +332,14 @@ public class DayAggregationService {
             SchoolDay school = schoolDay(tenantId, schoolId, day,
                     monthHolidays.stream().filter(h -> day.equals(h.getHolidayDate())).toList(), saturdays.modeOn(tenantId, day));
             if (school.locked()) continue;
+            Map<String, String> schoolThen = context.companyRuleOn(tenantId, day) ? schoolOf : before;
             Set<String> people = new LinkedHashSet<>(rosterOn.get(day));
             members.stream().filter(u -> punchesOf.getOrDefault(u, Map.of()).containsKey(day)).forEach(people::add);
             for (String userId : members) {
                 if (!people.contains(userId)) continue;
                 try {
                     List<TkPunch> dayPunches = punchesOf.getOrDefault(userId, Map.of()).getOrDefault(day, List.of());
-                    if (!schoolId.equals(schoolOf(dayPunches).orElse(schoolOf.get(userId)))) continue;
+                    if (!schoolId.equals(schoolOf(dayPunches).orElse(schoolThen.get(userId)))) continue;
                     List<TkRequest> approved = approvedOf.getOrDefault(userId, List.of()).stream().filter(r -> covers(r, day)).toList();
                     build(school, userId, day, dayPunches, approved, existingOf.getOrDefault(userId, Map.of()).get(day), true,
                             () -> monthPeriods.map(all -> TeacherPeriodReader.onDay(all.getOrDefault(userId, List.of()), day)))
@@ -348,7 +365,7 @@ public class DayAggregationService {
      * close); take it there too, or upsert, if the 00:30 close is seen racing approvals.
      */
     private void lockDay(String tenantId, String userId, LocalDate date) {
-        requests.lockSubmitsOf("tk-day:" + tenantId + ":" + userId + ":" + date);
+        requests.advisoryLock("tk-day:" + tenantId + ":" + userId + ":" + date);
     }
 
     /** {@code holidayPay}: how the school's day off is paid (null = not a holiday); {@code saturday}: the day's Saturday mode. */
@@ -393,12 +410,11 @@ public class DayAggregationService {
         return dayPunches.stream().map(TkPunch::getSchoolId).filter(Objects::nonNull).findFirst();
     }
 
-    /** Before today, or more than 60 minutes after the shift end. */
+    /** Before today, or after the OUT window has closed. */
     private boolean closed(SchoolDay school, LocalDate date) {
-        Instant now = clock.instant();
-        if (date.isBefore(LocalDate.ofInstant(now, WorkContextResolver.ZONE))) return true;
-        return school.shift() != null && now.isAfter(
-                date.atTime(school.shift().getEndTime()).plusMinutes(60).atZone(WorkContextResolver.ZONE).toInstant());
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), WorkContextResolver.ZONE);
+        if (date.isBefore(now.toLocalDate())) return true;
+        return school.shift() != null && now.isAfter(PunchWindow.of(date, school.shift(), school.policy()).outCloses());
     }
 
     private Optional<TkDay> build(SchoolDay school, String userId, LocalDate date, List<TkPunch> dayPunches,
@@ -468,7 +484,7 @@ public class DayAggregationService {
 
     private static void set(TkDay day, DayStatus status, BigDecimal units) {
         day.setStatus(status);
-        day.setWorkUnits(units.setScale(1, RoundingMode.HALF_UP));
+        day.setWorkUnits(units.setScale(2, RoundingMode.HALF_UP));
     }
 
     /** Full-day requests before half days; ties keep the query order (oldest first). */

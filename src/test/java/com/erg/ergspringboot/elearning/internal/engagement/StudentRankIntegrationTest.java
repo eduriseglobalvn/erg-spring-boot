@@ -399,12 +399,12 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void theEggFillsWithCorrectAnswersAndAHatchedPetAddsItsBonusToTheRank() {
-        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (4 correct answers and 2 seeds each, one streak
+    void theEggWarmsWithEveryHandInAndAHatchedPetAddsItsBonusToTheRank() {
+        // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (1 degree and 2 seeds each, one streak
         // day), then x4 and m5 MISSED (nothing on an egg).
         StudentPetResponse egg = pets.myPet(TENANT, "usr-s-b");
         assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds, StudentPetResponse::streak,
-                StudentPetResponse::hatchWarmth, StudentPetResponse::firstPick).containsExactly(12, false, 6, 1, 30, true);
+                StudentPetResponse::hatchWarmth, StudentPetResponse::firstPick).containsExactly(3, false, 6, 1, 30, true);
         assertThat(egg.recent()).hasSize(5);
         assertThat(egg.streakDays()).hasSize(1);
 
@@ -461,7 +461,7 @@ class StudentRankIntegrationTest {
         assertThat(weekly).extracting(PetEggResponse::element, PetEggResponse::rarity).containsExactly(shelf.weeklyEggElement(), "B");
         assertThat(wallets.myWallet(TENANT, "usr-s-b")).extracting(StudentWalletResponse::coins, StudentWalletResponse::gems).containsExactly(300, 0);
 
-        // The companion hatched: the answers now go to the incubating egg, whichever the student picked last.
+        // The companion hatched: the degrees now go to the incubating egg, whichever the student picked last.
         jdbc.update("update student_pet set hatched_at = now(), species = 'sutu', name = 'Na', growth = 300 where tenant_id = ? and student_id = 's-b'", TENANT);
         pets.incubateEgg(TENANT, "usr-s-b", weekly.id());
         pets.incubateEgg(TENANT, "usr-s-b", epic.id());
@@ -470,8 +470,8 @@ class StudentRankIntegrationTest {
         attempt("s-b", "w9", 7, NOW.minusMinutes(20));
         entityManager.flush();
         assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).extracting(PetEggResponse::rarity, PetEggResponse::warmth, PetEggResponse::incubating)
-                .containsExactlyInAnyOrder(tuple("A", 7, true), tuple("B", 0, false));
-        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).extracting(PetEggResponse::warmth).containsExactlyInAnyOrder(7, 0); // once
+                .containsExactlyInAnyOrder(tuple("A", 1, true), tuple("B", 0, false));
+        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).extracting(PetEggResponse::warmth).containsExactlyInAnyOrder(1, 0); // once
 
         assertThatThrownBy(() -> pets.openEgg(TENANT, "usr-s-b", epic.id(), null)).hasMessageContaining("not ready");
         jdbc.update("update student_pet_egg set warmth = need where tenant_id = ?", TENANT);
@@ -537,8 +537,8 @@ class StudentRankIntegrationTest {
         settings.saveEvent(TENANT, "admin", "legend-3", "Huyền thoại x3", null, from, to, 3.0, "EGG_LEGEND", null);
         settings.saveEvent(TENANT, "admin", "legend-over", "Đã hết", null, from, NOW.minusHours(1).toString(), 3.0, "EGG_LEGEND", null);
 
-        // Bình's three 4/10 hand-ins, 7 hours ago: 12 correct answers, twice the warmth.
-        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(24);
+        // Bình's three 4/10 hand-ins, 7 hours ago: 3 degrees, twice the warmth.
+        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(6);
         ranks.recompute(TENANT, "s-b", NOW.toInstant());
         String reasons = "select string_agg(reasons, ',') from student_rank_lp_change where tenant_id = ? and student_id = ?";
         assertThat(jdbc.queryForObject(reasons, String.class, TENANT, "s-b")).contains("ACCURACY").doesNotContain("EVENT_BONUS");
@@ -592,9 +592,9 @@ class StudentRankIntegrationTest {
     void aFullShelfTakesNoEggAndSelfStudyWarmsTheFirstOne() {
         practiceQuiz();
         practice("s-b", 1, 9, NOW.minusHours(6));
-        practice("s-b", 1, 10, NOW.minusHours(5)); // a retry in the same week warms only the 1 answer beyond the best
+        practice("s-b", 1, 10, NOW.minusHours(5)); // a retry in the same week warms nothing
         entityManager.flush();
-        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(12 + 10);
+        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(3 + 1);
         wallets.myWallet(TENANT, "usr-s-b");
         jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
         wallets.buyEgg(TENANT, "usr-s-b", "egg_random");

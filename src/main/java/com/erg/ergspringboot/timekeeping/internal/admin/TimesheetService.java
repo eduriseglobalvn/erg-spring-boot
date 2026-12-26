@@ -12,6 +12,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetRow;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetSchool;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetSchoolPart;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
+import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.internal.teaching.TeachingHoursService;
 import com.erg.ergspringboot.timekeeping.persistence.TkDay;
@@ -22,7 +23,6 @@ import com.erg.ergspringboot.users.persistence.EmployeeProfile;
 import com.erg.ergspringboot.users.persistence.EmployeeProfileRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -90,7 +90,8 @@ public class TimesheetService {
         LocalDate rosterDate = today.isBefore(from) ? from : today.isAfter(to) ? to : today;
 
         Set<String> ids = new LinkedHashSet<>();
-        context.schoolsOf(tenantId, users.findActiveUserIdsHoldingPermission(tenantId, AdminSupport.SELF, rosterDate))
+        context.schoolsOf(tenantId, users.findActiveUserIdsHoldingPermission(tenantId, AdminSupport.SELF, rosterDate),
+                rosterDate)
                 .forEach((user, school) -> {
                     if (schoolId.equals(school)) ids.add(user);
                 });
@@ -102,8 +103,9 @@ public class TimesheetService {
         Map<String, List<TkDay>> rowsOf = pageIds.isEmpty() ? Map.of()
                 : days.findByTenantIdAndSchoolIdAndUserIdInAndWorkDateBetween(tenantId, schoolId, pageIds, from, to)
                         .stream().collect(Collectors.groupingBy(TkDay::getUserId));
+        Function<String, List<TkShift>> shiftsOf = shiftsOf(tenantId);
         List<TimesheetRow> rows = pageIds.stream().map(u -> row(u, names.get(u), profileOf.get(u),
-                rowsOf.getOrDefault(u, List.of()), month)).toList();
+                rowsOf.getOrDefault(u, List.of()), month, shiftsOf)).toList();
 
         PeriodStage stage = stage(tenantId, schoolId, from, to, today);
         LocalDate lockDay = month.plusMonths(1).atDay(1);
@@ -113,7 +115,8 @@ public class TimesheetService {
                         List.of(DayStatus.MISSING_PUNCH, DayStatus.ABSENT_UNPAID),
                         from, to),
                 requests.countPendingTouching(tenantId, schoolId, from, to));
-        return new Timesheet(schoolId, month.toString(), standardDays(tenantId, schoolId, month), stage, reviewUntil,
+        return new Timesheet(schoolId, month.toString(), standardDays(shiftsOf.apply(schoolId), month),
+                standardUnits(shiftsOf.apply(schoolId), month), stage, reviewUntil,
                 issues, rows, pageNo, pageSize, people.size());
     }
 
@@ -135,7 +138,8 @@ public class TimesheetService {
 
         // one school's roster rule (its timekeeping.self holders plus anyone with a day row there), then its teachers
         Map<String, Set<String>> rosterOf = new HashMap<>();
-        context.schoolsOf(tenantId, users.findActiveUserIdsHoldingPermission(tenantId, AdminSupport.SELF, rosterDate))
+        context.schoolsOf(tenantId, users.findActiveUserIdsHoldingPermission(tenantId, AdminSupport.SELF, rosterDate),
+                rosterDate)
                 .forEach((user, school) -> {
                     if (schoolNames.containsKey(school)) rosterOf.computeIfAbsent(school, k -> new LinkedHashSet<>()).add(user);
                 });
@@ -152,18 +156,20 @@ public class TimesheetService {
         Set<String> ids = rosterOf.values().stream().flatMap(Set::stream).collect(Collectors.toCollection(LinkedHashSet::new));
         Map<String, String> names = support.names(tenantId, ids);
         Map<String, EmployeeProfile> profileOf = profilesOf(tenantId, ids);
+        Function<String, List<TkShift>> shiftsOf = shiftsOf(tenantId);
         List<TimesheetAllRow> rows = people(ids, names, profileOf, team, q).stream().map(u -> {
             List<TkDay> mine = rowsOf.getOrDefault(u, List.of());
             Map<String, int[]> periods = taught.getOrDefault(u, Map.of());
             List<TimesheetSchoolPart> parts = schoolNames.keySet().stream()
                     .filter(s -> rosterOf.getOrDefault(s, Set.of()).contains(u))
                     .map(s -> {
-                        TimesheetRow at = row(u, null, null, mine.stream().filter(d -> s.equals(d.getSchoolId())).toList(), month);
+                        TimesheetRow at = row(u, null, null, mine.stream().filter(d -> s.equals(d.getSchoolId())).toList(), month,
+                                shiftsOf);
                         int[] p = periods.getOrDefault(s, new int[2]);
                         return new TimesheetSchoolPart(s, at.work(), at.late(), at.leave(), at.kpKc(), p[0], p[1],
                                 at.deductMinutes());
                     }).toList();
-            TimesheetRow total = row(u, names.get(u), profileOf.get(u), mine, month);
+            TimesheetRow total = row(u, names.get(u), profileOf.get(u), mine, month, shiftsOf);
             return new TimesheetAllRow(u, total.name(), total.employeeCode(), total.team(), total.work(), total.late(),
                     total.leave(), total.kpKc(), parts.stream().mapToInt(TimesheetSchoolPart::periods).sum(),
                     parts.stream().mapToInt(TimesheetSchoolPart::assistantPeriods).sum(), total.deductMinutes(), parts);
@@ -173,7 +179,8 @@ public class TimesheetService {
         List<TimesheetSchool> schools = schoolNames.entrySet().stream().filter(s -> rosterOf.containsKey(s.getKey()))
                 .map(s -> new TimesheetSchool(s.getKey(), s.getValue(), stage(tenantId, s.getKey(), from, to, today),
                         lockDay.withDayOfMonth(context.policyFor(tenantId, s.getKey(), lockDay).getLockDayOfMonth()),
-                        standardDays(tenantId, s.getKey(), month), rosterOf.get(s.getKey()).size())).toList();
+                        standardDays(shiftsOf.apply(s.getKey()), month), standardUnits(shiftsOf.apply(s.getKey()), month),
+                        rosterOf.get(s.getKey()).size())).toList();
         return new TimesheetAll(month.toString(), schools, rows);
     }
 
@@ -200,11 +207,21 @@ public class TimesheetService {
                 .toList();
     }
 
-    /** Working days of the month from the school's shift weekdays; a paid day off is a working day worth 1 công. */
-    int standardDays(String tenantId, String schoolId, YearMonth month) {
-        List<TkShift> shifts = context.shiftsOf(tenantId, schoolId);
+    /** Each school's shifts, read once per request. */
+    private Function<String, List<TkShift>> shiftsOf(String tenantId) {
+        Map<String, List<TkShift>> loaded = new HashMap<>();
+        return school -> loaded.computeIfAbsent(school, s -> context.shiftsOf(tenantId, s));
+    }
+
+    /** Working days of the month from the shift weekdays; a paid day off is a working day. */
+    private static int standardDays(List<TkShift> shifts, YearMonth month) {
         return (int) month.atDay(1).datesUntil(month.atEndOfMonth().plusDays(1))
-                .filter(d -> WorkContextResolver.standardShiftOn(shifts, d).isPresent()).count();
+                .filter(d -> ShiftRules.standardShiftOn(shifts, d).isPresent()).count();
+    }
+
+    private static BigDecimal standardUnits(List<TkShift> shifts, YearMonth month) {
+        return WorkContextResolver.units(
+                ShiftRules.standardUnits(shifts, month.atDay(1), month.atEndOfMonth()));
     }
 
     static String code(TkDay day) {
@@ -223,7 +240,7 @@ public class TimesheetService {
     }
 
     private static TimesheetRow row(String userId, String name, EmployeeProfile profile, List<TkDay> rows,
-            YearMonth month) {
+            YearMonth month, Function<String, List<TkShift>> shiftsOf) {
         Map<Integer, String> codes = rows.stream()
                 .collect(Collectors.toMap(d -> d.getWorkDate().getDayOfMonth(), TimesheetService::code, (a, b) -> a));
         List<DayCell> cells = new ArrayList<>();
@@ -240,23 +257,26 @@ public class TimesheetService {
             deduct += day.getDeductMinutes();
             if (day.getLateMinutes() > 0) late++; // same rule as the today dashboard
             boolean unpaid = day.getLeaveKind() == LeaveKind.UNPAID;
+            // a day without a shift weighs 1, as a school-shift day does
+            BigDecimal units = ShiftRules.shiftOn(shiftsOf.apply(day.getSchoolId()), day.getWorkDate())
+                    .map(ShiftRules::leaveUnits).orElse(BigDecimal.ONE);
             switch (day.getStatus()) {
                 case LEAVE -> {
-                    if (unpaid) kpKc = kpKc.add(BigDecimal.ONE);
-                    else leave = leave.add(BigDecimal.ONE);
+                    if (unpaid) kpKc = kpKc.add(units);
+                    else leave = leave.add(units);
                 }
-                case SICK -> leave = leave.add(BigDecimal.ONE);
+                case SICK -> leave = leave.add(units);
                 case HALF -> {
-                    if (unpaid) kpKc = kpKc.add(HALF);
-                    else leave = leave.add(HALF);
+                    if (unpaid) kpKc = kpKc.add(units.multiply(HALF));
+                    else leave = leave.add(units.multiply(HALF));
                 }
-                case MISSING_PUNCH, ABSENT_UNPAID, UNPAID_OFF -> kpKc = kpKc.add(BigDecimal.ONE);
+                case MISSING_PUNCH, ABSENT_UNPAID, UNPAID_OFF -> kpKc = kpKc.add(units);
                 default -> { }
             }
         }
         return new TimesheetRow(userId, name, profile == null ? null : profile.getEmployeeCode(),
-                profile == null ? null : profile.getDepartmentId(), cells, work.setScale(1, RoundingMode.HALF_UP), late,
-                leave.setScale(1, RoundingMode.HALF_UP), kpKc.setScale(1, RoundingMode.HALF_UP), periods, deduct);
+                profile == null ? null : profile.getDepartmentId(), cells, WorkContextResolver.units(work), late,
+                WorkContextResolver.units(leave), WorkContextResolver.units(kpKc), periods, deduct);
     }
 
     /** Lower case without Vietnamese diacritics, so "nguyen" finds "Nguyễn". */
