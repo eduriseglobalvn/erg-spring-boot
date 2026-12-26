@@ -309,7 +309,7 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         for (String caller : List.of(main, assistant)) {
             for (String role : List.of("MAIN", "ASSISTANT")) {
                 assertThat(hours.myPeriods(tenant, caller, OCT, role, 0).rows())
-                        .extracting(r -> r.teacherId(), r -> r.schoolId()).containsExactly(tuple(caller, school));
+                        .extracting(r -> r.teacherId()).containsExactly(caller);
             }
         }
     }

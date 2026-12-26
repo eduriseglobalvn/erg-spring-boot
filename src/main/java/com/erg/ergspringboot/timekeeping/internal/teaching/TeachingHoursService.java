@@ -442,7 +442,7 @@ public class TeachingHoursService {
                 t.event().schoolName(), HH_MM.format(t.from()), HH_MM.format(t.to()), t.event().className(),
                 t.event().levelName(), t.event().subjectName(), titles.get(t.event().eventId() + '#' + t.periodNo()),
                 t.event().teacherName(), t.event().schoolLevel(), t.event().sessionPeriod(t.periodNo()),
-                t.event().teacherUserId(), t.event().schoolId())).toList();
+                t.event().teacherUserId())).toList();
     }
 
     private Map<String, String> lessonTitles(String tenantId, Collection<TeachingPeriod> events) {
