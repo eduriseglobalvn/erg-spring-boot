@@ -297,6 +297,22 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void aRedoAfterAHandInBelowHalfIsPaidFromZeroUnderV6() {
+        OffsetDateTime v6 = OffsetDateTime.ofInstant(RankTopicXp.V6_START, NOW.getOffset());
+        assignment("w1", v6.plusDays(10)); // both hand-ins under v6: 4/10 earned nothing, so 8/10 pays all of its 80
+        attempt("s-b", "w1", 4, v6.plusHours(1));
+        attempt("s-b", "w1", 8, v6.plusHours(2));
+        assignment("w2", v6.plusDays(10)); // the 4/10 of the day before v6 was paid: the redo pays the other 40 only
+        attempt("s-b", "w2", 4, v6.minusHours(2));
+        attempt("s-b", "w2", 8, v6.plusHours(3));
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", v6.plusHours(4).toInstant());
+        assertThat(jdbc.queryForList("select assignment_id || ':' || kind || ':' || delta from student_rank_lp_change "
+                + "where tenant_id = ? and student_id = 's-b' and assignment_id in ('w1', 'w2')", String.class, TENANT))
+                .containsExactlyInAnyOrder("w1:SUBMIT:0", "w1:REDO:80", "w2:SUBMIT:60", "w2:REDO:40");
+    }
+
+    @Test
     void decemberRedosThePastRulePaidZeroAreMadeUpOnce() {
         Season season = Season.at(NOW.toInstant());
         OffsetDateTime first = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, NOW.getOffset());

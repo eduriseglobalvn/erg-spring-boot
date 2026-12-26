@@ -91,7 +91,7 @@ final class RankFacts {
                    h.n as run, h.ratio > h.best_before as improved,
                    (h.ratio > h.best_before or (h.at >= cast(:redoDailyStart as timestamptz)
                        and h.at < cast(:v3Start as timestamptz)
-                       and (h.day_best_before is null or h.ratio > h.day_best_before))) as better, h.best_before, h.quiz_id,
+                       and (h.day_best_before is null or h.ratio > h.day_best_before))) as better, h.best_before, h.paid_before, h.quiz_id,
                    h.max_score, h.percent, h.total_questions, (h.late and h.due_at is not null and h.at > h.due_at
                        and not exists (select 1 from engagement_pause p where p.tenant_id = h.tenant_id and p.scope = 'RANK'
                        and h.due_at >= p.starts_at and (p.ends_at is null or h.due_at < p.ends_at))) as late, h.max_duration_minutes,
@@ -106,6 +106,11 @@ final class RankFacts {
                        case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end as ratio,
                        max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
                            over (w rows between unbounded preceding and 1 preceding) as best_before,
+                       -- the best the ledger paid for: from v6 on a hand-in below half earned nothing, so a redo is paid from 0
+                       coalesce(max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
+                           filter (where a.submitted_at < cast(:v6Start as timestamptz) or 0.5 <=
+                               case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
+                           over (w rows between unbounded preceding and 1 preceding), 0) as paid_before,
                        max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
                            over (partition by a.student_id, a.assignment_id, (a.submitted_at at time zone 'Asia/Ho_Chi_Minh')::date
                                  order by a.submitted_at, a.id rows between unbounded preceding and 1 preceding) as day_best_before

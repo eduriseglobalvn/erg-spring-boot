@@ -366,13 +366,15 @@ public class StudentRankReader {
     @Transactional(readOnly = true)
     public AssignmentXpPreviewResponse assignmentXpPreview(String tenantId, String userId, String assignmentId) {
         StudentIdentity student = requireStudent(tenantId, userId);
-        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId);
+        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("a", assignmentId)
+                .addValue("v6", OffsetDateTime.ofInstant(RankTopicXp.V6_START, LeaderboardXp.ZONE));
         record Facts(OffsetDateTime dueAt, Integer limit, int handIns, String quizId, double best) { }
         Facts facts = jdbc.query("""
                 select a.due_at, a.max_duration_minutes, a.quiz_id,
                        (select coalesce(max(case when x.max_score > 0 then coalesce(x.score, 0) / x.max_score else coalesce(x.percent, 0) / 100 end), 0)
                         from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
-                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as best,
+                               and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0
+                               and (x.submitted_at < :v6 or x.score >= x.max_score * 0.5 or x.percent >= 50)) as best,
                        (select count(*) from lms_attempts x where x.tenant_id = a.tenant_id and x.assignment_id = a.id and x.student_id = :s
                                and x.submitted_at is not null and coalesce(x.submitted_count, 0) > 0) as hand_ins
                 from lms_assignments a where a.tenant_id = :t and a.id = :a

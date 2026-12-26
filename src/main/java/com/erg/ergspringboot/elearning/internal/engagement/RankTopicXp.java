@@ -26,7 +26,31 @@ final class RankTopicXp {
      */
     static final Instant V5_START = LocalDate.of(2026, 12, 28).atStartOfDay(LeaderboardXp.ZONE).toInstant();
 
+    /**
+     * Rank v6 (owner, 27/12/2026, erg-system#539): work with more than half of the questions wrong, or rushed, earns 0 XP (a late one still
+     * loses the late XP; the rushed penalty is gone), and a missed assignment costs more the higher the tier. From the same Monday as v5.
+     */
+    static final Instant V6_START = V5_START;
+    /** Exactly half right still earns XP. */
+    static final double EARNS_FROM_ACCURACY = 0.5;
+
     private RankTopicXp() {
+    }
+
+    /** Rank v6: this hand-in, redo or self-study earns 0 XP. */
+    static boolean earnsNothing(Event event) {
+        return !event.at().isBefore(V6_START) && (event.accuracy() < EARNS_FROM_ACCURACY
+                || event.rushedTime() && event.score10() < RankEngine.RUSHED_BELOW);
+    }
+
+    /** XP (negative) of a missed deadline: from v6 on times the percent of the student's tier (go 100 ... kc and ct 200). */
+    static int missedXp(RankEngine.Rules rules, String tier, Instant at) {
+        return at.isBefore(V6_START) ? rules.missed() : Math.round(rules.missed() * rules.tierPct(tier) / 100f);
+    }
+
+    /** 0 XP: tells the student why the work earned nothing. */
+    private static void addLowAccuracy(Event event, List<Reason> reasons) {
+        if (earnsNothing(event)) reasons.add(new Reason("LOW_ACCURACY", 0));
     }
 
     /**
@@ -65,11 +89,13 @@ final class RankTopicXp {
 
     /** The topic's XP times the accuracy gained over the best before. */
     static int topicShare(Event event) {
+        if (earnsNothing(event)) return 0;
         return (int) Math.round(topicOf(event) * Math.max(0, event.accuracy() - event.bestBefore()));
     }
 
-    /** Rank v4: the topic's XP once more per assignment from 90% on; a best of 100% before was paid by v3. */
+    /** Rank v4: the topic's XP once more per assignment from 90% on; a best of 100% before was paid by v3. From v6 on also why it earned nothing. */
     static void addBonus(Event event, Paid paid, List<Reason> reasons) {
+        addLowAccuracy(event, reasons);
         if (event.accuracy() >= BONUS_ACCURACY && event.bestBefore() < 1 && paid.bonus().add(event.assignmentId())) {
             reasons.add(new Reason("BONUS_90", topicOf(event)));
         }
@@ -77,6 +103,7 @@ final class RankTopicXp {
 
     /** Rank v4: the topic's XP times the accuracy (from v5 on once more at 100%), less what this part was paid this week. */
     static int practiceOwed(Event event, Paid paid) {
+        if (earnsNothing(event)) return 0;
         return Math.max(0, (int) Math.round(topicOf(event) * event.accuracy()) + practiceFull(event)
                 - paid.paid().getOrDefault(paid.weekKey(event.assignmentId(), event.at()), 0));
     }
@@ -97,6 +124,7 @@ final class RankTopicXp {
         int full = event.better() ? Math.min(owed, practiceFull(event)) : 0;
         reasons.add(new Reason(event.better() ? "PRACTICE" : "PRACTICE_REST", owed - full));
         if (full > 0) reasons.add(new Reason("PRACTICE_FULL", full));
+        addLowAccuracy(event, reasons);
     }
 
     /**

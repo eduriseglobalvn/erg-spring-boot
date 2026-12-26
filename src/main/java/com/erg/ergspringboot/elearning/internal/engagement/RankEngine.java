@@ -56,7 +56,7 @@ final class RankEngine {
      * beat the week's best is no series game; rushed is under 3 s per question and below 5/10. XP before stays.
      */
     static final Instant V4_START = LocalDate.of(2026, 12, 23).atStartOfDay(LeaderboardXp.ZONE).toInstant();
-    static final int TOO_FAST_SECONDS = 3;
+    static final int TOO_FAST_SECONDS = 3; // from RankTopicXp.V6_START on rushed work earns nothing instead of losing XP
     static final double RUSHED_BELOW = 5;
 
     /** XP numbers of one rule set; {@code tiered}: the {@link #TIER_PCT} multiplier and the 80% / 70% retry steps. */
@@ -446,7 +446,7 @@ final class RankEngine {
             }
             case "MISSED" -> {
                 missed.add(event.assignmentId());
-                reasons.add(new Reason("MISSED", rules.missed()));
+                reasons.add(new Reason("MISSED", RankTopicXp.missedXp(rules, state.tier(), event.at())));
             }
             case "REDO" -> {
                 if (v3) {
@@ -485,17 +485,17 @@ final class RankEngine {
 
     /** The XP of a hand-in: accuracy, speed, on time, and the late and rushed penalties. */
     private static void handInReasons(Rules rules, Event event, boolean wasMissed, List<Reason> reasons) {
-        boolean v3 = !event.at().isBefore(V3_START);
-        boolean v4 = !event.at().isBefore(V4_START);
+        boolean v3 = !event.at().isBefore(V3_START), v4 = !event.at().isBefore(V4_START);
         reasons.add(new Reason("ACCURACY", v4 ? RankTopicXp.topicShare(event)
                 : v3 ? RankTopicXp.topicGain(event) : accuracyXp(rules.accuracy(), event.accuracy())));
         int speed = speedXp(rules.speed(), event.accuracy(), event.taken(), event.expected());
         if (speed > 0) reasons.add(new Reason("SPEED", speed));
         // After MISSED the assignment was already charged: no on-time bonus and no late or rushed penalty.
-        if (!event.late() && !wasMissed) reasons.add(new Reason("ON_TIME", rules.onTime()));
+        if (!event.late() && !wasMissed && !RankTopicXp.earnsNothing(event)) reasons.add(new Reason("ON_TIME", rules.onTime()));
         boolean penalties = !wasMissed && !event.at().isBefore(PENALTY_START);
         if (penalties && event.late()) reasons.add(new Reason("LATE", rules.late()));
-        if (penalties && event.rushedTime() && event.score10() < (v4 ? RUSHED_BELOW : 8)) reasons.add(new Reason("RUSHED", rules.rushed()));
+        boolean rushed = event.rushedTime() && event.score10() < (v4 ? RUSHED_BELOW : 8) && event.at().isBefore(RankTopicXp.V6_START);
+        if (penalties && rushed) reasons.add(new Reason("RUSHED", rules.rushed()));
     }
 
     /** Takes a retry down to its share of the hand-in, never below 0. */
