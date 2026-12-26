@@ -560,6 +560,22 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: ElearningQuery.petRoster
+    owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.petRoster
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 12
+    row-budget: 20000
+    payload-budget-bytes: 2097152
+    selection-scenario: explicit-selection
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: ElearningQuery.rankSettings
     owner: com.erg.ergspringboot.elearning.internal.engagement.RankSettingsGraphQlController.rankSettings
     auth: tenant-and-permission

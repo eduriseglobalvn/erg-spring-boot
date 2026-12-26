@@ -8,6 +8,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponse
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassRankStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.LeaderboardClassResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetRosterStudentResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankEventResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankResetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankSettingsResponse;
@@ -30,6 +31,7 @@ import com.erg.ergspringboot.elearning.api.ElearningCommands.ReplyCommand;
 import com.erg.ergspringboot.elearning.api.ElearningCommands.SetReactionCommand;
 import com.erg.ergspringboot.elearning.api.StudentDashboardReadScope;
 import com.erg.ergspringboot.elearning.internal.engagement.ClassLeaderboardService;
+import com.erg.ergspringboot.elearning.internal.engagement.PetRosterService;
 import com.erg.ergspringboot.elearning.internal.engagement.RankSeriesService;
 import com.erg.ergspringboot.elearning.internal.engagement.RankSettingsService;
 import com.erg.ergspringboot.elearning.internal.engagement.StudentDiscussionModerationService;
@@ -52,6 +54,7 @@ public class ElearningOperations {
     private final RankSettingsService rankSettings;
     private final RankSeriesService rankSeries;
     private final DiscussionMentionService mentions;
+    private final PetRosterService petRoster;
 
     public ElearningOperations(
             StudentDashboardReadService dashboard,
@@ -60,8 +63,10 @@ public class ElearningOperations {
             ClassLeaderboardService leaderboard,
             RankSettingsService rankSettings,
             RankSeriesService rankSeries,
-            DiscussionMentionService mentions
+            DiscussionMentionService mentions,
+            PetRosterService petRoster
     ) {
+        this.petRoster = petRoster;
         this.mentions = mentions;
         this.dashboard = dashboard;
         this.engagement = engagement;
@@ -215,6 +220,10 @@ public class ElearningOperations {
 
     public StudentRankHistoryResponse studentRankHistory(LeaderboardManager manager, String classId, String studentId) {
         return leaderboard.studentRankHistory(manager(manager), classId, studentId);
+    }
+
+    public java.util.List<PetRosterStudentResponse> petRoster(LeaderboardManager manager, String classId) {
+        return petRoster.roster(manager(manager), classId);
     }
 
     public RankSettingsResponse rankSettings(String tenantId) {
