@@ -32,8 +32,13 @@ final class PetEngine {
     static final int STARTER_NEED = 30;
     /** Eggs a student holds at once, the current unhatched one included. */
     static final int EGG_SLOTS = 3;
-    /** Self-study warms an egg at most this many degrees a local day, so an egg cannot be hatched in one day of short quizzes. */
-    static final int PRACTICE_WARMTH_PER_DAY = 3;
+    /**
+     * Pieces of work that warm an egg in one local day, so an egg cannot be hatched in one day of short quizzes. Self-study alone until
+     * {@link #SHARED_CAP_START}, from then on self-study and assignments together (owner 27/12/2026, erg-system#539). The streak degree is
+     * extra, and an EGG_SPEED event still multiplies each piece.
+     */
+    static final int WARM_WORK_PER_DAY = 3;
+    static final Instant SHARED_CAP_START = LocalDate.of(2026, 12, 28).atStartOfDay(LeaderboardXp.ZONE).toInstant();
     /** Degrees kept while no egg can take them (owner 24/12/2026: none is lost); the next egg starts with them. */
     static final int BANK_MAX = 100;
     /** Owner 24/12/2026: stage 2 after 2-3 good hand-ins, stage 6 after about a term (was 200 / 600 / 1400 / 2800 / 5000). */
@@ -99,6 +104,10 @@ final class PetEngine {
             this(assignmentId, kind, at, score10, late, early, correct, Math.min(1, correct));
         }
 
+        Event cold() {
+            return new Event(assignmentId, kind, at, score10, late, early, correct, 0);
+        }
+
         /** With the EGG_SPEED event running when the fact happened; rounded half up, so x1.5 gives 2 degrees. */
         Event sped(List<RankEngine.Boost> speed) {
             return new Event(assignmentId, kind, at, score10, late, early, correct, (int) Math.round(warmth * RankEngine.multiplier(speed, at)));
@@ -132,6 +141,15 @@ final class PetEngine {
 
     static State fresh() {
         return new State(0, STARTER_NEED, null, 0, 0, false, 100, 0, null);
+    }
+
+    /** {@code events} (all of the season's, written or not) with only the first {@link #WARM_WORK_PER_DAY} of each day still warming the egg. */
+    static List<Event> capWarmth(List<Event> events) {
+        Map<LocalDate, Integer> warmed = new HashMap<>();
+        return events.stream().sorted(Comparator.comparing(Event::at).thenComparing(Event::assignmentId))
+                .map(e -> e.warmth() > 0 && !e.at().isBefore(SHARED_CAP_START)
+                        && warmed.merge(day(e.at()), 1, Integer::sum) > WARM_WORK_PER_DAY ? e.cold() : e)
+                .toList();
     }
 
     /** Degrees an egg of {@code rarity} needs; null is the first egg. */

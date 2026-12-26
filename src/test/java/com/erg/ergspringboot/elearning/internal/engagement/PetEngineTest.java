@@ -270,4 +270,23 @@ class PetEngineTest {
         assertThat(reasons).containsExactly(new RankEngine.Reason("ACCURACY", 50), new RankEngine.Reason("ON_TIME", 10),
                 new RankEngine.Reason("PET_BONUS", 9));
     }
+
+    @Test
+    void assignmentsAndSelfStudyShareThreeWarmPiecesADay() {
+        Instant start = PetEngine.SHARED_CAP_START;
+        List<Event> capped = PetEngine.capWarmth(List.of(
+                Event.submit("a4", start.plusSeconds(400), 9, false, false, 9), // the fourth of the day
+                Event.submit("a1", start, 9, false, false, 9),
+                Event.submit("zero", start.plusSeconds(50), 0, false, false, 0), // nothing right: takes no place
+                Event.practice("p2", start.plusSeconds(200), 5),
+                Event.practice("p3", start.plusSeconds(300), 5),
+                Event.submit("next", start.plusSeconds(86_400), 9, false, false, 9)));
+        assertThat(capped).extracting(e -> e.assignmentId() + ":" + e.warmth())
+                .containsExactly("a1:1", "zero:0", "p2:1", "p3:1", "a4:0", "next:1");
+        assertThat(capped.get(4).score10()).isEqualTo(9); // only the warmth goes, the seeds and EXP stay
+        Instant before = start.minusSeconds(3600);
+        assertThat(PetEngine.capWarmth(java.util.stream.IntStream.range(0, 5)
+                .mapToObj(i -> Event.submit("b" + i, before.plusSeconds(i), 9, false, false, 9)).toList()))
+                .extracting(Event::warmth).containsOnly(1); // assignments had no cap before
+    }
 }
