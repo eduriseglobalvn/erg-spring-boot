@@ -15,17 +15,16 @@ import org.springframework.stereotype.Component;
 public class GameBalance {
 
     /** Gift kinds in roll order. */
-    public static final String[] GIFT_ORDER = {"EMPTY", "SCRAP", "SMALL_WALLET", "DOUBLE", "TRIPLE", "HACK_COMMAND"};
+    public static final String[] GIFT_ORDER = {"EMPTY", "BIT", "BYTE", "SCRAP", "SMALL_WALLET", "DOUBLE", "TRIPLE", "HACK_COMMAND"};
 
     private Map<String, Integer> weights = new LinkedHashMap<>(Map.of(
-            "EMPTY", 6, "SCRAP", 18, "SMALL_WALLET", 19, "DOUBLE", 19, "TRIPLE", 19, "HACK_COMMAND", 19));
+            "EMPTY", 6, "BIT", 10, "BYTE", 10, "SCRAP", 12, "SMALL_WALLET", 12, "DOUBLE", 17, "TRIPLE", 14, "HACK_COMMAND", 19));
     private Map<String, Integer> coins = new LinkedHashMap<>(Map.of(
-            "EMPTY", 0, "SCRAP", 30, "SMALL_WALLET", 50, "DOUBLE", 0, "TRIPLE", 0, "HACK_COMMAND", 0));
-    /** Passwords a player chooses from; a hacker sees the right one among {@link #guessOptions} of them. */
-    public static final List<String> PASSWORDS = List.of("Sao Băng", "Cá Heo", "Rồng Lửa", "Bàn Phím", "Tên Lửa", "Bão Cát",
-            "Núi Tuyết", "Kim Cương", "Sóng Thần", "Robot", "La Bàn", "Thiên Hà");
+            "EMPTY", 0, "BIT", 10, "BYTE", 20, "SCRAP", 30, "SMALL_WALLET", 50, "DOUBLE", 0, "TRIPLE", 0, "HACK_COMMAND", 0));
+    /** Passphrases a player chooses from; a hacker sees the right one among {@link #guessOptions} of them, here all. */
+    public static final List<String> PASSWORDS = List.of("SAO-BĂNG-07", "RỒNG-XANH-3", "BÃO-TỐ-21", "MÃNG-XÀ-9", "SẤM-SÉT-42");
     private int stealPercent = 25;
-    private int guessOptions = 3;
+    private int guessOptions = 5;
     private int baseStars = 100;
     private int streakStars = 10;
     private int streakCap = 5;
