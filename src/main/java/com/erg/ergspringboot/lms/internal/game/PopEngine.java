@@ -58,7 +58,6 @@ public final class PopEngine {
     static final int MAX_REACH = 5;
     static final int STATION_GIFTS = 3;
     static final int SEATS = 6;
-    static final int LAYOUTS = 4;
 
     static final int SCORE_CRATE = 2;
     static final int SCORE_STAR = 10;
@@ -72,9 +71,6 @@ public final class PopEngine {
     static final char WALL = '#';
     static final char CRATE = 'x';
 
-    private static final int[][] SEAT_SPOTS = {{0, 0}, {W - 1, H - 1}, {W - 1, 0}, {0, H - 1}, {W / 2, 0}, {W / 2, H - 1}};
-    /** Share of the free squares that start with a crate, by layout: room to run, as the boards are seen from near. */
-    private static final double[] CRATE_SHARE = {0.45, 0.38, 0.42, 0.35};
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     static final class Pawn {
@@ -223,8 +219,8 @@ public final class PopEngine {
     }
 
     private static void place(Pawn pawn) {
-        pawn.x = SEAT_SPOTS[pawn.seat][0];
-        pawn.y = SEAT_SPOTS[pawn.seat][1];
+        pawn.x = PopMaze.SEAT_SPOTS[pawn.seat][0];
+        pawn.y = PopMaze.SEAT_SPOTS[pawn.seat][1];
         pawn.steps = STEP_BURST;
     }
 
@@ -232,14 +228,7 @@ public final class PopEngine {
     private void deal(Room room, Table table, int round) {
         payUncaught(room, table);
         table.round = round;
-        int layout = round % LAYOUTS;
-        for (int y = 0; y < H; y++) {
-            for (int x = 0; x < W; x++) {
-                char cell = wall(layout, x, y) ? WALL : FLOOR;
-                if (cell == FLOOR && !nearSeat(x, y) && random.nextDouble() < CRATE_SHARE[layout]) cell = CRATE;
-                table.cells[y * W + x] = cell;
-            }
-        }
+        PopMaze.lay(table.cells, round, random);
         table.kernels.clear();
         table.items.clear();
         table.blasts.clear();
@@ -277,25 +266,6 @@ public final class PopEngine {
         for (Table table : room.pop.values()) {
             if (table.round >= 0 && t >= (table.round + 1L) * ROUND_MS) payUncaught(room, table);
         }
-    }
-
-    /** Four mazes that take turns, so two rounds in a row never play alike. */
-    static boolean wall(int layout, int x, int y) {
-        return switch (layout) {
-            case 0 -> x % 2 == 1 && y % 2 == 1;
-            case 1 -> x % 2 == 1 && y % 2 == 1 && (x + y) % 4 == 0;
-            case 2 -> ((y == 3 || y == 7) && x % 5 != 1) || (y == 5 && (x == 3 || x == 9));
-            default -> (x == 6 && y >= 2 && y <= 8 && y != 5) || (y == 5 && ((x >= 2 && x <= 4) || (x >= 8 && x <= 10)))
-                    || (x % 4 == 1 && y % 4 == 1);
-        };
-    }
-
-    /** A seat and the squares beside it stay empty: room to drop the first kernel and step out of its way. */
-    private static boolean nearSeat(int x, int y) {
-        for (int[] spot : SEAT_SPOTS) {
-            if (Math.abs(spot[0] - x) + Math.abs(spot[1] - y) <= 1) return true;
-        }
-        return false;
     }
 
     /** Right answers since the last look: at the station each of the first three is an upgrade, while out the first one is, and brings the player back. */
@@ -599,7 +569,7 @@ public final class PopEngine {
         table.items.forEach((cell, item) -> items.add(List.of(cell, item)));
         view.put("items", items);
         view.put("rules", Map.of("stationMs", STATION_MS, "playMs", PLAY_MS, "fuseMs", FUSE_MS, "blastMs", BLAST_MS,
-                "downMs", DOWN_MS, "stepMs", STEP_MS, "seats", SEAT_SPOTS));
+                "downMs", DOWN_MS, "stepMs", STEP_MS, "seats", PopMaze.SEAT_SPOTS));
         return view;
     }
 

@@ -371,7 +371,7 @@ class PopEngineTest {
 
     @Test
     void everyMazeLeavesTheSeatsOpenAndReachable() {
-        for (int layout = 0; layout < PopEngine.LAYOUTS; layout++) {
+        for (int layout = 0; layout < PopMaze.LAYOUTS; layout++) {
             boolean[] seen = new boolean[PopEngine.W * PopEngine.H];
             java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>(List.of(0));
             seen[0] = true;
@@ -382,13 +382,13 @@ class PopEngineTest {
                 for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                     int x = at % PopEngine.W + side[0];
                     int y = at / PopEngine.W + side[1];
-                    if (x < 0 || y < 0 || x >= PopEngine.W || y >= PopEngine.H || seen[cell(x, y)] || PopEngine.wall(layout, x, y)) continue;
+                    if (x < 0 || y < 0 || x >= PopEngine.W || y >= PopEngine.H || seen[cell(x, y)] || PopMaze.wall(layout, x, y)) continue;
                     seen[cell(x, y)] = true;
                     queue.add(cell(x, y));
                 }
             }
             int walls = 0;
-            for (int i = 0; i < seen.length; i++) if (PopEngine.wall(layout, i % PopEngine.W, i / PopEngine.W)) walls++;
+            for (int i = 0; i < seen.length; i++) if (PopMaze.wall(layout, i % PopEngine.W, i / PopEngine.W)) walls++;
             // Every square that is not a wall can be walked to once the crates are gone.
             assertThat(open).as("layout " + layout).isEqualTo(seen.length - walls);
         }
