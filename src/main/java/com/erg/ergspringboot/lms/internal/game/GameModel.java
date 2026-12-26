@@ -149,6 +149,8 @@ public final class GameModel {
         /** questionId to {answered, wrong} over all players, for the host's class stats. */
         public Map<String, int[]> questionStats = new LinkedHashMap<>();
         public List<Map<String, Object>> finalRows;
+        /** Beaches of the DIG game, by player. */
+        public Map<String, DigEngine.Beach> dig = new LinkedHashMap<>();
 
         public transient ReentrantLock lock = new ReentrantLock();
         public transient Map<String, Conn> connections = new ConcurrentHashMap<>();
@@ -165,6 +167,8 @@ public final class GameModel {
         public transient long lastFeedAt;
         public transient long lastSnapshotAt;
         public transient boolean persisted;
+        /** Mazes of the POP game by group number; dealt again each round, so they are not saved. */
+        public transient Map<Integer, PopEngine.Table> pop = new LinkedHashMap<>();
 
         public GameDefinition definition() {
             return GameDefinition.of(gameType);

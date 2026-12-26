@@ -1,0 +1,9 @@
+{
+  "type": "POP",
+  "rounds": { "STATION": 3, "RESPAWN": 1 },
+  "progress": { "perSecond": 0, "burst": 0 },
+  "modes": {
+    "TEAM": { "sizes": [4, 3, 5] }
+  },
+  "options": {}
+}
