@@ -18,6 +18,22 @@ public class LessonLogException extends ApiException {
         return new LessonLogException(HttpStatus.CONFLICT, "MONTH_CLOSED", "The month of this period is closed.");
     }
 
+    public static LessonLogException weekLocked() {
+        return new LessonLogException(HttpStatus.CONFLICT, "WEEK_LOCKED", "This week is confirmed and locked; ask an admin to reopen it.");
+    }
+
+    public static LessonLogException weekNotComplete() {
+        return new LessonLogException(HttpStatus.CONFLICT, "WEEK_NOT_COMPLETE", "Every period of the week must be taught and logged first.");
+    }
+
+    public static LessonLogException weekNotLocked() {
+        return new LessonLogException(HttpStatus.CONFLICT, "WEEK_NOT_LOCKED", "This week is not locked.");
+    }
+
+    public static LessonLogException noReopenRequest() {
+        return new LessonLogException(HttpStatus.CONFLICT, "NO_REOPEN_REQUEST", "There is no open request for this week.");
+    }
+
     public static LessonLogException periodNotHappened() {
         return new LessonLogException(HttpStatus.CONFLICT, "PERIOD_NOT_HAPPENED", "This period has not started yet.");
     }

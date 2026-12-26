@@ -8,6 +8,7 @@ import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogDay;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogLag;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogPeriod;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogStats;
+import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogStudent;
 import com.erg.ergspringboot.lms.internal.classlog.LessonLogDtos.LessonLogWeek;
 import com.erg.ergspringboot.lms.internal.classlog.PpctCounter.PeriodKey;
 import com.erg.ergspringboot.lms.persistence.Classroom;
@@ -50,22 +51,29 @@ class LessonLogReader {
     /** One timetable period with its saved entry (null until the teacher edits or confirms it). */
     record Row(LessonSlot slot, LessonLogEntry entry, LessonLogPeriod period) {}
 
+    /** Students of one period who were not simply present. */
+    private record Marks(List<LessonLogAbsentee> absent, List<LessonLogStudent> late) {
+        private static final Marks NONE = new Marks(List.of(), List.of());
+    }
+
     private final PpctCounter ppct;
     private final LessonScheduleReadPort schedule;
     private final CurriculumLookup curriculum;
     private final LessonLogEntryRepository entries;
     private final ClassroomRepository classes;
     private final CurriculumSubjectRepository subjects;
+    private final LessonLogWeekLock weeks;
     private final JdbcTemplate jdbc;
 
     LessonLogReader(PpctCounter ppct, LessonScheduleReadPort schedule, CurriculumLookup curriculum, LessonLogEntryRepository entries,
-                    ClassroomRepository classes, CurriculumSubjectRepository subjects, JdbcTemplate jdbc) {
+                    ClassroomRepository classes, CurriculumSubjectRepository subjects, LessonLogWeekLock weeks, JdbcTemplate jdbc) {
         this.ppct = ppct;
         this.schedule = schedule;
         this.curriculum = curriculum;
         this.entries = entries;
         this.classes = classes;
         this.subjects = subjects;
+        this.weeks = weeks;
         this.jdbc = jdbc;
     }
 
@@ -85,16 +93,20 @@ class LessonLogReader {
         }
         Map<String, String> subjectNames = subjects.findAllById(shownSubject.values().stream().distinct().toList())
                 .stream().collect(Collectors.toMap(CurriculumSubject::getId, CurriculumSubject::getName, (a, b) -> a));
-        Map<String, List<LessonLogAbsentee>> absent = absentees(tenantId, slots);
+        Map<String, Marks> marks = marks(tenantId, slots);
         Map<String, String> teachers = teacherNames(tenantId, slots);
-        Set<String> backfilled = schedule.backfilledEventIds(tenantId,
-                slots.stream().map(LessonSlot::date).min(Comparator.naturalOrder()).orElseThrow(),
-                slots.stream().map(LessonSlot::date).max(Comparator.naturalOrder()).orElseThrow());
+        LocalDate first = slots.stream().map(LessonSlot::date).min(Comparator.naturalOrder()).orElseThrow();
+        LocalDate last = slots.stream().map(LessonSlot::date).max(Comparator.naturalOrder()).orElseThrow();
+        Set<String> backfilled = schedule.backfilledEventIds(tenantId, first, last);
+        Set<LessonLogWeekLock.Week> lockedWeeks = weeks.lockedWeeks(tenantId,
+                slots.stream().flatMap(s -> s.mainTeacherIds().stream()).distinct().toList(), LessonLogWeekLock.mondayOf(first), last);
 
         List<Row> result = new ArrayList<>();
         for (LessonSlot slot : slots) {
             // highest KCT period, the bound ACTUAL_PERIOD_OUT_OF_RANGE enforces; null when the KCT is not set up
             TreeMap<Integer, CurriculumProgramRow> program = kct.framework(slot.schoolId(), slot.classId(), slot.subjectId(), slot.levelId(), slot.date());
+            boolean locked = slot.mainTeacherIds().stream().anyMatch(teacher -> lockedWeeks.contains(
+                    new LessonLogWeekLock.Week(teacher, slot.schoolId(), LessonLogWeekLock.mondayOf(slot.date()))));
             Integer kctSize = program.isEmpty() ? null : program.lastKey();
             for (int k = 0; k < slot.periodCount(); k++) {
                 int periodNo = slot.periodStart() + k;
@@ -102,15 +114,16 @@ class LessonLogReader {
                 int position = positions.getOrDefault(new PeriodKey(slot.eventId(), periodNo), 1);
                 int actual = entry == null ? position : entry.getActualPeriod();
                 List<Integer> extra = entry == null ? List.of() : extraPeriods(entry.getExtraPeriods());
+                Marks mark = marks.getOrDefault(absentKey(slot.classId(), slot.subjectId(), slot.date(), periodNo), Marks.NONE);
                 result.add(new Row(slot, entry, new LessonLogPeriod(slot.eventId(), slot.date(), periodNo, slot.classId(),
                         classNames.getOrDefault(slot.classId(), ""), slot.subjectId(), subjectNames.getOrDefault(shownSubject.get(slot.eventId()), ""),
                         teacherName(slot, teachers),
                         position, actual, lessonTitle(program, actual, extra),
-                        absent.getOrDefault(absentKey(slot.classId(), slot.subjectId(), slot.date(), periodNo), List.of()),
+                        mark.absent(), mark.late(),
                         entry == null ? null : entry.getComment(), entry == null ? "PENDING" : entry.getStatus(),
                         entry != null && entry.isLate(), happened(slot, periodNo, now),
                         entry == null ? 0 : entry.getVersion().intValue(), kctSize, extra,
-                        backfilled.contains(slot.eventId()), started(slot, slot.periodStart(), now))));
+                        backfilled.contains(slot.eventId()), started(slot, slot.periodStart(), now), locked)));
             }
         }
         result.sort(Comparator.comparing((Row r) -> r.period().date()).thenComparingInt(r -> r.period().periodNo())
@@ -140,13 +153,13 @@ class LessonLogReader {
         List<Integer> extra = extraPeriods(entry.getExtraPeriods());
         String title = lessonTitle(curriculum.scope(tenantId)
                 .framework(slot.schoolId(), slot.classId(), slot.subjectId(), slot.levelId(), slot.date()), entry.getActualPeriod(), extra);
-        List<LessonLogAbsentee> absent = absentees(tenantId, List.of(slot))
-                .getOrDefault(absentKey(slot.classId(), slot.subjectId(), slot.date(), p.periodNo()), List.of());
+        Marks mark = marks(tenantId, List.of(slot))
+                .getOrDefault(absentKey(slot.classId(), slot.subjectId(), slot.date(), p.periodNo()), Marks.NONE);
         return new LessonLogPeriod(p.eventId(), p.date(), p.periodNo(), p.classId(), p.className(), p.subjectId(), p.subjectName(),
-                p.teacherName(), p.ppctPeriod(), entry.getActualPeriod(), title, absent,
+                p.teacherName(), p.ppctPeriod(), entry.getActualPeriod(), title, mark.absent(), mark.late(),
                 entry.getComment(), entry.getStatus(), entry.isLate(), p.happened(),
                 entry.getVersion() == null ? 0 : entry.getVersion().intValue(), p.curriculumPeriodCount(), extra, p.backfilled(),
-                p.started());
+                p.started(), p.locked());
     }
 
     /** "11,12" to [11, 12]; null or blank is no further lesson. */
@@ -223,7 +236,7 @@ class LessonLogReader {
     }
 
     LessonLogWeek week(LocalDate weekStart, int weekNo, List<Row> rows, String session, String status,
-                       Map<LocalDate, LessonLogDtos.DayOff> daysOff) {
+                       Map<LocalDate, LessonLogDtos.DayOff> daysOff, List<LessonLogDtos.LessonLogWeekApproval> approvals) {
         List<LessonLogPeriod> all = rows.stream().map(Row::period).toList();
         Map<LocalDate, String> sessions = new HashMap<>();
         rows.forEach(r -> sessions.putIfAbsent(r.slot().date(), r.slot().session()));
@@ -241,7 +254,7 @@ class LessonLogReader {
                     off == null ? null : off.name(), off == null ? null : off.teachingAction()));
         }
         return new LessonLogWeek(weekStart, weekStart.plusDays(6), weekNo,
-                days, stats(all), lagChip(all));
+                days, stats(all), lagChip(all), approvals);
     }
 
     static LessonLogStats stats(List<LessonLogPeriod> periods) {
@@ -318,7 +331,6 @@ class LessonLogReader {
         return result;
     }
 
-    /** Absent (ABSENT or EXCUSED) students per class, subject, day and timetable period, from the attendance records. */
     /** Main teachers of the slots (filled by the class and teacher queries). */
     private Map<String, String> teacherNames(String tenantId, List<LessonSlot> slots) {
         List<String> ids = slots.stream().flatMap(s -> s.mainTeacherIds().stream()).distinct().toList();
@@ -339,7 +351,8 @@ class LessonLogReader {
         return joined.isEmpty() ? null : joined;
     }
 
-    private Map<String, List<LessonLogAbsentee>> absentees(String tenantId, List<LessonSlot> slots) {
+    /** Absent (ABSENT or EXCUSED) and late students per class, subject, day and timetable period, from the attendance records. */
+    private Map<String, Marks> marks(String tenantId, List<LessonSlot> slots) {
         Collection<String> classIds = slots.stream().map(LessonSlot::classId).distinct().toList();
         LocalDate from = slots.stream().map(LessonSlot::date).min(Comparator.naturalOrder()).orElseThrow();
         LocalDate to = slots.stream().map(LessonSlot::date).max(Comparator.naturalOrder()).orElseThrow();
@@ -349,19 +362,21 @@ class LessonLogReader {
         args.add(from);
         args.add(to);
         String marks = String.join(",", Collections.nCopies(classIds.size(), "?"));
-        Map<String, List<LessonLogAbsentee>> result = new HashMap<>();
+        Map<String, Marks> result = new HashMap<>();
         jdbc.query("""
                 select a.class_id, a.subject_id, a.attendance_date, a.lesson_index, a.status, a.student_id, s.full_name
                 from lms_attendance_records a
                 join lms_students s on s.tenant_id = a.tenant_id and s.id = a.student_id and not s.preview
                 where a.tenant_id = ? and a.class_id in (%s) and a.attendance_date between ? and ?
-                  and a.status in ('ABSENT', 'EXCUSED')
+                  and a.status in ('ABSENT', 'EXCUSED', 'LATE')
                 order by s.full_name
                 """.formatted(marks), rs -> {
-            result.computeIfAbsent(absentKey(rs.getString("class_id"), rs.getString("subject_id"),
-                            rs.getObject("attendance_date", LocalDate.class), rs.getInt("lesson_index")), k -> new ArrayList<>())
-                    .add(new LessonLogAbsentee(rs.getString("student_id"), shortName(rs.getString("full_name")),
-                            "EXCUSED".equals(rs.getString("status"))));
+            Marks mark = result.computeIfAbsent(absentKey(rs.getString("class_id"), rs.getString("subject_id"),
+                    rs.getObject("attendance_date", LocalDate.class), rs.getInt("lesson_index")), k -> new Marks(new ArrayList<>(), new ArrayList<>()));
+            String status = rs.getString("status");
+            String name = shortName(rs.getString("full_name"));
+            if ("LATE".equals(status)) mark.late().add(new LessonLogStudent(rs.getString("student_id"), name));
+            else mark.absent().add(new LessonLogAbsentee(rs.getString("student_id"), name, "EXCUSED".equals(status)));
         }, args.toArray());
         return result;
     }

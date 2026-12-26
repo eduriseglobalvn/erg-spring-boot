@@ -142,6 +142,8 @@ public final class GameModel {
         public long clockZero;
         public long seq;
         public int hackWins;
+        /** Groups of the SEA game, by group number. */
+        public Map<Integer, SeaEngine.Table> sea = new LinkedHashMap<>();
         public List<Question> questions = new ArrayList<>();
         /** userId to display name of the class at creation time; only these users may join. */
         public Map<String, String> roster = new LinkedHashMap<>();
@@ -149,6 +151,10 @@ public final class GameModel {
         /** questionId to {answered, wrong} over all players, for the host's class stats. */
         public Map<String, int[]> questionStats = new LinkedHashMap<>();
         public List<Map<String, Object>> finalRows;
+        /** Beaches of the DIG game, by player. */
+        public Map<String, DigEngine.Beach> dig = new LinkedHashMap<>();
+        /** Tables of a turn-based game, by group number. */
+        public Map<Integer, TownTable.Table> town = new LinkedHashMap<>();
 
         public transient ReentrantLock lock = new ReentrantLock();
         public transient Map<String, Conn> connections = new ConcurrentHashMap<>();
@@ -165,6 +171,8 @@ public final class GameModel {
         public transient long lastFeedAt;
         public transient long lastSnapshotAt;
         public transient boolean persisted;
+        /** Mazes of the POP game by group number; dealt again each round, so they are not saved. */
+        public transient Map<Integer, PopEngine.Table> pop = new LinkedHashMap<>();
 
         public GameDefinition definition() {
             return GameDefinition.of(gameType);

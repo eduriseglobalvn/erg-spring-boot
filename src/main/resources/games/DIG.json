@@ -1,0 +1,9 @@
+{
+  "type": "DIG",
+  "rounds": { "SPADE": 1 },
+  "progress": { "perSecond": 0, "burst": 0 },
+  "modes": {
+    "SOLO": {}
+  },
+  "options": {}
+}

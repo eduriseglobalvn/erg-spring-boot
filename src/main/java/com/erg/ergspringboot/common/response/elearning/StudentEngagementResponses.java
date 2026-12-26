@@ -248,9 +248,9 @@ public final class StudentEngagementResponses {
     public record SelfPracticeCatalogResponse(int xpPerCorrect, int dailyCap, int earnedToday, List<SelfPracticeQuizResponse> quizzes) {
     }
 
-    /** levelName is the curriculum Module; parts are "Phần 1..n" of at most 30 questions. */
+    /** levelName is the curriculum Module; topicNumber the N of "Chủ đề N" in assignment names; parts are "Phần 1..n" of at most 30 questions. */
     public record SelfPracticeQuizResponse(String quizId, String title, String subjectName, String levelName, String topicName,
-                                           int questionCount, List<SelfPracticePartResponse> parts) {
+                                           Integer topicNumber, int questionCount, List<SelfPracticePartResponse> parts) {
     }
 
     /** bestPercent: the learner's best submitted percent on this part this week, null before the first; weekXpLeft of weekXpMax: still to earn this week. */

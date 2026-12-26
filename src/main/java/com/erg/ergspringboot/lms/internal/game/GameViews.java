@@ -108,6 +108,7 @@ final class GameViews {
             row.put("value", p.value);
             row.put("score", p.score);
             row.put("lives", p.lives);
+            row.put("stage", p.stage);
             row.put("activity", p.round != null && p.round.open ? "asked" : p.activity);
             row.put("online", room.connections.containsKey(p.userId));
             row.put("correctCount", p.correct);
@@ -296,7 +297,7 @@ final class GameViews {
     }
 
     /** Full snapshot for a socket: what {@code resume} and a fresh connection receive. */
-    static Map<String, Object> state(Room room, Conn conn, long now) {
+    static Map<String, Object> state(Room room, Conn conn, long now, Map<String, Object> sea) {
         Map<String, Object> state = new LinkedHashMap<>();
         Player p = conn.host() ? null : room.players.get(conn.userId());
         state.put("phase", room.status.name());
@@ -308,6 +309,8 @@ final class GameViews {
         state.put("teams", teams(room));
         if (conn.host()) state.put("players", players(room));
         if (p != null && p.round != null) state.put("round", round(p.round));
+        TownTable.Table table = p == null ? null : room.town.get(p.team);
+        if (table != null && table.seats.containsKey(p.userId)) state.put("town", TownTable.view(room, table, now));
         state.put("me", p == null ? null : playerState(room, p));
         Screen screen = p != null ? p.screen : switch (room.status) {
             case LOBBY -> Screen.LOBBY;
@@ -331,6 +334,7 @@ final class GameViews {
         if (p != null && screen == Screen.HACK_GUESS) state.put("hackGuess", hackGuess(room, p));
         if (p != null && screen == Screen.HACK_TARGET) state.put("hackTargets", hackChoices(room, p));
         if (p != null) state.put("passwords", GameBalance.PASSWORDS);
+        if (sea != null) state.put("sea", sea);
         if (room.rules.showLeaderboard() || conn.host()) {
             state.put("leaderboard", leaderboard(room, p, top(room, conn.host() ? HOST_TOP : STUDENT_TOP)));
         }

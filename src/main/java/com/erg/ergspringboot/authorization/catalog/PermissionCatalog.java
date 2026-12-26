@@ -53,7 +53,7 @@ public final class PermissionCatalog {
         add(list, PermissionFunction.ATTENDANCE_LOG, PermissionKind.XEM,
                 "lms.attendance.read", "lms.attendance.export", "lms.class_log.read");
         add(list, PermissionFunction.ATTENDANCE_LOG, PermissionKind.SUA,
-                "lms.attendance.write", "lms.class_log.write");
+                "lms.attendance.write", "lms.class_log.write", "lms.class_log.approve");
         add(list, PermissionFunction.GRADES_ASSIGNMENTS, PermissionKind.XEM,
                 "lms.grade.read", "lms.grade.export", "lms.assignment.read", "lms.assignment.progress.read", "lms.assignment.read_self");
         add(list, PermissionFunction.GRADES_ASSIGNMENTS, PermissionKind.SUA,

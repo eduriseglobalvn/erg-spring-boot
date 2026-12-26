@@ -201,7 +201,7 @@ Thứ tự trong chuỗi dưới đây là thứ tự logic. Lưu ý về thứ 
 | `MissingServletRequestParameterException` | 400 `INVALID_REQUEST` | mã | 79-94 |
 | `HttpMessageNotReadableException` | 400 `INVALID_REQUEST` ("invalid JSON body") | mã | 96-111 |
 | `QuizPublishService.ValidationFailedException` | 422 | mảng field | 113-130 |
-| `ApiException` | status/mã của exception; `SyncConflictException` => `errors` kiểu `Conflict`; `AUTH_TOO_MANY_ATTEMPTS` thêm `Retry-After: 60`; `AUTH_PASSWORD_HASH_BUSY` (hết chỗ băm Argon2, `erg.auth.password-hash-concurrency`) thêm `Retry-After: 2` | 132-156 |
+| `ApiException` | status/mã của exception; `SyncConflictException` => `errors` kiểu `Conflict`; `AUTH_TOO_MANY_ATTEMPTS` thêm `Retry-After: 60`; `AUTH_PASSWORD_HASH_BUSY` (hết chỗ băm Argon2, `erg.auth.password-hash-concurrency`) thêm `Retry-After: 2`; `ACCOUNT_TEMPORARILY_LOCKED` (423) thêm `Retry-After` = số giây khoá còn lại | 132-156 |
 | `ObjectOptimisticLockingFailureException` / `OptimisticLockException` | 409 `STALE_WRITE` | 158-172 |
 | `DataIntegrityViolationException` | 409 `IDEMPOTENCY_CONFLICT` nếu chuỗi cause chứa "idempotency", ngược lại `DATA_CONFLICT`; không lộ tên constraint | 174-208 |
 | `AccessDeniedException` | 403 `ACCESS_DENIED` | 210-226 |
@@ -257,13 +257,13 @@ Vô hiệu hoá: `clear()` (155-169) xoá L1 của tenant hiện tại rồi `Ca
 - **GraphQL**: cửa sổ cố định theo đồng hồ 60 giây, giới hạn = `requestsPerMinute (120) + burst (30)` = 150 (`GraphQlRateLimiter.java:56-58`); khoá = SHA-256(tenant, user, operationName); người dùng chưa xác thực dùng `X-Tenant-ID` + hash header Authorization hoặc IP (`GraphQlGuardFilter.java:142-167`). Backend: Redis nếu `erg.graphql.rate-limit.redis-enabled=true` **và** có bean router (cần `erg.redis.state.enabled=true`) (60-63); `INCREX` (Redis 8.8) nếu hỗ trợ, ngược lại Lua (`GraphQlRateLimitCounterRouter.java:21-26`); lỗi Redis => từ chối (`fail-closed-on-redis-error=true`) hoặc rơi về bộ đếm cục bộ Caffeine (tối đa 20 000 khoá, hết hạn sau 1 phút không truy cập) (`GraphQlRateLimiter.java:87-92`, `LocalEmergencyRateLimitCounter.java:13-16`).
 - **Đăng nhập**: thuộc tính `erg.auth.login-rate-limit` (nguồn 30/phút, tài khoản 10/phút, thiết bị 20/phút) và `rapid-session-replacement` (ngưỡng 5 trong 10 phút) khai báo ở `ErgAuthProperties.java:55-89`; bộ giới hạn thực thi nằm ngoài slice (module auth). Chú ý `erg.auth.login-rate-limit` được đặt trong yml chỉ ở profile `prod` (`application.yml:552-559`), ngoài ra dùng default Java.
 - **HTTP chung**: `erg.http.rate-limit.*` có trong yml (`application.yml:349-352`) nhưng **không thấy** class nào trong slice đọc khoá này (R-12).
-- `AuthFailure.TooManyAttempts` => 429 + `Retry-After: 60` cố định (`GlobalExceptionHandler.java:152-154`).
+- `AuthFailure.TooManyAttempts` => 429 + `Retry-After: 60` cố định (`AuthFailure.TooManyAttempts#retryAfterSeconds`).
 
 ### 4.4 CORS
 - Danh sách origin gộp: cấu hình + `REQUIRED_ALLOWED_ORIGINS` (localhost:3000/3001/3003, 127.0.0.1, `*.erg.edu.vn:3001`) **ngoài prod**; ở profile `prod` chỉ dùng cấu hình (`web/CorsConfig.java:17-32,101-107`).
 - Fail-closed khi khởi động: wildcard origin + credentials (139-150); origin `http://` + credentials trong prod (155-167).
 - Header cho phép: chế độ thường = cấu hình + `Accept, Authorization, Content-Type, X-Tenant-ID, X-Request-ID, X-Trace-ID, X-Idempotency-Key, X-Portal` (34-43); chế độ BFF loại bỏ mọi header định danh (`Authorization`, `X-Tenant-ID`, `X-Portal`, `X-User-ID`, `X-Roles`, `X-Permissions`, ...) và chỉ thêm `X-XSRF-TOKEN` (45-52, 119-131).
-- `maxAge <= 0` => 1 giờ (114); mặc định cấu hình 86 400s (`ErgHttpProperties.java:41`); `exposedHeaders` mặc định `X-Request-ID, X-Trace-ID, Deprecation, Sunset, Link, X-ERG-API-Owner`.
+- `maxAge <= 0` => 1 giờ (114); mặc định cấu hình 86 400s (`ErgHttpProperties.java:41`); `exposedHeaders` mặc định `X-Request-ID, X-Trace-ID, Deprecation, Sunset, Link, X-ERG-API-Owner, Retry-After`.
 - `allowCredentials` mặc định `true` (`ErgHttpProperties.java:38`).
 
 ### 4.5 Validation
