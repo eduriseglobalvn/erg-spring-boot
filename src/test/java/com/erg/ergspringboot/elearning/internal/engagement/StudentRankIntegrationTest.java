@@ -420,6 +420,17 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void aDueTimePulledForwardAfterTheHandInTakesNoXp() {
+        // x4 was in time when An handed it in; the teacher moved the due time before it afterwards.
+        jdbc.update("update lms_attempts set late = false where tenant_id = ? and student_id = 's-a' and assignment_id = 'x4'", TENANT);
+
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
+
+        assertThat(jdbc.queryForList("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'x4'",
+                String.class, TENANT)).isNotEmpty().noneMatch(reasons -> reasons.contains("LATE"));
+    }
+
+    @Test
     void theEggWarmsWithEveryHandInAndAHatchedPetAddsItsBonusToTheRank() {
         // Bình: three on-time 4/10 hand-ins within a day of the assignment opening (1 degree and 2 seeds each, one streak
         // day), then x4 and m5 MISSED (nothing on an egg).
@@ -976,10 +987,13 @@ class StudentRankIntegrationTest {
     }
 
     private String attempt(String studentId, String assignmentId, double score10, OffsetDateTime submittedAt) {
+        Assignment assignment = assignmentId == null ? null : entityManager.find(Assignment.class, assignmentId);
+        // As the hand-in itself records it.
+        boolean late = assignment != null && assignment.getDueAt() != null && submittedAt.isAfter(assignment.getDueAt());
         Attempt attempt = new Attempt();
         attempt.setId("att-rank-" + (++attempts)); attempt.setTenantId(TENANT); attempt.setAssignmentId(assignmentId);
         attempt.setQuizId("qz_math_g6_base"); attempt.setStudentId(studentId); attempt.setStatus("submitted");
-        attempt.setTotalQuestions(10); attempt.setSubmittedCount(10); attempt.setLate(false); attempt.setPercent(score10 * 10);
+        attempt.setTotalQuestions(10); attempt.setSubmittedCount(10); attempt.setLate(late); attempt.setPercent(score10 * 10);
         attempt.setScore(score10); attempt.setMaxScore(10.0D); attempt.setPassed(score10 >= 5);
         attempt.setStartedAt(submittedAt.minus(Duration.ofMinutes(20))); attempt.setSubmittedAt(submittedAt); attempt.setUpdatedAt(submittedAt);
         entityManager.persist(attempt);

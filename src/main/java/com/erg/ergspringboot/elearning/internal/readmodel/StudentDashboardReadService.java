@@ -159,9 +159,9 @@ public class StudentDashboardReadService {
         List<StudentDashboardClassMembershipResponse> classMemberships = classMemberships(safeScope, student);
         String academicClassId = selectedClassId(safeScope, student, classMemberships);
         // The student menu shows "Xếp hạng" only while the teacher keeps the class leaderboard on.
-        boolean leaderboardEnabled = academicClassId != null && leaderboardRepository != null
-                && leaderboardRepository.findLeaderboardEnabled(safeScope.tenantId(), academicClassId).orElse(false);
-        StudentDashboardProfileResponse profile = toProfile(safeScope, user, student, academicClassId, leaderboardEnabled);
+        ClassLeaderboardRepository.ClassCard classCard = academicClassId == null || leaderboardRepository == null ? null
+                : leaderboardRepository.findClassCard(safeScope.tenantId(), academicClassId).orElse(null);
+        StudentDashboardProfileResponse profile = toProfile(safeScope, user, student, academicClassId, classCard);
         int sliceLimit = sliceLimit(safeScope.assignmentLimit());
         List<StudentDashboardAssignmentProjection> fetched = studentId == null
                 ? List.of()

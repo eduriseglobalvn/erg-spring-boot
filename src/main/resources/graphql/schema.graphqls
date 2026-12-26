@@ -423,6 +423,10 @@ type StudentDashboardProfile {
   status: String
   updatedAt: String
   leaderboardEnabled: Boolean!
+  "Name of the class academicClassId names"
+  className: String
+  "Name of that class's school"
+  schoolName: String
 }
 
 type StudentDashboardSummary {

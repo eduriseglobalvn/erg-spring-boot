@@ -84,7 +84,9 @@ public final class StudentDashboardResponses {
             String academicClassId,
             String status,
             OffsetDateTime updatedAt,
-            boolean leaderboardEnabled
+            boolean leaderboardEnabled,
+            String className,
+            String schoolName
     ) {
     }
 

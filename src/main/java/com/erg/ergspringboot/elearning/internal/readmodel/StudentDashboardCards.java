@@ -14,6 +14,7 @@ import com.erg.ergspringboot.lms.LmsStatePolicy;
 import com.erg.ergspringboot.users.persistence.DashboardUserFallbackRepository.UserFallback;
 import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.Classroom;
+import com.erg.ergspringboot.lms.persistence.ClassLeaderboardRepository;
 import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.lms.persistence.StudentEnrollment;
 import com.erg.ergspringboot.lms.persistence.projection.AnnouncementCardProjection;
@@ -171,7 +172,7 @@ final class StudentDashboardCards {
             UserFallback user,
             Student student,
             String selectedClassId,
-            boolean leaderboardEnabled
+            ClassLeaderboardRepository.ClassCard classCard
     ) {
         return new StudentDashboardProfileResponse(
                 scope.userId(),
@@ -192,7 +193,9 @@ final class StudentDashboardCards {
                         user == null ? null : user.getStatus()
                 ),
                 student == null ? null : student.getUpdatedAt(),
-                leaderboardEnabled
+                classCard != null && classCard.getLeaderboardEnabled(),
+                classCard == null ? null : classCard.getClassName(),
+                classCard == null ? null : classCard.getSchoolName()
         );
     }
 
