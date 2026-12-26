@@ -253,6 +253,8 @@ type ElearningQuery {
   classRanks(input: ClassLeaderboardInput!): [ClassRankStudent!]!
   "Every LP change and tier move of one member of the class, all seasons, newest first (teachers, BUG-099)"
   studentRankHistory(input: StudentRankHistoryInput!): StudentRankHistory!
+  "PETs hatched by students: every member of classId, or (null) every student with a PET in the classes the caller manages"
+  petRoster(classId: String, tenantId: String): [PetRosterStudent!]!
   "The admin's rank resets and events (BUG-100); any leaderboard manager may read them"
   rankSettings(tenantId: String): RankSettings!
   "Hỏi hệ thống: the viewer's own tickets, or (mine: false, support staff only) every ticket; the 100 latest"
@@ -371,6 +373,9 @@ type RankSeriesBackfill { applied: Boolean!, from: String!, students: Int!, chan
 
 type RankSettings { resets: [RankReset!]!, events: [RankEvent!]!, "The admin paused the rank (no XP gained or lost)" rankPaused: Boolean!, "The admin paused the PET (hidden, nothing gained or lost)" petPaused: Boolean! }
 type StudentRankHistory { studentId: String!, name: String, tierKey: String, division: Int, lp: Int!, placementRemaining: Int!, placementWins: Int!, season: RankSeason!, "Newest first, every season, at most 3000" changes: [RankLpChange!]!, "Newest first" moves: [RankMove!]! }
+"companion: raised now, resting: swapped out; species: every one ever hatched, oldest first"
+type PetRosterStudent { studentId: String!, name: String, classId: String!, companion: String, resting: String, species: [PetRosterSpecies!]! }
+type PetRosterSpecies { species: String!, firstAt: String! }
 input StudentRankHistoryInput { tenantId: String, classId: String!, studentId: String! }
 
 input StudentDashboardInput {

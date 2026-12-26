@@ -272,6 +272,14 @@ public final class StudentEngagementResponses {
                                            boolean grandmaster, int seriesGames) {
     }
 
+    /** companion: the species raised now, resting: the one swapped out; species: every one ever hatched, oldest first (teacher view). */
+    public record PetRosterStudentResponse(String studentId, String name, String classId, String companion, String resting,
+                                           List<PetRosterSpeciesResponse> species) {
+    }
+
+    public record PetRosterSpeciesResponse(String species, String firstAt) {
+    }
+
     public record AnnouncementReadResponse(String announcementId, boolean read, OffsetDateTime readAt) {
     }
 
