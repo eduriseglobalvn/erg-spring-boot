@@ -313,6 +313,24 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theDailyWarmthCapHoldsForAssignmentsAcrossCalls() {
+        OffsetDateTime day = OffsetDateTime.ofInstant(PetEngine.SHARED_CAP_START, NOW.getOffset()).plusHours(8);
+        int before = pets.myPet(TENANT, "usr-s-b").warmth();
+        for (int i = 0; i < 2; i++) {
+            assignment("cap" + i, day.plusDays(5));
+            attempt("s-b", "cap" + i, 6, day.plusHours(i));
+        }
+        entityManager.flush();
+        int streak = pets.myPet(TENANT, "usr-s-b").warmth() - before - 2; // 1 when the day keeps the streak
+        for (int i = 2; i < 5; i++) {
+            assignment("cap" + i, day.plusDays(5));
+            attempt("s-b", "cap" + i, 6, day.plusHours(i));
+        }
+        entityManager.flush();
+        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(before + 3 + streak);
+    }
+
+    @Test
     void decemberRedosThePastRulePaidZeroAreMadeUpOnce() {
         Season season = Season.at(NOW.toInstant());
         OffsetDateTime first = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, NOW.getOffset());
