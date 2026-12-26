@@ -42,7 +42,7 @@ class LessonLogCommandUseCaseTest {
     private final LessonLogMonthLock lock = mock(LessonLogMonthLock.class);
     private final LmsAcademicRecordOperations attendance = mock(LmsAcademicRecordOperations.class);
     private final LessonLogCommandUseCase useCase = new LessonLogCommandUseCase(
-            schedule, reader, entries, changes, lock, attendance, Clock.fixed(NOW, ZoneOffset.UTC));
+            schedule, reader, entries, changes, lock, mock(LessonLogWeekLock.class), attendance, Clock.fixed(NOW, ZoneOffset.UTC));
     private final LessonSlot slot = new LessonSlot("e1", "6A6", "tin", DAY, 1, 1,
             Instant.parse("2026-11-09T00:00:00Z"), Instant.parse("2026-11-09T00:45:00Z"), "school", "lvl", "MORNING", List.of("t1"));
 

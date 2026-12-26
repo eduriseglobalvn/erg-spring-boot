@@ -39,17 +39,19 @@ public class LessonLogCommandUseCase {
     private final LessonLogEntryRepository entries;
     private final LessonLogChangeRepository changes;
     private final LessonLogMonthLock monthLock;
+    private final LessonLogWeekLock weeks;
     private final LmsAcademicRecordOperations attendance;
     private final Clock clock;
 
     public LessonLogCommandUseCase(LessonScheduleReadPort schedule, LessonLogReader reader, LessonLogEntryRepository entries,
-                            LessonLogChangeRepository changes, LessonLogMonthLock monthLock,
+                            LessonLogChangeRepository changes, LessonLogMonthLock monthLock, LessonLogWeekLock weeks,
                             LmsAcademicRecordOperations attendance, Clock clock) {
         this.schedule = schedule;
         this.reader = reader;
         this.entries = entries;
         this.changes = changes;
         this.monthLock = monthLock;
+        this.weeks = weeks;
         this.attendance = attendance;
         this.clock = clock;
     }
@@ -69,9 +71,11 @@ public class LessonLogCommandUseCase {
     @Transactional
     public LessonLogStats confirmWeek(String tenantId, String actorId, String weekStart) {
         LocalDate monday = LessonLogQueryUseCase.monday(weekStart);
+        weeks.hold(tenantId, actorId, monday);
         Instant now = clock.instant();
         List<Row> rows = reader.rows(tenantId, schedule.teacherSlots(tenantId, actorId, monday, monday.plusDays(6)), now);
         boolean sawClosed = false;
+        boolean sawLocked = false;
         boolean confirmedAny = false;
         Map<YearMonth, Boolean> closed = new HashMap<>(); // one lock query per month of the week, not per period
         java.util.Set<Row> confirmedNow = new java.util.HashSet<>();
@@ -79,6 +83,10 @@ public class LessonLogCommandUseCase {
             LessonLogPeriod p = row.period();
             // confirmed only after it was taught; a week with none taught is a no-op
             if (!p.happened() || "CONFIRMED".equals(p.status())) continue;
+            if (p.locked()) {
+                sawLocked = true;
+                continue;
+            }
             if (closed.computeIfAbsent(YearMonth.from(p.date()), month -> monthLock.isClosed(tenantId, month))) {
                 sawClosed = true;
                 continue;
@@ -93,6 +101,7 @@ public class LessonLogCommandUseCase {
             confirmedAny = true;
         }
         if (sawClosed && !confirmedAny) throw LessonLogException.monthClosed();
+        if (sawLocked && !confirmedAny) throw LessonLogException.weekLocked();
         entries.flush();
         // The stats follow from the rows already read: the periods just confirmed count as confirmed, no second pipeline run.
         int taught = 0;
@@ -129,15 +138,32 @@ public class LessonLogCommandUseCase {
         // Month lock and actual period were validated above for this same row; the entry is returned, not reloaded.
         LessonLogEntry entry = apply(tenantId, actorId, row, actualPeriod, extraPeriods, comment, expectedVersion, true);
         // Absentees changed with the marks, so they are read again for this one period.
-        return reader.refreshed(tenantId, row, entry);
+        LessonLogPeriod saved = reader.refreshed(tenantId, row, entry);
+        // the mark itself is overwritten, so a later correction keeps the earlier absentees here
+        if (row.entry() != null && !absentees(row.period()).equals(absentees(saved))) {
+            changes.save(change(tenantId, entry, actorId, "absentees", absentees(row.period()), absentees(saved)));
+        }
+        return saved;
     }
 
-    /** The caller's own MAIN-teacher period, or NOT_TEACHER_OF_PERIOD. */
+    /** "Minh (P), Khoa (K), An (trễ)", cut to the column. */
+    private static String absentees(LessonLogPeriod period) {
+        String text = java.util.stream.Stream.concat(
+                        period.absentees().stream().map(a -> a.shortName() + (a.excused() ? " (P)" : " (K)")),
+                        period.lateStudents().stream().map(s -> s.shortName() + " (trễ)"))
+                .collect(java.util.stream.Collectors.joining(", "));
+        return text.length() > 500 ? text.substring(0, 499) + "…" : text;
+    }
+
+    /** The caller's own MAIN-teacher period, or NOT_TEACHER_OF_PERIOD; WEEK_LOCKED once Phòng đào tạo confirmed the week. */
     private Row ownPeriod(String tenantId, String actorId, String eventId, LocalDate day, int periodNo) {
+        weeks.hold(tenantId, actorId, LessonLogWeekLock.mondayOf(day));
         List<LessonSlot> slots = schedule.teacherSlots(tenantId, actorId, day, day).stream()
                 .filter(s -> s.eventId().equals(eventId)).toList();
-        return LessonLogReader.find(reader.rows(tenantId, slots, clock.instant()), eventId, periodNo)
+        Row row = LessonLogReader.find(reader.rows(tenantId, slots, clock.instant()), eventId, periodNo)
                 .orElseThrow(LessonLogException::notTeacherOfPeriod);
+        if (row.period().locked()) throw LessonLogException.weekLocked();
+        return row;
     }
 
     /** Owner 16/12/2026 (BUG-124): the log opens when the lesson begins, for every period of its block at once. */

@@ -2036,36 +2036,59 @@ extend type LmsQuery {
   "The caller's periods of one day, for attendance by period"
   teacherDayPeriods(date: Date!): [LessonLogPeriod!]!
   lessonReportMatrix(weekStart: Date!, schoolId: ID, subjectId: ID): LessonReportMatrix!
+  "The log of one week per teacher and school, read only: of a school, of a teacher at every school in the caller's scope, or both. One of the two is required"
+  lessonLogReview(weekStart: Date!, schoolId: ID, teacherId: ID): [LessonLogReview!]!
+  "Edit history of one teacher's week at one school"
+  lessonLogReviewChanges(weekStart: Date!, schoolId: ID!, teacherId: ID!): [LessonLogChange!]!
+  "Teachers waiting for a locked week to be reopened, in the caller's schools"
+  lessonLogReopenRequests: [LessonLogReopenRequest!]!
   "School week of the Monday weekStart: week 1 holds the first day of the school year of the school (of the tenant when schoolId is null)"
   schoolWeekNo(weekStart: Date!, schoolId: ID): Int!
 }
 
 extend type Mutation {
-  "Errors: STALE_VERSION, MONTH_CLOSED, NOT_TEACHER_OF_PERIOD, ACTUAL_PERIOD_OUT_OF_RANGE"
+  "Errors: STALE_VERSION, MONTH_CLOSED, WEEK_LOCKED, NOT_TEACHER_OF_PERIOD, ACTUAL_PERIOD_OUT_OF_RANGE"
   updateLessonLogEntry(input: UpdateLessonLogEntryInput!): LessonLogPeriod!
-  "Confirms every happened, unconfirmed period of the week; a week with none is a no-op. Errors: MONTH_CLOSED"
+  "Confirms every happened, unconfirmed period of the week; a week with none is a no-op. Errors: MONTH_CLOSED, WEEK_LOCKED"
   confirmLessonLogWeek(weekStart: Date!): LessonLogStats!
   saveAttendanceAndLog(input: SaveAttendanceAndLogInput!): LessonLogPeriod!
   remindLessonReport(teacherIds: [ID!]!): Int!
+  "Phòng đào tạo confirms the week, which locks it for the teacher. Errors: WEEK_NOT_COMPLETE"
+  approveLessonLogWeek(input: LessonLogWeekInput!): LessonLogWeekApproval!
+  "Errors: WEEK_NOT_LOCKED"
+  reopenLessonLogWeek(input: LessonLogWeekInput!, note: String): LessonLogWeekApproval!
+  "Errors: NO_REOPEN_REQUEST"
+  declineLessonLogReopen(input: LessonLogWeekInput!, note: String): LessonLogWeekApproval!
+  "The caller asks to edit their own locked week. Errors: WEEK_NOT_LOCKED"
+  requestLessonLogReopen(weekStart: Date!, schoolId: ID!, reason: String!): LessonLogWeekApproval!
 }
 
 enum LessonLogStatus { PENDING CONFIRMED }
+enum LessonLogWeekAction { APPROVED REOPEN_REQUESTED REOPEN_DECLINED REOPENED }
 enum LessonReportState { ON_TIME LATE MISSING NONE }
 
 input UpdateLessonLogEntryInput { eventId: ID!, date: Date!, periodNo: Int!, actualPeriod: Int!, "Further KCT periods taught in the same period; null keeps the saved ones, [] clears them" extraPeriods: [Int!], comment: String, expectedVersion: Int }
 input SaveAttendanceAndLogInput { eventId: ID!, date: Date!, periodNo: Int!, records: [LessonLogAttendanceInput!]!, actualPeriod: Int!, extraPeriods: [Int!], comment: String, expectedVersion: Int }
+input LessonLogWeekInput { teacherId: ID!, schoolId: ID!, weekStart: Date! }
 input LessonLogAttendanceInput { studentId: ID!, status: String! }
 
-type LessonLogWeek { weekStart: Date!, weekEnd: Date!, weekNo: Int!, days: [LessonLogDay!]!, stats: LessonLogStats!, lagChip: LessonLogLag }
+type LessonLogWeek { weekStart: Date!, weekEnd: Date!, weekNo: Int!, days: [LessonLogDay!]!, stats: LessonLogStats!, lagChip: LessonLogLag, "Confirmations of the caller's week by Phòng đào tạo, one per school; empty for a class week" approvals: [LessonLogWeekApproval!]! }
+type LessonLogWeekApproval { schoolId: ID!, schoolName: String!, locked: Boolean!, reopenRequested: Boolean!, "Whole history, oldest first" events: [LessonLogWeekEvent!]! }
+type LessonLogWeekEvent { id: ID!, action: LessonLogWeekAction!, actorName: String, note: String, at: DateTime! }
+type LessonLogReview { teacherId: ID!, teacherName: String!, periods: [LessonLogPeriod!]!, stats: LessonLogStats!, "Periods not taught yet" upcoming: Int!, approval: LessonLogWeekApproval! }
+type LessonLogReopenRequest { teacherId: ID!, teacherName: String!, schoolId: ID!, schoolName: String!, weekStart: Date!, reason: String, at: DateTime! }
 type LessonLogClassYear { "First day of the school year" from: Date!, "Last day of the school year" to: Date!, periods: [LessonLogPeriod!]! }
 type LessonLogDay { date: Date!, session: String, periods: [LessonLogPeriod!]!, holiday: String, holidayAction: String }
-type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean!, "The lesson has begun: the log can be written only from then on" started: Boolean! }
+type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, "Students who came late; they are not absentees" lateStudents: [LessonLogStudent!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean!, "The lesson has begun: the log can be written only from then on" started: Boolean!, "Phòng đào tạo confirmed the week: the log and its absentees cannot change" locked: Boolean! }
 type LessonLogAbsentee { studentId: ID!, shortName: String!, excused: Boolean! }
+type LessonLogStudent { studentId: ID!, shortName: String! }
 type LessonLogStats { taught: Int!, confirmed: Int!, pending: Int! }
 type LessonLogLag { classId: ID!, className: String!, lag: Int! }
 type LessonLogChange { id: ID!, at: DateTime!, actorId: ID!, actorName: String, classId: ID!, className: String!, date: Date!, periodNo: Int!, field: String!, oldValue: String, newValue: String }
 type CurriculumLessonRow { topic: String, period: Int!, title: String! }
-type LessonReportMatrix { weekStart: Date!, days: [Date!]!, stats: LessonReportStats!, rows: [LessonReportRow!]! }
+type LessonReportMatrix { weekStart: Date!, days: [Date!]!, stats: LessonReportStats!, rows: [LessonReportRow!]!, "Every main teacher with a period this week, taught or not yet" teachers: [LessonReportTeacher!]! }
+type LessonReportTeacher { teacherId: ID!, teacherName: String! }
 type LessonReportStats { periods: Int!, teachers: Int!, schools: Int!, onTime: Int!, late: Int!, missing: Int! }
-type LessonReportRow { teacherId: ID!, teacherName: String!, schoolName: String!, cells: [LessonReportCell!]! }
+"One teacher at one school"
+type LessonReportRow { teacherId: ID!, teacherName: String!, schoolId: ID!, schoolName: String!, "Phòng đào tạo confirmed the week and it is still locked" approved: Boolean!, cells: [LessonReportCell!]! }
 type LessonReportCell { date: Date!, state: LessonReportState!, periods: Int! }
