@@ -59,6 +59,7 @@ public class GameRoomManager {
     private final PopEngine pop = new PopEngine(new java.util.Random());
     // Not ThreadLocalRandom.current(): the groups are moved by the ticker thread, not the one that builds this bean.
     private final SeaEngine sea = new SeaEngine(new java.util.Random());
+    private final TownEngine town;
     private final GameBalance balance;
     private final ObjectMapper mapper;
     private final GameSnapshotStore store;
@@ -79,6 +80,8 @@ public class GameRoomManager {
     ) {
         this.balance = balance;
         this.engine = new GameEngine(balance, grading::grade, ThreadLocalRandom.current());
+        // Not ThreadLocalRandom.current(): the tables are moved by the ticker thread, not the one that builds this bean.
+        this.town = new TownEngine(grading::grade, new java.util.Random());
         this.mapper = mapper;
         this.store = store;
         this.writer = writer;
@@ -196,6 +199,7 @@ public class GameRoomManager {
         locked(room, now -> {
             try {
                 handle(room, conn, type, data, now);
+                sendTables(room, now);
             } catch (GameException rejected) {
                 send(room, conn, "error", error(rejected));
             } catch (RuntimeException failure) {
@@ -266,6 +270,16 @@ public class GameRoomManager {
                     if (to != null) send(room, to, "team", Map.of("from", from.userId, "data", data));
                 }
             }
+            case "town.roll" -> town.roll(room, player(room, conn), now);
+            case "town.reroll" -> town.reroll(room, player(room, conn), now);
+            case "town.go" -> town.go(room, player(room, conn), data.path("nudge").asInt(0), now);
+            case "town.shield" -> town.shield(room, player(room, conn));
+            case "town.fly" -> town.fly(room, player(room, conn), data.path("tile").asInt(-1), now);
+            case "town.answer" -> send(room, conn, "town.answered",
+                    town.answer(room, player(room, conn), mapper.convertValue(data.path("answer"), Object.class), now));
+            case "town.bid" -> town.bid(room, player(room, conn), data.path("amount").asInt(0), now);
+            case "town.deal" -> town.deal(room, player(room, conn), data.path("level").asInt(-1), now);
+            case "town.pet" -> town.pet(room, player(room, conn), data.path("species").asString(""), data.path("stage").asInt(0));
             case "host.settings" -> {
                 requireHost(conn);
                 Map<String, String> options = new LinkedHashMap<>();
@@ -431,6 +445,10 @@ public class GameRoomManager {
             }
         }
         if (!room.open()) return;
+        if (room.definition().turnBased()) {
+            town.tick(room, now);
+            sendTables(room, now);
+        }
         if (room.lobbyDirty) {
             room.lobbyDirty = false;
             for (Conn c : room.connections.values()) send(room, c, "room.lobby", GameViews.lobby(room, c.host()));
@@ -442,7 +460,7 @@ public class GameRoomManager {
         }
         boolean live = room.status == Status.RUNNING || room.status == Status.PAUSED;
         Conn host = room.connections.get(room.hostUserId);
-        boolean reports = live && host != null && room.definition().progress() != null;
+        boolean reports = live && host != null && (room.definition().progress() != null || room.definition().turnBased());
         if (reports && room.playersDirty && now - room.lastPlayersAt >= PLAYERS_EVERY_MS) {
             room.playersDirty = false;
             room.lastPlayersAt = now;
@@ -548,6 +566,19 @@ public class GameRoomManager {
     private void broadcast(Room room, String type, Object data) {
         String json = envelope(room, type, data);
         for (Conn c : room.connections.values()) room.outbox.add(new Out(c, json));
+    }
+
+    /** Every table that changed goes to the players sitting at it. */
+    private void sendTables(Room room, long now) {
+        for (TownTable.Table table : room.town.values()) {
+            if (!table.dirty) continue;
+            table.dirty = false;
+            String json = envelope(room, "town", TownTable.view(room, table, now));
+            for (String id : table.order) {
+                Conn to = room.connections.get(id);
+                if (to != null) room.outbox.add(new Out(to, json));
+            }
+        }
     }
 
     private void sendLeaderboards(Room room) {

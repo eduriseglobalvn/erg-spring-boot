@@ -153,6 +153,8 @@ public final class GameModel {
         public List<Map<String, Object>> finalRows;
         /** Beaches of the DIG game, by player. */
         public Map<String, DigEngine.Beach> dig = new LinkedHashMap<>();
+        /** Tables of a turn-based game, by group number. */
+        public Map<Integer, TownTable.Table> town = new LinkedHashMap<>();
 
         public transient ReentrantLock lock = new ReentrantLock();
         public transient Map<String, Conn> connections = new ConcurrentHashMap<>();

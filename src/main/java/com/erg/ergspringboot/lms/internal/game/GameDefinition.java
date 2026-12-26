@@ -19,17 +19,15 @@ import tools.jackson.databind.ObjectMapper;
  * @param progress      the client reports how far the player got, and the best is the score; null when it does not
  * @param modes         ways to play; a mode with {@code sizes} plays in random groups, the first size is the default
  * @param options       choices of the host that only the clients use: name to allowed values, the first is the default
+ * @param turns         the groups sit at tables and take turns under {@link TownEngine}; absent in the other games
  */
 public record GameDefinition(String type, Set<String> questionKinds, Map<String, Integer> rounds, Progress progress,
-                             Map<String, Mode> modes, Map<String, List<String>> options) {
+                             Map<String, Mode> modes, Map<String, List<String>> options, Boolean turns) {
 
     public static final String SOLO = "SOLO";
 
-    /**
-     * A cheating client gains at most {@code perSecond}, after {@code burst} for launches and lost connections.
-     * {@code live} (absent in most games): the score is what the player has now and can fall (money), not the best so far (height).
-     */
-    public record Progress(double perSecond, int burst, Boolean live) { }
+    /** A cheating client gains at most {@code perSecond}, after {@code burst} for launches and lost connections. */
+    public record Progress(double perSecond, int burst) { }
 
     public record Mode(List<Integer> sizes) { }
 
@@ -47,6 +45,10 @@ public record GameDefinition(String type, Set<String> questionKinds, Map<String,
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    public boolean turnBased() {
+        return Boolean.TRUE.equals(turns);
     }
 
     public boolean plays(String questionKind) {
