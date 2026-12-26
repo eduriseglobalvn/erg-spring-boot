@@ -298,6 +298,59 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         });
     }
 
+    /** Ticket 555: regular / visiting from the employee profile, in the SQL page and in the expanded (search) path. */
+    @Test
+    void theTeacherTypeFilterNarrowsTheTotalSheet() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        String schoolB = school(tenant, "THCS B");
+        classId = classroom(tenant, school, "6A1");
+        String classB = classroom(tenant, schoolB, "7B1");
+        subject = subject(tenant, "Tin hoc");
+        String regular = user(tenant, "GV co huu");
+        String visiting = user(tenant, "GV thinh giang");
+        String noProfile = user(tenant, "GV chua co ho so");
+        profile(tenant, regular, "REGULAR");
+        profile(tenant, visiting, "VISITING");
+        profile(id(), noProfile, "VISITING"); // another tenant's profile says nothing here
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        String batchB = batch(tenant, schoolB, "PUBLISHED", "HK1 B");
+        publishedEvent("2026-10-05", regular, visiting);
+        publishedEvent("2026-10-06", visiting, null);
+        publishedEvent("2026-10-07", noProfile, null);
+        event(tenant, batchB, schoolB, classB, subject, "PUBLISHED", at("2026-10-08", "08:00"), 1, visiting, null, null);
+
+        SchoolScope all = SchoolScope.TENANT;
+        SchoolScope both = new SchoolScope(Set.of(school, schoolB)); // two schools take the expanded path
+        for (SchoolScope scope : List.of(all, both)) {
+            for (String q : new String[] {null, "tin"}) {
+                assertThat(teachers(scope, "MAIN", null, null, "VISITING", q)).containsExactly(visiting, visiting);
+                assertThat(teachers(scope, "MAIN", null, null, "REGULAR", q)).containsExactly(regular, noProfile);
+                assertThat(teachers(scope, "MAIN", null, null, null, q)).containsExactly(regular, visiting, noProfile, visiting);
+            }
+        }
+        assertThat(teachers(all, "ASSISTANT", null, null, "VISITING", null)).containsExactly(visiting);
+        assertThat(teachers(all, "ASSISTANT", null, null, "REGULAR", null)).isEmpty();
+        assertThat(teachers(all, "MAIN", schoolB, null, "VISITING", null)).containsExactly(visiting);
+        assertThat(teachers(all, "MAIN", null, visiting, "REGULAR", null)).isEmpty();
+        assertThat(teachers(all, "MAIN", null, visiting, "VISITING", "tin")).containsExactly(visiting, visiting);
+        // the total survives a page past the end
+        assertThat(hours.periods(tenant, all, "MAIN", OCT.atDay(1), OCT.atEndOfMonth(), null, null, "VISITING", null, 5).total())
+                .isEqualTo(2);
+        assertThat(codeOf(() -> teachers(all, "MAIN", null, null, "PART_TIME", null))).isEqualTo("INVALID_TEACHER_TYPE");
+    }
+
+    private List<String> teachers(SchoolScope scope, String role, String schoolId, String teacherId, String type, String q) {
+        var page = hours.periods(tenant, scope, role, OCT.atDay(1), OCT.atEndOfMonth(), schoolId, teacherId, type, q, 0);
+        assertThat(page.total()).isEqualTo(page.rows().size());
+        return page.rows().stream().map(r -> r.teacherId()).toList();
+    }
+
+    private void profile(String owner, String userId, String type) {
+        write("insert into employee_profiles (id, tenant_id, user_id, employee_code, teacher_type) values (?, ?, ?, ?, ?)",
+                id(), owner, userId, id(), type);
+    }
+
     /** The teacher's own view carries ids, so it must never carry another person's, also for a class with two adults. */
     @Test
     void theTeachersOwnRowsCarryOnlyTheCallersId() {

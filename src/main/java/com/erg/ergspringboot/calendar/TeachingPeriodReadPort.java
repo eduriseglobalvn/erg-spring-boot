@@ -26,8 +26,17 @@ public interface TeachingPeriodReadPort {
     }
 
     /** As above, narrowed in SQL to one school and/or one teacher; null means no narrowing. */
+    default List<TeachingPeriod> periods(String tenantId, LocalDate from, LocalDate to, String status, String schoolId,
+            String teacherUserId) {
+        return periods(tenantId, from, to, status, schoolId, teacherUserId, null);
+    }
+
+    /**
+     * As above, also narrowed to teachers of {@code teacherType} ({@code REGULAR} or {@code VISITING}, null = both) on
+     * their employee profile in this tenant; a teacher without a profile is {@code REGULAR}.
+     */
     List<TeachingPeriod> periods(String tenantId, LocalDate from, LocalDate to, String status, String schoolId,
-            String teacherUserId);
+            String teacherUserId, String teacherType);
 
     /** Teachers holding at least one PUBLISHED period in the range: what "everyone confirmed" is measured against. */
     Set<String> teacherIds(String tenantId, LocalDate from, LocalDate to);
@@ -47,7 +56,7 @@ public interface TeachingPeriodReadPort {
      * Periods starting at or after {@code before} are left out (null = no cut).
      */
     PeriodSlice periodSlice(String tenantId, LocalDate from, LocalDate to, Instant before, String role, String schoolId,
-            String teacherUserId, int offset, int limit);
+            String teacherUserId, String teacherType, int offset, int limit);
 
     /** One period of an event; {@code from}/{@code to} split the event's span evenly between its periods. */
     record PeriodRow(TeachingPeriod event, int periodNo, Instant from, Instant to) {}

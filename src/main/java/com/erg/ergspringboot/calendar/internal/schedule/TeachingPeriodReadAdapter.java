@@ -56,6 +56,12 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                 order by ts.period_no) session_slots
             """;
 
+    /** Teacher {@code t} is VISITING on a profile of the event's tenant; no profile means REGULAR. */
+    private static final String VISITING_TEACHER = """
+             and exists (select 1 from employee_profiles ep where ep.tenant_id = e.tenant_id
+                 and ep.user_id = t.teacher_user_id and ep.teacher_type = 'VISITING') = :visiting
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     TeachingPeriodReadAdapter(NamedParameterJdbcTemplate jdbc) {
@@ -65,7 +71,7 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
     @Override
     @Transactional(readOnly = true)
     public List<TeachingPeriod> periods(String tenantId, LocalDate from, LocalDate to, String status, String schoolId,
-            String teacherUserId) {
+            String teacherUserId, String teacherType) {
         if (!PUBLISHED.equals(status) && !CANCELLED.equals(status)) {
             throw new IllegalArgumentException("status must be PUBLISHED or CANCELLED");
         }
@@ -74,8 +80,7 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
         String onlyReal = CANCELLED.equals(status)
                 ? " and e.cancel_reason in ('HOLIDAY', 'ADMIN_CANCEL', 'BATCH_CANCELLED')"
                 : "";
-        String narrowed = (schoolId == null ? "" : " and e.school_id = :school")
-                + (teacherUserId == null ? "" : " and t.teacher_user_id = :teacher");
+        String narrowed = narrowed(schoolId, teacherUserId, teacherType);
         return jdbc.query("select " + EVENT_COLUMNS + ", " + SESSION_SLOTS + """
                 from teaching_schedule_events e
                 join teaching_schedule_event_teachers t on t.event_id = e.id and t.tenant_id = e.tenant_id
@@ -89,6 +94,7 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                 order by e.start_at, c.name, t.teacher_user_id
                 """, new MapSqlParameterSource("tenant", tenantId).addValue("status", status)
                         .addValue("school", schoolId).addValue("teacher", teacherUserId)
+                        .addValue("visiting", "VISITING".equals(teacherType))
                         .addValue("from", Timestamp.from(from.atStartOfDay(VIETNAM).toInstant()))
                         .addValue("to", Timestamp.from(to.plusDays(1).atStartOfDay(VIETNAM).toInstant())),
                 (rs, i) -> teachingPeriod(rs));
@@ -142,11 +148,11 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
     @Override
     @Transactional(readOnly = true)
     public PeriodSlice periodSlice(String tenantId, LocalDate from, LocalDate to, Instant before, String role, String schoolId,
-            String teacherUserId, int offset, int limit) {
-        String narrowed = (schoolId == null ? "" : " and e.school_id = :school")
-                + (teacherUserId == null ? "" : " and t.teacher_user_id = :teacher");
+            String teacherUserId, String teacherType, int offset, int limit) {
+        String narrowed = narrowed(schoolId, teacherUserId, teacherType);
         MapSqlParameterSource params = new MapSqlParameterSource("tenant", tenantId).addValue("role", role)
                 .addValue("school", schoolId).addValue("teacher", teacherUserId)
+                .addValue("visiting", "VISITING".equals(teacherType))
                 .addValue("from", Timestamp.from(from.atStartOfDay(VIETNAM).toInstant()))
                 .addValue("to", Timestamp.from(to.plusDays(1).atStartOfDay(VIETNAM).toInstant()))
                 .addValue("before", before == null ? null : Timestamp.from(before)).addValue("offset", offset).addValue("limit", limit);
@@ -187,6 +193,12 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                 });
         if (total[0] < 0) total[0] = offset == 0 ? 0 : totalOf(periods, params); // a page past the end still reports the total
         return new PeriodSlice(rows, total[0]);
+    }
+
+    private static String narrowed(String schoolId, String teacherUserId, String teacherType) {
+        return (schoolId == null ? "" : " and e.school_id = :school")
+                + (teacherUserId == null ? "" : " and t.teacher_user_id = :teacher")
+                + (teacherType == null ? "" : VISITING_TEACHER);
     }
 
     private static TeachingPeriod teachingPeriod(ResultSet rs) throws SQLException {

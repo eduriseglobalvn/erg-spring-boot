@@ -215,6 +215,7 @@ public class EmployeeManagementService {
         profile.setDepartmentId(trimToNull(request.departmentId()));
         profile.setJobTitle(trimToNull(request.jobTitle()));
         profile.setEmploymentType(trimToNull(request.employmentType()));
+        if (request.teacherType() != null) profile.setTeacherType(request.teacherType());
         profile.setJoinedAt(request.joinedAt());
         profile.setTerminatedAt(request.terminatedAt());
         profile.setExperienceYears(request.experienceYears());
@@ -275,6 +276,7 @@ public class EmployeeManagementService {
             snapshot.put("departmentId", profile.getDepartmentId());
             snapshot.put("jobTitle", profile.getJobTitle());
             snapshot.put("employmentType", profile.getEmploymentType());
+            snapshot.put("teacherType", profile.getTeacherType());
             snapshot.put("experienceYears", profile.getExperienceYears());
             snapshot.put("managerId", profile.getManagerId());
         }
@@ -287,7 +289,8 @@ public class EmployeeManagementService {
                 profile.getDepartmentId(), profile.getJobTitle(), profile.getEmploymentType(), profile.getJoinedAt(),
                 profile.getTerminatedAt(), profile.getExperienceYears(), profile.getExperienceSummary(),
                 profile.getManagerId(), profile.getWorkLocation(),
-                profile.getEmergencyContact() == null ? Map.of() : profile.getEmergencyContact()
+                profile.getEmergencyContact() == null ? Map.of() : profile.getEmergencyContact(),
+                profile.getTeacherType()
         );
     }
 
@@ -320,7 +323,8 @@ public class EmployeeManagementService {
                 sessions.size(),
                 platforms,
                 risk == null ? null : risk.getRiskCode(),
-                risk == null ? null : risk.getSeverity()
+                risk == null ? null : risk.getSeverity(),
+                profile == null ? "REGULAR" : profile.getTeacherType()
         );
     }
 

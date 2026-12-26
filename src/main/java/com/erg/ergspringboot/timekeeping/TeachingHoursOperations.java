@@ -52,8 +52,9 @@ public class TeachingHoursOperations {
     }
 
     public TeachingPeriodPage periods(ErgPrincipal principal, String role, LocalDate from, LocalDate to, String schoolId,
-            String teacherId, String q, int page) {
-        return hours.periods(principal.tenantId(), SchoolScope.of(principal), role, from, to, schoolId, teacherId, q, page);
+            String teacherId, String teacherType, String q, int page) {
+        return hours.periods(principal.tenantId(), SchoolScope.of(principal), role, from, to, schoolId, teacherId,
+                teacherType, q, page);
     }
 
     public TeachingMonthSheet monthSheet(ErgPrincipal principal, String month, String role) {

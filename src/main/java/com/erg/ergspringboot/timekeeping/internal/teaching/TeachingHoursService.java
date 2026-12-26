@@ -305,14 +305,15 @@ public class TeachingHoursService {
     @Transactional(readOnly = true)
     public TeachingPeriodPage periods(String tenantId, String role, LocalDate from, LocalDate to, String schoolId,
             String teacherId, String q, int page) {
-        return periods(tenantId, SchoolScope.TENANT, role, from, to, schoolId, teacherId, q, page);
+        return periods(tenantId, SchoolScope.TENANT, role, from, to, schoolId, teacherId, null, q, page);
     }
 
     /** {@code scope} limits the schools read: a school outside it is 403, none asked = every school of the scope. */
     @Transactional(readOnly = true)
     public TeachingPeriodPage periods(String tenantId, SchoolScope scope, String role, LocalDate from, LocalDate to,
-            String schoolId, String teacherId, String q, int page) {
+            String schoolId, String teacherId, String teacherType, String q, int page) {
         String wanted = TeachingSheets.role(role);
+        String type = TeachingSheets.teacherType(teacherType);
         LocalDate start = from != null ? from : LocalDate.of(today().getYear(), 1, 1);
         LocalDate end = to != null ? to : start.withDayOfYear(start.lengthOfYear());
         if (end.isBefore(start)) throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
@@ -325,7 +326,7 @@ public class TeachingHoursService {
             // paging, counting and ordering run in SQL: a page click no longer expands the whole range
             int pageNo = Math.max(page, 0);
             PeriodSlice slice = calendar.periodSlice(tenantId, start, end, clock.instant(), wanted, schools == null ? null : schools.get(0),
-                    blank(teacherId) ? null : teacherId, pageNo * PAGE_SIZE, PAGE_SIZE);
+                    blank(teacherId) ? null : teacherId, type, pageNo * PAGE_SIZE, PAGE_SIZE);
             checkExportSize(slice.total());
             List<Tiet> slicePeriods = slice.rows().stream().map(r -> new Tiet(r.event(), r.periodNo(),
                     TeachingSheets.dateOf(r.event()), r.from(), r.to())).toList();
@@ -335,7 +336,7 @@ public class TeachingHoursService {
         // reads one school at a time, so a search (or a caller of several schools) still expands the range; narrow it with
         // schoolId, teacherId or dates (the size cap applies), or give the port a school list / index the titles.
         List<TeachingPeriod> events = TeachingSheets.ofRole(publishedEvents(tenantId, start, end, schools,
-                blank(teacherId) ? null : teacherId), wanted);
+                blank(teacherId) ? null : teacherId, type), wanted);
         checkExportSize(events);
         List<Tiet> tiets = sorted(TeachingSheets.expand(events));
         if (needle == null) {
@@ -377,7 +378,7 @@ public class TeachingHoursService {
         LocalDate last = month == null ? LocalDate.of(year, 12, 31) : YearMonth.of(year, month).atEndOfMonth();
         LocalDate to = last.isAfter(today()) ? today() : last; // periods not taught yet are not counted
         Set<String> only = scope.wide() ? null : Set.copyOf(schools);
-        List<TeachingPeriod> events = from.isAfter(to) ? List.of() : publishedEvents(tenantId, from, to, schools, null);
+        List<TeachingPeriod> events = from.isAfter(to) ? List.of() : publishedEvents(tenantId, from, to, schools, null, null);
         checkExportSize(events);
         // shortcut: the filtered range is expanded and its lesson titles read in one go, bounded by MAX_EXPORT_PERIODS.
         List<Tiet> mainPeriods = sorted(TeachingSheets.expand(TeachingSheets.ofRole(events, MAIN)));
@@ -401,11 +402,11 @@ public class TeachingHoursService {
 
     /** Published events narrowed to {@code schools} (null = every school); the port reads one school per call. */
     private List<TeachingPeriod> publishedEvents(String tenantId, LocalDate from, LocalDate to, List<String> schools,
-            String teacherId) {
+            String teacherId, String teacherType) {
         List<TeachingPeriod> all = schools == null
-                ? calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, null, teacherId)
+                ? calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, null, teacherId, teacherType)
                 : schools.stream().flatMap(s -> calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, s,
-                        teacherId).stream()).toList();
+                        teacherId, teacherType).stream()).toList();
         Instant now = clock.instant(); // a period later today is not taught yet (BUG-134)
         return all.stream().filter(e -> e.start().isBefore(now)).toList();
     }
