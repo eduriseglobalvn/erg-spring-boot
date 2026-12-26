@@ -295,6 +295,27 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         }
     }
 
+    /** A bulk import may store no session, or any text: the template slot of the stored period says which half-day. */
+    @Test
+    void anEventWithoutAKnownSessionTakesTheSessionOfItsPeriodsSlot() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        classId = classroom(tenant, school, "6A1");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "GV mot");
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        template(tenant, true, 5);
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-06", "14:00"), 7, main, null, null);
+        session(event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-07", "14:00"), 7, main, null, null), "CHIEU");
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-08", "07:15"), 1, main, null, null);
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-09", "07:15"), 11, main, null, null); // no such slot
+
+        assertThat(hours.periods(tenant, "MAIN", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), null, null, null, 0).rows())
+                .extracting(r -> r.periodNo(), r -> r.sessionPeriod())
+                .containsExactly(tuple(7, 2), tuple(7, 2), tuple(1, 1), tuple(11, 11));
+        assertThat(hours.export(tenant, 2026).mainPeriods()).extracting(r -> r.sessionPeriod()).containsExactly(2, 2, 1, 11);
+    }
+
     /** Morning periods 1..{@code morning}, afternoon the rest up to 10. */
     private String template(String owner, boolean isDefault, int morning) {
         String template = id();

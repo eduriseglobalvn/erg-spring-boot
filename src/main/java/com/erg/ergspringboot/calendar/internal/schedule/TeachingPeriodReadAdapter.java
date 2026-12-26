@@ -27,19 +27,23 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
 
     /**
      * The period numbers of row {@code e}'s session in its timetable template: the batch's, else the school's on the
-     * event date, else the tenant default (as {@link PeriodTemplateService#templateForSchool}).
+     * event date, else the tenant default (as {@link PeriodTemplateService#templateForSchool}). A row with no known
+     * session (bulk import stores any text) takes the session of the template slot of its first period.
      */
     private static final String SESSION_SLOTS = """
             array(
-                select ts.period_no::int from teaching_period_template_slots ts
-                where ts.session = e.session and ts.template_id = coalesce(
+                select ts.period_no::int from (select coalesce(
                     (select b.period_template_id from teaching_schedule_batches b
                      where b.id = e.batch_id and b.tenant_id = e.tenant_id),
                     (select sp.template_id from school_period_templates sp
                      where sp.school_id = e.school_id and sp.tenant_id = e.tenant_id
                        and sp.effective_from <= (e.start_at at time zone 'Asia/Ho_Chi_Minh')::date
                      order by sp.effective_from desc limit 1),
-                    (select d.id from teaching_period_templates d where d.tenant_id = e.tenant_id and d.is_default))
+                    (select d.id from teaching_period_templates d where d.tenant_id = e.tenant_id and d.is_default)) id) tpl
+                join teaching_period_template_slots ts on ts.template_id = tpl.id
+                where ts.session = case when e.session in ('MORNING', 'AFTERNOON', 'EVENING') then e.session else (
+                    select own.session from teaching_period_template_slots own
+                    where own.template_id = tpl.id and own.period_no = e.period_start) end
                 order by ts.period_no) session_slots
             """;
 
