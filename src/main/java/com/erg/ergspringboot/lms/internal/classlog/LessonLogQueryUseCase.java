@@ -38,16 +38,19 @@ public class LessonLogQueryUseCase {
     private final LessonLogChangeRepository changes;
     private final ClassroomRepository classes;
     private final UserDirectoryPort users;
+    private final LessonLogReviewUseCase reviews;
     private final Clock clock;
 
     public LessonLogQueryUseCase(LessonScheduleReadPort schedule, LessonLogReader reader, LessonLogEntryRepository entries,
-                          LessonLogChangeRepository changes, ClassroomRepository classes, UserDirectoryPort users, Clock clock) {
+                          LessonLogChangeRepository changes, ClassroomRepository classes, UserDirectoryPort users,
+                          LessonLogReviewUseCase reviews, Clock clock) {
         this.schedule = schedule;
         this.reader = reader;
         this.entries = entries;
         this.changes = changes;
         this.classes = classes;
         this.users = users;
+        this.reviews = reviews;
         this.clock = clock;
     }
 
@@ -88,7 +91,7 @@ public class LessonLogQueryUseCase {
         String schoolId = rows.isEmpty() ? null : rows.get(0).slot().schoolId();
         Set<String> schools = rows.stream().map(r -> r.slot().schoolId()).filter(Objects::nonNull).collect(Collectors.toSet());
         return reader.week(monday, LessonLogReader.weekNo(reader.yearStart(tenantId, schoolId, monday), monday), rows, session, status,
-                reader.daysOff(tenantId, schools, monday, monday.plusDays(6)));
+                reader.daysOff(tenantId, schools, monday, monday.plusDays(6)), reviews.approvals(tenantId, teacherUserId, monday));
     }
 
     /** The class's whole week, whoever teaches it; the caller has checked the class scope. */
@@ -99,7 +102,7 @@ public class LessonLogQueryUseCase {
                 schedule.classSlots(tenantId, classId, monday, monday.plusDays(6)), clock.instant());
         String schoolId = schoolOf(tenantId, classId);
         return reader.week(monday, weekNo(tenantId, schoolId, weekStart), rows, null, null,
-                reader.daysOff(tenantId, schoolId == null ? Set.of() : Set.of(schoolId), monday, monday.plusDays(6)));
+                reader.daysOff(tenantId, schoolId == null ? Set.of() : Set.of(schoolId), monday, monday.plusDays(6)), List.of());
     }
 
     /** The class's periods of the school year holding {@code date}, of one subject when {@code subjectId} is set; the caller has checked the class scope. */
@@ -128,6 +131,21 @@ public class LessonLogQueryUseCase {
         List<LessonLogEntry> found = classId == null
                 ? entries.findByTenantIdAndTeacherUserIdAndLessonDateBetween(tenantId, teacherUserId, monday, sunday)
                 : entries.findByTenantIdAndClassIdAndLessonDateBetween(tenantId, classId, monday, sunday);
+        return changes(tenantId, found);
+    }
+
+    /** Edit history of one teacher's week at one school, for Phòng đào tạo; the caller has checked the school scope. */
+    @Transactional(readOnly = true)
+    public List<LessonLogChange> reviewChanges(String tenantId, String teacherUserId, String schoolId, String weekStart) {
+        LocalDate monday = monday(weekStart);
+        List<LessonLogEntry> found = entries.findByTenantIdAndTeacherUserIdAndLessonDateBetween(
+                tenantId, teacherUserId, monday, monday.plusDays(6));
+        Set<String> ofSchool = classes.findAllById(found.stream().map(LessonLogEntry::getClassId).distinct().toList()).stream()
+                .filter(c -> schoolId.equals(c.getSchoolId())).map(Classroom::getId).collect(Collectors.toSet());
+        return changes(tenantId, found.stream().filter(e -> ofSchool.contains(e.getClassId())).toList());
+    }
+
+    private List<LessonLogChange> changes(String tenantId, List<LessonLogEntry> found) {
         if (found.isEmpty()) return List.of();
         Map<String, LessonLogEntry> byId = found.stream().collect(Collectors.toMap(LessonLogEntry::getId, Function.identity()));
         var rows = changes.findByTenantIdAndEntryIdInOrderByCreatedAtDesc(tenantId, byId.keySet());
