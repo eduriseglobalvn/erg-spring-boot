@@ -73,9 +73,10 @@ public class TimekeepingTeachingController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String schoolId, @RequestParam(required = false) String teacherId,
+            @RequestParam(required = false) String teacherType,
             @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page,
             HttpServletRequest request) {
-        return ok("Teaching periods loaded", teaching.periods(principal(), role, from, to, schoolId, teacherId, q, page),
+        return ok("Teaching periods loaded", teaching.periods(principal(), role, from, to, schoolId, teacherId, teacherType, q, page),
                 request);
     }
 
@@ -95,7 +96,8 @@ public class TimekeepingTeachingController {
     @GetMapping(TimekeepingPaths.ADMIN_TEACHING + "/export")
     @TimekeepingApprove
     public ApiResponse<TeachingExport> teachingExport(@RequestParam int year, @RequestParam(required = false) String schoolId,
-            @RequestParam(required = false) Integer month, HttpServletRequest request) {
-        return ok("Teaching export loaded", teaching.export(principal(), year, schoolId, month), request);
+            @RequestParam(required = false) Integer month, @RequestParam(required = false) String teacherType,
+            HttpServletRequest request) {
+        return ok("Teaching export loaded", teaching.export(principal(), year, schoolId, month, teacherType), request);
     }
 }

@@ -4,6 +4,7 @@ import com.erg.ergspringboot.common.response.users.UserResponses.UserDetailRespo
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -32,7 +33,9 @@ public final class EmployeeDtos {
             @Size(max = 2000) String experienceSummary,
             @Size(max = 36) String managerId,
             @Size(max = 255) String workLocation,
-            Map<String, Object> emergencyContact
+            Map<String, Object> emergencyContact,
+            /* null leaves it as it is (a new profile: REGULAR), so an older client cannot reset a visiting teacher */
+            @Pattern(regexp = "REGULAR|VISITING") String teacherType
     ) {
     }
 
@@ -82,7 +85,8 @@ public final class EmployeeDtos {
             String experienceSummary,
             String managerId,
             String workLocation,
-            Map<String, Object> emergencyContact
+            Map<String, Object> emergencyContact,
+            String teacherType
     ) {
     }
 
@@ -112,7 +116,8 @@ public final class EmployeeDtos {
             int activeDeviceCount,
             List<String> activePlatforms,
             String riskCode,
-            String riskSeverity
+            String riskSeverity,
+            String teacherType
     ) {
     }
 

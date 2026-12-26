@@ -13,6 +13,8 @@ import com.erg.ergspringboot.exception.ApiException;
 import com.erg.ergspringboot.timekeeping.TeachingViews.ConfirmTeachingCommand;
 import com.erg.ergspringboot.timekeeping.TeachingViews.MyTeachingMonth;
 import com.erg.ergspringboot.timekeeping.TeachingViews.ReportTeachingIssueCommand;
+import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingExport;
+import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingMonthSheet;
 import com.erg.ergspringboot.timekeeping.PeriodStage;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetAll;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetAllRow;
@@ -22,6 +24,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -234,6 +237,284 @@ class TeachingHoursIT extends TeachingScheduleITBase {
 
         assertThat(hours.periods(tenant, "MAIN", day, day, null, null, null, 0).total()).isEqualTo(1);
         assertThat(hours.periods(tenant, "MAIN", day, day, null, null, "6a6", 0).total()).isEqualTo(1);
+    }
+
+    /** Ticket 501: school level from the class grade, the period number per half-day, the export in the page's order. */
+    @Test
+    void rowsCarryTheSchoolLevelAndTheSessionPeriodAndTheExportKeepsThePageOrder() {
+        tenant = id();
+        school = school(tenant, "THCS B");
+        String otherSchool = school(tenant, "THCS A");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "GV mot");
+        classId = classroom(tenant, school, "8A1");
+        String classA = classroom(tenant, otherSchool, "6A1");
+        write("update academic_classes set grade = 'grade-8' where id = ?", classId);
+        write("update academic_classes set grade = 'grade-10' where id = ?", classA);
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        String batchA = batch(tenant, otherSchool, "PUBLISHED", "A");
+        String standard = template(tenant, true, 5);
+        String shortMorning = template(tenant, false, 4);
+        // another tenant's default must never be read
+        template(id(), true, 2);
+        write("update teaching_schedule_batches set period_template_id = ? where id = ?", standard, batch);
+        // otherSchool: no template on the batch, the school's assignment decides
+        write("insert into school_period_templates (school_id, template_id, tenant_id, effective_from)"
+                + " values (?, ?, ?, date '2026-01-01')", otherSchool, shortMorning, tenant);
+
+        // same instant and period in both schools: only the school name decides, THCS A first
+        session(event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-06", "14:00"), 7, main, null, null), "AFTERNOON");
+        session(event(tenant, batchA, otherSchool, classA, subject, "PUBLISHED", at("2026-10-06", "14:00"), 7, main, null, null), "AFTERNOON");
+        // already stored relative to the afternoon
+        session(event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-07", "14:00"), 1, main, null, null), "AFTERNOON");
+
+        LocalDate from = LocalDate.of(2026, 10, 1);
+        LocalDate to = LocalDate.of(2026, 10, 31);
+        var page = hours.periods(tenant, "MAIN", from, to, null, null, null, 0).rows();
+        assertThat(page).extracting(r -> r.schoolName(), r -> r.schoolLevel(), r -> r.periodNo(), r -> r.sessionPeriod())
+                .containsExactly(tuple("THCS A", 3, 7, 3), tuple("THCS B", 2, 7, 2), tuple("THCS B", 2, 1, 1));
+        assertThat(hours.periods(tenant, "MAIN", from, to, null, null, "tin", 0).rows()).isEqualTo(page);
+        assertThat(hours.export(tenant, 2026).mainPeriods()).isEqualTo(page);
+    }
+
+    /** Ticket 501: a period counts in the month it is taught (Vietnam date), also when a week spans two months. */
+    @Test
+    void aWeekAcrossTwoMonthsIsSplitByTheDayTaught() {
+        seedOneClass();
+        String[] days = {"2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02"};
+        int[] periods = {2, 4, 4, 2, 4};
+        for (int d = 0; d < days.length; d++) {
+            for (int p = 1; p <= periods[d]; p++) {
+                event(tenant, batch, school, classId, subject, "PUBLISHED", at(days[d], "%02d:00".formatted(6 + p)), p, main, null, null);
+            }
+        }
+        // 00:30 on 1/10 in Vietnam is still 30/9 in UTC
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-01", "00:30"), 5, main, null, null);
+
+        assertThat(hours.monthSheet(tenant, YearMonth.of(2026, 9), "MAIN").rows()).singleElement().satisfies(r -> {
+            assertThat(r.total()).isEqualTo(10);
+            assertThat(r.weekTotals()).containsExactly(0, 0, 0, 0, 10);
+        });
+        assertThat(hours.monthSheet(tenant, OCT, "MAIN").rows()).singleElement().satisfies(r -> {
+            assertThat(r.total()).isEqualTo(7);
+            assertThat(r.weekTotals()[0]).isEqualTo(7);
+        });
+    }
+
+    /** Ticket 555: regular / visiting from the employee profile, in the SQL page and in the expanded (search) path. */
+    @Test
+    void theTeacherTypeFilterNarrowsTheTotalSheet() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        String schoolB = school(tenant, "THCS B");
+        classId = classroom(tenant, school, "6A1");
+        String classB = classroom(tenant, schoolB, "7B1");
+        subject = subject(tenant, "Tin hoc");
+        String regular = user(tenant, "GV co huu");
+        String visiting = user(tenant, "GV thinh giang");
+        String noProfile = user(tenant, "GV chua co ho so");
+        profile(tenant, regular, "REGULAR");
+        profile(tenant, visiting, "VISITING");
+        profile(id(), noProfile, "VISITING"); // another tenant's profile says nothing here
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        String batchB = batch(tenant, schoolB, "PUBLISHED", "HK1 B");
+        publishedEvent("2026-10-05", regular, visiting);
+        publishedEvent("2026-10-06", visiting, null);
+        publishedEvent("2026-10-07", noProfile, null);
+        event(tenant, batchB, schoolB, classB, subject, "PUBLISHED", at("2026-10-08", "08:00"), 1, visiting, null, null);
+
+        SchoolScope all = SchoolScope.TENANT;
+        SchoolScope both = new SchoolScope(Set.of(school, schoolB)); // two schools take the expanded path
+        for (SchoolScope scope : List.of(all, both)) {
+            for (String q : new String[] {null, "tin"}) {
+                assertThat(teachers(scope, "MAIN", null, null, "VISITING", q)).containsExactly(visiting, visiting);
+                assertThat(teachers(scope, "MAIN", null, null, "REGULAR", q)).containsExactly(regular, noProfile);
+                assertThat(teachers(scope, "MAIN", null, null, null, q)).containsExactly(regular, visiting, noProfile, visiting);
+            }
+        }
+        assertThat(teachers(all, "ASSISTANT", null, null, "VISITING", null)).containsExactly(visiting);
+        assertThat(teachers(all, "ASSISTANT", null, null, "REGULAR", null)).isEmpty();
+        assertThat(teachers(all, "MAIN", schoolB, null, "VISITING", null)).containsExactly(visiting);
+        assertThat(teachers(all, "MAIN", null, visiting, "REGULAR", null)).isEmpty();
+        assertThat(teachers(all, "MAIN", null, visiting, "VISITING", "tin")).containsExactly(visiting, visiting);
+        // the total survives a page past the end
+        assertThat(hours.periods(tenant, all, "MAIN", OCT.atDay(1), OCT.atEndOfMonth(), null, null, "VISITING", null, 5).total())
+                .isEqualTo(2);
+        assertThat(codeOf(() -> teachers(all, "MAIN", null, null, "PART_TIME", null))).isEqualTo("INVALID_TEACHER_TYPE");
+    }
+
+    /** Ticket 555: the export narrowed by teacher type, in closed months (snapshot) as in open ones. */
+    @Test
+    void theTeacherTypeNarrowsTheExportInOpenAndClosedMonths() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        String schoolB = school(tenant, "THCS B");
+        classId = classroom(tenant, school, "6A1");
+        String classB = classroom(tenant, schoolB, "7B1");
+        subject = subject(tenant, "Tin hoc");
+        String regular = user(tenant, "GV co huu");
+        String visiting = user(tenant, "GV thinh giang");
+        String noProfile = user(tenant, "GV chua co ho so");
+        profile(tenant, regular, "REGULAR");
+        profile(tenant, visiting, "VISITING");
+        profile(id(), noProfile, "VISITING"); // another tenant's profile says nothing here
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        String batchB = batch(tenant, schoolB, "PUBLISHED", "HK1 B");
+        // September (regular only) and October are closed, November is open
+        publishedEvent("2026-09-08", regular, null);
+        publishedEvent("2026-10-05", regular, visiting);
+        publishedEvent("2026-10-07", noProfile, null);
+        event(tenant, batchB, schoolB, classB, subject, "PUBLISHED", at("2026-10-08", "08:00"), 1, visiting, null, null);
+        publishedEvent("2026-11-03", visiting, regular);
+        publishedEvent("2026-11-04", noProfile, null);
+        YearMonth sep = YearMonth.of(2026, 9);
+        months.confirm(tenant, regular, sep, new ConfirmTeachingCommand(1, 0, 0));
+        months.close(tenant, "hr", sep);
+        months.confirm(tenant, regular, OCT, new ConfirmTeachingCommand(1, 0, 0));
+        months.confirm(tenant, noProfile, OCT, new ConfirmTeachingCommand(1, 0, 0));
+        months.confirm(tenant, visiting, OCT, new ConfirmTeachingCommand(1, 1, 0));
+        months.close(tenant, "hr", OCT);
+
+        SchoolScope all = SchoolScope.TENANT;
+        TeachingExport unfiltered = hours.export(tenant, all, 2026, null, null, null);
+        assertThat(unfiltered).usingRecursiveComparison().isEqualTo(hours.export(tenant, 2026));
+        assertThat(hours.export(tenant, all, 2026, null, null, "")).usingRecursiveComparison().isEqualTo(unfiltered);
+
+        TeachingExport v = hours.export(tenant, all, 2026, null, null, "visiting");
+        assertThat(v.mainPeriods()).extracting(r -> r.teacherId()).containsExactly(visiting, visiting);
+        assertThat(v.assistantPeriods()).extracting(r -> r.teacherId()).containsExactly(visiting);
+        assertThat(v.mainMonths()).extracting(m -> m.month(), m -> m.status(), m -> m.teacherCount(), m -> m.confirmedCount())
+                .containsExactly(tuple("2026-10", "CLOSED", 1, 1), tuple("2026-11", "COLLECTING", 1, 0));
+        assertThat(cells(v.assistantMonths())).containsExactly(tuple("2026-10", visiting, 1));
+        TeachingExport r = hours.export(tenant, all, 2026, null, null, "REGULAR");
+        assertThat(r.mainMonths()).extracting(m -> m.month(), m -> m.teacherCount(), m -> m.confirmedCount())
+                .containsExactly(tuple("2026-09", 1, 1), tuple("2026-10", 2, 2), tuple("2026-11", 2, 0));
+        assertThat(cells(r.assistantMonths())).containsExactly(tuple("2026-11", regular, 1));
+
+        assertSplit(unfiltered, r, v);
+        SchoolScope onlyB = new SchoolScope(Set.of(schoolB));
+        for (SchoolScope scope : List.of(all, onlyB)) {
+            for (String schoolId : new String[] {null, schoolB}) {
+                for (Integer month : new Integer[] {null, 9, 10, 11}) {
+                    assertSplit(hours.export(tenant, scope, 2026, schoolId, month, null),
+                            hours.export(tenant, scope, 2026, schoolId, month, "REGULAR"),
+                            hours.export(tenant, scope, 2026, schoolId, month, "VISITING"));
+                }
+            }
+        }
+        assertThat(cells(hours.export(tenant, onlyB, 2026, null, 10, "VISITING").mainMonths()))
+                .containsExactly(tuple("2026-10", visiting, 1));
+        assertThat(hours.export(tenant, onlyB, 2026, null, 10, "REGULAR").mainPeriods()).isEmpty();
+        assertThat(hours.export(tenant, all, 2026, null, 9, "VISITING").mainMonths()).isEmpty(); // closed, nobody of the type
+        assertThat(codeOf(() -> hours.export(tenant, all, 2026, null, null, "PART_TIME"))).isEqualTo("INVALID_TEACHER_TYPE");
+    }
+
+    /** REGULAR rows plus VISITING rows are the unfiltered rows, for both roles, periods and month totals. */
+    private static void assertSplit(TeachingExport both, TeachingExport regular, TeachingExport visiting) {
+        assertThat(Stream.concat(regular.mainPeriods().stream(), visiting.mainPeriods().stream()).toList())
+                .containsExactlyInAnyOrderElementsOf(both.mainPeriods());
+        assertThat(Stream.concat(regular.assistantPeriods().stream(), visiting.assistantPeriods().stream()).toList())
+                .containsExactlyInAnyOrderElementsOf(both.assistantPeriods());
+        assertThat(Stream.concat(cells(regular.mainMonths()).stream(), cells(visiting.mainMonths()).stream()).toList())
+                .containsExactlyInAnyOrderElementsOf(cells(both.mainMonths()));
+        assertThat(Stream.concat(cells(regular.assistantMonths()).stream(), cells(visiting.assistantMonths()).stream()).toList())
+                .containsExactlyInAnyOrderElementsOf(cells(both.assistantMonths()));
+    }
+
+    private static List<org.assertj.core.groups.Tuple> cells(List<TeachingMonthSheet> sheets) {
+        return sheets.stream().flatMap(m -> m.rows().stream().map(r -> tuple(m.month(), r.teacherId(), r.total()))).toList();
+    }
+
+    private List<String> teachers(SchoolScope scope, String role, String schoolId, String teacherId, String type, String q) {
+        var page = hours.periods(tenant, scope, role, OCT.atDay(1), OCT.atEndOfMonth(), schoolId, teacherId, type, q, 0);
+        assertThat(page.total()).isEqualTo(page.rows().size());
+        return page.rows().stream().map(r -> r.teacherId()).toList();
+    }
+
+    private void profile(String owner, String userId, String type) {
+        write("insert into employee_profiles (id, tenant_id, user_id, employee_code, teacher_type) values (?, ?, ?, ?, ?)",
+                id(), owner, userId, id(), type);
+    }
+
+    /** The teacher's own view carries ids, so it must never carry another person's, also for a class with two adults. */
+    @Test
+    void theTeachersOwnRowsCarryOnlyTheCallersId() {
+        seedOneClass();
+        assistant = user(tenant, "GV hai");
+        publishedEvent("2026-10-06", main, assistant); // both on one class
+        publishedEvent("2026-10-07", assistant, main); // roles swapped
+
+        for (String caller : List.of(main, assistant)) {
+            for (String role : List.of("MAIN", "ASSISTANT")) {
+                assertThat(hours.myPeriods(tenant, caller, OCT, role, 0).rows())
+                        .extracting(r -> r.teacherId()).containsExactly(caller);
+            }
+        }
+    }
+
+    /** A bulk import may store no session, or any text: the template slot of the stored period says which half-day. */
+    @Test
+    void anEventWithoutAKnownSessionTakesTheSessionOfItsPeriodsSlot() {
+        seedOneClass();
+        template(tenant, true, 5);
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-06", "14:00"), 7, main, null, null);
+        session(event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-07", "14:00"), 7, main, null, null), "CHIEU");
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-08", "07:15"), 1, main, null, null);
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-09", "07:15"), 11, main, null, null); // no such slot
+
+        assertThat(hours.periods(tenant, "MAIN", OCT.atDay(1), OCT.atEndOfMonth(), null, null, null, 0).rows())
+                .extracting(r -> r.periodNo(), r -> r.sessionPeriod())
+                .containsExactly(tuple(7, 2), tuple(7, 2), tuple(1, 1), tuple(11, 11));
+        assertThat(hours.export(tenant, 2026).mainPeriods()).extracting(r -> r.sessionPeriod()).containsExactly(2, 2, 1, 11);
+    }
+
+    /** The batch's table, else the school's on the event date, else the default; never another tenant's table. */
+    @Test
+    void theSessionPeriodFollowsTheTableThatAppliesToTheEvent() {
+        seedOneClass();
+        String ownTable = batch(tenant, school, "PUBLISHED", "HK1 bis");
+        String standard = template(tenant, true, 5);
+        String shortMorning = template(tenant, false, 4);
+        write("update teaching_schedule_batches set period_template_id = ? where id = ?", standard, ownTable);
+        String assign = "insert into school_period_templates (school_id, template_id, tenant_id, effective_from)"
+                + " values (?, ?, ?, ?::date)";
+        write(assign, school, template(id(), false, 2), tenant, "2026-01-01"); // corrupt: another tenant's table
+        write(assign, school, shortMorning, tenant, "2026-10-08");
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-07", "14:00"), 7, main, null, null);
+        String twoPeriods = event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-08", "14:00"), 7, main, null, null);
+        write("update teaching_schedule_events set period_count = 2 where id = ?", twoPeriods);
+        event(tenant, ownTable, school, classId, subject, "PUBLISHED", at("2026-10-09", "14:00"), 7, main, null, null);
+
+        assertThat(hours.periods(tenant, "MAIN", OCT.atDay(1), OCT.atEndOfMonth(), null, null, null, 0).rows())
+                .extracting(r -> r.periodNo(), r -> r.sessionPeriod())
+                .containsExactly(tuple(7, 2), tuple(7, 3), tuple(8, 4), tuple(7, 2));
+        assertThat(hours.export(tenant, 2026).mainPeriods()).extracting(r -> r.sessionPeriod()).containsExactly(2, 3, 4, 2);
+    }
+
+    /** A new tenant with one school, class, subject, main teacher and published batch. */
+    private void seedOneClass() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        classId = classroom(tenant, school, "6A1");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "GV mot");
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+    }
+
+    /** Morning periods 1..{@code morning}, afternoon the rest up to 10. */
+    private String template(String owner, boolean isDefault, int morning) {
+        String template = id();
+        write("insert into teaching_period_templates (id, tenant_id, name, periods_per_day, is_default)"
+                + " values (?, ?, ?, 10, ?)", template, owner, template, isDefault);
+        for (int p = 1; p <= 10; p++) {
+            write("insert into teaching_period_template_slots (template_id, period_no, session) values (?, ?, ?)",
+                    template, p, p <= morning ? "MORNING" : "AFTERNOON");
+        }
+        return template;
+    }
+
+    private void session(String eventId, String session) {
+        write("update teaching_schedule_events set session = ? where id = ?", session, eventId);
     }
 
     @Test

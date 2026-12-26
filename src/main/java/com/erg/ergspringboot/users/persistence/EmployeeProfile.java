@@ -46,6 +46,9 @@ public class EmployeeProfile extends BaseEntity {
     @Column(name = "employment_type", length = 50)
     private String employmentType;
 
+    @Column(name = "teacher_type", nullable = false, length = 20)
+    private String teacherType = "REGULAR";
+
     @Column(name = "joined_at")
     private LocalDate joinedAt;
 
