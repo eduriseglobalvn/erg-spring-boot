@@ -274,6 +274,35 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         assertThat(hours.export(tenant, 2026).mainPeriods()).isEqualTo(page);
     }
 
+    /** Ticket 501: a period counts in the month it is taught (Vietnam date), also when a week spans two months. */
+    @Test
+    void aWeekAcrossTwoMonthsIsSplitByTheDayTaught() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        classId = classroom(tenant, school, "6A1");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "GV mot");
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        String[] days = {"2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02"};
+        int[] periods = {2, 4, 4, 2, 4};
+        for (int d = 0; d < days.length; d++) {
+            for (int p = 1; p <= periods[d]; p++) {
+                event(tenant, batch, school, classId, subject, "PUBLISHED", at(days[d], "%02d:00".formatted(6 + p)), p, main, null, null);
+            }
+        }
+        // 00:30 on 1/10 in Vietnam is still 30/9 in UTC
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-01", "00:30"), 5, main, null, null);
+
+        assertThat(hours.monthSheet(tenant, YearMonth.of(2026, 9), "MAIN").rows()).singleElement().satisfies(r -> {
+            assertThat(r.total()).isEqualTo(10);
+            assertThat(r.weekTotals()).containsExactly(0, 0, 0, 0, 10);
+        });
+        assertThat(hours.monthSheet(tenant, OCT, "MAIN").rows()).singleElement().satisfies(r -> {
+            assertThat(r.total()).isEqualTo(7);
+            assertThat(r.weekTotals()[0]).isEqualTo(7);
+        });
+    }
+
     /** The teacher's own view carries ids, so it must never carry another person's, also for a class with two adults. */
     @Test
     void theTeachersOwnRowsCarryOnlyTheCallersId() {
