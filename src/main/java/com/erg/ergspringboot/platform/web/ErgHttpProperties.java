@@ -34,7 +34,7 @@ public class ErgHttpProperties {
         private String allowedOrigins = "";
         private String allowedMethods = "GET,POST,PUT,DELETE,PATCH,OPTIONS";
         private String allowedHeaders = "Accept,Authorization,Content-Type,X-Tenant-ID,X-Request-ID,X-Trace-ID,X-Idempotency-Key";
-        private String exposedHeaders = "X-Request-ID,X-Trace-ID,Deprecation,Sunset,Link,X-ERG-API-Owner";
+        private String exposedHeaders = "X-Request-ID,X-Trace-ID,Deprecation,Sunset,Link,X-ERG-API-Owner,Retry-After";
         private boolean allowCredentials = true;
         @NotNull
         @Min(0)
