@@ -26,7 +26,8 @@ class WorkContextSchoolOfIT extends TeachingScheduleFixtures {
 
         assertThat(context.schoolOf(tenant, teacher)).contains(school);
         assertThat(context.schoolOf(tenant, revoked)).isEmpty();
-        assertThat(context.schoolsOf(tenant, java.util.List.of(teacher, revoked))).containsOnlyKeys(teacher);
+        assertThat(context.schoolsOf(tenant, java.util.List.of(teacher, revoked),
+                java.time.LocalDate.now(WorkContextResolver.ZONE))).containsOnlyKeys(teacher);
     }
 
     private void assign(String tenant, String user, String role, String school, String by, boolean revoked) {

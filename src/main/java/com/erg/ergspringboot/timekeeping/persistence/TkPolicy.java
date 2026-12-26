@@ -21,7 +21,7 @@ public class TkPolicy extends BaseEntity {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "school_id", nullable = false)
+    @Column(name = "school_id")
     private String schoolId;
 
     @Column(name = "effective_from", nullable = false)
@@ -52,7 +52,20 @@ public class TkPolicy extends BaseEntity {
     private Integer seniorityStepYears = 5;
 
     @Column(name = "lock_day_of_month", nullable = false)
-    private Integer lockDayOfMonth = 8;
+    private Integer lockDayOfMonth = 1;
+
+    @Column(name = "in_opens_before_min", nullable = false)
+    private Integer inOpensBeforeMin = 120;
+
+    /** Minutes from midnight; 1440 = end of day. */
+    @Column(name = "out_closes_at_min", nullable = false)
+    private Integer outClosesAtMin = 1440;
+
+    @Column(name = "in_remind_after_start_min", nullable = false)
+    private Integer inRemindAfterStartMin = 30;
+
+    @Column(name = "out_remind_after_end_min", nullable = false)
+    private Integer outRemindAfterEndMin = 90;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "approval_chains", nullable = false, columnDefinition = "jsonb")

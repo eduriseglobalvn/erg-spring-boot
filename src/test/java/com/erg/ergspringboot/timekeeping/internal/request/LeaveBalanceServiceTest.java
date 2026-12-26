@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.timekeeping.DayPart;
+import com.erg.ergspringboot.timekeeping.HolidayPayMode;
 import com.erg.ergspringboot.timekeeping.LeaveKind;
 import com.erg.ergspringboot.timekeeping.RequestStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
@@ -87,6 +88,25 @@ class LeaveBalanceServiceTest {
         assertThat(service.annualBalance(T, U, 2027)).isEqualByComparingTo("7"); // 12 - 5
     }
 
+    @Test
+    void aLaterRaiseAndOneMoreLeaveDayDoNotUnChargeAPastHoliday() {
+        LocalDate holiday = LocalDate.of(2026, 11, 20);
+        TkPolicy raised = new TkPolicy();
+        raised.setAnnualLeaveDays(15);
+        when(context.policyFor(T, SCHOOL, LocalDate.of(2026, 12, 31))).thenReturn(raised);
+        TkHoliday dayOff = new TkHoliday();
+        dayOff.setHolidayDate(holiday);
+        dayOff.setPayMode(HolidayPayMode.ANNUAL_LEAVE);
+        when(holidays.findForSchool(T, SCHOOL, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31)))
+                .thenReturn(List.of(dayOff));
+        // 11 days before the holiday's charge and one more in December, under the policy of 15
+        when(requests.findApprovedAnnualLeaveOverlapping(eq(T), eq(U), any(), any()))
+                .thenReturn(List.of(leave("2026-03-02", "2026-03-16", "11.0"), leave("2026-12-07", "2026-12-07", "1.0")));
+
+        assertThat(service.chargedAnnualHolidays(T, U, 2026)).containsExactly(holiday);
+        assertThat(service.annualBalance(T, U, 2026)).isEqualByComparingTo("2"); // 15 - 12 - the holiday
+    }
+
     private void joined(LocalDate date) {
         EmployeeProfile profile = new EmployeeProfile();
         profile.setJoinedAt(date);
@@ -110,6 +130,7 @@ class LeaveBalanceServiceTest {
 
     private static TkShift weekdayShift() {
         TkShift s = new TkShift();
+        s.setSchoolId(SCHOOL);
         s.setWeekdays(new Integer[] {1, 2, 3, 4, 5});
         return s;
     }

@@ -40,6 +40,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.TodayView;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.admin.ApprovalInboxService;
+import com.erg.ergspringboot.timekeeping.internal.admin.CompanySettingsService;
 import com.erg.ergspringboot.timekeeping.internal.admin.HolidayImportService;
 import com.erg.ergspringboot.timekeeping.internal.admin.HolidayService;
 import com.erg.ergspringboot.timekeeping.internal.admin.SaturdayModeService;
@@ -87,7 +88,7 @@ public class TimekeepingOperations {
     /** The admin (A01–A05) use cases, grouped so the facade constructor stays readable. */
     record Admin(TodayDashboardService today, TimesheetService timesheet, PeriodLockService locks,
             PunchReviewService reviews, SiteShiftConfigService sitesShifts, TimekeepingConfigService config,
-            ApprovalInboxService inbox) {}
+            CompanySettingsService company, ApprovalInboxService inbox) {}
 
     /** Days off and Saturday modes (B11). */
     record DayOffs(HolidayService holidays, HolidayImportService imports, SaturdayModeService saturdays) {}
@@ -97,8 +98,8 @@ public class TimekeepingOperations {
             ApprovalService approvals, Clock clock, TodayDashboardService today, TimesheetService timesheet,
             PeriodLockService locks, PunchReviewService reviews, SiteShiftConfigService sitesShifts,
             TimekeepingConfigService config, ApprovalInboxService inbox, HolidayService holidays,
-            HolidayImportService imports, SaturdayModeService saturdays) {
-        this.admin = new Admin(today, timesheet, locks, reviews, sitesShifts, config, inbox);
+            HolidayImportService imports, SaturdayModeService saturdays, CompanySettingsService company) {
+        this.admin = new Admin(today, timesheet, locks, reviews, sitesShifts, config, company, inbox);
         this.dayOffs = new DayOffs(holidays, imports, saturdays);
         this.punches = punches;
         this.views = views;
@@ -259,6 +260,15 @@ public class TimekeepingOperations {
 
     public void deleteShift(ErgPrincipal p, String id) {
         admin.sitesShifts().deleteShift(p.tenantId(), SchoolScope.of(p), p.userId(), id);
+    }
+
+    public TimekeepingAdminViews.CompanySettings companySettings(ErgPrincipal p) {
+        return admin.company().companySettings(p.tenantId(), SchoolScope.of(p));
+    }
+
+    public TimekeepingAdminViews.CompanySettings saveCompanySettings(ErgPrincipal p,
+            TimekeepingAdminViews.CompanySettingsCommand command) {
+        return admin.company().saveCompanySettings(p.tenantId(), SchoolScope.of(p), p.userId(), command);
     }
 
     public PolicyVersions policy(ErgPrincipal p, String schoolId) {

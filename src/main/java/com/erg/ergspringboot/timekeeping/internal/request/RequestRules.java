@@ -8,6 +8,8 @@ import com.erg.ergspringboot.timekeeping.Missing;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestCommand;
+import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
+import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkDay;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
@@ -20,9 +22,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
-import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,10 +41,9 @@ import org.springframework.stereotype.Component;
 class RequestRules {
 
     static final int MAX_SPAN_DAYS = 31;
+    private static final BigDecimal HALF_DAY = new BigDecimal("0.5");
     static final int NOTE_MAX = 1000;
     static final int FORM_NAME_MAX = 255;
-    private static final int OUT_WINDOW_MIN = 60;
-    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     private final WorkContextResolver context;
     private final LeaveBalanceService balance;
@@ -145,12 +146,22 @@ class RequestRules {
             checkExplanation(r);
             return;
         }
+        requireSplittable(r.getTenantId(), r.getSchoolId(), from, r.getPart());
         BigDecimal counted = balance.countDays(r.getTenantId(), r.getSchoolId(), from, to, r.getPart());
         if (counted.signum() == 0) {
             throw unprocessable("NO_WORKDAYS", "Khoảng ngày đã chọn không có ngày làm việc");
         }
         r.setDays(counted.setScale(1, RoundingMode.HALF_UP));
         if (r.getType() == RequestType.LEAVE && r.getLeaveKind() == LeaveKind.ANNUAL) checkAnnualBalance(r);
+    }
+
+    /** A company shift worth half a day has no morning / afternoon half to take. */
+    void requireSplittable(String tenantId, String schoolId, LocalDate date, DayPart part) {
+        if (part == DayPart.FULL) return;
+        if (context.shiftFor(tenantId, schoolId, date)
+                .filter(s -> ShiftRules.leaveUnits(s).compareTo(HALF_DAY) <= 0).isPresent()) {
+            throw unprocessable("SHIFT_NOT_SPLITTABLE", "Ca này chỉ 0,5 công nên không nghỉ nửa buổi được, hãy chọn cả ngày");
+        }
     }
 
     /** Explanations only clash with explanations of the same day; ranges with ranges, except AM vs PM of one day. */
@@ -216,18 +227,22 @@ class RequestRules {
         checkProposedOut(r, day);
     }
 
-    /** Inside the OUT punch window (shift start .. shift end + 60 min) and after the IN punch. */
+    /** Inside the OUT punch window and after the IN punch. */
     private void checkProposedOut(TkRequest r, TkDay day) {
-        TkShift shift = context.shiftFor(r.getTenantId(), r.getSchoolId(), r.getWorkDate())
+        LocalDate date = r.getWorkDate();
+        TkShift shift = context.shiftFor(r.getTenantId(), r.getSchoolId(), date)
                 .orElseThrow(() -> unprocessable("NO_SHIFT", "Ngày này không có ca làm việc"));
-        LocalTime latest = shift.getEndTime().plusMinutes(OUT_WINDOW_MIN);
+        PunchWindow window = PunchWindow.of(date, shift, context.policyFor(r.getTenantId(), r.getSchoolId(), date));
         LocalTime earliest = day.getInPunchId() == null ? shift.getStartTime() : punches.findById(day.getInPunchId())
                 .map(p -> LocalTime.ofInstant(p.getServerTime(), WorkContextResolver.ZONE))
                 .filter(in -> in.isAfter(shift.getStartTime())).orElse(shift.getStartTime());
         LocalTime out = r.getProposedOut();
-        if (!out.isAfter(earliest) || out.isAfter(latest)) {
+        LocalDateTime proposed = date.atTime(out);
+        if (!out.isAfter(earliest) || proposed.isAfter(window.outCloses())) {
+            LocalDateTime latest = window.outCloses().toLocalDate().isAfter(date) ? date.atTime(23, 59)
+                    : window.outCloses();
             throw unprocessable("INVALID_PROPOSED_OUT",
-                    "Giờ ra đề nghị phải sau giờ vào và không muộn hơn " + latest.format(HH_MM));
+                    "Giờ ra đề nghị phải sau giờ vào và không muộn hơn " + window.hhmm(latest));
         }
     }
 
