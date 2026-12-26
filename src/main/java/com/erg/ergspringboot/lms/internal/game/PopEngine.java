@@ -36,8 +36,8 @@ public final class PopEngine {
 
     static final int W = 13;
     static final int H = 11;
-    static final int STATION_MS = 25_000;
-    static final int PLAY_MS = 75_000;
+    static final int STATION_MS = 30_000;
+    static final int PLAY_MS = 70_000;
     static final int ROUND_MS = STATION_MS + PLAY_MS;
     /** An answer sent in the last moment of the station still counts for it. */
     static final int STATION_GRACE_MS = 1_500;
@@ -64,7 +64,7 @@ public final class PopEngine {
     static final int SCORE_STAR = 10;
     static final int SCORE_GEM = 30;
     static final int SCORE_CATCH = 50;
-    static final int SCORE_RIGHT = 20;
+    static final int SCORE_RIGHT = 30;
     /** For a round of play without being caught. */
     static final int SCORE_UNCAUGHT = 20;
 
@@ -230,11 +230,7 @@ public final class PopEngine {
 
     /** A new maze for the round; what a player has earned stays. */
     private void deal(Room room, Table table, int round) {
-        if (table.round >= 0) {
-            for (Pawn pawn : table.pawns.values()) {
-                if (pawn.played && !pawn.caught) score(room, pawn, SCORE_UNCAUGHT);
-            }
-        }
+        payUncaught(room, table);
         table.round = round;
         int layout = round % LAYOUTS;
         for (int y = 0; y < H; y++) {
@@ -260,6 +256,27 @@ public final class PopEngine {
             report(room, pawn);
         }
         table.fresh = true;
+    }
+
+    /** Pays the round that is over, once: {@code played} starts again with the next one. */
+    private static void payUncaught(Room room, Table table) {
+        for (Pawn pawn : table.pawns.values()) {
+            if (pawn.played && !pawn.caught) score(room, pawn, SCORE_UNCAUGHT);
+            pawn.played = false;
+        }
+    }
+
+    /**
+     * The match is over: no next round will pay the last one, so it is paid here if it was played to its end. A round
+     * cut short, by the length of the match or by the host, pays nothing.
+     */
+    public void close(Room room, long now) {
+        if (!TYPE.equals(room.gameType)) return;
+        // A match ended while paused stopped at the pause; otherwise it never runs past its end.
+        long t = clock(room, room.pausedRemainingMs > 0 ? room.pausedAt : Math.min(now, room.endsAt));
+        for (Table table : room.pop.values()) {
+            if (table.round >= 0 && t >= (table.round + 1L) * ROUND_MS) payUncaught(room, table);
+        }
     }
 
     /** Four mazes that take turns, so two rounds in a row never play alike. */

@@ -453,6 +453,7 @@ public class GameRoomManager {
     private void closeOut(Room room, long now) {
         if (room.status == Status.ENDING) {
             broadcast(room, "room.phase", GameViews.phase(room));
+            pop.close(room, now);
             engine.finish(room, now);
         }
         if (room.status != Status.ENDED && room.status != Status.CANCELLED) return;

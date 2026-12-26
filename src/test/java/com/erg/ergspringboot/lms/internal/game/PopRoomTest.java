@@ -169,6 +169,45 @@ class PopRoomTest {
         assertThat(room.finalRows.get(0)).containsEntry("playerId", "s0").containsEntry("score", PopEngine.SCORE_RIGHT);
     }
 
+    /** Plays the last round of a ten minute match without being caught and stops {@code beforeEnd} ms early. */
+    private Player playLastRound(long beforeEnd) {
+        connect("s0", "s1");
+        start();
+        pass(5L * PopEngine.ROUND_MS + PopEngine.STATION_MS);
+        Player s0 = room.players.get("s0");
+        room.pop.get(s0.team).pawns.get("s0").played = true;
+        now = room.endsAt - beforeEnd;
+        return s0;
+    }
+
+    @Test
+    void aLastRoundPlayedToItsEndPaysWhoWasNeverCaughtWhicheverClockComesFirst() {
+        Player s0 = playLastRound(0);
+        manager.locked(room, at -> manager.tick(room, at));
+        assertThat(room.status).isEqualTo(Status.ENDED);
+        assertThat(s0.score).isEqualTo(PopEngine.SCORE_UNCAUGHT);
+        assertThat(room.finalRows.get(0)).containsEntry("playerId", "s0").containsEntry("score", PopEngine.SCORE_UNCAUGHT);
+    }
+
+    @Test
+    void aLastRoundIsPaidOnceWhenTheMazeClockComesFirst() {
+        Player s0 = playLastRound(0);
+        manager.locked(room, at -> manager.popStep(room, at));
+        manager.locked(room, at -> manager.tick(room, at));
+        assertThat(room.status).isEqualTo(Status.ENDED);
+        assertThat(s0.score).isEqualTo(PopEngine.SCORE_UNCAUGHT);
+    }
+
+    @Test
+    void aRoundCutShortPaysNothingAlsoWhenEndedLongAfterAPause() {
+        Player s0 = playLastRound(5_000);
+        send("teacher", "host.pause", Map.of());
+        now += 60_000;
+        send("teacher", "host.end", Map.of());
+        assertThat(room.status).isEqualTo(Status.ENDED);
+        assertThat(s0.score).isZero();
+    }
+
     @Test
     void aClientCannotReportItselfAScore() {
         connect("s0", "s1");

@@ -15,7 +15,8 @@ import java.util.random.RandomGenerator;
  * Rules of the DIG game (Đảo Ẩn Số): every player has a beach of their own, a grid where some squares carry a number
  * and a few crabs sit in the open. A number wants that many crabs on the eight squares around it. The player moves the
  * crabs, one at a time, to any free square of plain sand until every number is met. Moves are earned by answering: a
- * right answer of an ordinary round ({@code round.request}) gives {@link #MOVES}, and moving a crab costs one.
+ * right answer of an ordinary round ({@code round.request}) gives {@link #MOVES}, and moving a crab costs one. Nobody
+ * starts with moves: the first question comes before the first crab.
  *
  * <p>The server keeps every beach and checks every move. Each beach is made from a layout that meets all its numbers
  * ({@link Beach#home}), so it can always be finished; that layout never leaves the server, and any other layout that
@@ -27,6 +28,7 @@ import java.util.random.RandomGenerator;
 final class DigEngine {
 
     static final String TYPE = "DIG";
+    static final int START_MOVES = 0;
     static final int MOVES = 3;
     static final int MATCH_POINTS = 10;
     static final int CLEAR_POINTS = 100;
@@ -46,7 +48,7 @@ final class DigEngine {
         public boolean[] crab;
         /** One layout that meets every number. Never part of a view. */
         public boolean[] home;
-        public int moves = MOVES;
+        public int moves = START_MOVES;
         /** Numbers met right now, and how many there are. */
         public int matched;
         public int numbers;
@@ -77,7 +79,7 @@ final class DigEngine {
     Beach beach(Room room, Player p) {
         if (!TYPE.equals(room.gameType) || p == null || room.status == Status.LOBBY || room.status == Status.COUNTDOWN) return null;
         return room.dig.computeIfAbsent(p.userId, id -> {
-            Beach first = fresh(1, MOVES, 0);
+            Beach first = fresh(1, START_MOVES, 0);
             report(room, p, first);
             return first;
         });

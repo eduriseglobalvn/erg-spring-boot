@@ -116,7 +116,7 @@ class DigEngineTest {
         Beach b = beach("s0");
         JsonNode v = view("s0");
         assertThat(v.path("side").asInt()).isEqualTo(5);
-        assertThat(v.path("moves").asInt()).isEqualTo(DigEngine.MOVES);
+        assertThat(v.path("moves").asInt()).as("the first question comes before the first crab").isZero();
         assertThat(v.path("done").asBoolean()).isFalse();
         assertThat(v.path("cells")).hasSize(25).filteredOn(c -> c.asInt() == DigEngine.CRAB).hasSize(3);
         assertThat(b.numbers).isGreaterThanOrEqualTo(3);
@@ -129,6 +129,7 @@ class DigEngineTest {
 
     @Test
     void theLayoutTheBeachWasMadeFromNeverLeavesTheServer() {
+        answer("s0", true);
         move("s0", crabAt(beach("s0")), sand(beach("s0")));
         for (JsonNode message : wires.get("s0").received) assertThat(message.toString()).doesNotContain("home");
         assertThat(view("s0").properties().stream().map(Map.Entry::getKey))
@@ -138,6 +139,7 @@ class DigEngineTest {
     @Test
     void aMoveCostsOneAndNothingMovesWithoutMovesUntilARightAnswer() {
         Beach b = beach("s0");
+        answer("s0", true);
         int from = crabAt(b);
         int to = sand(b);
         move("s0", from, to);
@@ -170,7 +172,7 @@ class DigEngineTest {
             move("s0", bad[0], bad[1]);
             assertThat(wires.get("s0").last("error").path("code").asString()).isEqualTo("BAD_MOVE");
         }
-        assertThat(b.moves).isEqualTo(DigEngine.MOVES);
+        assertThat(b.moves).isEqualTo(DigEngine.START_MOVES);
     }
 
     @Test
@@ -199,6 +201,7 @@ class DigEngineTest {
 
     @Test
     void theBeachIsStillThereAfterALostConnectionAndStandsStillWhilePaused() {
+        answer("s0", true);
         move("s0", crabAt(beach("s0")), sand(beach("s0")));
         String cells = view("s0").path("cells").toString();
         manager.disconnect(room, wires.get("s0").conn);
