@@ -28,9 +28,9 @@ final class RankTopicXp {
 
     /**
      * Rank v6 (owner, 27/12/2026, erg-system#539): work with more than half of the questions wrong, or rushed, earns 0 XP (a late one still
-     * loses the late XP; the rushed penalty is gone), and a missed assignment costs more the higher the tier. From the same Monday as v5.
+     * loses the late XP; the rushed penalty is gone), and a missed assignment costs more the higher the tier. From the night of its release on, 03:00 of 27/12.
      */
-    static final Instant V6_START = V5_START;
+    static final Instant V6_START = LocalDate.of(2026, 12, 27).atTime(3, 0).atZone(LeaderboardXp.ZONE).toInstant();
     /** Exactly half right still earns XP. */
     static final double EARNS_FROM_ACCURACY = 0.5;
 

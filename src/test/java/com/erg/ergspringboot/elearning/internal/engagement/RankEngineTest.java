@@ -544,7 +544,7 @@ class RankEngineTest {
         assertThat(v4(start, RankTopicXp.Paid.NONE, Event.submit("a1", v6, 4, true, false).withTopic(100, 0)).changes().getFirst().delta())
                 .isEqualTo(-40); // late stays a penalty of its own
         assertThat(v4(start, RankTopicXp.Paid.NONE, Event.submit("a1", v6.minusSeconds(1), 4, false, true).withTopic(100, 0)).changes()
-                .getFirst().delta()).isEqualTo(40 + 20 - 20); // the last second of v5
+                .getFirst().delta()).isEqualTo(40 + 20 - 20); // the last second before v6
     }
 
     @Test
