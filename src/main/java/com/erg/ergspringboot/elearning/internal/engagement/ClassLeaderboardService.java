@@ -308,6 +308,7 @@ public class ClassLeaderboardService {
         });
         Map<String, Integer> xp = new HashMap<>();
         Map<String, Integer> yesterdayXp = new HashMap<>();
+        Map<String, Integer> todayXp = new HashMap<>();
         Map<String, Integer> previousXp = new HashMap<>();
         Map<String, Integer> streaks = new HashMap<>();
         Map<String, Integer> submitted = new HashMap<>();
@@ -332,7 +333,7 @@ public class ClassLeaderboardService {
                 String studentId = rs.getString("student_id");
                 if (!at.isBefore(current.start())) {
                     xp.merge(studentId, delta, Integer::sum);
-                    if (at.isBefore(todayStart)) yesterdayXp.merge(studentId, delta, Integer::sum);
+                    (at.isBefore(todayStart) ? yesterdayXp : todayXp).merge(studentId, delta, Integer::sum);
                 } else if (previous != null && at.isBefore(previous.end())) {
                     previousXp.merge(studentId, delta, Integer::sum);
                 }
@@ -344,8 +345,8 @@ public class ClassLeaderboardService {
         }
         Map<String, Tier> memberTiers = tiers.tiersFor(tenantId, members.stream().map(Member::studentId).toList());
         List<ClassLeaderboardEntryResponse> ranked = course
-                ? rank(members, xp, standings(memberTiers), Map.of(), standingsToday(tenantId, members), yesterdayXp, streaks, submitted, memberTiers)
-                : rank(members, xp, xp, previousXp, yesterdayXp, yesterdayXp, streaks, submitted, memberTiers);
+                ? rank(members, xp, standings(memberTiers), Map.of(), standingsToday(tenantId, members), todayXp, streaks, submitted, memberTiers)
+                : rank(members, xp, xp, previousXp, yesterdayXp, todayXp, streaks, submitted, memberTiers);
         Map<String, Integer> viewerIndex = new HashMap<>();
         for (int i = 0; i < ranked.size(); i++) {
             String login = loginOf.get(ranked.get(i).studentId());
@@ -388,7 +389,7 @@ public class ClassLeaderboardService {
      * Ordered by {@code scoreOf}. */
     static List<ClassLeaderboardEntryResponse> rank(List<Member> members, Map<String, Integer> xpOf, Map<String, Integer> scoreOf,
                                                             Map<String, Integer> previousScore, Map<String, Integer> yesterdayScore,
-                                                            Map<String, Integer> yesterdayXp, Map<String, Integer> streaks,
+                                                            Map<String, Integer> todayXp, Map<String, Integer> streaks,
                                                             Map<String, Integer> submitted, Map<String, Tier> tierOf) {
         List<Member> byName = byName(members);
         Map<String, Integer> previousRanks = ranks(byName, previousScore);
@@ -409,7 +410,7 @@ public class ClassLeaderboardService {
                     rank != null && before != null ? before - rank : null, false,
                     rank != null && yesterday != null ? yesterday - rank : null,
                     submitted.getOrDefault(member.studentId(), 0),
-                    Math.max(0, xp - yesterdayXp.getOrDefault(member.studentId(), 0)),
+                    Math.max(0, todayXp.getOrDefault(member.studentId(), 0)),
                     tier == null ? null : tier.tierKey(), tier == null ? null : tier.division(),
                     tier == null ? null : tier.frameKey(), member.hidden(), tier != null && tier.challenger(),
                     tier != null && tier.grandmaster(), lpOf(tier), score));

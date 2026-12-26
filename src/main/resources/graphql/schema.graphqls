@@ -428,6 +428,10 @@ type StudentDashboardProfile {
   status: String
   updatedAt: String
   leaderboardEnabled: Boolean!
+  "Name of the class academicClassId names"
+  className: String
+  "Name of that class's school"
+  schoolName: String
 }
 
 type StudentDashboardSummary {
@@ -496,6 +500,8 @@ type StudentDashboardAssignmentCard {
   resultsAvailableAt: String
   "When the teacher gave the assignment (ISO-8601): creation time, or the open time if later; null when unknown"
   assignedAt: String
+  "A handed-in test the teacher granted one more attempt on, not started yet: the student may start it again"
+  retakeGranted: Boolean!
 }
 
 type StudentDashboardNextAction {

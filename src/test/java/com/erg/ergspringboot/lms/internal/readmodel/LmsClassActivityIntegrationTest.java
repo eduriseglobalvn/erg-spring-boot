@@ -84,6 +84,7 @@ class LmsClassActivityIntegrationTest {
         lp("SUBMIT", "asg-act", null, 20);
         lp("REDO", "asg-act", "att-2", 5);
         lp("PRACTICE", "att-self", null, 3);
+        lp("SEASON_RESET", null, null, -25); // a reset empties the rank, not the year's XP
         coins("EARN", "asg-act", null, 15);
         coins("REDO", "asg-act", "att-2", 6);
         coins("PRACTICE", null, "att-self", 12);
@@ -142,7 +143,7 @@ class LmsClassActivityIntegrationTest {
         jdbc.update("""
                 insert into student_rank_lp_change (id, tenant_id, student_id, season_key, assignment_id, kind, delta, reasons, lp_after, at, attempt_id)
                 values (?, ?, 'st-a', ?, ?, ?, ?, '', 0, ?, ?)""",
-                java.util.UUID.randomUUID().toString(), T, LmsClassActivityReader.seasonKey(NOW), assignmentId, kind, delta,
+                java.util.UUID.randomUUID().toString(), T, "2027-01-15", assignmentId, kind, delta,
                 Timestamp.from(NOW), attemptId);
     }
 
