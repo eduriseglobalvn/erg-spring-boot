@@ -45,6 +45,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -67,6 +68,10 @@ public class TeachingHoursService {
     private static final String USER_NAMES = "select id, coalesce(full_name, '') from users where tenant_id = :tenant and id in (:ids)";
     private static final String SCHOOL_NAMES = "select id, name from education_units where tenant_id = :tenant and id in (:ids)";
     private static final String SUBJECT_NAMES = "select id, name from curriculum_subjects where tenant_id = :tenant and id in (:ids)";
+
+    private static final String VISITING_TEACHERS =
+            "select user_id from employee_profiles where tenant_id = :tenant and teacher_type = 'VISITING'";
+    private static final Predicate<String> ANY_TEACHER = id -> true;
 
     private final TeachingPeriodReadPort calendar;
     private final LessonLogReportPort classLog;
@@ -209,20 +214,20 @@ public class TeachingHoursService {
 
     @Transactional(readOnly = true)
     public TeachingMonthSheet monthSheet(String tenantId, YearMonth month, String role) {
-        return sheet(tenantId, month, TeachingSheets.role(role), null, null);
+        return sheet(tenantId, month, TeachingSheets.role(role), null, null, ANY_TEACHER);
     }
 
     /** As above for a month still open whose published events the caller already read ({@link #openMonthEvents}). */
     @Transactional(readOnly = true)
     public TeachingMonthSheet monthSheet(String tenantId, YearMonth month, String role, List<TeachingPeriod> events) {
-        return sheet(tenantId, month, TeachingSheets.role(role), events, null);
+        return sheet(tenantId, month, TeachingSheets.role(role), events, null, ANY_TEACHER);
     }
 
     /** As above showing only the rows (and counting only the teachers) of the schools in {@code scope}. */
     @Transactional(readOnly = true)
     public TeachingMonthSheet monthSheet(String tenantId, SchoolScope scope, YearMonth month, String role,
             List<TeachingPeriod> events) {
-        return sheet(tenantId, month, TeachingSheets.role(role), events, scope.schools());
+        return sheet(tenantId, month, TeachingSheets.role(role), events, scope.schools(), ANY_TEACHER);
     }
 
     /** The published events of the month, or null once HR closed it (the sheet is then read from its snapshot). */
@@ -233,15 +238,17 @@ public class TeachingHoursService {
 
     /**
      * {@code preloaded} are the month's published events when the caller already read them (export), else null.
-     * {@code only} limits the sheet to those schools (null = every school).
+     * {@code only} limits the sheet to those schools (null = every school); {@code shown} to those teachers, which the
+     * caller of an open month has already applied to {@code preloaded}.
      */
     private TeachingMonthSheet sheet(String tenantId, YearMonth month, String role, List<TeachingPeriod> preloaded,
-            Set<String> only) {
+            Set<String> only, Predicate<String> shown) {
         List<TeachingWeek> weeks = TeachingWeekSplitter.split(month);
         boolean closed = isClosed(tenantId, month);
         List<TeachingPeriod> all = (closed ? List.<TeachingPeriod>of() : preloaded != null ? preloaded : monthEvents(tenantId, month))
                 .stream().filter(e -> only == null || only.contains(e.schoolId())).toList();
-        List<SnapshotLine> both = lines(tenantId, month, closed, all, only, weeks);
+        List<SnapshotLine> both = lines(tenantId, month, closed, all, only, weeks).stream()
+                .filter(l -> shown.test(l.line.teacherId())).toList();
         List<Line> lines = both.stream().filter(l -> role.equals(l.role)).map(l -> l.line).toList();
         Set<String> teachers = closed ? both.stream().map(l -> l.line.teacherId()).collect(Collectors.toSet())
                 : all.stream().map(TeachingPeriod::teacherUserId).collect(Collectors.toSet());
@@ -258,6 +265,14 @@ public class TeachingHoursService {
         String status = closed ? "CLOSED" : ended(month) && !teachers.isEmpty() && confirmed == teachers.size() ? "READY" : "COLLECTING";
         return new TeachingMonthSheet(month.toString(), status, weeks, rows, confirmed, teachers.size(),
                 closed ? closedAt(tenantId, month) : null);
+    }
+
+    /** Which teachers are of {@code type} on their employee profile today (none = REGULAR); null = everyone. */
+    private Predicate<String> ofType(String tenantId, String type) {
+        if (type == null) return ANY_TEACHER;
+        Set<String> visiting = Set.copyOf(jdbc.queryForList(VISITING_TEACHERS,
+                new MapSqlParameterSource("tenant", tenantId), String.class));
+        return "VISITING".equals(type) ? visiting::contains : Predicate.not(visiting::contains);
     }
 
     /** Both role sheets of the month: the snapshot once HR closed it, else the lines of {@code all} (already narrowed to {@code only}). */
@@ -364,12 +379,17 @@ public class TeachingHoursService {
     /** The year (or one {@code month} of it) of one {@code schoolId} or of every school; refuses more than {@link #MAX_EXPORT_PERIODS}. */
     @Transactional(readOnly = true)
     public TeachingExport export(String tenantId, int year, String schoolId, Integer month) {
-        return export(tenantId, SchoolScope.TENANT, year, schoolId, month);
+        return export(tenantId, SchoolScope.TENANT, year, schoolId, month, null);
     }
 
-    /** As above for the schools of {@code scope}: a school outside it is 403, none asked = every school of the scope. */
+    /**
+     * As above for the schools of {@code scope}: a school outside it is 403, none asked = every school of the scope.
+     * {@code teacherType} (REGULAR or VISITING, blank = both) is the teacher's type today, also for closed months.
+     */
     @Transactional(readOnly = true)
-    public TeachingExport export(String tenantId, SchoolScope scope, int year, String schoolId, Integer month) {
+    public TeachingExport export(String tenantId, SchoolScope scope, int year, String schoolId, Integer month,
+            String teacherType) {
+        String type = TeachingSheets.teacherType(teacherType);
         List<String> schools = scope.schoolsFor(schoolId);
         if (month != null && (month < 1 || month > 12)) {
             throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_MONTH", "Tháng phải từ 1 đến 12");
@@ -378,7 +398,7 @@ public class TeachingHoursService {
         LocalDate last = month == null ? LocalDate.of(year, 12, 31) : YearMonth.of(year, month).atEndOfMonth();
         LocalDate to = last.isAfter(today()) ? today() : last; // periods not taught yet are not counted
         Set<String> only = scope.wide() ? null : Set.copyOf(schools);
-        List<TeachingPeriod> events = from.isAfter(to) ? List.of() : publishedEvents(tenantId, from, to, schools, null, null);
+        List<TeachingPeriod> events = from.isAfter(to) ? List.of() : publishedEvents(tenantId, from, to, schools, null, type);
         checkExportSize(events);
         // shortcut: the filtered range is expanded and its lesson titles read in one go, bounded by MAX_EXPORT_PERIODS.
         List<Tiet> mainPeriods = sorted(TeachingSheets.expand(TeachingSheets.ofRole(events, MAIN)));
@@ -389,13 +409,16 @@ public class TeachingHoursService {
         List<TeachingPeriodRow> assistant = periodRows(assistantPeriods, titles);
         List<TeachingMonthSheet> mainMonths = new ArrayList<>();
         List<TeachingMonthSheet> assistantMonths = new ArrayList<>();
+        Predicate<String> shown = ofType(tenantId, type);
         for (int m = month == null ? 1 : month; m <= (month == null ? 12 : month); m++) {
             YearMonth ym = YearMonth.of(year, m);
             List<TeachingPeriod> inMonth = events.stream().filter(e -> YearMonth.from(TeachingSheets.dateOf(e)).equals(ym)).toList();
             if (inMonth.isEmpty() && !isClosed(tenantId, ym)) continue;
             // a tenant-wide caller keeps the whole closed-month snapshot, as before
-            mainMonths.add(sheet(tenantId, ym, MAIN, inMonth, only));
-            assistantMonths.add(sheet(tenantId, ym, ASSISTANT, inMonth, only));
+            TeachingMonthSheet mainSheet = sheet(tenantId, ym, MAIN, inMonth, only, shown);
+            if (type != null && mainSheet.teacherCount() == 0) continue; // a closed month with nobody of the type: empty
+            mainMonths.add(mainSheet);
+            assistantMonths.add(sheet(tenantId, ym, ASSISTANT, inMonth, only, shown));
         }
         return new TeachingExport(year, main, assistant, mainMonths, assistantMonths);
     }

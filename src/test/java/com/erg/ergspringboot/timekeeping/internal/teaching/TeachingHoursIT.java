@@ -13,6 +13,8 @@ import com.erg.ergspringboot.exception.ApiException;
 import com.erg.ergspringboot.timekeeping.TeachingViews.ConfirmTeachingCommand;
 import com.erg.ergspringboot.timekeeping.TeachingViews.MyTeachingMonth;
 import com.erg.ergspringboot.timekeeping.TeachingViews.ReportTeachingIssueCommand;
+import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingExport;
+import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingMonthSheet;
 import com.erg.ergspringboot.timekeeping.PeriodStage;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetAll;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetAllRow;
@@ -22,6 +24,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -338,6 +341,88 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         assertThat(hours.periods(tenant, all, "MAIN", OCT.atDay(1), OCT.atEndOfMonth(), null, null, "VISITING", null, 5).total())
                 .isEqualTo(2);
         assertThat(codeOf(() -> teachers(all, "MAIN", null, null, "PART_TIME", null))).isEqualTo("INVALID_TEACHER_TYPE");
+    }
+
+    /** Ticket 555: the export narrowed by teacher type, in closed months (snapshot) as in open ones. */
+    @Test
+    void theTeacherTypeNarrowsTheExportInOpenAndClosedMonths() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        String schoolB = school(tenant, "THCS B");
+        classId = classroom(tenant, school, "6A1");
+        String classB = classroom(tenant, schoolB, "7B1");
+        subject = subject(tenant, "Tin hoc");
+        String regular = user(tenant, "GV co huu");
+        String visiting = user(tenant, "GV thinh giang");
+        String noProfile = user(tenant, "GV chua co ho so");
+        profile(tenant, regular, "REGULAR");
+        profile(tenant, visiting, "VISITING");
+        profile(id(), noProfile, "VISITING"); // another tenant's profile says nothing here
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        String batchB = batch(tenant, schoolB, "PUBLISHED", "HK1 B");
+        // September (regular only) and October are closed, November is open
+        publishedEvent("2026-09-08", regular, null);
+        publishedEvent("2026-10-05", regular, visiting);
+        publishedEvent("2026-10-07", noProfile, null);
+        event(tenant, batchB, schoolB, classB, subject, "PUBLISHED", at("2026-10-08", "08:00"), 1, visiting, null, null);
+        publishedEvent("2026-11-03", visiting, regular);
+        publishedEvent("2026-11-04", noProfile, null);
+        YearMonth sep = YearMonth.of(2026, 9);
+        months.confirm(tenant, regular, sep, new ConfirmTeachingCommand(1, 0, 0));
+        months.close(tenant, "hr", sep);
+        months.confirm(tenant, regular, OCT, new ConfirmTeachingCommand(1, 0, 0));
+        months.confirm(tenant, noProfile, OCT, new ConfirmTeachingCommand(1, 0, 0));
+        months.confirm(tenant, visiting, OCT, new ConfirmTeachingCommand(1, 1, 0));
+        months.close(tenant, "hr", OCT);
+
+        SchoolScope all = SchoolScope.TENANT;
+        TeachingExport unfiltered = hours.export(tenant, all, 2026, null, null, null);
+        assertThat(unfiltered).usingRecursiveComparison().isEqualTo(hours.export(tenant, 2026));
+        assertThat(hours.export(tenant, all, 2026, null, null, "")).usingRecursiveComparison().isEqualTo(unfiltered);
+
+        TeachingExport v = hours.export(tenant, all, 2026, null, null, "visiting");
+        assertThat(v.mainPeriods()).extracting(r -> r.teacherId()).containsExactly(visiting, visiting);
+        assertThat(v.assistantPeriods()).extracting(r -> r.teacherId()).containsExactly(visiting);
+        assertThat(v.mainMonths()).extracting(m -> m.month(), m -> m.status(), m -> m.teacherCount(), m -> m.confirmedCount())
+                .containsExactly(tuple("2026-10", "CLOSED", 1, 1), tuple("2026-11", "COLLECTING", 1, 0));
+        assertThat(cells(v.assistantMonths())).containsExactly(tuple("2026-10", visiting, 1));
+        TeachingExport r = hours.export(tenant, all, 2026, null, null, "REGULAR");
+        assertThat(r.mainMonths()).extracting(m -> m.month(), m -> m.teacherCount(), m -> m.confirmedCount())
+                .containsExactly(tuple("2026-09", 1, 1), tuple("2026-10", 2, 2), tuple("2026-11", 2, 0));
+        assertThat(cells(r.assistantMonths())).containsExactly(tuple("2026-11", regular, 1));
+
+        assertSplit(unfiltered, r, v);
+        SchoolScope onlyB = new SchoolScope(Set.of(schoolB));
+        for (SchoolScope scope : List.of(all, onlyB)) {
+            for (String schoolId : new String[] {null, schoolB}) {
+                for (Integer month : new Integer[] {null, 9, 10, 11}) {
+                    assertSplit(hours.export(tenant, scope, 2026, schoolId, month, null),
+                            hours.export(tenant, scope, 2026, schoolId, month, "REGULAR"),
+                            hours.export(tenant, scope, 2026, schoolId, month, "VISITING"));
+                }
+            }
+        }
+        assertThat(cells(hours.export(tenant, onlyB, 2026, null, 10, "VISITING").mainMonths()))
+                .containsExactly(tuple("2026-10", visiting, 1));
+        assertThat(hours.export(tenant, onlyB, 2026, null, 10, "REGULAR").mainPeriods()).isEmpty();
+        assertThat(hours.export(tenant, all, 2026, null, 9, "VISITING").mainMonths()).isEmpty(); // closed, nobody of the type
+        assertThat(codeOf(() -> hours.export(tenant, all, 2026, null, null, "PART_TIME"))).isEqualTo("INVALID_TEACHER_TYPE");
+    }
+
+    /** REGULAR rows plus VISITING rows are the unfiltered rows, for both roles, periods and month totals. */
+    private static void assertSplit(TeachingExport both, TeachingExport regular, TeachingExport visiting) {
+        assertThat(Stream.concat(regular.mainPeriods().stream(), visiting.mainPeriods().stream()).toList())
+                .containsExactlyInAnyOrderElementsOf(both.mainPeriods());
+        assertThat(Stream.concat(regular.assistantPeriods().stream(), visiting.assistantPeriods().stream()).toList())
+                .containsExactlyInAnyOrderElementsOf(both.assistantPeriods());
+        assertThat(Stream.concat(cells(regular.mainMonths()).stream(), cells(visiting.mainMonths()).stream()).toList())
+                .containsExactlyInAnyOrderElementsOf(cells(both.mainMonths()));
+        assertThat(Stream.concat(cells(regular.assistantMonths()).stream(), cells(visiting.assistantMonths()).stream()).toList())
+                .containsExactlyInAnyOrderElementsOf(cells(both.assistantMonths()));
+    }
+
+    private static List<org.assertj.core.groups.Tuple> cells(List<TeachingMonthSheet> sheets) {
+        return sheets.stream().flatMap(m -> m.rows().stream().map(r -> tuple(m.month(), r.teacherId(), r.total()))).toList();
     }
 
     private List<String> teachers(SchoolScope scope, String role, String schoolId, String teacherId, String type, String q) {

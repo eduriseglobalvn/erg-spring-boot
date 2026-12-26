@@ -75,7 +75,7 @@ public class TeachingHoursOperations {
         return hours.monthSheet(principal.tenantId(), scope, parsed, "MAIN", null);
     }
 
-    public TeachingExport export(ErgPrincipal principal, int year, String schoolId, Integer month) {
-        return hours.export(principal.tenantId(), SchoolScope.of(principal), year, schoolId, month);
+    public TeachingExport export(ErgPrincipal principal, int year, String schoolId, Integer month, String teacherType) {
+        return hours.export(principal.tenantId(), SchoolScope.of(principal), year, schoolId, month, teacherType);
     }
 }
