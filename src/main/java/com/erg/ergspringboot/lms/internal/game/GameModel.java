@@ -142,6 +142,8 @@ public final class GameModel {
         public long clockZero;
         public long seq;
         public int hackWins;
+        /** Groups of the SEA game, by group number. */
+        public Map<Integer, SeaEngine.Table> sea = new LinkedHashMap<>();
         public List<Question> questions = new ArrayList<>();
         /** userId to display name of the class at creation time; only these users may join. */
         public Map<String, String> roster = new LinkedHashMap<>();

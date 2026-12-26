@@ -57,6 +57,8 @@ public class GameRoomManager {
     private final DigEngine dig = new DigEngine(new java.util.Random());
     // Not ThreadLocalRandom.current(): the mazes are dealt by the ticker thread, not the one that builds this bean.
     private final PopEngine pop = new PopEngine(new java.util.Random());
+    // Not ThreadLocalRandom.current(): the groups are moved by the ticker thread, not the one that builds this bean.
+    private final SeaEngine sea = new SeaEngine(new java.util.Random());
     private final GameBalance balance;
     private final ObjectMapper mapper;
     private final GameSnapshotStore store;
@@ -175,7 +177,7 @@ public class GameRoomManager {
                 room.outbox.add(new Out(old, null));
             }
             engine.presenceChanged(room);
-            send(room, conn, "room.state", GameViews.state(room, conn, now));
+            send(room, conn, "room.state", state(room, conn, now));
             digTell(room, conn);
             room.lobbyDirty = true;
         });
@@ -206,7 +208,7 @@ public class GameRoomManager {
     private void handle(Room room, Conn conn, String type, JsonNode data, long now) {
         switch (type) {
             case "resume" -> {
-                send(room, conn, "room.state", GameViews.state(room, conn, now));
+                send(room, conn, "room.state", state(room, conn, now));
                 digTell(room, conn);
             }
             case "answer" -> {
@@ -217,6 +219,7 @@ public class GameRoomManager {
                 if (p.screen == Screen.LOOT_PICK) send(room, conn, "loot.offer", Map.of("slots", 3));
                 dig.answered(room, p, Boolean.TRUE.equals(result.get("correct")));
                 digTell(room, conn);
+                seaStep(room, now);
             }
             case "loot.pick" -> {
                 Player p = player(room, conn);
@@ -224,7 +227,7 @@ public class GameRoomManager {
             }
             case "password" -> {
                 engine.password(room, player(room, conn), data.path("word").asString(""));
-                send(room, conn, "room.state", GameViews.state(room, conn, now));
+                send(room, conn, "room.state", state(room, conn, now));
             }
             case "hack.aim" -> send(room, conn, "hack.aimed",
                     engine.hackAim(room, player(room, conn), data.path("playerId").asString(""), now));
@@ -243,14 +246,14 @@ public class GameRoomManager {
                 if (engine.next(room, p, now)) {
                     if (p.screen == Screen.PLAYING) send(room, conn, "round", GameViews.round(p.round));
                     else if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
-                    else send(room, conn, "room.state", GameViews.state(room, conn, now));
+                    else send(room, conn, "room.state", state(room, conn, now));
                 }
             }
             case "round.request" -> {
                 Player p = player(room, conn);
                 engine.openRound(room, p, data.path("kind").asString(""), now);
                 if (p.screen == Screen.QUESTION) send(room, conn, "question", GameViews.questionMessage(room, p));
-                else send(room, conn, "room.state", GameViews.state(room, conn, now));
+                else send(room, conn, "room.state", state(room, conn, now));
             }
             case "progress" -> engine.progress(room, player(room, conn), data.path("value").asInt(0),
                     data.path("stage").asInt(0), data.path("lives").asInt(0), data.path("activity").asString(""), now);
@@ -298,6 +301,22 @@ public class GameRoomManager {
                 dig.next(room, player(room, conn));
                 digTell(room, conn);
             }
+            case "sea.fire" -> {
+                sea.fire(room, player(room, conn), data.path("target").asString(""), data.path("cell").asInt(-1),
+                        data.path("big").asBoolean(false));
+                seaStep(room, now);
+            }
+            case "sea.radar" -> {
+                sea.radar(room, player(room, conn), data.path("target").asString(""), data.path("cell").asInt(-1));
+                seaStep(room, now);
+            }
+            case "sea.place" -> {
+                List<SeaEngine.Berth> berths = new ArrayList<>();
+                data.path("ships").forEach(ship -> berths.add(new SeaEngine.Berth(ship.path("cell").asInt(-1), ship.path("across").asBoolean(false))));
+                sea.place(room, player(room, conn), berths, data.path("ready").asBoolean(false));
+                seaStep(room, now);
+            }
+            case "sea.pet" -> sea.pet(room, player(room, conn), data.path("look").asString(""));
             case "host.pause" -> {
                 requireHost(conn);
                 engine.pause(room, now);
@@ -339,6 +358,10 @@ public class GameRoomManager {
         Player p = conn.host() ? null : room.players.get(conn.userId());
         DigEngine.Beach beach = dig.beach(room, p);
         if (beach != null) send(room, conn, "dig", DigEngine.view(beach, p));
+    }
+
+    private Map<String, Object> state(Room room, Conn conn, long now) {
+        return GameViews.state(room, conn, now, sea.view(room, room.players.get(conn.userId())));
     }
 
     private Player player(Room room, Conn conn) {
@@ -401,7 +424,7 @@ public class GameRoomManager {
         if (engine.tick(room, now)) {
             if (room.status == Status.RUNNING) {
                 broadcast(room, "room.phase", GameViews.phase(room));
-                for (Conn c : room.connections.values()) send(room, c, "room.state", GameViews.state(room, c, now));
+                for (Conn c : room.connections.values()) send(room, c, "room.state", state(room, c, now));
                 for (Conn c : room.connections.values()) digTell(room, c);
             } else if (room.status == Status.ENDING) {
                 closeOut(room, now);
@@ -446,7 +469,22 @@ public class GameRoomManager {
                 if (c.host()) send(room, c, "class.stats", GameViews.classStats(room, onlinePlayers(room)));
             }
         }
+        seaStep(room, now);
         if (room.stateDirty && now - room.lastSnapshotAt >= SNAPSHOT_EVERY_MS) snapshot(room, now);
+    }
+
+    /** Moves the groups of a SEA room on and tells every player whose group changed what they may see of it. */
+    private void seaStep(Room room, long now) {
+        if (!SeaEngine.TYPE.equals(room.gameType)) return;
+        sea.advance(room, now);
+        for (SeaEngine.Table table : room.sea.values()) {
+            if (!table.dirty) continue;
+            table.dirty = false;
+            for (String id : table.order) {
+                Conn to = room.connections.get(id);
+                if (to != null) send(room, to, "sea", sea.view(room, room.players.get(id)));
+            }
+        }
     }
 
     /** ENDING (or cancelled) to the final result: broadcasts phases and {@code room.ended}, queues the DB write. */
