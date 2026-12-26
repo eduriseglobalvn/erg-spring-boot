@@ -799,6 +799,35 @@ class StudentRankIntegrationTest {
                 TENANT, studentId);
     }
 
+    /** "Tự ôn" shows the N of "Chủ đề N" that assignment names carry: hidden topics keep their place, archived ones have none. */
+    @Test
+    void selfPracticeCatalogNumbersTopicsLikeAssignmentNames() {
+        jdbc.update("insert into curriculum_subjects (id, tenant_id, code, name, created_at, updated_at) values ('sub-num', ?, 'NUM', 'Tin học', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_levels (id, tenant_id, subject_id, code, name, created_at, updated_at) values ('lvl-num', ?, 'sub-num', 'NUM', 'Module 1', now(), now())", TENANT);
+        curriculumTopicWithQuiz("t-archived", 0, "archived", false);
+        curriculumTopicWithQuiz("t-first", 1, "active", false);
+        curriculumTopicWithQuiz("t-hidden", 2, "active", true);
+        curriculumTopicWithQuiz("t-third", 3, "active", false);
+
+        assertThat(reader.selfPracticeCatalog(TENANT, "usr-s-a").quizzes()).extracting("topicName", "topicNumber")
+                .containsExactly(tuple("t-archived", null), tuple("t-first", 1), tuple("t-third", 3));
+    }
+
+    private void curriculumTopicWithQuiz(String id, int sortOrder, String status, boolean hidden) {
+        jdbc.update("""
+                insert into curriculum_topics (id, tenant_id, level_id, code, name, status, sort_order, self_practice_hidden, created_at, updated_at)
+                values (?, ?, 'lvl-num', ?, ?, ?, ?, ?, now(), now())
+                """, id, TENANT, id, id, status, sortOrder, hidden);
+        jdbc.update("""
+                insert into lms_quizzes (id, created_at, updated_at, tenant_id, title, kind, settings, status, subject_id, level_id, category_id)
+                values (?, now(), now(), ?, ?, 'train', cast('{}' as jsonb), 'published', 'sub-num', 'lvl-num', ?)
+                """, "qz-" + id, TENANT, id, id);
+        jdbc.update("""
+                insert into quiz_versions (id, created_at, updated_at, quiz_id, tenant_id, version_label, version_number, is_active)
+                values (?, now(), now(), ?, ?, 'v1', 1, true)
+                """, "ver-" + id, "qz-" + id, TENANT);
+    }
+
     /** The catalog counts by the real clock (this week), so its hand-ins are dated from now. */
     @Test
     void theSelfStudyCatalogShowsTheWeeksRunsAndTheXpLeftOnAPart() {
