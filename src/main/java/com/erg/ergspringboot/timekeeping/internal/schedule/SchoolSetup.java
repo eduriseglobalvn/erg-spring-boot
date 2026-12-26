@@ -27,7 +27,8 @@ public record SchoolSetup(List<ShiftCopy> shifts, List<SiteCopy> sites, List<Pol
     public record PolicyCopy(String id, OffsetDateTime createdAt, OffsetDateTime updatedAt, String tenantId, String schoolId,
             LocalDate effectiveFrom, int lateToleranceMin, int lateBlockMin, boolean requireFace, boolean allowOutside,
             int explanationsPerMonth, int explanationWindowDays, int annualLeaveDays, int seniorityStepYears,
-            int lockDayOfMonth, String approvalChains) {}
+            int lockDayOfMonth, String approvalChains, Integer inOpensBeforeMin, Integer outClosesAtMin,
+            Integer inRemindAfterStartMin, Integer outRemindAfterEndMin) {}
 
     static SchoolSetup of(List<TkShift> shifts, List<TkSite> sites, List<TkPolicy> policies) {
         return new SchoolSetup(
@@ -41,7 +42,8 @@ public record SchoolSetup(List<ShiftCopy> shifts, List<SiteCopy> sites, List<Pol
                         p.getSchoolId(), p.getEffectiveFrom(), p.getLateToleranceMin(), p.getLateBlockMin(),
                         p.getRequireFace(), p.getAllowOutside(), p.getExplanationsPerMonth(), p.getExplanationWindowDays(),
                         p.getAnnualLeaveDays(), p.getSeniorityStepYears(), p.getLockDayOfMonth(),
-                        p.getApprovalChains())).toList());
+                        p.getApprovalChains(), p.getInOpensBeforeMin(), p.getOutClosesAtMin(), p.getInRemindAfterStartMin(),
+                        p.getOutRemindAfterEndMin())).toList());
     }
 
     /** True when the school has a shift or an active site: the test for "timekeeping is configured here". */
@@ -100,6 +102,11 @@ public record SchoolSetup(List<ShiftCopy> shifts, List<SiteCopy> sites, List<Pol
         p.setSeniorityStepYears(c.seniorityStepYears());
         p.setLockDayOfMonth(c.lockDayOfMonth());
         p.setApprovalChains(c.approvalChains());
+        // null only in an entry cached by the previous release: the entity default stands
+        if (c.inOpensBeforeMin() != null) p.setInOpensBeforeMin(c.inOpensBeforeMin());
+        if (c.outClosesAtMin() != null) p.setOutClosesAtMin(c.outClosesAtMin());
+        if (c.inRemindAfterStartMin() != null) p.setInRemindAfterStartMin(c.inRemindAfterStartMin());
+        if (c.outRemindAfterEndMin() != null) p.setOutRemindAfterEndMin(c.outRemindAfterEndMin());
         return p;
     }
 }

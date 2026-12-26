@@ -164,7 +164,7 @@ public class TeachingMonthService {
     @Transactional
     public void close(String tenantId, String actorId, YearMonth month) {
         // two admins closing together queue here; the second sees CLOSED and returns
-        requests.lockSubmitsOf("teaching-month-close:" + tenantId + ':' + month);
+        requests.advisoryLock("teaching-month-close:" + tenantId + ':' + month);
         TkTeachingMonth row = months.findByTenantIdAndMonth(tenantId, month.toString()).orElse(null);
         if (row != null && "CLOSED".equals(row.getStatus())) return;
         if (!hours.ended(month)) throw conflict("MONTH_NOT_ENDED", "Tháng chưa kết thúc");

@@ -85,4 +85,8 @@ public interface TkPunchRepository extends JpaRepository<TkPunch, String> {
     boolean existsByTenantIdAndSiteId(String tenantId, String siteId);
 
     boolean existsByTenantIdAndShiftId(String tenantId, String shiftId);
+
+    boolean existsByTenantIdAndWorkDate(String tenantId, LocalDate workDate);
+
+    boolean existsByTenantIdAndShiftIdAndWorkDate(String tenantId, String shiftId, LocalDate workDate);
 }

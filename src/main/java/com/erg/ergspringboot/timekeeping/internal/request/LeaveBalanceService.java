@@ -3,6 +3,7 @@ package com.erg.ergspringboot.timekeeping.internal.request;
 import com.erg.ergspringboot.timekeeping.DayPart;
 import com.erg.ergspringboot.timekeeping.RequestStatus;
 import com.erg.ergspringboot.timekeeping.internal.rules.LeaveDayCounter;
+import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.HolidayPayMode;
 import com.erg.ergspringboot.timekeeping.persistence.TkHoliday;
@@ -18,8 +19,10 @@ import java.time.LocalDate;
 import java.time.Period;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -30,7 +33,8 @@ import org.springframework.stereotype.Service;
  * 01/08/2016 gives 14 for 2026. No join date: base days only; joined after that 31/12: 0 (no proration).
  * Used = APPROVED ANNUAL leave inside the year plus the holidays paid from annual leave that the balance covered (see
  * {@link #chargedAnnualHolidays}); a leave across year-end is recounted per year on its overlap
- * (school workdays, holidays). The policy is the one in force on 31/12 of the year.
+ * (school workdays, holidays). The policy is the one in force on 31/12 of the year; a holiday is covered under the
+ * higher of that entitlement and the one in force on the holiday, so a later policy does not rewrite a past day.
  */
 @Service
 public class LeaveBalanceService {
@@ -54,8 +58,12 @@ public class LeaveBalanceService {
 
     /** As above for a caller that already resolved the person's school ({@code null}: none), so it is not looked up again. */
     public BigDecimal annualBalance(String tenantId, String userId, int year, String schoolId) {
-        return entitlement(tenantId, userId, year, schoolId).subtract(requestsUsed(tenantId, userId, year))
-                .subtract(BigDecimal.valueOf(chargedAnnualHolidays(tenantId, userId, year, schoolId).size()));
+        LocalDate joinedAt = joinedAt(tenantId, userId);
+        BigDecimal requested = requestsUsed(tenantId, userId, year);
+        BigDecimal held = charged(tenantId, userId, year, schoolId, joinedAt, requested).values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return entitlementOn(tenantId, schoolId, LocalDate.of(year, 12, 31), joinedAt, year).subtract(requested)
+                .subtract(held);
     }
 
     private BigDecimal requestsUsed(String tenantId, String userId, int year) {
@@ -71,21 +79,27 @@ public class LeaveBalanceService {
      * balance in date order while at least one day is left; a day the balance no longer covers becomes unpaid (KL).
      */
     public Set<LocalDate> chargedAnnualHolidays(String tenantId, String userId, int year) {
-        return chargedAnnualHolidays(tenantId, userId, year, context.schoolOf(tenantId, userId).orElse(null));
+        return charged(tenantId, userId, year, context.schoolOf(tenantId, userId).orElse(null), joinedAt(tenantId, userId),
+                requestsUsed(tenantId, userId, year)).keySet();
     }
 
-    private Set<LocalDate> chargedAnnualHolidays(String tenantId, String userId, int year, String school) {
-        if (school == null) return Set.of();
+    /** The charged holidays with what each takes out: the shift's units for a company shift, 1 for a school shift. */
+    private Map<LocalDate, BigDecimal> charged(String tenantId, String userId, int year, String school,
+            LocalDate joinedAt, BigDecimal requested) {
+        if (school == null) return Map.of();
         List<TkShift> shifts = context.shiftsOf(tenantId, school);
-        BigDecimal left = entitlement(tenantId, userId, year, school).subtract(requestsUsed(tenantId, userId, year));
-        Set<LocalDate> charged = new HashSet<>();
+        BigDecimal atYearEnd = entitlementOn(tenantId, school, LocalDate.of(year, 12, 31), joinedAt, year);
+        Map<LocalDate, BigDecimal> charged = new HashMap<>();
         holidays.findForSchool(tenantId, school, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).stream()
                 .filter(h -> h.getPayMode() == HolidayPayMode.ANNUAL_LEAVE)
                 .map(TkHoliday::getHolidayDate).distinct().sorted()
-                .filter(d -> WorkContextResolver.shiftOn(shifts, d).isPresent())
-                .forEach(d -> {
-                    if (left.subtract(BigDecimal.valueOf(charged.size())).compareTo(BigDecimal.ONE) >= 0) charged.add(d);
-                });
+                .forEach(d -> ShiftRules.shiftOn(shifts, d).ifPresent(shift -> {
+                    BigDecimal units = ShiftRules.leaveUnits(shift);
+                    BigDecimal used = charged.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+                    // the higher one: a later raise must not un-charge a past holiday through the leave it allowed
+                    BigDecimal left = entitlementOn(tenantId, school, d, joinedAt, year).max(atYearEnd).subtract(requested);
+                    if (left.subtract(used).compareTo(units) >= 0) charged.put(d, units);
+                }));
         return charged;
     }
 
@@ -103,25 +117,34 @@ public class LeaveBalanceService {
         return annualBalance(tenantId, userId, year).subtract(pending);
     }
 
-    /** Leave days in {@code from..to} at the school: days with a shift in effect, minus holidays (half for AM/PM). */
+    /**
+     * Leave days in {@code from..to} at the school: days with a shift in effect, minus holidays (half for AM/PM). A day
+     * on a company shift counts its work units (a Saturday worth 0.5 is half a day).
+     */
     public BigDecimal countDays(String tenantId, String schoolId, LocalDate from, LocalDate to, DayPart part) {
         List<TkShift> shifts = context.shiftsOf(tenantId, schoolId);
         Set<LocalDate> offDays = holidays.findForSchool(tenantId, schoolId, from, to).stream()
                 .map(TkHoliday::getHolidayDate).collect(Collectors.toCollection(HashSet::new));
         offDays.addAll(context.saturdayOffDays(tenantId, from, to));
-        from.datesUntil(to.plusDays(1)).filter(d -> WorkContextResolver.shiftOn(shifts, d).isEmpty())
-                .forEach(offDays::add);
-        return LeaveDayCounter.count(from, to, part, EnumSet.allOf(DayOfWeek.class), offDays);
+        return from.datesUntil(to.plusDays(1))
+                .flatMap(d -> ShiftRules.shiftOn(shifts, d).stream()
+                        .map(shift -> LeaveDayCounter.count(d, d, part, EnumSet.allOf(DayOfWeek.class), offDays)
+                                .multiply(ShiftRules.leaveUnits(shift))))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public BigDecimal entitlement(String tenantId, String userId, int year) {
-        return entitlement(tenantId, userId, year, context.schoolOf(tenantId, userId).orElse(null));
+        return entitlementOn(tenantId, context.schoolOf(tenantId, userId).orElse(null), LocalDate.of(year, 12, 31),
+                joinedAt(tenantId, userId), year);
     }
 
-    private BigDecimal entitlement(String tenantId, String userId, int year, String schoolId) {
-        TkPolicy policy = context.policyFor(tenantId, schoolId == null ? "" : schoolId, LocalDate.of(year, 12, 31));
-        LocalDate joinedAt = profiles.findByUserIdAndTenantId(userId, tenantId).map(EmployeeProfile::getJoinedAt)
-                .orElse(null);
+    private LocalDate joinedAt(String tenantId, String userId) {
+        return profiles.findByUserIdAndTenantId(userId, tenantId).map(EmployeeProfile::getJoinedAt).orElse(null);
+    }
+
+    /** The year's entitlement under the policy in force on {@code date}. */
+    private BigDecimal entitlementOn(String tenantId, String schoolId, LocalDate date, LocalDate joinedAt, int year) {
+        TkPolicy policy = context.policyFor(tenantId, schoolId == null ? "" : schoolId, date);
         return BigDecimal.valueOf(entitlement(policy.getAnnualLeaveDays(), policy.getSeniorityStepYears(), joinedAt, year));
     }
 

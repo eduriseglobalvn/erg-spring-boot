@@ -41,7 +41,7 @@ public class TkDay extends BaseEntity {
     @Column(name = "status", nullable = false)
     private DayStatus status;
 
-    @Column(name = "work_units", nullable = false, precision = 3, scale = 1)
+    @Column(name = "work_units", nullable = false, precision = 4, scale = 2)
     private BigDecimal workUnits = BigDecimal.ZERO;
 
     @Column(name = "late_minutes", nullable = false)

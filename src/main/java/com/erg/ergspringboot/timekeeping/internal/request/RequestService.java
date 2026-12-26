@@ -167,7 +167,7 @@ public class RequestService {
 
     private RequestView submitInTransaction(String tenantId, String userId, String id, SchedulePreRead preRead) {
         // one submit per person at a time: overlap, balance and explanation-limit checks read the others' rows
-        requests.lockSubmitsOf(tenantId + ":" + userId);
+        requests.advisoryLock(tenantId + ":" + userId);
         TkRequest r = own(tenantId, userId, id);
         if (r.getStatus() != RequestStatus.DRAFT) throw conflict("NOT_DRAFT", "Đơn đã được gửi");
         rules.checkForSubmit(r);
@@ -249,6 +249,7 @@ public class RequestService {
         String schoolId = schoolOf(tenantId, userId);
         TkRequest probe = new TkRequest();
         RequestRules.apply(probe, new RequestCommand(RequestType.LEAVE, kind, from, to, part, null, null, null, null));
+        rules.requireSplittable(tenantId, schoolId, from, probe.getPart());
         BigDecimal days = balance.countDays(tenantId, schoolId, from, to, probe.getPart());
         // per calendar year as at submit; across year-end the year left with the least balance is shown
         RequestRules.YearBalance binding = rules.annualByYear(tenantId, userId, schoolId, from, to, probe.getPart(), null)

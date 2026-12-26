@@ -20,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class SchoolSetupCache {
 
     public static final String CACHE = "timekeepingSchoolSetup";
+    /** Reserved scope key of the company rows ({@code school_id} NULL). */
+    public static final String COMPANY = "__company__";
 
     private final TkShiftRepository shifts;
     private final TkSiteRepository sites;
@@ -38,6 +40,10 @@ public class SchoolSetupCache {
     @Cacheable(cacheNames = CACHE, key = "{#tenantId, #schoolId}")
     @Transactional(readOnly = true)
     public SchoolSetup get(String tenantId, String schoolId) {
+        if (COMPANY.equals(schoolId)) {
+            return SchoolSetup.of(shifts.findByTenantIdAndSchoolIdOrderByStartTimeAsc(tenantId, null), List.of(),
+                    policies.findByTenantIdAndSchoolId(tenantId, null));
+        }
         return SchoolSetup.of(shifts.findByTenantIdAndSchoolIdOrderByStartTimeAsc(tenantId, schoolId),
                 sites.findByTenantIdAndSchoolIdAndActiveTrueOrderByNameAsc(tenantId, schoolId),
                 policies.findByTenantIdAndSchoolId(tenantId, schoolId));

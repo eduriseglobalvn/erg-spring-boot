@@ -22,10 +22,18 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.context.transaction.TestTransaction;
 
 class TimekeepingConfigServiceIT extends AdminITBase {
 
@@ -46,23 +54,71 @@ class TimekeepingConfigServiceIT extends AdminITBase {
     }
 
     @Test
-    void policyChangesTakeEffectFromTheNextPeriodAndReplaceTheScheduledOne() {
+    void policyChangesTakeEffectTodayAndReplaceTodaysVersion() {
         var first = config.savePolicy(T, "admin", f.school(), policy(10, null));
         var second = config.savePolicy(T, "admin", f.school(), policy(7, Map.of("LEAVE",
                 List.of(Map.of("minDays", 0, "steps", List.of("MANAGER", "SCHOOL_ROLE:VICE_PRINCIPAL"))))));
 
-        assertThat(second.effectiveFrom()).isEqualTo(LocalDate.of(2026, 12, 1)); // today is 12/11/2026
+        assertThat(second.effectiveFrom()).isEqualTo(LocalDate.of(2026, 11, 12)); // today
         assertThat(second.id()).isEqualTo(first.id());
         assertThat(second.lateToleranceMin()).isEqualTo(7);
         var versions = config.policy(T, f.school());
-        assertThat(versions.current().lateToleranceMin()).isEqualTo(5); // defaults still in force
-        assertThat(versions.next().lateToleranceMin()).isEqualTo(7);
+        assertThat(versions.current().lateToleranceMin()).isEqualTo(7);
+        assertThat(versions.next()).isNull();
         flush();
         assertThat(jdbc.queryForObject("select count(*) from tk_audit_log where tenant_id = ? and action = 'UPDATE_POLICY'",
                 Integer.class, T)).isEqualTo(2);
         assertBad(() -> config.savePolicy(T, "admin", f.school(), policy(61, null)));
         assertBad(() -> config.savePolicy(T, "admin", f.school(), policy(5, Map.of("LEAVE", List.of(Map.of(
                 "steps", List.of("PRINCIPAL")))))));
+    }
+
+    /** The second save starts while the first is still uncommitted: it must wait and then update the same row. */
+    @Test
+    void twoSchoolPolicySavesAtOnceBothSucceed() throws Exception {
+        TestTransaction.end(); // the two saves need their own committing transactions; the seeded rows roll back
+        String tenant = "tk-race-" + UUID.randomUUID().toString().substring(0, 8);
+        String school = tenant + "-s";
+        transactions.executeWithoutResult(status -> jdbc.update("insert into education_units (id, tenant_id, name, slug,"
+                + " type, status, created_at, updated_at) values (?, ?, ?, ?, 'school', 'active', now(), now())",
+                school, tenant, school, school));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch saved = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        try {
+            Future<?> first = pool.submit(() -> transactions.executeWithoutResult(status -> {
+                config.savePolicy(tenant, "admin", school, policy(10, null));
+                saved.countDown();
+                await(commit);
+            }));
+            assertThat(saved.await(30, TimeUnit.SECONDS)).isTrue();
+            Future<?> second = pool.submit(() -> config.savePolicy(tenant, "admin", school, policy(7, null)));
+            assertThatThrownBy(() -> second.get(2, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            commit.countDown();
+            first.get(30, TimeUnit.SECONDS);
+            second.get(30, TimeUnit.SECONDS);
+
+            assertThat(transactions.<List<Integer>>execute(status -> jdbc.queryForList(
+                    "select late_tolerance_min from tk_policies where tenant_id = ?", Integer.class, tenant)))
+                    .containsExactly(7);
+        } finally {
+            commit.countDown();
+            pool.shutdown();
+            pool.awaitTermination(30, TimeUnit.SECONDS);
+            transactions.executeWithoutResult(status -> {
+                jdbc.update("delete from tk_policies where tenant_id = ?", tenant);
+                jdbc.update("delete from tk_audit_log where tenant_id = ?", tenant);
+                jdbc.update("delete from education_units where tenant_id = ?", tenant);
+            });
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(30, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Test

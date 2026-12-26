@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -51,12 +52,12 @@ public final class TimekeepingAdminViews {
     public record TimesheetIssues(long missingDays, long pendingRequests) {}
 
     public record Timesheet(
-            String schoolId, String period, int standardDays, PeriodStage stage, LocalDate reviewUntil,
+            String schoolId, String period, int standardDays, BigDecimal standardUnits, PeriodStage stage, LocalDate reviewUntil,
             TimesheetIssues issues, List<TimesheetRow> rows, int page, int size, long total) {}
 
     /** One school of the merged sheet: closing stays per school, so each carries its own stage. {@code people}: rows touching it. */
     public record TimesheetSchool(String schoolId, String name, PeriodStage stage, LocalDate reviewUntil,
-            int standardDays, int people) {}
+            int standardDays, BigDecimal standardUnits, int people) {}
 
     /** A person's month at one school. {@code periods} / {@code assistantPeriods}: the teaching-hours monthly table. */
     public record TimesheetSchoolPart(String schoolId, BigDecimal work, int late, BigDecimal leave, BigDecimal kpKc,
@@ -125,8 +126,26 @@ public final class TimekeepingAdminViews {
             int explanationWindowDays, int annualLeaveDays, int seniorityStepYears, int lockDayOfMonth,
             Map<String, Object> approvalChains) {}
 
-    /** {@code next}: the version scheduled for the next period, if any. */
+    /** {@code next}: a version scheduled for later, if any (saves now take effect the same day). */
     public record PolicyVersions(PolicyConfig current, PolicyConfig next) {}
+
+    /**
+     * The company policy in force. {@code outClosesAtMin}: minutes from midnight, 1440 = 24:00. {@code updatedAt} is
+     * sent back as {@code expectedUpdatedAt} on save; null while nothing is stored.
+     */
+    public record CompanyPolicy(int lateToleranceMin, int lateBlockMin, int explanationsPerMonth,
+            int explanationWindowDays, int annualLeaveDays, int seniorityStepYears, int lockDayOfMonth,
+            int inOpensBeforeMin, int outClosesAtMin, int inRemindAfterStartMin, int outRemindAfterEndMin,
+            LocalDate effectiveFrom, OffsetDateTime updatedAt) {}
+
+    /** The company rule: the policy and every company shift, switched-off ones included, replaced ones left out. */
+    public record CompanySettings(CompanyPolicy policy, List<ShiftConfig> shifts) {}
+
+    /** A null field keeps its value. */
+    public record CompanySettingsCommand(Integer lateToleranceMin, Integer lateBlockMin, Integer explanationsPerMonth,
+            Integer explanationWindowDays, Integer annualLeaveDays, Integer seniorityStepYears, Integer lockDayOfMonth,
+            Integer inOpensBeforeMin, Integer outClosesAtMin, Integer inRemindAfterStartMin,
+            Integer outRemindAfterEndMin, OffsetDateTime expectedUpdatedAt) {}
 
     /**
      * Days off (KE_HOACH_LICH_DAY.md 2.6). {@code to} defaults to {@code from} (one day per row for a range). New days
@@ -159,7 +178,12 @@ public final class TimekeepingAdminViews {
 
     public record SaturdayModeCommand(SaturdayMode mode) {}
 
-    public record SaturdayModeView(LocalDate date, SaturdayMode mode) {}
+    /**
+     * A Saturday, or a Sunday a company shift runs on ({@code mode} null, {@code working} true). {@code working}: false
+     * when no shift covers that Saturday, then the times are null and the mode means nothing.
+     */
+    public record SaturdayModeView(LocalDate date, SaturdayMode mode, boolean working, LocalTime shiftStart,
+            LocalTime shiftEnd) {}
 
     public record RemoteRuleCommand(String schoolId, RemoteRuleKind kind, List<String> userIds, Integer weekday,
             String shiftId, Boolean active) {}
