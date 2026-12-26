@@ -345,6 +345,34 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         assertThat(hours.export(tenant, 2026).mainPeriods()).extracting(r -> r.sessionPeriod()).containsExactly(2, 2, 1, 11);
     }
 
+    /** The batch's table, else the school's on the event date, else the default; never another tenant's table. */
+    @Test
+    void theSessionPeriodFollowsTheTableThatAppliesToTheEvent() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        classId = classroom(tenant, school, "6A1");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "GV mot");
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        String ownTable = batch(tenant, school, "PUBLISHED", "HK1 bis");
+        String standard = template(tenant, true, 5);
+        String shortMorning = template(tenant, false, 4);
+        write("update teaching_schedule_batches set period_template_id = ? where id = ?", standard, ownTable);
+        String assign = "insert into school_period_templates (school_id, template_id, tenant_id, effective_from)"
+                + " values (?, ?, ?, ?::date)";
+        write(assign, school, template(id(), false, 2), tenant, "2026-01-01"); // corrupt: another tenant's table
+        write(assign, school, shortMorning, tenant, "2026-10-08");
+        event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-07", "14:00"), 7, main, null, null);
+        String twoPeriods = event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-08", "14:00"), 7, main, null, null);
+        write("update teaching_schedule_events set period_count = 2 where id = ?", twoPeriods);
+        event(tenant, ownTable, school, classId, subject, "PUBLISHED", at("2026-10-09", "14:00"), 7, main, null, null);
+
+        assertThat(hours.periods(tenant, "MAIN", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), null, null, null, 0).rows())
+                .extracting(r -> r.periodNo(), r -> r.sessionPeriod())
+                .containsExactly(tuple(7, 2), tuple(7, 3), tuple(8, 4), tuple(7, 2));
+        assertThat(hours.export(tenant, 2026).mainPeriods()).extracting(r -> r.sessionPeriod()).containsExactly(2, 3, 4, 2);
+    }
+
     /** Morning periods 1..{@code morning}, afternoon the rest up to 10. */
     private String template(String owner, boolean isDefault, int morning) {
         String template = id();

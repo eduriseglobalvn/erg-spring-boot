@@ -36,6 +36,7 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                     (select b.period_template_id from teaching_schedule_batches b
                      where b.id = e.batch_id and b.tenant_id = e.tenant_id),
                     (select sp.template_id from school_period_templates sp
+                     join teaching_period_templates own_tpl on own_tpl.id = sp.template_id and own_tpl.tenant_id = e.tenant_id
                      where sp.school_id = e.school_id and sp.tenant_id = e.tenant_id
                        and sp.effective_from <= (e.start_at at time zone 'Asia/Ho_Chi_Minh')::date
                      order by sp.effective_from desc limit 1),
