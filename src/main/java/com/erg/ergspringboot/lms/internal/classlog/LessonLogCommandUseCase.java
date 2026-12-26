@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -116,34 +117,58 @@ public class LessonLogCommandUseCase {
                 .filter(r -> r.period().owed() && !confirmedNow.contains(r)).count());
     }
 
-    /** Saves the attendance of a period and its actual period/comment in one transaction. */
+    /**
+     * Saves the attendance of a period and its actual period/comment in one transaction. Owner 27/12/2026: the attendance
+     * is also copied to the later periods of the same double lesson that have none yet; their log stays their own.
+     */
     @Transactional
     public LessonLogPeriod saveAttendanceAndLog(String tenantId, String actorId, String eventId, String date, int periodNo,
                                                 List<AttendanceMark> records, int actualPeriod, List<Integer> extraPeriods,
                                                 String comment, Integer expectedVersion) {
         LocalDate day = LessonLogQueryUseCase.date(date);
-        Row row = ownPeriod(tenantId, actorId, eventId, day, periodNo);
-        requireLessonStarted(row);
-        if (!records.isEmpty()) requireStarted(row, periodNo);
+        List<Row> rows = ownRows(tenantId, actorId, day);
+        Row row = ownPeriod(rows, eventId, periodNo);
+        List<Row> run = LessonLogReader.run(rows, row);
+        requireLessonStarted(run.getFirst());
         if (monthLock.isClosed(tenantId, YearMonth.from(day))) throw LessonLogException.monthClosed();
         // Validate the log fields first so a bad actual period cannot leave half of the attendance saved.
         checkActual(tenantId, row, actualPeriod, extraPeriods);
         LessonSlot slot = row.slot();
+        List<Integer> written = new ArrayList<>();
         if (!records.isEmpty()) {
             // The students must belong to the class (one query), then one insert-on-conflict for the whole period.
             attendance.assertStudentsInClass(tenantId, slot.classId(), records.stream().map(AttendanceMark::studentId).toList());
             attendance.upsertAttendanceBatch(tenantId, actorId, slot.classId(), slot.subjectId(), day.toString(), periodNo,
                     records.stream().map(m -> new LmsAcademicRecordOperations.AttendanceMark(m.studentId(), m.status())).toList());
+            written.add(periodNo);
+            written.addAll(copyToLaterPeriods(tenantId, actorId, slot, periodNo, run, records));
         }
         // Month lock and actual period were validated above for this same row; the entry is returned, not reloaded.
         LessonLogEntry entry = apply(tenantId, actorId, row, actualPeriod, extraPeriods, comment, expectedVersion, true);
         // Absentees changed with the marks, so they are read again for this one period.
-        LessonLogPeriod saved = reader.refreshed(tenantId, row, entry);
+        LessonLogPeriod saved = reader.refreshed(tenantId, row, entry, written);
         // the mark itself is overwritten, so a later correction keeps the earlier absentees here
         if (row.entry() != null && !absentees(row.period()).equals(absentees(saved))) {
             changes.save(change(tenantId, entry, actorId, "absentees", absentees(row.period()), absentees(saved)));
         }
         return saved;
+    }
+
+    /** Copies the marks to the periods of {@code run} after {@code periodNo} without attendance; a latecomer is present by then. */
+    private List<Integer> copyToLaterPeriods(String tenantId, String actorId, LessonSlot slot, int periodNo, List<Row> run,
+                                             List<AttendanceMark> records) {
+        List<Integer> later = run.stream().filter(r -> !r.period().locked()).map(r -> r.period().periodNo())
+                .filter(no -> no > periodNo).toList();
+        if (later.isEmpty()) return List.of();
+        Set<Integer> attended = reader.attendedPeriods(tenantId, slot);
+        List<Integer> free = later.stream().filter(no -> !attended.contains(no)).toList();
+        List<LmsAcademicRecordOperations.AttendanceMark> marks = records.stream()
+                .map(m -> new LmsAcademicRecordOperations.AttendanceMark(m.studentId(),
+                        "LATE".equalsIgnoreCase(m.status()) ? "PRESENT" : m.status())).toList();
+        for (int no : free) {
+            attendance.upsertAttendanceBatch(tenantId, actorId, slot.classId(), slot.subjectId(), slot.date().toString(), no, marks);
+        }
+        return free;
     }
 
     /** "Minh (P), Khoa (K), An (trễ)", cut to the column. */
@@ -160,7 +185,17 @@ public class LessonLogCommandUseCase {
         weeks.hold(tenantId, actorId, LessonLogWeekLock.mondayOf(day));
         List<LessonSlot> slots = schedule.teacherSlots(tenantId, actorId, day, day).stream()
                 .filter(s -> s.eventId().equals(eventId)).toList();
-        Row row = LessonLogReader.find(reader.rows(tenantId, slots, clock.instant()), eventId, periodNo)
+        return ownPeriod(reader.rows(tenantId, slots, clock.instant()), eventId, periodNo);
+    }
+
+    /** Every period the caller teaches that day, with the week held; the attendance needs the neighbours of its period too. */
+    private List<Row> ownRows(String tenantId, String actorId, LocalDate day) {
+        weeks.hold(tenantId, actorId, LessonLogWeekLock.mondayOf(day));
+        return reader.rows(tenantId, schedule.teacherSlots(tenantId, actorId, day, day), clock.instant());
+    }
+
+    private static Row ownPeriod(List<Row> rows, String eventId, int periodNo) {
+        Row row = LessonLogReader.find(rows, eventId, periodNo)
                 .orElseThrow(LessonLogException::notTeacherOfPeriod);
         if (row.period().locked()) throw LessonLogException.weekLocked();
         return row;
@@ -169,11 +204,6 @@ public class LessonLogCommandUseCase {
     /** Owner 16/12/2026 (BUG-124): the log opens when the lesson begins, for every period of its block at once. */
     private static void requireLessonStarted(Row row) {
         if (!row.period().started()) throw LessonLogException.periodNotHappened();
-    }
-
-    /** A period that has not begun cannot carry attendance (PERIOD_NOT_HAPPENED). */
-    private void requireStarted(Row row, int periodNo) {
-        if (!LessonLogReader.started(row.slot(), periodNo, clock.instant())) throw LessonLogException.periodNotHappened();
     }
 
     private void checkActual(String tenantId, Row row, int actualPeriod, List<Integer> extraPeriods) {

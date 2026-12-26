@@ -211,6 +211,70 @@ class LessonLogIT extends TeachingScheduleITBase {
                 .isEqualTo("PERIOD_NOT_HAPPENED");
     }
 
+    private LessonLogPeriod attend(String eventId, String day, int periodNo, String minhStatus, String khoaStatus) {
+        return commands.saveAttendanceAndLog(tenant, teacher, eventId, day, periodNo,
+                List.of(new AttendanceMark(minh, minhStatus), new AttendanceMark(khoa, khoaStatus)), 8, null, null, null);
+    }
+
+    private String marks(String day, int periodNo) {
+        return String.join(",", jdbc.queryForList("select a.status from lms_attendance_records a join lms_students s on s.id = a.student_id"
+                + " where a.tenant_id = ? and a.class_id = ? and a.attendance_date = cast(? as date) and a.lesson_index = ?"
+                + " order by s.full_name", String.class, tenant, classId, day, periodNo));
+    }
+
+    private String thursday(String start, int periodNo, int periods, String subject) {
+        String event = event(tenant, jdbc.queryForObject("select batch_id from teaching_schedule_events where id = ?", String.class, friday),
+                schoolId, classId, subject, "PUBLISHED", at("2026-11-12", start), periodNo, teacher, null, null);
+        if (periods > 1) write("update teaching_schedule_events set period_count = ?, end_at = start_at + interval '90 minutes' where id = ?", periods, event);
+        return event;
+    }
+
+    /** Owner 27/12/2026: one save covers the double lesson; a period that already has attendance is never overwritten. */
+    @Test
+    void savingTheFirstPeriodAlsoSavesTheNextOnesOfTheDoubleLessonThatHaveNoAttendance() {
+        setUp();
+
+        assertThat(attend(mondayFirst, MONDAY, 1, "ABSENT", "LATE").attendancePeriods()).containsExactly(1, 2);
+        assertThat(marks(MONDAY, 1)).isEqualTo("ABSENT,LATE");
+        assertThat(marks(MONDAY, 2)).as("late in period 1 is present in period 2").isEqualTo("ABSENT,PRESENT");
+        assertThat(jdbc.queryForObject("select count(*) from lms_lesson_log_entries where event_id = ?", Integer.class, mondaySecond))
+                .as("the log of period 2 stays its own").isZero();
+
+        assertThat(attend(mondayFirst, MONDAY, 1, "PRESENT", "PRESENT").attendancePeriods()).containsExactly(1);
+        assertThat(marks(MONDAY, 2)).isEqualTo("ABSENT,PRESENT");
+        assertThat(attend(mondaySecond, MONDAY, 2, "ABSENT", "ABSENT").attendancePeriods()).containsExactly(2);
+        assertThat(marks(MONDAY, 1)).as("an earlier period is never touched").isEqualTo("PRESENT,PRESENT");
+    }
+
+    @Test
+    void anotherSubjectBetweenOrAnotherClassStopsTheCopy() {
+        setUp();
+        String subject = jdbc.queryForObject("select subject_id from teaching_schedule_events where id = ?", String.class, friday);
+        String first = thursday("07:00", 1, 1, subject);
+        thursday("07:45", 2, 1, subject(tenant, "Toan"));
+        thursday("08:30", 3, 1, subject);
+
+        assertThat(attend(first, "2026-11-12", 1, "ABSENT", "PRESENT").attendancePeriods()).containsExactly(1);
+        assertThat(marks("2026-11-12", 2)).isEmpty();
+        assertThat(marks("2026-11-12", 3)).isEmpty();
+
+        write("update teaching_schedule_events set academic_class_id = ? where id = ?", classroom(tenant, schoolId, "6A7"), mondaySecond);
+        assertThat(attend(mondayFirst, MONDAY, 1, "ABSENT", "PRESENT").attendancePeriods()).containsExactly(1);
+        assertThat(marks(MONDAY, 2)).isEmpty();
+    }
+
+    /** #209: at 08:00 the second period (08:15) has not begun, its attendance opens with the first one (07:30). */
+    @Test
+    void attendanceOfTheWholeDoubleLessonOpensWithItsFirstPeriod() {
+        setUp();
+        String subject = jdbc.queryForObject("select subject_id from teaching_schedule_events where id = ?", String.class, friday);
+        String block = thursday("07:30", 1, 2, subject);
+
+        assertThat(attend(block, "2026-11-12", 2, "ABSENT", "PRESENT").attendancePeriods()).containsExactly(2);
+        assertThat(attend(block, "2026-11-12", 1, "PRESENT", "PRESENT").attendancePeriods()).containsExactly(1);
+        assertThat(marks("2026-11-12", 2)).isEqualTo("ABSENT,PRESENT");
+    }
+
     @Test
     void aWeekWithOnlyPeriodsStillToComeOrNoPeriodsIsANoOp() {
         setUp();
@@ -251,7 +315,7 @@ class LessonLogIT extends TeachingScheduleITBase {
         assertThat(year.periods()).hasSize(12);
         assertThat(year.periods()).flatExtracting(LessonLogPeriod::absentees)
                 .extracting(a -> a.shortName() + (a.excused() ? "(P)" : "(K)"))
-                .containsExactlyInAnyOrder("Minh(K)", "Khoa(P)");
+                .as("both periods of Monday's double lesson").containsExactlyInAnyOrder("Minh(K)", "Khoa(P)", "Minh(K)", "Khoa(P)");
 
         // with one, its own first and last day
         write("insert into school_academic_years (id, tenant_id, school_id, start_year, end_year, status, starts_on, ends_on)"
