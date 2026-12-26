@@ -192,6 +192,27 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void aTestNotReleasedYetKeepsItsResultOutOfTheStudentsOwnHistory() {
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
+        entityManager.flush();
+        String handedIn = jdbc.queryForObject("select assignment_id from student_rank_lp_change where tenant_id = ? and student_id = 's-a' "
+                + "and kind = 'SUBMIT' order by at desc limit 1", String.class, TENANT);
+        jdbc.update("update lms_assignments set kind = 'testing', due_at = now() + interval '1 hour' where tenant_id = ? and id = ?", TENANT, handedIn);
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .isNotEmpty().allSatisfy(change -> {
+                    assertThat(change.reasons()).isEmpty();
+                    assertThat(change.correctCount()).isNull();
+                    assertThat(change.questionCount()).isNull();
+                });
+        // The teacher sees everything, and so does the student once the window is over.
+        assertThat(reader.history(TENANT, "s-a", null, true).changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .allSatisfy(change -> assertThat(change.reasons()).isNotEmpty());
+        jdbc.update("update lms_assignments set due_at = now() - interval '2 minutes' where tenant_id = ? and id = ?", TENANT, handedIn);
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .allSatisfy(change -> assertThat(change.reasons()).isNotEmpty());
+    }
+
+    @Test
     void aRetryBelowTheBestIsListedWithZeroXp() {
         practiceQuiz();
         String worse = attempt("s-a", "p1", 6, NOW.minusHours(1));

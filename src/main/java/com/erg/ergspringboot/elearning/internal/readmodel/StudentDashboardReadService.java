@@ -14,6 +14,7 @@ import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardScoreSummaryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardSummaryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentDashboardResponses.StudentDashboardViewerResponse;
+import com.erg.ergspringboot.elearning.internal.engagement.HandInXpReader;
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.users.persistence.DashboardUserFallbackRepository.UserFallback;
 import com.erg.ergspringboot.platform.security.ErgPolicyService;
@@ -31,6 +32,7 @@ import com.erg.ergspringboot.lms.persistence.projection.StudentDashboardAssignme
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +63,7 @@ public class StudentDashboardReadService {
     private final ErgPolicyService policyService;
     private final StudentDashboardAnnouncementReadPort announcementReadPort;
     private final ClassLeaderboardRepository leaderboardRepository;
+    private final HandInXpReader handInXp;
 
     @Autowired
     public StudentDashboardReadService(
@@ -72,7 +75,8 @@ public class StudentDashboardReadService {
             StudentDashboardAnnouncementReadPort announcementReadPort,
             StudentEnrollmentRepository studentEnrollmentRepository,
             ClassroomRepository classroomRepository,
-            ClassLeaderboardRepository leaderboardRepository
+            ClassLeaderboardRepository leaderboardRepository,
+            HandInXpReader handInXp
     ) {
         this.assignmentRepository = assignmentRepository;
         this.attemptRepository = attemptRepository;
@@ -83,6 +87,7 @@ public class StudentDashboardReadService {
         this.studentEnrollmentRepository = studentEnrollmentRepository;
         this.classroomRepository = classroomRepository;
         this.leaderboardRepository = leaderboardRepository;
+        this.handInXp = handInXp;
     }
 
     public StudentDashboardReadService(
@@ -96,7 +101,7 @@ public class StudentDashboardReadService {
             ClassroomRepository classroomRepository
     ) {
         this(assignmentRepository, attemptRepository, studentRepository, userRepository, policyService,
-                announcementReadPort, studentEnrollmentRepository, classroomRepository, null);
+                announcementReadPort, studentEnrollmentRepository, classroomRepository, null, null);
     }
 
     public StudentDashboardReadService(
@@ -185,8 +190,13 @@ public class StudentDashboardReadService {
                 : toScoreSummary(attemptRepository.summarizeStudentDashboardScores(
                         safeScope.tenantId(), studentId, academicClassId));
         List<StudentDashboardCourseCardResponse> courses = toCourseCards(assignmentSlice);
+        OffsetDateTime now = OffsetDateTime.now();
+        Map<String, Long> grants = retakeGrants(safeScope.tenantId(), studentId, assignmentSlice, now);
+        Map<String, Integer> moduleQuestions = handInXp == null ? Map.of() : handInXp.moduleQuestions(safeScope.tenantId(),
+                assignmentSlice.stream().filter(assignment -> assignment.handedInAt() == null)
+                        .map(StudentDashboardAssignmentProjection::quizId).toList());
         List<StudentDashboardAssignmentCardResponse> assignments = assignmentSlice.stream()
-                .map(StudentDashboardCards::toAssignmentCard)
+                .map(assignment -> StudentDashboardCards.toAssignmentCard(assignment, now, grants, moduleQuestions))
                 .toList();
         List<StudentDashboardNextActionResponse> nextActions = assignmentSlice.stream()
                 .filter(StudentDashboardCards::isPendingAction)
@@ -230,6 +240,19 @@ public class StudentDashboardReadService {
                 classMemberships,
                 assignmentsHasMore
         );
+    }
+
+    /** Extra attempts granted per assignment; read only when the slice holds a test a grant could reopen. */
+    private Map<String, Long> retakeGrants(String tenantId, String studentId, List<StudentDashboardAssignmentProjection> slice,
+            OffsetDateTime now) {
+        List<String> ids = slice.stream().filter(assignment -> StudentDashboardCards.mayHaveRetake(assignment, now))
+                .map(StudentDashboardAssignmentProjection::assignmentId).toList();
+        Map<String, Long> grants = new HashMap<>();
+        if (!ids.isEmpty()) {
+            attemptRepository.countRetakeGrantsByAssignment(tenantId, studentId, ids)
+                    .forEach(row -> grants.put((String) row[0], ((Number) row[1]).longValue()));
+        }
+        return grants;
     }
 
     static int sliceLimit(Integer requested) {

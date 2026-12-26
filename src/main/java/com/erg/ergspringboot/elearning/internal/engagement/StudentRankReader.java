@@ -493,9 +493,15 @@ public class StudentRankReader {
     /** A school year of hand-ins, self-study and missed work stays far below this. */
     static final int HISTORY_LIMIT = 3000;
 
+    /** A Kiểm tra whose result is not released yet (LmsResultRelease): the student's own row carries no result details. */
+    private static final String HELD = """
+            (a.kind = 'testing' and coalesce(a.due_at, a.start_at + make_interval(mins => nullif(a.max_duration_minutes, 0)))
+                + interval '90 seconds' > now())""";
     private static final String ALL_CHANGES = """
             select c.id, c.delta, c.reasons, c.assignment_id, coalesce(a.title, pq.title) as title, c.at, c.lp_after, c.tier_key, c.division,
-                   c.kind, c.from_tier, c.run_no, c.correct_count, c.question_count, null as note, null as actor_name
+                   c.kind, c.from_tier, c.run_no, c.correct_count, c.question_count, null as note, null as actor_name,
+            """ + HELD + """
+             as held
             from student_rank_lp_change c
             left join lms_assignments a on a.tenant_id = c.tenant_id and a.id = c.assignment_id
             -- A PRACTICE row keeps the attempt id in assignment_id: its title is the quiz's.
@@ -504,7 +510,8 @@ public class StudentRankReader {
             where c.tenant_id = :t and c.student_id = :s
             """;
     /** The teacher's history: also the reason and the name of whoever cancelled or won a series by hand (never shown to the student). */
-    private static final String TEACHER_CHANGES = ALL_CHANGES.replace("null as note, null as actor_name", "sc.reason as note, u.full_name as actor_name")
+    private static final String TEACHER_CHANGES = ALL_CHANGES.replace(HELD, "false")
+            .replace("null as note, null as actor_name", "sc.reason as note, u.full_name as actor_name")
             .replace("from student_rank_lp_change c\n", """
                     from student_rank_lp_change c
                     left join student_rank_series_control sc on c.kind in ('SERIES_CANCEL', 'SERIES_WIN')
@@ -523,11 +530,12 @@ public class StudentRankReader {
         boolean v3 = !at.isBefore(RankEngine.V3_START); // V3 has no retry steps and no tier multiplier to explain
         Integer run = (Integer) rs.getObject("run_no");
         String fromTier = rs.getString("from_tier");
+        boolean held = rs.getBoolean("held");
         return new RankLpChangeResponse(rs.getString("id"), rs.getInt("delta"),
-                RankEngine.parseReasons(rs.getString("reasons")).stream().map(r -> new RankLpReasonResponse(r.reason(), r.delta())).toList(),
+                RankEngine.parseReasons(held ? null : rs.getString("reasons")).stream().map(r -> new RankLpReasonResponse(r.reason(), r.delta())).toList(),
                 rs.getString("assignment_id"), rs.getString("title"), time(rs, "at"), rs.getInt("lp_after"), rs.getString("tier_key"),
-                (Integer) rs.getObject("division"), rs.getString("kind"), run, (Integer) rs.getObject("correct_count"),
-                (Integer) rs.getObject("question_count"), run == null || v3 ? null : rules.retryPct(run),
+                (Integer) rs.getObject("division"), rs.getString("kind"), run, held ? null : (Integer) rs.getObject("correct_count"),
+                held ? null : (Integer) rs.getObject("question_count"), run == null || v3 ? null : rules.retryPct(run),
                 fromTier == null || v3 ? null : rules.tierPct(fromTier),
                 rs.getString("note"), rs.getString("actor_name"));
     }

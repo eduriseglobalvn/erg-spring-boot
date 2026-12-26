@@ -19,6 +19,7 @@ import com.erg.ergspringboot.lms.persistence.StudentEnrollment;
 import com.erg.ergspringboot.lms.persistence.projection.AnnouncementCardProjection;
 import com.erg.ergspringboot.lms.persistence.projection.StudentDashboardAssignmentProjection;
 import com.erg.ergspringboot.lms.persistence.projection.StudentDashboardScoreSummaryProjection;
+import com.erg.ergspringboot.elearning.internal.engagement.HandInXpReader;
 import com.erg.ergspringboot.elearning.internal.engagement.LeaderboardXp;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -73,6 +74,15 @@ final class StudentDashboardCards {
     }
 
     static StudentDashboardAssignmentCardResponse toAssignmentCard(StudentDashboardAssignmentProjection p, OffsetDateTime now) {
+        return toAssignmentCard(p, now, Map.of(), Map.of());
+    }
+
+    /**
+     * {@code grants}: assignment id to the extra attempts a teacher granted this student. {@code moduleQuestions}: quiz id to its
+     * Module's questions, which price the topic's XP.
+     */
+    static StudentDashboardAssignmentCardResponse toAssignmentCard(StudentDashboardAssignmentProjection p, OffsetDateTime now,
+            Map<String, Long> grants, Map<String, Integer> moduleQuestions) {
         OffsetDateTime dueAt = p.dueAt();
         boolean handedIn = p.handedInAt() != null;
         boolean pastDue = dueAt != null && now.isAfter(dueAt);
@@ -105,15 +115,23 @@ final class StudentDashboardCards {
                 p.attemptCount() == null ? 0 : p.attemptCount().intValue(),
                 onTime,
                 Boolean.TRUE.equals(onTime) && dueAt != null ? Math.max(0, Duration.between(p.handedInAt(), dueAt).toMinutes()) : null,
-                handedIn ? 0 : LeaderboardXp.maxHandInXp(!pastDue),
+                handedIn ? 0 : LeaderboardXp.maxHandInXp(
+                        HandInXpReader.topicXp(p.questionCount(), p.quizId() == null ? null : moduleQuestions.get(p.quizId())), !pastDue),
                 null, // there is no late-submission window policy; an attempt in progress gets the server grace only
                 pastDue,
                 latestHandedIn,
                 shown ? p.bestPercent() : null,
                 hold,
                 assignedAt(p),
-                p.startAt()
+                p.startAt(),
+                mayHaveRetake(p, now) && nullToZero(p.attemptCount()) <= grants.getOrDefault(p.assignmentId(), 0L)
         );
+    }
+
+    /** A handed-in "Kiểm tra" still before its deadline: only then can a teacher's grant open one more attempt (the plain limit is one). */
+    static boolean mayHaveRetake(StudentDashboardAssignmentProjection p, OffsetDateTime now) {
+        return Assignment.KIND_TESTING.equals(Assignment.kindOf(p.kind())) && LmsStatePolicy.attemptIsCompleted(p.latestAttemptStatus())
+                && (p.dueAt() == null || !now.isAfter(p.dueAt()));
     }
 
     /** Creation time, or the open time when the teacher scheduled it later; null when neither is known. */

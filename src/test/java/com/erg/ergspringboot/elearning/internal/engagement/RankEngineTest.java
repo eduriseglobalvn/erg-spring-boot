@@ -38,8 +38,6 @@ class RankEngineTest {
         assertThat(RankEngine.accuracyXp(50, 0.55)).isEqualTo(28);
         assertThat(RankEngine.accuracyXp(100, 0)).isZero();
         assertThat(RankEngine.accuracyXp(100, 1)).isEqualTo(100);
-        assertThat(LeaderboardXp.maxHandInXp(true)).isEqualTo(150);
-        assertThat(LeaderboardXp.maxHandInXp(false)).isEqualTo(130);
         // Without a correct count the score ratio is the accuracy; no timing data, no speed bonus.
         assertThat(RankEngine.run(State.of("bac", 2, 0), List.of(submit("a1", 0, 5))).changes().getFirst().reasons())
                 .containsExactly(new Reason("ACCURACY", 50), new Reason("ON_TIME", 20), new Reason("TIER_BONUS", 25));

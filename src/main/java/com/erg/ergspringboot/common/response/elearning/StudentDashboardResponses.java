@@ -164,7 +164,9 @@ public final class StudentDashboardResponses {
             /** When the teacher gave the assignment: its creation time, or the open time if that is later. */
             OffsetDateTime assignedAt,
             /** When students may start; null = open from creation. */
-            OffsetDateTime startAt
+            OffsetDateTime startAt,
+            /** A handed-in "Kiểm tra" the teacher gave one more attempt on, not started yet: the student may start it again. */
+            boolean retakeGranted
     ) {
     }
 
