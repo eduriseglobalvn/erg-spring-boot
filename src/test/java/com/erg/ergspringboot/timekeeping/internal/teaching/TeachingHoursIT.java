@@ -236,6 +236,60 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         assertThat(hours.periods(tenant, "MAIN", day, day, null, null, "6a6", 0).total()).isEqualTo(1);
     }
 
+    /** Ticket 501: school level from the class grade, the period number per half-day, the export in the page's order. */
+    @Test
+    void rowsCarryTheSchoolLevelAndTheSessionPeriodAndTheExportKeepsThePageOrder() {
+        tenant = id();
+        school = school(tenant, "THCS B");
+        String otherSchool = school(tenant, "THCS A");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "GV mot");
+        classId = classroom(tenant, school, "8A1");
+        String classA = classroom(tenant, otherSchool, "6A1");
+        write("update academic_classes set grade = 'grade-8' where id = ?", classId);
+        write("update academic_classes set grade = 'grade-10' where id = ?", classA);
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        String batchA = batch(tenant, otherSchool, "PUBLISHED", "A");
+        String standard = template(tenant, true, 5);
+        String shortMorning = template(tenant, false, 4);
+        // another tenant's default must never be read
+        template(id(), true, 2);
+        write("update teaching_schedule_batches set period_template_id = ? where id = ?", standard, batch);
+        // otherSchool: no template on the batch, the school's assignment decides
+        write("insert into school_period_templates (school_id, template_id, tenant_id, effective_from)"
+                + " values (?, ?, ?, date '2026-01-01')", otherSchool, shortMorning, tenant);
+
+        // same instant and period in both schools: only the school name decides, THCS A first
+        session(event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-06", "14:00"), 7, main, null, null), "AFTERNOON");
+        session(event(tenant, batchA, otherSchool, classA, subject, "PUBLISHED", at("2026-10-06", "14:00"), 7, main, null, null), "AFTERNOON");
+        // already stored relative to the afternoon
+        session(event(tenant, batch, school, classId, subject, "PUBLISHED", at("2026-10-07", "14:00"), 1, main, null, null), "AFTERNOON");
+
+        LocalDate from = LocalDate.of(2026, 10, 1);
+        LocalDate to = LocalDate.of(2026, 10, 31);
+        var page = hours.periods(tenant, "MAIN", from, to, null, null, null, 0).rows();
+        assertThat(page).extracting(r -> r.schoolName(), r -> r.schoolLevel(), r -> r.periodNo(), r -> r.sessionPeriod())
+                .containsExactly(tuple("THCS A", 3, 7, 3), tuple("THCS B", 2, 7, 2), tuple("THCS B", 2, 1, 1));
+        assertThat(hours.periods(tenant, "MAIN", from, to, null, null, "tin", 0).rows()).isEqualTo(page);
+        assertThat(hours.export(tenant, 2026).mainPeriods()).isEqualTo(page);
+    }
+
+    /** Morning periods 1..{@code morning}, afternoon the rest up to 10. */
+    private String template(String owner, boolean isDefault, int morning) {
+        String template = id();
+        write("insert into teaching_period_templates (id, tenant_id, name, periods_per_day, is_default)"
+                + " values (?, ?, ?, 10, ?)", template, owner, template, isDefault);
+        for (int p = 1; p <= 10; p++) {
+            write("insert into teaching_period_template_slots (template_id, period_no, session) values (?, ?, ?)",
+                    template, p, p <= morning ? "MORNING" : "AFTERNOON");
+        }
+        return template;
+    }
+
+    private void session(String eventId, String session) {
+        write("update teaching_schedule_events set session = ? where id = ?", session, eventId);
+    }
+
     @Test
     void twoAdminsClosingTheSameMonthTogetherFreezeItOnce() throws Exception {
         tenant = id();

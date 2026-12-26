@@ -2,6 +2,8 @@ package com.erg.ergspringboot.calendar.internal.schedule;
 
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort;
 import com.erg.ergspringboot.calendar.TeacherPeriod;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,6 +24,24 @@ import org.springframework.transaction.annotation.Transactional;
 class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
 
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    /**
+     * The period numbers of row {@code e}'s session in its timetable template: the batch's, else the school's on the
+     * event date, else the tenant default (as {@link PeriodTemplateService#templateForSchool}).
+     */
+    private static final String SESSION_SLOTS = """
+            array(
+                select ts.period_no::int from teaching_period_template_slots ts
+                where ts.session = e.session and ts.template_id = coalesce(
+                    (select b.period_template_id from teaching_schedule_batches b
+                     where b.id = e.batch_id and b.tenant_id = e.tenant_id),
+                    (select sp.template_id from school_period_templates sp
+                     where sp.school_id = e.school_id and sp.tenant_id = e.tenant_id
+                       and sp.effective_from <= (e.start_at at time zone 'Asia/Ho_Chi_Minh')::date
+                     order by sp.effective_from desc limit 1),
+                    (select d.id from teaching_period_templates d where d.tenant_id = e.tenant_id and d.is_default))
+                order by ts.period_no) session_slots
+            """;
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -47,7 +67,8 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                 select e.id, t.teacher_user_id, coalesce(u.full_name, t.display_name_snapshot, '') teacher_name, t.role,
                        e.academic_class_id, coalesce(c.name, '') class_name, e.subject_id, coalesce(s.name, '') subject_name,
                        e.school_id, coalesce(sc.name, '') school_name, e.level_id, coalesce(l.name, '') level_name,
-                       e.start_at, e.end_at, e.period_start, e.period_count
+                       e.start_at, e.end_at, e.period_start, e.period_count, c.grade class_grade,
+                """ + SESSION_SLOTS + """
                 from teaching_schedule_events e
                 join teaching_schedule_event_teachers t on t.event_id = e.id and t.tenant_id = e.tenant_id
                 left join users u on u.id = t.teacher_user_id
@@ -62,12 +83,7 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                         .addValue("school", schoolId).addValue("teacher", teacherUserId)
                         .addValue("from", Timestamp.from(from.atStartOfDay(VIETNAM).toInstant()))
                         .addValue("to", Timestamp.from(to.plusDays(1).atStartOfDay(VIETNAM).toInstant())),
-                (rs, i) -> new TeachingPeriod(rs.getString("id"), rs.getString("teacher_user_id"),
-                        rs.getString("teacher_name"), rs.getString("role"), rs.getString("academic_class_id"),
-                        rs.getString("class_name"), rs.getString("subject_id"), rs.getString("subject_name"),
-                        rs.getString("school_id"), rs.getString("school_name"), rs.getString("level_id"),
-                        rs.getString("level_name"), rs.getTimestamp("start_at").toInstant(),
-                        rs.getTimestamp("end_at").toInstant(), rs.getInt("period_start"), rs.getInt("period_count")));
+                (rs, i) -> teachingPeriod(rs));
     }
 
     @Override
@@ -132,7 +148,8 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                     select e.id, t.teacher_user_id, coalesce(u.full_name, t.display_name_snapshot, '') teacher_name, t.role,
                            e.academic_class_id, coalesce(c.name, '') class_name, e.subject_id, coalesce(s.name, '') subject_name,
                            e.school_id, coalesce(sc.name, '') school_name, e.level_id, coalesce(l.name, '') level_name,
-                           e.start_at, e.end_at, e.period_start, e.period_count,
+                           e.start_at, e.end_at, e.period_start, e.period_count, c.grade class_grade,
+                           e.tenant_id, e.batch_id, e.session,
                            greatest(1, e.period_count) n,
                            floor(extract(epoch from (e.end_at - e.start_at)) * 1000)::bigint / greatest(1, e.period_count) each_ms
                     from teaching_schedule_events e
@@ -153,24 +170,30 @@ class TeachingPeriodReadAdapter implements TeachingPeriodReadPort {
                 )
                 """;
         int[] total = {-1};
-        List<PeriodRow> rows = jdbc.query(periods + """
-                select x.*, count(*) over () total from x
+        String order = """
                 order by tiet_from, school_name collate "C", class_name collate "C", period_start + k, id, teacher_user_id
-                offset :offset limit :limit
-                """, params, (rs, i) -> {
+                """;
+        List<PeriodRow> rows = jdbc.query(periods + "select e.*, " + SESSION_SLOTS
+                + " from (select x.*, count(*) over () total from x " + order + " offset :offset limit :limit) e " + order,
+                params, (rs, i) -> {
                     Instant start = rs.getTimestamp("tiet_from").toInstant();
-                    TeachingPeriod event = new TeachingPeriod(rs.getString("id"), rs.getString("teacher_user_id"),
-                            rs.getString("teacher_name"), rs.getString("role"), rs.getString("academic_class_id"),
-                            rs.getString("class_name"), rs.getString("subject_id"), rs.getString("subject_name"),
-                            rs.getString("school_id"), rs.getString("school_name"), rs.getString("level_id"),
-                            rs.getString("level_name"), rs.getTimestamp("start_at").toInstant(),
-                            rs.getTimestamp("end_at").toInstant(), rs.getInt("period_start"), rs.getInt("period_count"));
+                    TeachingPeriod event = teachingPeriod(rs);
                     total[0] = rs.getInt("total");
                     return new PeriodRow(event, rs.getInt("period_start") + rs.getInt("k"), start,
                             start.plusMillis(rs.getLong("each_ms")));
                 });
         if (total[0] < 0) total[0] = offset == 0 ? 0 : totalOf(periods, params); // a page past the end still reports the total
         return new PeriodSlice(rows, total[0]);
+    }
+
+    private static TeachingPeriod teachingPeriod(ResultSet rs) throws SQLException {
+        return new TeachingPeriod(rs.getString("id"), rs.getString("teacher_user_id"), rs.getString("teacher_name"),
+                rs.getString("role"), rs.getString("academic_class_id"), rs.getString("class_name"),
+                rs.getString("subject_id"), rs.getString("subject_name"), rs.getString("school_id"),
+                rs.getString("school_name"), rs.getString("level_id"), rs.getString("level_name"),
+                rs.getTimestamp("start_at").toInstant(), rs.getTimestamp("end_at").toInstant(), rs.getInt("period_start"),
+                rs.getInt("period_count"), rs.getString("class_grade"),
+                List.of((Integer[]) rs.getArray("session_slots").getArray()));
     }
 
     private int totalOf(String periods, MapSqlParameterSource params) {

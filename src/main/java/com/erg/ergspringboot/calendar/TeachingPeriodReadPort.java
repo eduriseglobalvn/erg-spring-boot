@@ -6,6 +6,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Every teacher's periods of a tenant for the teaching-hours sheets (cong tiet day): one row per event and teacher.
@@ -56,5 +58,26 @@ public interface TeachingPeriodReadPort {
     record TeachingPeriod(
             String eventId, String teacherUserId, String teacherName, String role, String classId, String className,
             String subjectId, String subjectName, String schoolId, String schoolName, String levelId, String levelName,
-            Instant start, Instant end, int periodStart, int periodCount) {}
+            Instant start, Instant end, int periodStart, int periodCount, String classGrade, List<Integer> sessionSlots) {
+
+        private static final Pattern GRADE = Pattern.compile("(?<![0-9])[0-9]{1,2}(?![0-9])");
+
+        /** 1 (grades 1-5), 2 (6-9) or 3 (10-12) from the class grade ("grade-6"); null for anything else. */
+        public Integer schoolLevel() {
+            Matcher number = GRADE.matcher(classGrade == null ? "" : classGrade);
+            if (!number.find()) return null;
+            int grade = Integer.parseInt(number.group());
+            if (grade < 1 || grade > 12) return null;
+            return grade <= 5 ? 1 : grade <= 9 ? 2 : 3;
+        }
+
+        /**
+         * {@code periodNo} restarted for its half-day: its rank in {@code sessionSlots}, the period numbers the event's
+         * timetable template has in the event's session. A number not among them is already relative and is returned as is.
+         */
+        public int sessionPeriod(int periodNo) {
+            int rank = sessionSlots.indexOf(periodNo);
+            return rank < 0 ? periodNo : rank + 1;
+        }
+    }
 }

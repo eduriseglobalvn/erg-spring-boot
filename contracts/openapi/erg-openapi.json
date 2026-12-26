@@ -19785,8 +19785,16 @@
             "format": "int32",
             "type": "integer"
           },
+          "schoolLevel": {
+            "format": "int32",
+            "type": "integer"
+          },
           "schoolName": {
             "type": "string"
+          },
+          "sessionPeriod": {
+            "format": "int32",
+            "type": "integer"
           },
           "subjectName": {
             "type": "string"

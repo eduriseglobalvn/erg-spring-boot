@@ -337,9 +337,7 @@ public class TeachingHoursService {
         List<TeachingPeriod> events = TeachingSheets.ofRole(publishedEvents(tenantId, start, end, schools,
                 blank(teacherId) ? null : teacherId), wanted);
         checkExportSize(events);
-        List<Tiet> tiets = TeachingSheets.expand(events).stream().sorted(Comparator.comparing(Tiet::from)
-                .thenComparing(t -> t.event().schoolName()).thenComparing(t -> t.event().className())
-                .thenComparingInt(Tiet::periodNo)).toList();
+        List<Tiet> tiets = sorted(TeachingSheets.expand(events));
         if (needle == null) {
             int skip = Math.min(Math.max(page, 0) * PAGE_SIZE, tiets.size());
             return new TeachingPeriodPage(periodRows(tenantId, tiets.subList(skip, Math.min(tiets.size(), skip + PAGE_SIZE))),
@@ -423,8 +421,14 @@ public class TeachingHoursService {
         }
     }
 
+    /** The order of {@code periodSlice}'s SQL, so a search and the export list rows as the pages do. */
+    private static final Comparator<Tiet> SHEET_ORDER = Comparator.comparing(Tiet::from)
+            .thenComparing((Tiet t) -> t.event().schoolName()).thenComparing(t -> t.event().className())
+            .thenComparingInt(Tiet::periodNo).thenComparing(t -> t.event().eventId())
+            .thenComparing(t -> t.event().teacherUserId());
+
     private static List<Tiet> sorted(List<Tiet> tiets) {
-        return tiets.stream().sorted(Comparator.comparing(Tiet::from).thenComparingInt(Tiet::periodNo)).toList();
+        return tiets.stream().sorted(SHEET_ORDER).toList();
     }
 
     private List<TeachingPeriodRow> periodRows(String tenantId, List<Tiet> tiets) {
@@ -437,7 +441,7 @@ public class TeachingHoursService {
 .map(t -> new TeachingPeriodRow(t.date(), t.date().getDayOfWeek().getValue(), t.periodNo(),
                 t.event().schoolName(), HH_MM.format(t.from()), HH_MM.format(t.to()), t.event().className(),
                 t.event().levelName(), t.event().subjectName(), titles.get(t.event().eventId() + '#' + t.periodNo()),
-                t.event().teacherName())).toList();
+                t.event().teacherName(), t.event().schoolLevel(), t.event().sessionPeriod(t.periodNo()))).toList();
     }
 
     private Map<String, String> lessonTitles(String tenantId, Collection<TeachingPeriod> events) {
