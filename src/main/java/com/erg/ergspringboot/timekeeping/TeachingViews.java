@@ -45,7 +45,7 @@ public final class TeachingViews {
     public record TeachingPeriodRow(
             LocalDate date, int weekday, int periodNo, String schoolName, String from, String to, String className,
             String level, String subjectName, String lessonContent, String teacherName, Integer schoolLevel,
-            Integer sessionPeriod) {}
+            Integer sessionPeriod, String teacherId, String schoolId) {}
 
     public record TeachingPeriodPage(List<TeachingPeriodRow> rows, int total, int page, int size) {}
 

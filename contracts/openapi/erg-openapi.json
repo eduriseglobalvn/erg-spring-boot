@@ -19785,6 +19785,9 @@
             "format": "int32",
             "type": "integer"
           },
+          "schoolId": {
+            "type": "string"
+          },
           "schoolLevel": {
             "format": "int32",
             "type": "integer"
@@ -19797,6 +19800,9 @@
             "type": "integer"
           },
           "subjectName": {
+            "type": "string"
+          },
+          "teacherId": {
             "type": "string"
           },
           "teacherName": {

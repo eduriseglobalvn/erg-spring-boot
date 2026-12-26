@@ -274,6 +274,27 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         assertThat(hours.export(tenant, 2026).mainPeriods()).isEqualTo(page);
     }
 
+    /** The teacher's own view carries ids, so it must never carry another person's, also for a class with two adults. */
+    @Test
+    void theTeachersOwnRowsCarryOnlyTheCallersId() {
+        tenant = id();
+        school = school(tenant, "THCS A");
+        classId = classroom(tenant, school, "6A1");
+        subject = subject(tenant, "Tin hoc");
+        main = user(tenant, "GV mot");
+        assistant = user(tenant, "GV hai");
+        batch = batch(tenant, school, "PUBLISHED", "HK1");
+        publishedEvent("2026-10-06", main, assistant); // both on one class
+        publishedEvent("2026-10-07", assistant, main); // roles swapped
+
+        for (String caller : List.of(main, assistant)) {
+            for (String role : List.of("MAIN", "ASSISTANT")) {
+                assertThat(hours.myPeriods(tenant, caller, OCT, role, 0).rows())
+                        .extracting(r -> r.teacherId(), r -> r.schoolId()).containsExactly(tuple(caller, school));
+            }
+        }
+    }
+
     /** Morning periods 1..{@code morning}, afternoon the rest up to 10. */
     private String template(String owner, boolean isDefault, int morning) {
         String template = id();
