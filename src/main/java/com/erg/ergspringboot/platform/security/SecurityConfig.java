@@ -181,6 +181,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/crm/**")
                         .access((auth, context) -> permissions.require("crm.deal.manage", auth, context))
                         .requestMatchers(HttpMethod.PUT, "/api/v1/lcms/media/upload/quiz-media/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/lcms/media/blob/quiz-media/**").permitAll()
                         // Dev punch-photo file: the HMAC-signed, 5-minute URL is the authorisation (no session).
                         .requestMatchers(HttpMethod.GET, "/api/v1/timekeeping/photos/file").permitAll()
                         // Public QR scan page of AMS: the unguessable token is the capability, the answer is minimal.

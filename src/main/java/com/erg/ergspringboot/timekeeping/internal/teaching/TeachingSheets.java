@@ -64,6 +64,14 @@ final class TeachingSheets {
         return result;
     }
 
+    /** REGULAR or VISITING; null (blank) = no filter. */
+    static String teacherType(String type) {
+        if (type == null || type.isBlank()) return null;
+        if ("REGULAR".equalsIgnoreCase(type)) return "REGULAR";
+        if ("VISITING".equalsIgnoreCase(type)) return "VISITING";
+        throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_TEACHER_TYPE", "Loại giáo viên phải là REGULAR hoặc VISITING");
+    }
+
     /** Index into {@code weeks} of the column that counts {@code date}, or -1 outside the month. */
     static int weekIndex(List<TeachingWeek> weeks, LocalDate date) {
         for (int i = 0; i < weeks.size(); i++) {

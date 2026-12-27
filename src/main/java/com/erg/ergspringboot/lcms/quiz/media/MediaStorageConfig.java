@@ -9,6 +9,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -87,6 +89,24 @@ public class MediaStorageConfig {
         rejectMediaSecretReusingJwtSecret(environment, signingSecret, jwtSecret);
         return new LocalMediaStorageAdapter(publicBaseUrl, uploadBaseUrl, signingSecret,
                 java.time.Clock.systemUTC(), Path.of(localRoot));
+    }
+
+    /**
+     * Serves what {@link LocalMediaStorageAdapter} stored; with R2 the public domain does this. Public like R2:
+     * an img tag sends no bearer token, and the content hash in the name cannot be guessed.
+     * Raster images only: an SVG opened on the app's own origin could run script.
+     */
+    @Bean
+    @ConditionalOnProperty(name = "erg.r2.enabled", havingValue = "false", matchIfMissing = true)
+    WebMvcConfigurer localMediaBlobs(@Value("${erg.quiz.media.local-root:.erg-media}") String localRoot) {
+        String blobs = "/api/v1/lcms/media/blob/quiz-media/*/*/*";
+        return new WebMvcConfigurer() {
+            @Override
+            public void addResourceHandlers(ResourceHandlerRegistry registry) {
+                registry.addResourceHandler(blobs + ".jpg", blobs + ".png", blobs + ".webp", blobs + ".gif")
+                        .addResourceLocations("file:" + Path.of(localRoot).toAbsolutePath() + "/quiz-media/");
+            }
+        };
     }
 
     // In prod the media URL signing key must be its own secret. Reusing the JWT secret means one leak

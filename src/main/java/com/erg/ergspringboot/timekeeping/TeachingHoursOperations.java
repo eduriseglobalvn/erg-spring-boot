@@ -52,8 +52,9 @@ public class TeachingHoursOperations {
     }
 
     public TeachingPeriodPage periods(ErgPrincipal principal, String role, LocalDate from, LocalDate to, String schoolId,
-            String teacherId, String q, int page) {
-        return hours.periods(principal.tenantId(), SchoolScope.of(principal), role, from, to, schoolId, teacherId, q, page);
+            String teacherId, String teacherType, String q, int page) {
+        return hours.periods(principal.tenantId(), SchoolScope.of(principal), role, from, to, schoolId, teacherId,
+                teacherType, q, page);
     }
 
     public TeachingMonthSheet monthSheet(ErgPrincipal principal, String month, String role) {
@@ -74,7 +75,7 @@ public class TeachingHoursOperations {
         return hours.monthSheet(principal.tenantId(), scope, parsed, "MAIN", null);
     }
 
-    public TeachingExport export(ErgPrincipal principal, int year, String schoolId, Integer month) {
-        return hours.export(principal.tenantId(), SchoolScope.of(principal), year, schoolId, month);
+    public TeachingExport export(ErgPrincipal principal, int year, String schoolId, Integer month, String teacherType) {
+        return hours.export(principal.tenantId(), SchoolScope.of(principal), year, schoolId, month, teacherType);
     }
 }

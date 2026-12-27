@@ -12762,6 +12762,9 @@
           },
           "status": {
             "type": "string"
+          },
+          "teacherType": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -12824,6 +12827,10 @@
             "minLength": 0,
             "type": "string"
           },
+          "teacherType": {
+            "pattern": "REGULAR|VISITING",
+            "type": "string"
+          },
           "terminatedAt": {
             "format": "date",
             "type": "string"
@@ -12868,6 +12875,9 @@
             "type": "string"
           },
           "managerId": {
+            "type": "string"
+          },
+          "teacherType": {
             "type": "string"
           },
           "tenantId": {
@@ -19811,10 +19821,21 @@
             "format": "int32",
             "type": "integer"
           },
+          "schoolLevel": {
+            "format": "int32",
+            "type": "integer"
+          },
           "schoolName": {
             "type": "string"
           },
+          "sessionPeriod": {
+            "format": "int32",
+            "type": "integer"
+          },
           "subjectName": {
+            "type": "string"
+          },
+          "teacherId": {
             "type": "string"
           },
           "teacherName": {
@@ -34941,6 +34962,14 @@
               "format": "int32",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "teacherType",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -35071,6 +35100,14 @@
           {
             "in": "query",
             "name": "teacherId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "teacherType",
             "required": false,
             "schema": {
               "type": "string"
