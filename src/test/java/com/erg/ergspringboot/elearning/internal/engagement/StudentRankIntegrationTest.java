@@ -192,6 +192,27 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void aTestNotReleasedYetKeepsItsResultOutOfTheStudentsOwnHistory() {
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
+        entityManager.flush();
+        String handedIn = jdbc.queryForObject("select assignment_id from student_rank_lp_change where tenant_id = ? and student_id = 's-a' "
+                + "and kind = 'SUBMIT' order by at desc limit 1", String.class, TENANT);
+        jdbc.update("update lms_assignments set kind = 'testing', due_at = now() + interval '1 hour' where tenant_id = ? and id = ?", TENANT, handedIn);
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .isNotEmpty().allSatisfy(change -> {
+                    assertThat(change.reasons()).isEmpty();
+                    assertThat(change.correctCount()).isNull();
+                    assertThat(change.questionCount()).isNull();
+                });
+        // The teacher sees everything, and so does the student once the window is over.
+        assertThat(reader.history(TENANT, "s-a", null, true).changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .allSatisfy(change -> assertThat(change.reasons()).isNotEmpty());
+        jdbc.update("update lms_assignments set due_at = now() - interval '2 minutes' where tenant_id = ? and id = ?", TENANT, handedIn);
+        assertThat(reader.myHistory(TENANT, "usr-s-a").changes()).filteredOn(change -> handedIn.equals(change.assignmentId()))
+                .allSatisfy(change -> assertThat(change.reasons()).isNotEmpty());
+    }
+
+    @Test
     void aRetryBelowTheBestIsListedWithZeroXp() {
         practiceQuiz();
         String worse = attempt("s-a", "p1", 6, NOW.minusHours(1));
@@ -273,6 +294,53 @@ class StudentRankIntegrationTest {
         // Coins keep the old rule: only a redo above the all-time best pays.
         wallets.myWallet(TENANT, "usr-s-b");
         assertThat(walletRows("s-b")).extracting(row -> row.get("kind")).doesNotContain("REDO");
+    }
+
+    @Test
+    void aRedoAfterAHandInBelowHalfIsPaidFromZeroUnderV6() {
+        OffsetDateTime v6 = OffsetDateTime.ofInstant(RankTopicXp.V6_START, NOW.getOffset());
+        assignment("w1", v6.plusDays(10)); // both hand-ins under v6: 4/10 earned nothing, so 8/10 pays all of its 80
+        attempt("s-b", "w1", 4, v6.plusHours(1));
+        attempt("s-b", "w1", 8, v6.plusHours(2));
+        assignment("w2", v6.plusDays(10)); // the 4/10 of the day before v6 was paid: the redo pays the other 40 only
+        attempt("s-b", "w2", 4, v6.minusHours(2));
+        attempt("s-b", "w2", 8, v6.plusHours(3));
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", v6.plusHours(4).toInstant());
+        assertThat(jdbc.queryForList("select assignment_id || ':' || kind || ':' || delta from student_rank_lp_change "
+                + "where tenant_id = ? and student_id = 's-b' and assignment_id in ('w1', 'w2')", String.class, TENANT))
+                .containsExactlyInAnyOrder("w1:SUBMIT:0", "w1:REDO:80", "w2:SUBMIT:60", "w2:REDO:40");
+    }
+
+    @Test
+    void aHandInWithMoreThanHalfWrongDoesNotWarmTheEgg() {
+        OffsetDateTime day = OffsetDateTime.ofInstant(PetEngine.SHARED_CAP_START, NOW.getOffset()).plusHours(8);
+        pets.myPet(TENANT, "usr-s-b");
+        for (int i = 0; i < 2; i++) assignment("half" + i, day.plusDays(5));
+        attempt("s-b", "half0", 4, day);
+        attempt("s-b", "half1", 5, day.plusHours(1));
+        entityManager.flush();
+        pets.myPet(TENANT, "usr-s-b");
+        assertThat(jdbc.queryForList("select assignment_id || ':' || warmth_delta from student_pet_ledger where tenant_id = ? and student_id = 's-b' "
+                + "and assignment_id in ('half0', 'half1') order by assignment_id", String.class, TENANT)).containsExactly("half0:0", "half1:1");
+    }
+
+    @Test
+    void theDailyWarmthCapHoldsForAssignmentsAcrossCalls() {
+        OffsetDateTime day = OffsetDateTime.ofInstant(PetEngine.SHARED_CAP_START, NOW.getOffset()).plusHours(8);
+        int before = pets.myPet(TENANT, "usr-s-b").warmth();
+        for (int i = 0; i < 2; i++) {
+            assignment("cap" + i, day.plusDays(5));
+            attempt("s-b", "cap" + i, 6, day.plusHours(i));
+        }
+        entityManager.flush();
+        int streak = pets.myPet(TENANT, "usr-s-b").warmth() - before - 2; // 1 when the day keeps the streak
+        for (int i = 2; i < 5; i++) {
+            assignment("cap" + i, day.plusDays(5));
+            attempt("s-b", "cap" + i, 6, day.plusHours(i));
+        }
+        entityManager.flush();
+        assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(before + 3 + streak);
     }
 
     @Test
@@ -396,6 +464,17 @@ class StudentRankIntegrationTest {
         }
         assertThat(reader.myRank(TENANT, "usr-s-c20").grandmaster()).isTrue();
         assertThat(reader.myRank(TENANT, "usr-s-c19").grandmaster()).isFalse();
+    }
+
+    @Test
+    void aDueTimePulledForwardAfterTheHandInTakesNoXp() {
+        // x4 was in time when An handed it in; the teacher moved the due time before it afterwards.
+        jdbc.update("update lms_attempts set late = false where tenant_id = ? and student_id = 's-a' and assignment_id = 'x4'", TENANT);
+
+        ranks.recompute(TENANT, "s-a", NOW.toInstant());
+
+        assertThat(jdbc.queryForList("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'x4'",
+                String.class, TENANT)).isNotEmpty().noneMatch(reasons -> reasons.contains("LATE"));
     }
 
     @Test
@@ -575,6 +654,8 @@ class StudentRankIntegrationTest {
         String legend = "select legend_event_id from student_pet_egg where id = ?";
         assertThat(jdbc.queryForObject(legend, String.class, random.id())).isEqualTo("legend-3");
         assertThat(jdbc.queryForObject(legend, String.class, common.id())).isNull();
+        // The common egg costs less than the random one (erg-system#331): 900 - 150 - 100.
+        assertThat(jdbc.queryForObject("select coins from student_wallet where tenant_id = ? and student_id = 's-b'", Integer.class, TENANT)).isEqualTo(650);
 
         // An event without a kind is an XP one, as before.
         assertThat(settings.saveEvent(TENANT, "admin", "xp", "XP x2", null, from, to, 2.0, null, null).kind()).isEqualTo("XP");
@@ -955,10 +1036,13 @@ class StudentRankIntegrationTest {
     }
 
     private String attempt(String studentId, String assignmentId, double score10, OffsetDateTime submittedAt) {
+        Assignment assignment = assignmentId == null ? null : entityManager.find(Assignment.class, assignmentId);
+        // As the hand-in itself records it.
+        boolean late = assignment != null && assignment.getDueAt() != null && submittedAt.isAfter(assignment.getDueAt());
         Attempt attempt = new Attempt();
         attempt.setId("att-rank-" + (++attempts)); attempt.setTenantId(TENANT); attempt.setAssignmentId(assignmentId);
         attempt.setQuizId("qz_math_g6_base"); attempt.setStudentId(studentId); attempt.setStatus("submitted");
-        attempt.setTotalQuestions(10); attempt.setSubmittedCount(10); attempt.setLate(false); attempt.setPercent(score10 * 10);
+        attempt.setTotalQuestions(10); attempt.setSubmittedCount(10); attempt.setLate(late); attempt.setPercent(score10 * 10);
         attempt.setScore(score10); attempt.setMaxScore(10.0D); attempt.setPassed(score10 >= 5);
         attempt.setStartedAt(submittedAt.minus(Duration.ofMinutes(20))); attempt.setSubmittedAt(submittedAt); attempt.setUpdatedAt(submittedAt);
         entityManager.persist(attempt);

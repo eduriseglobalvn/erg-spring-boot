@@ -87,11 +87,21 @@ public class LmsResourceQueryUseCase {
         var assigned = policy.assignedQuiz(assignment, quizId).orElseThrow(() -> notAssigned(tenant, quizId));
         // Same visibility + recipient rule as before (one exists query instead of find + exists + per-assignment lookups).
         if (!policy.isAssignedQuiz(tenant, quizId, assignment.getId(), learner, access.userId())) throw notAssigned(tenant, quizId);
+        ensureStarted(assignment);
         QuizPackageResponse published = (assigned.quizVersionId() == null
                 ? packages.activePackage(tenant, quizId)
                 : packages.packageForVersion(tenant, quizId, assigned.quizVersionId())).orElse(null);
         if (published == null) return legacy(requireQuiz(tenant, quizId));
         return learnerView(withAssignmentMode(published, assignment.getKind()), assignment.isOfflineAllowed());
+    }
+
+    /** Same rule and words as starting an attempt: nothing of the assignment loads before its open time. */
+    private static void ensureStarted(Assignment assignment) {
+        java.time.OffsetDateTime start = assignment.getStartAt();
+        if (start == null || !java.time.OffsetDateTime.now().isBefore(start)) return;
+        throw new com.erg.ergspringboot.exception.BadRequestException("Bài này chưa đến giờ mở. Mở lúc "
+                + java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").format(
+                        start.atZoneSameInstant(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))) + ".");
     }
 
     /** The teacher's choice of kind on the assignment decides the player mode, over the quiz's own setting. */

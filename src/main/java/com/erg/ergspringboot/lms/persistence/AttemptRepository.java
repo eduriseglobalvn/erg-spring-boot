@@ -84,6 +84,11 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
             nativeQuery = true)
     long countRetakeGrants(@Param("tenantId") String tenantId, @Param("assignmentId") String assignmentId, @Param("studentId") String studentId);
 
+    /** As above for several assignments: rows of (assignment id, count). */
+    @Query(value = "select assignment_id, count(*) from lms_attempt_grants where tenant_id = :tenantId and student_id = :studentId "
+            + "and assignment_id in (:assignmentIds) group by assignment_id", nativeQuery = true)
+    List<Object[]> countRetakeGrantsByAssignment(String tenantId, String studentId, Collection<String> assignmentIds);
+
     @Query("""
             select count(attempt.id)
             from Attempt attempt
@@ -292,30 +297,8 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
             where attempt.tenantId = :tenantId
               and attempt.assignmentId = :assignmentId
               and attempt.studentId in :studentIds
-              and attempt.percent is not null
               and lower(attempt.status) in :completedStates
-              and not exists (
-                  select betterAttempt.id
-                  from Attempt betterAttempt
-                  where betterAttempt.tenantId = attempt.tenantId
-                    and betterAttempt.assignmentId = attempt.assignmentId
-                    and betterAttempt.studentId = attempt.studentId
-                    and betterAttempt.percent is not null
-                    and lower(betterAttempt.status) in :completedStates
-                    and (
-                        betterAttempt.percent > attempt.percent
-                        or (
-                            betterAttempt.percent = attempt.percent
-                            and betterAttempt.updatedAt > attempt.updatedAt
-                        )
-                        or (
-                            betterAttempt.percent = attempt.percent
-                            and betterAttempt.updatedAt = attempt.updatedAt
-                            and betterAttempt.id > attempt.id
-                        )
-                    )
-              )
-            """)
+            """ + BestHandedInAttempt.OF_ATTEMPT)
     List<AttemptScoreProjection> findBestAttemptScoresForRecipients(String tenantId,
             String assignmentId,
             Collection<String> studentIds, java.util.Collection<String> completedStates);
@@ -456,7 +439,7 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
                   or (attempt.classId is null and assignment.academicClassId = :academicClassId)
               )
               and lower(attempt.status) in :completedStates
-            """ + BestHandedInAttempt.OF_ATTEMPT)
+            """ + ReleasedResult.OF_ASSIGNED_ATTEMPT + BestHandedInAttempt.OF_ATTEMPT)
     StudentDashboardScoreSummaryProjection summarizeStudentDashboardScores(String tenantId,
             String studentId,
             String academicClassId, java.util.Collection<String> completedStates);

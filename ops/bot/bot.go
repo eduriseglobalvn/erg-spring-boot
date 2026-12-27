@@ -41,6 +41,7 @@ type Bot struct {
 	zalo   *Zalo   // nil when Zalo is not configured
 	zout   *outbox // nil when there is no Zalo chat to notify
 	gh     *GH     // nil when there is no GitHub token
+	groups *zaloGroups
 
 	mu      sync.Mutex
 	pending map[int64]*Action
@@ -87,6 +88,7 @@ var commandHelp = [][2]string{
 	{"taoviec", "Tạo issue mới và giao: /taoviec an [BUG][LMS] Tiêu đề"},
 	{"trangthai", "Đổi Status trên Project: /trangthai 12 Done"},
 	{"viec", "Việc đang mở của một dev: /viec an"},
+	{"dangky", "Chọn loại tin cho nhóm Zalo đang gõ lệnh: /dangky lms"},
 	{"cancel", "Huỷ thao tác đang chờ xác nhận"},
 	{"help", "Danh sách lệnh"},
 }
@@ -96,7 +98,7 @@ func NewBot(cfg Config) *Bot {
 	b := &Bot{
 		cfg: cfg, tg: NewTG(cfg.Token), docker: Docker{cfg.Project},
 		prom: Prom{cfg.PromURL, httpc}, httpc: httpc, totp: NewTOTP(cfg.TOTPSecret),
-		audit: &Audit{path: cfg.AuditLog}, out: newOutbox(), pending: map[int64]*Action{},
+		audit: &Audit{path: cfg.AuditLog}, groups: &zaloGroups{path: cfg.ZaloGroups}, out: newOutbox(), pending: map[int64]*Action{},
 	}
 	b.readers = map[string]func(context.Context, []string) (Reply, error){
 		"status": b.cmdStatus, "services": b.cmdServices, "service": b.cmdService, "logs": b.cmdLogs,
@@ -131,11 +133,12 @@ func (b *Bot) Run(ctx context.Context) {
 	b.notify(ctx, "HỆ THỐNG", bootMessage(time.Now(), lastAlive(b.cfg.AliveFile), hostUptime(), b.cfg.Location))
 	go b.sendLoop(ctx, b.out, "Telegram", func(html string) error { return b.tg.Send(ctx, b.cfg.NotifyChatID, html, nil) })
 	if b.zout != nil {
-		go b.sendLoop(ctx, b.zout, "Zalo", func(html string) error { return b.zalo.Send(ctx, b.cfg.ZaloChatID, html) })
+		go b.sendLoop(ctx, b.zout, "Zalo", func(html string) error { return b.sendServerNotice(ctx, html) })
 		go b.watchAlerts(ctx)
 	}
 	if b.zalo != nil {
 		go b.zaloLoop(ctx)
+		go b.watchTeacherNotices(ctx)
 	}
 	if b.cfg.GitHubListen != "" && b.cfg.GitHubSecret != "" {
 		go b.serveGitHub(ctx)

@@ -91,20 +91,20 @@ func labeled(topic, html string) string {
 
 // notify sends to every channel: Telegram and, when configured, Zalo.
 func (b *Bot) notify(ctx context.Context, topic, html string) {
-	html = labeled(topic, html)
-	if b.cfg.NotifyChatID != 0 && html != "" {
+	b.notifyTelegram(ctx, topic, html)
+	b.notifyZalo(ctx, topic, html)
+}
+
+// notifyTelegram is for GitHub events: the Zalo group is for the server and deploys only.
+func (b *Bot) notifyTelegram(_ context.Context, topic, html string) {
+	if html = labeled(topic, html); b.cfg.NotifyChatID != 0 && html != "" {
 		b.out.add(html, time.Now())
 	}
-	b.zalo1(html)
 }
 
-// notifyZalo is for what Telegram already gets another way (Alertmanager sends its alerts there directly).
+// notifyZalo alone is for what Telegram already gets another way (Alertmanager sends its alerts there directly).
 func (b *Bot) notifyZalo(_ context.Context, topic, html string) {
-	b.zalo1(labeled(topic, html))
-}
-
-func (b *Bot) zalo1(html string) {
-	if b.zout != nil && html != "" {
+	if html = labeled(topic, html); b.zout != nil && html != "" {
 		b.zout.add(html, time.Now())
 	}
 }

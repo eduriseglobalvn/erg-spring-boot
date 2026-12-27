@@ -186,6 +186,10 @@ public class LmsAssignmentCommandService {
             }
         }
 
+        ensureWindow(request.startAt(), request.dueAt());
+        if (request.dueAt() != null && !request.dueAt().isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
+            throw new BadRequestException("Hạn nộp đã qua. Hãy chọn hạn nộp trong tương lai.");
+        }
         String mode = this.recipients.normalizeMode(request.recipientMode());
         if (blankToNull(request.classId()) != null) policy.ensureClassScope(tenantId, request.classId().trim(), access);
         List<Student> recipients = this.recipients.resolveRecipients(tenantId, mode, request.classId(), request.groupId(), request.studentIds());
@@ -285,6 +289,10 @@ public class LmsAssignmentCommandService {
         if (request == null) {
             return;
         }
+        if (request.startAt() != null || request.dueAt() != null) {
+            ensureWindow(request.startAt() != null ? request.startAt() : assignment.getStartAt(),
+                    request.dueAt() != null ? request.dueAt() : assignment.getDueAt());
+        }
         if (request.title() != null) {
             assignment.setTitle(blankToNull(request.title()));
         }
@@ -316,6 +324,13 @@ public class LmsAssignmentCommandService {
         evictAssignmentReads(tenantId, recipientLogins(tenantId, assignmentId));
         if (attemptDeadlines != null && (request.dueAt() != null || request.maxDurationMinutes() != null)) {
             attemptDeadlines.timingChanged(tenantId, assignment);
+        }
+    }
+
+    /** An assignment that opens at or after its due time can never be done. */
+    private static void ensureWindow(OffsetDateTime startAt, OffsetDateTime dueAt) {
+        if (startAt != null && dueAt != null && !startAt.isBefore(dueAt)) {
+            throw new BadRequestException("Giờ mở bài phải trước hạn nộp.");
         }
     }
 

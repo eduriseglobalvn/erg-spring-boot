@@ -12,12 +12,13 @@ final class RankFacts {
     /**
      * Params tenantId, studentId (nullable = all), from, to, states. Kind SUBMIT: the first hand-in of each assignment, once
      * it no longer awaits a manual grade. MISSED: a deadline without any hand-in (needs_review included) by due + 15 minutes,
-     * for a student assigned before the due time. Both windows are on indexed columns (V213).
+     * for a student assigned before the due time. {@code late}: past the due time and flagged late at the hand-in, so a
+     * due time pulled forward while the student was working (their own deadline stands) takes no XP. Both windows are on indexed columns (V213).
      */
     static final String FACTS = """
             select a.tenant_id, a.student_id, a.assignment_id, 'SUBMIT' as kind, a.submitted_at as at, a.started_at, a.score,
                    a.max_score, a.percent, a.total_questions,
-                   (asg.due_at is not null and a.submitted_at > asg.due_at
+                   (a.late and asg.due_at is not null and a.submitted_at > asg.due_at
                        and not exists (select 1 from engagement_pause p where p.tenant_id = asg.tenant_id and p.scope = 'RANK'
                        and asg.due_at >= p.starts_at and (p.ends_at is null or asg.due_at < p.ends_at))) as late,
                    asg.max_duration_minutes, coalesce(asg.start_at, asg.created_at) as opened_at,
@@ -90,8 +91,8 @@ final class RankFacts {
                    h.n as run, h.ratio > h.best_before as improved,
                    (h.ratio > h.best_before or (h.at >= cast(:redoDailyStart as timestamptz)
                        and h.at < cast(:v3Start as timestamptz)
-                       and (h.day_best_before is null or h.ratio > h.day_best_before))) as better, h.best_before, h.quiz_id,
-                   h.max_score, h.percent, h.total_questions, (h.due_at is not null and h.at > h.due_at
+                       and (h.day_best_before is null or h.ratio > h.day_best_before))) as better, h.best_before, h.paid_before, h.quiz_id,
+                   h.max_score, h.percent, h.total_questions, (h.late and h.due_at is not null and h.at > h.due_at
                        and not exists (select 1 from engagement_pause p where p.tenant_id = h.tenant_id and p.scope = 'RANK'
                        and h.due_at >= p.starts_at and (p.ends_at is null or h.due_at < p.ends_at))) as late, h.max_duration_minutes,
                    (select count(*) filter (where ans.correct) from attempt_answers ans
@@ -99,12 +100,17 @@ final class RankFacts {
                    (select count(*) from attempt_answers ans where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as answer_count
             from (
                 select a.tenant_id, a.student_id, a.assignment_id, a.id, a.submitted_at as at, a.started_at, a.score, a.max_score,
-                       a.percent, a.total_questions, asg.due_at, asg.max_duration_minutes, lower(a.status) as status, asg.quiz_id,
+                       a.percent, a.total_questions, a.late, asg.due_at, asg.max_duration_minutes, lower(a.status) as status, asg.quiz_id,
                        row_number() over w as n,
                        first_value(lower(a.status)) over w as first_status,
                        case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end as ratio,
                        max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
                            over (w rows between unbounded preceding and 1 preceding) as best_before,
+                       -- the best the ledger paid for: from v6 on a hand-in below half earned nothing, so a redo is paid from 0
+                       coalesce(max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
+                           filter (where a.submitted_at < cast(:v6Start as timestamptz) or 0.5 <=
+                               case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
+                           over (w rows between unbounded preceding and 1 preceding), 0) as paid_before,
                        max(case when a.max_score > 0 then coalesce(a.score, 0) / a.max_score else coalesce(a.percent, 0) / 100 end)
                            over (partition by a.student_id, a.assignment_id, (a.submitted_at at time zone 'Asia/Ho_Chi_Minh')::date
                                  order by a.submitted_at, a.id rows between unbounded preceding and 1 preceding) as day_best_before

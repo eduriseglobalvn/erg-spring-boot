@@ -46,20 +46,45 @@ Config: `/opt/erg/bot/bot.env` (mode 600), see `config.go` for every `BOT_*` var
 
 ## Zalo and GitHub Project (runs beside Telegram)
 
-Zalo gets every notification Telegram gets (watchdog, boot, daily report), Alertmanager alerts (the bot polls
-`BOT_ALERTMANAGER_URL` every 30 s and posts 🔴 new / ✅ ended), `deploy.sh`, `backup.sh`, `uptime.yml`, and GitHub
-events: issue assigned/unassigned, opened, closed, reopened, and Status changes on the org Project. Telegram stays
-required; to drop it later, Telegram code and config are untouched.
+One bot, a kind of message per Zalo group:
+
+| Kind | Gets |
+|---|---|
+| `notification` | Server and deploys only: watchdog, boot, daily report, alerts (the bot polls `BOT_ALERTMANAGER_URL` every 30 s and posts 🔴 new / ✅ ended) |
+| `lms`, the teachers | What was fixed or changed, and whether it is live |
+
+An allow-listed person picks the kind in the group itself: `@bot /dangky lms`, `/dangky notification`, `/dangky huy`;
+`/dangky` alone tells what the group gets. The choice is kept in `BOT_ZALO_GROUPS_FILE`. The main notification group
+(`BOT_ZALO_CHAT_ID`) is fixed: `deploy.sh`, `backup.sh` and `uptime.yml` send there too, and to no other group.
+
+GitHub events (issue assigned/unassigned, opened, closed, reopened, Status changes on the org Project) go to Telegram
+only. Telegram stays required; to drop it later, Telegram code and config are untouched.
+
+### The teachers' group
+
+- The text is the `## Tin cho giáo viên` section of a pull request, in plain Vietnamese. **The owner approves the text
+  first**, then the pull request gets the label `bao-giao-vien`. Without the label nothing is sent.
+- Every 2 minutes the bot looks at the merged pull requests with that label (`teacher_notice.go`) and compares them with
+  the commits production runs: "🛠 ĐÃ SỬA XONG, CHỜ LÊN TRANG THẬT" once merged, "✅ ĐÃ LÊN TRANG THẬT" once live. Each
+  goes out once per group (`BOT_NOTICE_LOG`). A failure is told on Telegram.
+- A change that needs both repositories: put the section and label only on the one released last (the frontend).
+- A teacher writes `@bot báo lỗi <nội dung>`: the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
+  `gv-bao-loi`) and answers its number. Write "Lỗi số N" in the notice of the fix, so the teacher recognises it. Server
+  commands do not run in this group, not even for allow-listed people.
+- Both need `BOT_GITHUB_TOKEN`: a fine-grained token on the two repositories with Issues read/write, Pull requests read
+  and Contents read.
 
 | Variable | Meaning |
 |---|---|
 | `BOT_ZALO_TOKEN` | Zalo bot token (bot.zapps.me). Empty = Zalo off |
-| `BOT_ZALO_CHAT_ID` | Group chat id that gets notifications (`/id` in the group shows it) |
+| `BOT_ZALO_CHAT_ID` | Group chat id that gets server and deploy notices (`/id` in the group shows it) |
+| `BOT_ZALO_GROUPS_FILE` / `BOT_NOTICE_LOG` | Default `/opt/erg/bot/zalo-groups.json` / `teacher-notices.json`, written by the bot |
+| `BOT_FE_DEPLOYED_FILE` | Default `/opt/erg/fe/DEPLOYED`: the live frontend commit |
 | `BOT_ZALO_ALLOWED_USER_IDS` | Comma list of Zalo user ids allowed to run commands. Required with a token |
 | `BOT_ZALO_API_URL` | Default `https://bot-api.zaloplatforms.com` |
 | `BOT_GITHUB_LISTEN` | Webhook listener, default `127.0.0.1:8790`, `off` to disable |
 | `BOT_GITHUB_WEBHOOK_SECRET` | Org webhook secret (HMAC check) |
-| `BOT_GITHUB_TOKEN` | Fine-grained PAT: Issues read/write on the repos, Projects read/write on the org |
+| `BOT_GITHUB_TOKEN` | Fine-grained PAT: Issues read/write, Pull requests read, Contents read on the repos; Projects read/write on the org for the task commands |
 | `BOT_GITHUB_ORG` / `BOT_GITHUB_REPOS` | `eduriseglobalvn` / `erg-system,erg-spring-boot` (first repo is the default) |
 | `BOT_GITHUB_PROJECT_NUMBER` | Number of the org Project v2 |
 | `BOT_GITHUB_STATUS_FIELD` / `BOT_GITHUB_NEW_STATUS` | `Status` / `Todo` |

@@ -17,6 +17,8 @@ import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -44,24 +46,26 @@ public class LmsLiveProgressActions {
     private final LmsAttemptService attemptService;
     private final LiveMonitorActionStore store;
     private final LmsAssignmentReminderNotifier notifier;
+    private final LmsReadCacheInvalidator caches;
     private final Clock clock;
 
     @Autowired
     public LmsLiveProgressActions(AttemptRepository attempts, LmsAssignmentAccessPolicy policy, LmsStudentService students,
                                   LmsAttemptService attemptService, LiveMonitorActionStore store,
-                                  LmsAssignmentReminderNotifier notifier) {
-        this(attempts, policy, students, attemptService, store, notifier, Clock.systemUTC());
+                                  LmsAssignmentReminderNotifier notifier, LmsReadCacheInvalidator caches) {
+        this(attempts, policy, students, attemptService, store, notifier, caches, Clock.systemUTC());
     }
 
     LmsLiveProgressActions(AttemptRepository attempts, LmsAssignmentAccessPolicy policy, LmsStudentService students,
                            LmsAttemptService attemptService, LiveMonitorActionStore store,
-                           LmsAssignmentReminderNotifier notifier, Clock clock) {
+                           LmsAssignmentReminderNotifier notifier, LmsReadCacheInvalidator caches, Clock clock) {
         this.attempts = attempts;
         this.policy = policy;
         this.students = students;
         this.attemptService = attemptService;
         this.store = store;
         this.notifier = notifier;
+        this.caches = caches;
         this.clock = clock;
     }
 
@@ -121,6 +125,10 @@ public class LmsLiveProgressActions {
         Student student = students.findByTenantIdAndId(tenant, studentId)
                 .filter(found -> policy.isRecipient(assignment, found, found.getAuthUserId()))
                 .orElseThrow(() -> new ResourceNotFoundException("student not found"));
+        // A grant does not move the deadline: starting would still be refused, so say it before the teacher relies on it.
+        if (assignment.getDueAt() != null && OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).isAfter(assignment.getDueAt())) {
+            throw new BadRequestException("Bài đã hết hạn nộp. Hãy gia hạn bài trước, rồi cho học sinh làm lại.");
+        }
         boolean running = attempts.findInProgressByAssignment(tenant, assignmentId).stream()
                 .anyMatch(attempt -> student.getId().equals(attempt.getStudentId()));
         if (running) throw new ConflictException("the student has an attempt in progress");
@@ -133,6 +141,8 @@ public class LmsLiveProgressActions {
         }
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS); // what Postgres keeps, so the answer matches a later read
         store.grant(tenant, assignmentId, student.getId(), access.userId(), now);
+        // The student's dashboard offers the new attempt at once.
+        caches.evictAttemptAfterCommit(tenant, latest, assignment, student.getAuthUserId());
         return new RetakeGrant(assignmentId, student.getId(), access.userId(), text(now));
     }
 

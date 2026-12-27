@@ -402,7 +402,7 @@ public class StudentRankService {
         List<Event> events = new ArrayList<>(jdbc.query(RankFacts.FACTS, params, (rs, n) ->
                 tag(topics, rs, event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0)), 0)));
         events.addAll(jdbc.query(RankFacts.REDOS, params, (rs, n) -> tag(topics, rs,
-                event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better")), rs.getDouble("best_before"))));
+                event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better")), rs.getDouble("paid_before"))));
         events.addAll(jdbc.query(RankFacts.PRACTICES, params, (rs, n) -> {
             work.put(rs.getString("assignment_id"), rs.getString("quiz_id") + "|" + rs.getInt("part"));
             return tag(topics, rs, practiceEvent(rs), rs.getDouble("best_before"));
@@ -415,7 +415,7 @@ public class StudentRankService {
         return events;
     }
 
-    private static Event practiceEvent(ResultSet rs) throws SQLException {
+    static Event practiceEvent(ResultSet rs) throws SQLException {
             Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
             OffsetDateTime started = rs.getObject("started_at", OffsetDateTime.class);
             int questions = rs.getInt("total_questions");
@@ -431,7 +431,7 @@ public class StudentRankService {
         return event.assignmentId() + "|" + event.kind() + (event.attemptId() == null ? "" : "|" + event.attemptId());
     }
 
-    private static Event event(ResultSet rs) throws SQLException {
+    static Event event(ResultSet rs) throws SQLException {
         String assignmentId = rs.getString("assignment_id");
         Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
         if ("MISSED".equals(rs.getString("kind"))) return Event.missed(assignmentId, at);
@@ -482,6 +482,7 @@ public class StudentRankService {
                 .addValue("rulesStart", OffsetDateTime.ofInstant(RankEngine.V2_START, LeaderboardXp.ZONE))
                 .addValue("redoDailyStart", OffsetDateTime.ofInstant(RankEngine.REDO_DAILY_START, LeaderboardXp.ZONE))
                 .addValue("v3Start", OffsetDateTime.ofInstant(RankEngine.V3_START, LeaderboardXp.ZONE))
+                .addValue("v6Start", OffsetDateTime.ofInstant(RankTopicXp.V6_START, LeaderboardXp.ZONE))
                 .addValue("penaltyStart", OffsetDateTime.ofInstant(RankEngine.PENALTY_START, LeaderboardXp.ZONE));
     }
 

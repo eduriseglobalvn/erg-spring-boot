@@ -11001,6 +11001,12 @@
           "quizVersionId": {
             "type": "string"
           },
+          "quizVersionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "rules": {
             "$ref": "#/components/schemas/RulesRequest"
           }
@@ -15988,6 +15994,14 @@
         },
         "type": "object"
       },
+      "PracticeRoomRequest": {
+        "properties": {
+          "gameType": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PreferenceUpdateItemRequest": {
         "properties": {
           "emailEnabled": {
@@ -17673,8 +17687,20 @@
           "quizId": {
             "type": "string"
           },
+          "quizIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "quizTitle": {
             "type": "string"
+          },
+          "quizTitles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "quizVersionId": {
             "type": "string"
@@ -31854,6 +31880,36 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseJoinResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-game-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/games/rooms/practice": {
+      "post": {
+        "operationId": "practice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PracticeRoomRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRoomSummary"
                 }
               }
             },

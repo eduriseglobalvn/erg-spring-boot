@@ -35,7 +35,7 @@ public record StudentDashboardAssignmentProjection(
         /** Answers saved so far on the latest attempt ("Đang làm 12/20"). */
         Integer latestAnsweredCount,
         Integer latestTotalQuestions,
-        /** Correct answers on the latest handed-in attempt; null when it has no graded answer rows. */
+        /** Correct answers on the best handed-in attempt, the one {@code bestPercent} comes from; null when it has no graded answer rows. */
         Long handedInCorrectCount,
         /** Best handed-in percent of this student for the assignment: the score that counts. */
         Double bestPercent,

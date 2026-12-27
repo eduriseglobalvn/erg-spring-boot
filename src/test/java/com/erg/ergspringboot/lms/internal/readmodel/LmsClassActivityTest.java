@@ -99,9 +99,9 @@ class LmsClassActivityTest {
 
     @Test
     void theSeasonIsTheSchoolYearInVietnamTime() {
-        assertThat(LmsClassActivityReader.seasonKey(Instant.parse("2026-12-13T00:00:00Z"))).isEqualTo("2026-2027");
-        assertThat(LmsClassActivityReader.seasonKey(Instant.parse("2027-08-31T16:59:00Z"))).isEqualTo("2026-2027");
-        assertThat(LmsClassActivityReader.seasonKey(Instant.parse("2027-08-31T17:00:00Z"))).isEqualTo("2027-2028");
+        assertThat(LmsClassActivityReader.schoolYearStart(Instant.parse("2026-12-13T00:00:00Z"))).isEqualTo("2026-08-31T17:00:00Z");
+        assertThat(LmsClassActivityReader.schoolYearStart(Instant.parse("2027-08-31T16:59:00Z"))).isEqualTo("2026-08-31T17:00:00Z");
+        assertThat(LmsClassActivityReader.schoolYearStart(Instant.parse("2027-08-31T17:00:00Z"))).isEqualTo("2027-08-31T17:00:00Z");
     }
 
     private static ActivityRow row(String student, String kind, String at) {

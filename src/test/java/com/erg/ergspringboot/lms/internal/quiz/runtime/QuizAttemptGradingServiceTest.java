@@ -54,6 +54,17 @@ class QuizAttemptGradingServiceTest {
     }
 
     @Test
+    void passMarkSavedAsPassingRateCounts() {
+        QuizVersion version = new QuizVersion();
+        version.setRuntimeQuiz(Map.of("settings", Map.of("runtime", Map.of("passingRate", 80))));
+        when(versions.findById("ver-1")).thenReturn(Optional.of(version));
+        when(questions.findByQuizVersionIdOrderByOrderIndexAsc("ver-1")).thenReturn(List.of());
+
+        assertThat(service.totals("ver-1", BigDecimal.valueOf(79), BigDecimal.valueOf(100), false, 1, 1).passed()).isFalse();
+        assertThat(service.totals("ver-1", BigDecimal.valueOf(80), BigDecimal.valueOf(100), false, 1, 1).passed()).isTrue();
+    }
+
+    @Test
     void passMarkIsComparedExactlyNotThroughDoubleRounding() {
         QuizVersion version = new QuizVersion();
         version.setRuntimeQuiz(Map.of("settings", Map.of("runtime", Map.of("passPercent", 57))));

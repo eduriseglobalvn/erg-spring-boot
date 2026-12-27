@@ -25,7 +25,7 @@ class ClassLeaderboardRankingTest {
     private static List<ClassLeaderboardEntryResponse> ranked() {
         Map<String, Integer> xp = Map.of("s-a", 50, "s-b", 50, "s-c", 80);
         Map<String, Integer> previous = Map.of("s-a", 70, "s-b", 10);
-        return ClassLeaderboardService.rank(MEMBERS, xp, xp, previous, Map.of("s-a", 40), Map.of("s-a", 40), Map.of("s-a", 3), Map.of("s-a", 2), TIERS);
+        return ClassLeaderboardService.rank(MEMBERS, xp, xp, previous, Map.of("s-a", 40), Map.of("s-a", 10, "s-b", 90, "s-c", -20), Map.of("s-a", 3), Map.of("s-a", 2), TIERS);
     }
 
     @Test
@@ -37,6 +37,13 @@ class ClassLeaderboardRankingTest {
         // An and Bình tie on 50 XP: the name decides. An was rank 1 in the previous period (70 XP), now 2.
         assertThat(entries.get(1).rankChange()).isEqualTo(-1);
         assertThat(entries).noneMatch(ClassLeaderboardEntryResponse::isViewer);
+    }
+
+    @Test
+    void todayIsWhatWasEarnedTodayEvenWhenTheTotalWasBelowZeroYesterday() {
+        // Bình stood at -40 yesterday and earned 90 today: the total is 50, today is 90.
+        assertThat(ranked()).filteredOn(entry -> entry.studentId().equals("s-b")).extracting(ClassLeaderboardEntryResponse::xpToday).containsExactly(90);
+        assertThat(ranked()).filteredOn(entry -> entry.studentId().equals("s-c")).extracting(ClassLeaderboardEntryResponse::xpToday).containsExactly(0);
     }
 
     @Test

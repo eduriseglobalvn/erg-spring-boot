@@ -47,18 +47,7 @@ class StudentDashboardQueryCountIntegrationTest {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
-        StudentDashboardResponse response = service.studentDashboard(new StudentDashboardReadScope(
-                "student-user-sdq",
-                "tenant-sdq",
-                null,
-                null,
-                List.of("student"),
-                List.of("elearning.assignment.read_self", "student.workspace.access"),
-                List.of(),
-                List.of("elearning"),
-                "student",
-                "self"
-        ));
+        StudentDashboardResponse response = service.studentDashboard(readScope("student-user-sdq", "tenant-sdq"));
 
         assertThat(response.profile().studentId()).isEqualTo("student-row-sdq");
         assertThat(response.assignments()).hasSize(12);
@@ -76,6 +65,69 @@ class StudentDashboardQueryCountIntegrationTest {
         assertThat(statistics.getEntityLoadCount())
                 .as("studentDashboard may load only the profile User and Student entities, not assignment/attempt graphs")
                 .isLessThanOrEqualTo(2);
+    }
+
+    @Test
+    void correctCountIsReadFromTheAttemptTheScoreComesFrom() {
+        seedStudentDashboard("tenant-best", "student-user-best", "student-row-best", "class-best", 1);
+        Attempt best = new Attempt();
+        best.setId("attempt-sdq-best");
+        best.setTenantId("tenant-best");
+        best.setAssignmentId("assignment-sdq-1");
+        best.setQuizId("qz_math_g6_base");
+        best.setStudentId("student-row-best");
+        best.setStatus("submitted");
+        best.setPercent(100.0D);
+        best.setScore(100.0D);
+        best.setMaxScore(100.0D);
+        best.setPassed(true);
+        // Handed in before the 88% attempt of the seed.
+        best.setStartedAt(OffsetDateTime.now().minusHours(6));
+        best.setSubmittedAt(OffsetDateTime.now().minusHours(5));
+        best.setUpdatedAt(OffsetDateTime.now().minusHours(5));
+        entityManager.persist(best);
+        entityManager.flush();
+        sql("insert into quiz_versions (id, created_at, updated_at, quiz_id, tenant_id, version_label, version_number) "
+                + "values ('qv-sdq', now(), now(), 'qz_math_g6_base', 'tenant-best', 'sdq', 9001)");
+        for (String id : List.of("vq-1", "vq-2")) {
+            sql("insert into quiz_version_questions (id, created_at, updated_at, quiz_version_id, tenant_id, runtime_question_id, kind, order_index, "
+                    + "body, answer_key) values (?1, now(), now(), 'qv-sdq', 'tenant-best', ?1, 'single_choice', 0, cast('{}' as jsonb), cast('{}' as jsonb))", id);
+        }
+        answer("attempt-sdq-best", "vq-1", true);
+        answer("attempt-sdq-best", "vq-2", true);
+        answer("attempt-sdq-1", "vq-1", true);
+        answer("attempt-sdq-1", "vq-2", false);
+        entityManager.clear();
+
+        var assignment = service.studentDashboard(readScope("student-user-best", "tenant-best")).assignments().getFirst();
+
+        assertThat(assignment.correctCount()).isEqualTo(2);
+    }
+
+    private void answer(String attemptId, String questionId, boolean correct) {
+        sql("insert into attempt_answers (attempt_id, quiz_version_question_id, tenant_id, correct) values (?1, ?2, 'tenant-best', ?3)",
+                attemptId, questionId, correct);
+    }
+
+    private void sql(String statement, Object... values) {
+        var query = entityManager.createNativeQuery(statement);
+        for (int i = 0; i < values.length; i++) query.setParameter(i + 1, values[i]);
+        query.executeUpdate();
+    }
+
+    private static StudentDashboardReadScope readScope(String userId, String tenantId) {
+        return new StudentDashboardReadScope(
+                userId,
+                tenantId,
+                null,
+                null,
+                List.of("student"),
+                List.of("elearning.assignment.read_self", "student.workspace.access"),
+                List.of(),
+                List.of("elearning"),
+                "student",
+                "self"
+        );
     }
 
     private void seedStudentDashboard(

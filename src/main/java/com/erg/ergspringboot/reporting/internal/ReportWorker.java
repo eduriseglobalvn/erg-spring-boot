@@ -10,9 +10,11 @@ import com.erg.ergspringboot.reporting.ReportJobPort;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -115,7 +117,7 @@ public class ReportWorker {
             result.put("students", students);
             if ("csv".equalsIgnoreCase(job.getFormat())) {
                 result.put("contentType", "text/csv");
-                result.put("content", csv(students));
+                result.put("content", csv(students, vietnamTimeWhenUnset(filter.timezone())));
                 result.remove("students");
             }
             transition(job.getId(), "completed", 100, result, null);
@@ -177,23 +179,45 @@ public class ReportWorker {
                 && filter.submittedFrom() == null && filter.submittedTo() == null;
     }
 
-    private String csv(List<Map<String, Object>> students) {
-        StringBuilder csv = new StringBuilder("studentUserId,studentName,status,answeredCount,totalQuestions,percentComplete,score,passed,submittedAt\n");
+    private static final Map<String, String> STATUS_LABELS = Map.of(
+            "submitted", "Đã nộp", "graded", "Đã nộp", "completed", "Đã nộp",
+            "needs_review", "Chờ chấm", "review_required", "Chờ chấm",
+            "in_progress", "Đang làm", "started", "Đang làm", "not_started", "Chưa mở");
+    private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    private static ZoneId vietnamTimeWhenUnset(ZoneId zone) {
+        return zone == null || "UTC".equals(zone.getId()) ? ZoneId.of("Asia/Ho_Chi_Minh") : zone;
+    }
+
+    /** For the teacher's Excel: a byte order mark so it reads UTF-8, Vietnamese headers and local time. */
+    static String csv(List<Map<String, Object>> students, ZoneId zone) {
+        StringBuilder csv = new StringBuilder("\uFEFFHọ và tên,Trạng thái,Số câu đã làm,Tổng số câu,Phần trăm,Điểm,Đạt,Nộp lúc\n");
         for (Map<String, Object> student : students) {
-            csv.append(csvCell(student.get("studentUserId"))).append(',')
-                    .append(csvCell(student.get("studentName"))).append(',')
-                    .append(csvCell(student.get("status"))).append(',')
+            Object status = student.get("status");
+            Object passed = student.get("passed");
+            csv.append(csvCell(student.get("studentName"))).append(',')
+                    .append(csvCell(status == null ? null : STATUS_LABELS.getOrDefault(status.toString().toLowerCase(Locale.ROOT), status.toString())))
+                    .append(',')
                     .append(csvCell(student.get("answeredCount"))).append(',')
                     .append(csvCell(student.get("totalQuestions"))).append(',')
                     .append(csvCell(student.get("percentComplete"))).append(',')
                     .append(csvCell(student.get("score"))).append(',')
-                    .append(csvCell(student.get("passed"))).append(',')
-                    .append(csvCell(student.get("submittedAt"))).append('\n');
+                    .append(csvCell(passed == null ? null : Boolean.TRUE.equals(passed) ? "Có" : "Không")).append(',')
+                    .append(csvCell(localTime(student.get("submittedAt"), zone))).append('\n');
         }
         return csv.toString();
     }
 
-    private String csvCell(Object value) {
+    private static String localTime(Object value, ZoneId zone) {
+        if (value == null || value.toString().isBlank()) return null;
+        try {
+            return LOCAL_TIME.format(OffsetDateTime.parse(value.toString()).atZoneSameInstant(zone));
+        } catch (java.time.format.DateTimeParseException instant) {
+            return LOCAL_TIME.format(java.time.Instant.parse(value.toString()).atZone(zone));
+        }
+    }
+
+    private static String csvCell(Object value) {
         if (value == null) return "";
         String text = com.erg.ergspringboot.utils.CsvCells.safe(String.valueOf(value));
         return "\"" + text.replace("\"", "\"\"") + "\"";
