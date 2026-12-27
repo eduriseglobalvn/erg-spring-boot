@@ -11001,6 +11001,12 @@
           "quizVersionId": {
             "type": "string"
           },
+          "quizVersionIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "rules": {
             "$ref": "#/components/schemas/RulesRequest"
           }
@@ -17663,8 +17669,20 @@
           "quizId": {
             "type": "string"
           },
+          "quizIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "quizTitle": {
             "type": "string"
+          },
+          "quizTitles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "quizVersionId": {
             "type": "string"

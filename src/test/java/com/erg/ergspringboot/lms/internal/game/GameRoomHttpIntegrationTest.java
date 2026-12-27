@@ -60,6 +60,8 @@ class GameRoomHttpIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private EntityManager entityManager;
+    @Autowired private GameRoomManager manager;
+    @Autowired private GameResultWriter writer;
 
     private MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, String userId, String permission) {
         return request.header("X-Tenant-ID", TENANT).header("X-User-ID", userId)
@@ -149,6 +151,8 @@ class GameRoomHttpIntegrationTest {
                 values ('gr-old', :t, 'HACK', '1234', 'qv-games', 'class-games', 'usr-games-teacher', 'ENDED', 10, 2,
                     now() - interval '2 hours', now() - interval '1 hour')
                 """).setParameter("t", TENANT).executeUpdate();
+        entityManager.createNativeQuery(
+                "insert into game_room_quiz (room_id, quiz_version_id, position) values ('gr-old', 'qv-games', 0)").executeUpdate();
         entityManager.createNativeQuery("""
                 insert into game_answer (room_id, user_id, question_id, attempt_no, context, correct, answered_ms)
                 values ('gr-old', 'usr-games-a', 'q0', 1, 'play', false, 900),
@@ -177,6 +181,103 @@ class GameRoomHttpIntegrationTest {
         mockMvc.perform(as(get("/api/v1/lms/games/rooms"), "usr-games-teacher", "*"))
                 .andExpect(jsonPath("$.data[?(@.id == 'gr-old')].accuracy", contains(closeTo(2.0 / 3, 0.001))))
                 .andExpect(jsonPath("$.data[?(@.id == 'gr-old')].questionSet", contains("ALL")));
+    }
+
+    @Test
+    void aRoomMixesSeveralQuizzesDropsRepeatsAndTheListFollowsTheClassModule() throws Exception {
+        seed();
+        secondQuiz();
+        String body = mockMvc.perform(as(post("/api/v1/lms/games/rooms"), "usr-games-teacher", "*").content("""
+                        {"gameType":"HACK","quizVersionIds":["qv-games","qv-games-2"],"classId":"class-games","durationMinutes":10}
+                        """))
+                .andExpect(status().isOk())
+                // q0 q1 from the first; q0 is repeated in the second, its q1 is another question under the same id.
+                .andExpect(jsonPath("$.data.questionCount").value(3))
+                .andExpect(jsonPath("$.data.quizTitle").value("Games quiz (+1 bài)"))
+                .andExpect(jsonPath("$.data.quizIds", contains("qz-games", "qz-games-2")))
+                .andReturn().getResponse().getContentAsString();
+        GameModel.Room room = manager.get(body.replaceAll(".*\"id\":\"([^\"]+)\",\"gameType\".*", "$1"));
+        // A wrong answer on the second quiz's "q1", which the room had to rename.
+        GameModel.Player player = new GameModel.Player();
+        player.userId = "usr-games-a";
+        player.displayName = "HS a";
+        String renamed = room.questions.get(2).id;
+        org.assertj.core.api.Assertions.assertThat(renamed).isNotEqualTo("q1");
+        player.log.add(new GameModel.AnswerRecord(renamed, 1, false, 900));
+        room.players.put(player.userId, player);
+        room.endedAt = System.currentTimeMillis();
+        writer.write(room);
+        // It counts for the quiz it came from, not for the other quiz that also has a "q1".
+        mockMvc.perform(as(get("/api/v1/lms/games/sources").param("classId", "class-games"), "usr-games-teacher", "*"))
+                .andExpect(jsonPath("$.data[?(@.quizId == 'qz-games-2')].classWrongCount", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.quizId == 'qz-games')].classWrongCount", contains(0)));
+        mockMvc.perform(as(post("/api/v1/lms/games/rooms"), "usr-games-teacher", "*").content("""
+                        {"gameType":"HACK","quizVersionId":"qv-games-2","classId":"class-games","durationMinutes":10,"questionSet":"CLASS_WRONG"}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.questionCount").value(1));
+        mockMvc.perform(as(post("/api/v1/lms/games/rooms"), "usr-games-teacher", "*").content(create(10, "CLASS_WRONG")))
+                .andExpect(status().isUnprocessableEntity());
+        org.assertj.core.api.Assertions.assertThat(writer.history(TENANT, "usr-games-teacher", 10))
+                .singleElement().satisfies(row -> {
+                    org.assertj.core.api.Assertions.assertThat(row.quizIds()).containsExactly("qz-games", "qz-games-2");
+                    org.assertj.core.api.Assertions.assertThat(row.quizTitles()).containsExactlyElementsOf(room.quizTitles).hasSize(2)
+                            .startsWith("Games quiz");
+                });
+
+        // A kind the room drops must not be counted as playable by the list either.
+        sql("update quiz_version_questions set kind = 'judgement_matrix' where quiz_version_id = 'qv-games-2' and runtime_question_id = 'q1' and tenant_id = :t");
+        mockMvc.perform(as(get("/api/v1/lms/games/sources").param("classId", "class-games"), "usr-games-teacher", "*"))
+                .andExpect(jsonPath("$.data[?(@.quizId == 'qz-games-2')].playableCount", contains(1)));
+
+        // The class studies one Module: only that Module's quizzes are offered.
+        sql("insert into curriculum_subjects (id, tenant_id, code, name, status, sort_order, created_at, updated_at) values ('sub-g', :t, 'G', 'IC3', 'ACTIVE', 0, now(), now())");
+        sql("insert into curriculum_levels (id, tenant_id, subject_id, code, name, status, sort_order, created_at, updated_at) values ('lvl-g', :t, 'sub-g', 'L1', 'Level 1', 'ACTIVE', 0, now(), now())");
+        sql("insert into curriculum_class_subject_allocations (id, tenant_id, school_id, academic_year, academic_class_id, subject_id, level_id) values ('al-g', :t, 'school-games', '2026', 'class-games', 'sub-g', 'lvl-g')");
+        sql("update lms_quizzes set subject_id = 'sub-g', level_id = 'lvl-g' where id = 'qz-games-2' and tenant_id = :t");
+        mockMvc.perform(as(get("/api/v1/lms/games/sources").param("classId", "class-games"), "usr-games-teacher", "*"))
+                .andExpect(jsonPath("$.data[*].quizId", contains("qz-games-2")));
+
+        // A room opened before this feature and restored from its snapshot still saves its result.
+        room.id = java.util.UUID.randomUUID().toString();
+        room.quizVersionIds = new java.util.ArrayList<>();
+        room.questions.forEach(q -> { q.sourceId = null; q.quizVersionId = null; });
+        writer.write(room);
+        org.assertj.core.api.Assertions.assertThat(writer.history(TENANT, "usr-games-teacher", 10))
+                .filteredOn(row -> row.id().equals(room.id)).singleElement()
+                .satisfies(row -> {
+                    org.assertj.core.api.Assertions.assertThat(row.quizIds()).containsExactly("qz-games");
+                    org.assertj.core.api.Assertions.assertThat(row.accuracy()).isEqualTo(0.0);
+                });
+    }
+
+    private void sql(String statement) {
+        entityManager.createNativeQuery(statement).setParameter("t", TENANT).executeUpdate();
+    }
+
+    private void secondQuiz() {
+        Quiz quiz = new Quiz();
+        quiz.setId("qz-games-2"); quiz.setTenantId(TENANT); quiz.setTitle("Second quiz"); quiz.setKind("practice");
+        quiz.setStatus("published"); quiz.setVersion(1);
+        entityManager.persist(quiz);
+        QuizVersion version = new QuizVersion();
+        version.setId("qv-games-2"); version.setQuizId("qz-games-2"); version.setTenantId(TENANT); version.setVersionLabel("v1");
+        version.setVersionNumber(1); version.setRuntimeQuiz(Map.of()); version.setAnswerKey(Map.of());
+        version.setGradingMode("server-authoritative"); version.setSchemaVersion(1); version.setContentHash("hash-games-2");
+        version.setPublishedAt(OffsetDateTime.now()); version.setIsActive(true);
+        entityManager.persist(version);
+        entityManager.flush();
+        List<String> titles = List.of("Q0", "Another");
+        for (int i = 0; i < titles.size(); i++) {
+            QuizVersionQuestion q = new QuizVersionQuestion();
+            q.setQuizVersionId("qv-games-2"); q.setTenantId(TENANT); q.setRuntimeQuestionId("q" + i);
+            q.setKind("single_choice"); q.setPoints(BigDecimal.ONE); q.setAutoGradable(true);
+            q.setGradingPolicy("auto"); q.setOrderIndex(i);
+            q.setBody(Map.of("id", "q" + i, "title", titles.get(i), "choices", List.of(Map.of("id", "a"), Map.of("id", "b"))));
+            q.setAnswerKey(Map.of("correctChoiceId", "a"));
+            entityManager.persist(q);
+        }
+        entityManager.flush();
     }
 
     private static String create(int minutes) {

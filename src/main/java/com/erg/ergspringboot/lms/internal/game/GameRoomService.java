@@ -58,9 +58,10 @@ public class GameRoomService {
     static final Set<String> FILTERED_KINDS = Set.of("essay", "likert_scale", "judgement_matrix");
     private static final int MAX_JOIN_FAILURES = 5;
     static final int ROSTER_LIMIT = 500;
+    static final int MAX_QUIZZES = 20;
     /** The same rule as {@code loadQuestions}: what a room can actually play. */
     static final String PLAYABLE_SQL = """
-             qq.kind not in ('essay', 'likert_scale') and qq.grading_policy = 'auto'
+             qq.kind not in ('essay', 'likert_scale', 'judgement_matrix') and qq.grading_policy = 'auto'
              and qq.answer_key is not null and qq.answer_key::text <> '{}'
             """;
 
@@ -101,9 +102,12 @@ public class GameRoomService {
         if (game == null) throw new BadRequestException("Unknown gameType");
         int minutes = request.durationMinutes() == null ? 0 : request.durationMinutes();
         if (minutes < 5 || minutes > 30) throw new BadRequestException("durationMinutes must be between 5 and 30");
-        if (request.quizVersionId() == null || request.quizVersionId().isBlank()) {
-            throw new BadRequestException("quizVersionId is required");
-        }
+        // quizVersionId alone is the one-quiz form older clients send.
+        List<String> versionIds = (request.quizVersionIds() == null || request.quizVersionIds().isEmpty()
+                ? java.util.Collections.singletonList(request.quizVersionId()) : request.quizVersionIds())
+                .stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
+        if (versionIds.isEmpty()) throw new BadRequestException("quizVersionId is required");
+        if (versionIds.size() > MAX_QUIZZES) throw new BadRequestException("A room takes at most " + MAX_QUIZZES + " quizzes");
         String questionSet = request.questionSet() == null ? "ALL" : request.questionSet();
         if (!questionSet.equals("ALL") && !questionSet.equals("CLASS_WRONG")) {
             throw new BadRequestException("questionSet must be ALL or CLASS_WRONG");
@@ -111,9 +115,12 @@ public class GameRoomService {
         requireClass(access, request.classId());
         Classroom classroom = classes.findByTenantIdAndId(access.tenantId(), request.classId())
                 .orElseThrow(() -> new ResourceNotFoundException("Class not found"));
-        QuizVersion version = versions.findByIdAndTenantId(request.quizVersionId(), access.tenantId())
-                .filter(v -> v.getPublishedAt() != null)
-                .orElseThrow(() -> new ResourceNotFoundException("Published quiz version not found"));
+        List<QuizVersion> picked = versionIds.stream()
+                .map(id -> versions.findByIdAndTenantId(id, access.tenantId())
+                        .filter(v -> v.getPublishedAt() != null)
+                        .orElseThrow(() -> new ResourceNotFoundException("Published quiz version not found")))
+                .toList();
+        QuizVersion version = picked.get(0);
 
         Room room = new Room();
         room.id = UUID.randomUUID().toString();
@@ -122,28 +129,49 @@ public class GameRoomService {
         if (game.options() != null) game.options().forEach((name, allowed) -> room.options.put(name, allowed.get(0)));
         room.quizId = version.getQuizId();
         room.quizVersionId = version.getId();
+        room.quizVersionIds = versionIds;
+        room.quizIds = picked.stream().map(QuizVersion::getQuizId).distinct().toList();
         room.questionSet = questionSet;
-        room.quizTitle = quizzes.findByIdAndTenantId(version.getQuizId(), access.tenantId())
-                .map(q -> q.getTitle()).orElse("");
+        room.quizTitles = room.quizIds.stream().map(id -> quizzes.findByIdAndTenantId(id, access.tenantId())
+                .map(q -> q.getTitle()).orElse("")).toList();
+        room.quizTitle = roomTitle(room.quizTitles.get(0), room.quizTitles.size());
         room.classId = classroom.getId();
         room.className = classroom.getName();
         room.hostUserId = access.userId();
         room.durationMinutes = minutes;
         room.rules = rules(request.rules());
         room.createdAt = System.currentTimeMillis();
-        room.questions = loadQuestions(access.tenantId(), version);
+        room.questions = new ArrayList<>();
+        Set<String> seen = new java.util.HashSet<>();
+        Set<String> ids = new java.util.HashSet<>();
+        for (int i = 0; i < picked.size(); i++) {
+            for (Question q : loadQuestions(access.tenantId(), picked.get(i), seen)) {
+                // Two different questions may carry the same id in two quizzes: answers are matched by id.
+                if (!ids.add(q.id)) {
+                    q.id = q.id + "~" + i;
+                    q.payload.put("id", q.id);
+                    ids.add(q.id);
+                }
+                room.questions.add(q);
+            }
+        }
         room.questions.removeIf(q -> !game.plays(q.kind));
         if (room.questions.isEmpty()) throw new BadRequestException("The quiz has no playable questions");
         if (questionSet.equals("CLASS_WRONG")) {
+            List<Object> args = new ArrayList<>(List.of(access.tenantId(), classroom.getId()));
+            args.addAll(room.quizIds);
+            // Keyed by quiz as well: another quiz may use the same question id.
             Set<String> wrong = new java.util.HashSet<>(jdbc.queryForList("""
-                    select distinct a.question_id
+                    select distinct rv.quiz_id || '/' || a.question_id
                     from game_answer a
                     join game_room r on r.id = a.room_id
-                    join quiz_versions rv on rv.id = r.quiz_version_id
-                    where r.tenant_id = ? and r.class_id = ? and r.status = 'ENDED' and rv.quiz_id = ?
-                      and a.context = 'play' and not a.correct
-                    """, String.class, access.tenantId(), classroom.getId(), version.getQuizId()));
-            room.questions = new ArrayList<>(room.questions.stream().filter(q -> wrong.contains(q.id)).toList());
+                    join quiz_versions rv on rv.id = coalesce(a.quiz_version_id, r.quiz_version_id)
+                    where r.tenant_id = ? and r.class_id = ? and r.status = 'ENDED'
+                      and a.context = 'play' and not a.correct and rv.quiz_id in (
+                    """ + String.join(",", java.util.Collections.nCopies(room.quizIds.size(), "?")) + ")",
+                    String.class, args.toArray()));
+            room.questions = new ArrayList<>(room.questions.stream()
+                    .filter(q -> wrong.contains(q.quizId + "/" + q.sourceId)).toList());
             if (room.questions.isEmpty()) {
                 throw new UnprocessableException("This class has no wrong answers on this quiz yet");
             }
@@ -173,7 +201,7 @@ public class GameRoomService {
      * blanked, no answer key); answer keys and the feedback texts (used as the solution) come from the version rows.
      */
     @SuppressWarnings("unchecked")
-    private List<Question> loadQuestions(String tenantId, QuizVersion version) {
+    private List<Question> loadQuestions(String tenantId, QuizVersion version, Set<String> seen) {
         Map<String, Map<String, Object>> packaged = new LinkedHashMap<>();
         packages.packageEntityForVersion(tenantId, version.getQuizId(), version.getId())
                 .map(QuizPackage::getPackageJson)
@@ -197,6 +225,11 @@ public class GameRoomService {
                 continue;
             }
             Map<String, Object> body = row.getBody() == null ? Map.of() : row.getBody();
+            // The same question in two quizzes (same id or same bank question, same wording) is asked once.
+            String wording = "|" + row.getKind() + "|" + title(body);
+            boolean newId = seen.add("q:" + row.getRuntimeQuestionId() + wording);
+            boolean newBank = row.getBankQuestionId() == null || seen.add("b:" + row.getBankQuestionId() + wording);
+            if (!newId || !newBank) continue;
             Map<String, Object> payload = new LinkedHashMap<>(
                     packaged.getOrDefault(row.getRuntimeQuestionId(), body));
             payload.putIfAbsent("id", row.getRuntimeQuestionId());
@@ -205,6 +238,9 @@ public class GameRoomService {
             }
             Question q = new Question();
             q.id = row.getRuntimeQuestionId();
+            q.sourceId = q.id;
+            q.quizId = version.getQuizId();
+            q.quizVersionId = version.getId();
             q.kind = row.getKind();
             q.points = row.getPoints();
             q.title = title(body);
@@ -221,6 +257,10 @@ public class GameRoomService {
 
     private List<QuizVersionQuestion> questionsOf(String versionId) {
         return questions.findByQuizVersionIdOrderByOrderIndexAsc(versionId);
+    }
+
+    static String roomTitle(String first, int quizCount) {
+        return quizCount > 1 ? first + " (+" + (quizCount - 1) + " bài)" : first;
     }
 
     private static String title(Map<String, Object> body) {
@@ -300,10 +340,11 @@ public class GameRoomService {
                 .forEach(c -> classNames.put(c.getId(), c.getName()));
         for (var row : rows) {
             byId.computeIfAbsent(row.id(), id -> new RoomSummary(row.id(), row.gameType(), row.code(), row.status(),
-                    row.classId(), classNames.get(row.classId()), row.quizId(), row.quizVersionId(), row.quizTitle(),
+                    row.classId(), classNames.get(row.classId()), row.quizId(), row.quizVersionId(),
+                    roomTitle(row.quizTitle(), row.quizIds().size()),
                     row.questionSet(), row.durationMinutes(), parseRules(row.rulesJson()), row.mode(), row.playerCount(),
                     row.questionCount(), row.accuracy(), iso(row.createdAt()), iso(row.startedAt()),
-                    iso(row.endedAt())));
+                    iso(row.endedAt()), row.quizIds(), row.quizTitles()));
         }
         return byId.values().stream()
                 .filter(s -> wanted.isEmpty() || wanted.contains(s.status()))
@@ -329,7 +370,7 @@ public class GameRoomService {
         return new RoomSummary(room.id, room.gameType, room.code, room.status.name(), room.classId, room.className,
                 room.quizId, room.quizVersionId, room.quizTitle, room.questionSet, room.durationMinutes, room.rules, room.mode,
                 room.players.size(), room.questions.size(), answered == 0 ? null : (double) (answered - wrong) / answered,
-                iso(room.createdAt), iso(room.startedAt), iso(room.endedAt));
+                iso(room.createdAt), iso(room.startedAt), iso(room.endedAt), room.quizIds, room.quizTitles);
     }
 
     private static String iso(long epochMs) {

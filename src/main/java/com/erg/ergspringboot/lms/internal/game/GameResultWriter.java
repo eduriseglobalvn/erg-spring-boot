@@ -2,6 +2,7 @@ package com.erg.ergspringboot.lms.internal.game;
 
 import com.erg.ergspringboot.lms.internal.game.GameModel.AnswerRecord;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
+import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
 import com.erg.ergspringboot.platform.security.TenantContext;
@@ -9,7 +10,9 @@ import jakarta.annotation.PreDestroy;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
@@ -81,16 +84,27 @@ public class GameResultWriter {
                     room.questions.size(), mapper.writeValueAsString(room.rules), ts(room.createdAt),
                     room.startedAt == 0 ? null : ts(room.startedAt), ts(room.endedAt),
                     room.questionSet, room.mode);
+            List<Object[]> quizRows = new ArrayList<>();
+            // A room restored from a snapshot older than quizVersionIds and sourceId has one quiz and plain question ids.
+            List<String> versionIds = room.quizVersionIds.isEmpty() ? List.of(room.quizVersionId) : room.quizVersionIds;
+            for (int i = 0; i < versionIds.size(); i++) {
+                quizRows.add(new Object[] {room.id, versionIds.get(i), i});
+            }
+            jdbc.batchUpdate("insert into game_room_quiz (room_id, quiz_version_id, position) values (?, ?, ?) on conflict do nothing",
+                    quizRows);
             List<Player> ranked = GameViews.ranking(room);
             List<Object[]> players = new ArrayList<>();
             List<Object[]> answers = new ArrayList<>();
+            Map<String, Question> asked = new HashMap<>();
+            room.questions.forEach(q -> asked.put(q.id, q));
             for (int i = 0; i < ranked.size(); i++) {
                 Player p = ranked.get(i);
                 players.add(new Object[] {room.id, p.userId, p.displayName, p.stars, p.coins, i + 1, p.correct,
                         p.answered, p.longestStreak, p.total(), p.team == 0 ? null : p.team});
                 for (AnswerRecord a : p.log) {
-                    answers.add(new Object[] {room.id, p.userId, a.questionId(), a.attemptNo(), "play", a.correct(),
-                            a.answeredMs()});
+                    Question q = asked.get(a.questionId());
+                    answers.add(new Object[] {room.id, p.userId, q == null || q.sourceId == null ? a.questionId() : q.sourceId,
+                            q == null ? null : q.quizVersionId, a.attemptNo(), "play", a.correct(), a.answeredMs()});
                 }
             }
             jdbc.batchUpdate("""
@@ -99,8 +113,9 @@ public class GameResultWriter {
                     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing
                     """, players);
             jdbc.batchUpdate("""
-                    insert into game_answer (room_id, user_id, question_id, attempt_no, context, correct, answered_ms)
-                    values (?, ?, ?, ?, ?, ?, ?)
+                    insert into game_answer (room_id, user_id, question_id, quiz_version_id, attempt_no, context, correct,
+                        answered_ms)
+                    values (?, ?, ?, ?, ?, ?, ?, ?)
                     """, answers);
         });
     }
@@ -111,6 +126,10 @@ public class GameResultWriter {
                 select r.id, r.game_type, r.join_code, r.status, r.class_id, r.quiz_version_id, r.question_set,
                        v.quiz_id, q.title as quiz_title, r.duration_minutes,
                        r.question_count, r.rules_json::text as rules_json, r.mode, r.created_at, r.started_at, r.ended_at,
+                       (select string_agg(rv.quiz_id, ',' order by rq.position) from game_room_quiz rq
+                          join quiz_versions rv on rv.id = rq.quiz_version_id where rq.room_id = r.id) as quiz_ids,
+                       array(select rt.title from game_room_quiz rq join quiz_versions rv on rv.id = rq.quiz_version_id
+                          join lms_quizzes rt on rt.id = rv.quiz_id where rq.room_id = r.id order by rq.position) as quiz_titles,
                        (select count(*) from game_player p where p.room_id = r.id) as player_count,
                        (select (count(*) filter (where a.correct))::float8 / nullif(count(*), 0)
                           from game_answer a where a.room_id = r.id and a.context = 'play') as accuracy
@@ -127,14 +146,16 @@ public class GameResultWriter {
                         rs.getTimestamp("started_at") == null ? 0 : rs.getTimestamp("started_at").getTime(),
                         rs.getTimestamp("ended_at") == null ? 0 : rs.getTimestamp("ended_at").getTime(),
                         rs.getInt("player_count"), rs.getString("quiz_id"), rs.getString("question_set"),
-                        rs.getObject("accuracy") == null ? null : rs.getDouble("accuracy")), tenantId, hostUserId, limit);
+                        rs.getObject("accuracy") == null ? null : rs.getDouble("accuracy"),
+                        rs.getString("quiz_ids") == null ? List.of() : List.of(rs.getString("quiz_ids").split(",")),
+                        List.of((String[]) rs.getArray("quiz_titles").getArray())), tenantId, hostUserId, limit);
     }
 
     /** One persisted room as read back for the history list. */
     public record RoomRow(String id, String gameType, String code, String status, String classId, String quizVersionId,
                           String quizTitle, int durationMinutes, int questionCount, String rulesJson, String mode, long createdAt, long startedAt,
                           long endedAt, int playerCount, String quizId, String questionSet,
-                          Double accuracy) { }
+                          Double accuracy, List<String> quizIds, List<String> quizTitles) { }
 
     private static Timestamp ts(long epochMs) {
         return Timestamp.from(Instant.ofEpochMilli(epochMs));
