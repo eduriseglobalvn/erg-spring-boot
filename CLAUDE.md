@@ -45,5 +45,6 @@ Test: `*Test` chạy Surefire (`mvn test`); `*IT`, `*ITCase`, `*IntegrationTest`
 
 - Không push thẳng `main`; mở PR, CI xanh mới merge. Code game vào nhánh `claude/game`.
 - Luồng nhánh (chốt 24/12/2026): mọi PR nhắm `dev`, cắt nhánh từ `origin/dev`. PR vào `dev` chỉ biên dịch + quét secret + ops-bot (không chạy test), merge vào `dev` không deploy; tự chạy test phần mình sửa trước khi mở PR. Chỉ khi chủ dự án yêu cầu deploy main mới mở một PR `dev` → `main` (đủ bộ CI, merge commit, không squash).
+- Thay đổi giáo viên cần biết (sửa lỗi họ báo, đổi luật điểm/XP/trứng): PR có mục `## Tin cho giáo viên` viết dễ hiểu, kèm câu để nói lại với học sinh. Chủ dự án duyệt nội dung rồi mới gắn nhãn `bao-giao-vien`, vì gắn nhãn là gửi vào nhóm Zalo giáo viên. Chi tiết: `ops/bot/README.md`.
 - Không ssh vào production, không chạy SQL vào DB prod, không deploy. Chỉ Lead.
 - Glob/grep tránh `.claude/worktrees/` (worktree cũ của agent).

@@ -190,6 +190,16 @@ func (g *GH) Create(ctx context.Context, repo, title, login string) (*ghIssue, e
 	return &i, nil
 }
 
+// Report creates an unassigned issue for a bug a teacher described.
+func (g *GH) Report(ctx context.Context, repo, title, body string) (*ghIssue, error) {
+	var i ghIssue
+	if err := g.send(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/issues", g.org, repo),
+		map[string]any{"title": title, "body": body, "labels": []string{"type:bug", "gv-bao-loi"}}, &i); err != nil {
+		return nil, err
+	}
+	return &i, nil
+}
+
 // AddToProject puts the issue on the Project; adding one that is already there returns the existing item.
 func (g *GH) AddToProject(ctx context.Context, contentID string) (string, error) {
 	m, err := g.projectMeta(ctx, false)
