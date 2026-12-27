@@ -2,10 +2,13 @@ package com.erg.ergspringboot.lms.internal.game;
 
 import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -128,6 +131,32 @@ class GameRoomHttpIntegrationTest {
         mockMvc.perform(as(post("/api/v1/lms/games/rooms/join"), "usr-games-b", "lms.games.play")
                         .content("{\"code\":\"" + code + "\"}"))
                 .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void aTeacherOpensATrialMatchThatNobodyElseSees() throws Exception {
+        seed();
+        String climb = "{\"gameType\":\"CLIMB\"}";
+        mockMvc.perform(as(post("/api/v1/lms/games/rooms/practice"), "usr-games-a", "lms.games.play").content(climb))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(as(post("/api/v1/lms/games/rooms/practice"), "usr-games-teacher", "lms.games.host").content("{\"gameType\":\"NOPE\"}"))
+                .andExpect(status().isBadRequest());
+        String body = mockMvc.perform(as(post("/api/v1/lms/games/rooms/practice"), "usr-games-teacher", "lms.games.host").content(climb))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("LOBBY"))
+                .andExpect(jsonPath("$.data.gameType").value("CLIMB"))
+                .andExpect(jsonPath("$.data.code").value(""))
+                .andReturn().getResponse().getContentAsString();
+        String roomId = body.replaceAll(".*\"id\":\"([^\"]+)\",\"gameType\".*", "$1");
+        mockMvc.perform(as(get("/api/v1/lms/games/rooms/{id}", roomId), "usr-games-teacher", "lms.games.host"))
+                .andExpect(status().isOk());
+        mockMvc.perform(as(get("/api/v1/lms/games/rooms/{id}", roomId), "usr-games-a", "lms.games.play"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(as(post("/api/v1/lms/games/rooms/join"), "usr-games-a", "lms.games.play").content("{\"code\":\"\"}"))
+                .andExpect(content().string(not(containsString(roomId))));
+        mockMvc.perform(as(get("/api/v1/lms/games/rooms"), "usr-games-teacher", "lms.games.host"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + roomId + "')]", hasSize(0)));
     }
 
     @Test

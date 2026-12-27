@@ -10,7 +10,7 @@ import com.erg.ergspringboot.platform.security.MethodAuthorizationEvaluator;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
-/** Topic {@code game:<roomId>}: same tenant, and {@code lms.games.host} for the host or {@code lms.games.play}. */
+/** Topic {@code game:<roomId>}: same tenant, and {@code lms.games.host} for the host and for a trial match, otherwise {@code lms.games.play}. */
 @Component
 class GameRealtimeChannel implements RealtimeChannel {
 
@@ -37,7 +37,7 @@ class GameRealtimeChannel implements RealtimeChannel {
         }
         String userId = caller.principal().userId();
         boolean host = userId.equals(room.hostUserId);
-        if (!permissions.isAllowedAny(caller.authentication(), host ? "lms.games.host" : "lms.games.play", "*")) {
+        if (!permissions.isAllowedAny(caller.authentication(), host || room.practice ? "lms.games.host" : "lms.games.play", "*")) {
             throw new RealtimeRejection("FORBIDDEN", "Not allowed in this room");
         }
         Conn conn = manager.connect(sink, room, userId);

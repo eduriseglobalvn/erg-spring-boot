@@ -15,6 +15,8 @@ public final class GameDtos {
     public record CreateGameRoomRequest(String gameType, String quizVersionId, String classId, Integer durationMinutes,
                                     String questionSet, RulesRequest rules, List<String> quizVersionIds) { }
 
+    public record PracticeRoomRequest(String gameType) { }
+
     public record JoinRequest(String code) { }
 
     public record JoinResponse(String roomId) { }

@@ -155,6 +155,8 @@ public final class GameModel {
         public String className;
         public String hostUserId;
         public Status status = Status.LOBBY;
+        /** A teacher's trial match ({@link GamePractice}): no class, no code, nothing of it is kept. */
+        public boolean practice;
         public Rules rules;
         public String mode = GameDefinition.SOLO;
         /** Players per group; 0 when everybody plays alone. */

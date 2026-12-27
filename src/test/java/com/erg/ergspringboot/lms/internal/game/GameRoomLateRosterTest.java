@@ -32,7 +32,7 @@ class GameRoomLateRosterTest {
     private final GameRoomService service = new GameRoomService(mock(QuizVersionRepository.class),
             mock(QuizVersionQuestionRepository.class), mock(QuizRepository.class),
             mock(QuizRuntimePackageService.class), mock(ClassroomRepository.class), students,
-            manager, mock(GameResultWriter.class), mock(JdbcTemplate.class), new ObjectMapper());
+            manager, mock(GameResultWriter.class), mock(GamePractice.class), mock(JdbcTemplate.class), new ObjectMapper());
 
     private static UserAccessContext user(String id) {
         UserAccessContext access = mock(UserAccessContext.class);
