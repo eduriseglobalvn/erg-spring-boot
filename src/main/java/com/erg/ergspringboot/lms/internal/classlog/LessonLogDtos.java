@@ -34,13 +34,15 @@ public final class LessonLogDtos {
 
     /**
      * {@code started}: the lesson (the first period of its block) has begun, so the log can be written;
-     * {@code locked}: Phòng đào tạo confirmed the week.
+     * {@code locked}: Phòng đào tạo confirmed the week; {@code attendancePeriods}: the periods whose attendance the save
+     * that returned this period wrote (this one and the ones it was copied to), empty on a read.
      */
     public record LessonLogPeriod(String eventId, LocalDate date, int periodNo, String classId, String className,
                                   String subjectId, String subjectName, String teacherName, int ppctPeriod, int actualPeriod, String lessonTitle,
                                   List<LessonLogAbsentee> absentees, List<LessonLogStudent> lateStudents, String comment, String status, boolean late,
                                   boolean happened, int version, Integer curriculumPeriodCount,
-                                  List<Integer> extraPeriods, boolean backfilled, boolean started, boolean locked) {
+                                  List<Integer> extraPeriods, boolean backfilled, boolean started, boolean locked,
+                                  List<Integer> attendancePeriods) {
 
         /** Before a period could cover several lessons: one lesson, entered on time. */
         public LessonLogPeriod(String eventId, LocalDate date, int periodNo, String classId, String className,
@@ -48,7 +50,8 @@ public final class LessonLogDtos {
                                List<LessonLogAbsentee> absentees, String comment, String status, boolean late,
                                boolean happened, int version, Integer curriculumPeriodCount) {
             this(eventId, date, periodNo, classId, className, subjectId, subjectName, teacherName, ppctPeriod, actualPeriod, lessonTitle,
-                    absentees, List.of(), comment, status, late, happened, version, curriculumPeriodCount, List.of(), false, happened, false);
+                    absentees, List.of(), comment, status, late, happened, version, curriculumPeriodCount, List.of(), false, happened, false,
+                    List.of());
         }
 
         /** The furthest KCT period this period reached (several lessons may be taught in one period). */
