@@ -37,7 +37,10 @@ type Config struct {
 
 	// Zalo runs beside Telegram: the same notifications go to both, and the same commands work in both.
 	ZaloToken   string // empty disables Zalo
-	ZaloChatID  string // group or user that receives notifications
+	ZaloChatID  string // group or user that receives notifications: server and deploys only
+	ZaloGroups  string // file with the groups that registered with /dangky, and for which kind of message
+	NoticeLog   string // file with the teacher notices each group already got
+	FEDeployed  string // file where the frontend's deploy.sh writes the commit that is live
 	ZaloAPI     string
 	ZaloAllowed map[string]bool // Zalo user ids allowed to give commands
 
@@ -137,6 +140,10 @@ func loadZaloGitHub(c *Config) error {
 	for _, id := range splitList(env("BOT_ZALO_ALLOWED_USER_IDS", "")) {
 		c.ZaloAllowed[id] = true
 	}
+
+	c.ZaloGroups = env("BOT_ZALO_GROUPS_FILE", "/opt/erg/bot/zalo-groups.json")
+	c.NoticeLog = env("BOT_NOTICE_LOG", "/opt/erg/bot/teacher-notices.json")
+	c.FEDeployed = env("BOT_FE_DEPLOYED_FILE", "/opt/erg/fe/DEPLOYED")
 
 	c.GitHubListen = offIsEmpty(env("BOT_GITHUB_LISTEN", "127.0.0.1:8790"))
 	c.GitHubSecret = env("BOT_GITHUB_WEBHOOK_SECRET", "")

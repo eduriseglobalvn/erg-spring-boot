@@ -72,7 +72,12 @@ public final class GameModel {
 
     /** A playable question: {@code payload} is what clients get; answer key and solutions never leave the server early. */
     public static class Question {
+        /** Unique in the room; differs from {@link #sourceId} when two quizzes use one id. */
         public String id;
+        /** Id, quiz and version the question was published with: what an answer is saved under. */
+        public String sourceId;
+        public String quizId;
+        public String quizVersionId;
         public String kind;
         public String title;
         public BigDecimal points;
@@ -139,6 +144,10 @@ public final class GameModel {
         public String code;
         public String quizId;
         public String quizVersionId;
+        /** Every quiz the questions come from, in the order picked; quizId and quizVersionId are the first. */
+        public List<String> quizIds = new ArrayList<>();
+        public List<String> quizTitles = new ArrayList<>();
+        public List<String> quizVersionIds = new ArrayList<>();
         /** ALL or CLASS_WRONG. */
         public String questionSet = "ALL";
         public String quizTitle;
@@ -146,6 +155,8 @@ public final class GameModel {
         public String className;
         public String hostUserId;
         public Status status = Status.LOBBY;
+        /** A teacher's trial match ({@link GamePractice}): no class, no code, nothing of it is kept. */
+        public boolean practice;
         public Rules rules;
         public String mode = GameDefinition.SOLO;
         /** Players per group; 0 when everybody plays alone. */

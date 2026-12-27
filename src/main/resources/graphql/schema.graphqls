@@ -1476,6 +1476,8 @@ extend type ElearningQuery {
   chatSupportContext(tenantId: String, conversationId: ID!): String
   "The tenant IT staff: the IT contact group of every chat user, and who a ticket may be assigned to"
   chatSupportStaff(tenantId: String): [ChatSupportStaff!]!
+  "Admins only: everyone whose role allows IT support, and whether they are in chatSupportStaff"
+  chatSupportMembers(tenantId: String): [ChatSupportMember!]!
   chatMyPresenceHidden(tenantId: String): Boolean!
   "Whether students may message each other: the classes the caller teaches, or with admin the tenant, its schools and the locked classes"
   chatPeerLocks(tenantId: String, admin: Boolean = false): [ChatPeerLock!]!
@@ -1499,6 +1501,8 @@ extend type Mutation {
   chatResolveReport(input: ChatResolveReportInput!): Boolean!
   chatSetPresenceHidden(input: ChatSetPresenceHiddenInput!): Boolean!
   chatSetPeerLock(input: ChatSetPeerLockInput!): Boolean!
+  "Admins only: puts someone on or off the IT support list; their role does not change"
+  chatSetSupportMember(input: ChatSetSupportMemberInput!): Boolean!
 }
 
 input ChatOpenDirectInput { tenantId: String, userId: ID! }
@@ -1515,6 +1519,7 @@ input ChatReportInput { tenantId: String, messageId: ID!, reason: String! }
 input ChatUpdateSupportInput { tenantId: String, conversationId: ID!, status: String, assigneeUserId: ID }
 input ChatResolveReportInput { tenantId: String, reportId: ID! }
 input ChatSetPresenceHiddenInput { tenantId: String, hidden: Boolean! }
+input ChatSetSupportMemberInput { tenantId: String, userId: ID!, listed: Boolean! }
 "scope: CLASS, SCHOOL or TENANT (scopeId is ignored for TENANT)"
 input ChatSetPeerLockInput { tenantId: String, scope: String!, scopeId: ID, locked: Boolean! }
 
@@ -1527,6 +1532,7 @@ type ChatAttachment { id: ID!, url: String, width: Int, height: Int }
 type ChatContact { userId: ID!, displayName: String, role: String!, academicClassId: ID, classLabel: String }
 type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID! }
 type ChatSupportStaff { userId: ID!, displayName: String! }
+type ChatSupportMember { userId: ID!, displayName: String!, listed: Boolean! }
 "scope: CLASS, SCHOOL or TENANT; lockedAbove: SCHOOL or TENANT when a wider lock already closes it"
 type ChatPeerLock { scope: String!, scopeId: ID!, name: String!, schoolId: ID, schoolName: String, locked: Boolean!, lockedByName: String, lockedAt: String, lockedAbove: String }
 type ChatReportDetail { report: ChatReport!, context: [ChatMessage!]! }

@@ -7,6 +7,7 @@ import com.erg.ergspringboot.lms.authorization.LmsGamesPlay;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.CreateGameRoomRequest;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.JoinRequest;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.JoinResponse;
+import com.erg.ergspringboot.lms.internal.game.GameDtos.PracticeRoomRequest;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.RoomSummary;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.SourceItem;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
@@ -45,6 +46,12 @@ public class LmsGameController {
     @LmsGamesHost
     public ApiResponse<RoomSummary> create(@RequestBody CreateGameRoomRequest body, HttpServletRequest request) {
         return ok("Room created", service.create(UserAccessContext.from(request), body), request);
+    }
+
+    @PostMapping("/rooms/practice")
+    @LmsGamesHost
+    public ApiResponse<RoomSummary> practice(@RequestBody PracticeRoomRequest body, HttpServletRequest request) {
+        return ok("Practice room created", service.practice(UserAccessContext.from(request), body), request);
     }
 
     @PostMapping("/rooms/join")

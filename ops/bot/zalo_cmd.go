@@ -32,7 +32,7 @@ func (b *Bot) handleZalo(ctx context.Context, u zUpdate) {
 	}()
 	m := u.Message
 	text := zaloCommand(m.Text)
-	if m.From.IsBot || !strings.HasPrefix(text, "/") {
+	if m.From.IsBot {
 		return
 	}
 	say := func(html string) {
@@ -40,8 +40,19 @@ func (b *Bot) handleZalo(ctx context.Context, u zUpdate) {
 			log.Printf("zalo send: %v", err)
 		}
 	}
-	fields := strings.Fields(text)
-	name, args := strings.ToLower(strings.TrimPrefix(fields[0], "/")), fields[1:]
+	var name string
+	var args []string
+	if fields := strings.Fields(text); strings.HasPrefix(text, "/") {
+		name, args = strings.ToLower(strings.TrimPrefix(fields[0], "/")), fields[1:]
+	}
+	// The teachers' group runs no server command, not even for someone allowed to.
+	if name != "id" && name != "dangky" && b.groups.kind(m.Chat.ID) == kindLMS {
+		say(b.teacherMessage(ctx, m.From.DisplayName, m.Text))
+		return
+	}
+	if name == "" {
+		return
+	}
 	if name == "id" { // open to anyone, so a new member can ask to be allowed
 		say(fmt.Sprintf("user id: %s\nchat id: %s", m.From.ID, m.Chat.ID))
 		return
@@ -52,6 +63,10 @@ func (b *Bot) handleZalo(ctx context.Context, u zUpdate) {
 		return
 	}
 	b.audit.Record(0, "zalo:"+m.From.ID+" "+clip(text, 200), "received")
+	if name == "dangky" {
+		say(b.registerGroup(m.Chat.ID, m.Chat.ChatType, args))
+		return
+	}
 	if read, ok := b.readers[name]; ok {
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()

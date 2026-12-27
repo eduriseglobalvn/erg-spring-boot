@@ -67,6 +67,10 @@ public final class ChatViews {
     public record SupportStaffView(String userId, String displayName) {
     }
 
+    /** Someone whose role allows IT support; {@code listed}: shown as «IT hỗ trợ» and told of tickets. */
+    public record SupportMemberView(String userId, String displayName, boolean listed) {
+    }
+
     public record ReportView(String id, String reason, String reporterId, Instant createdAt, String resolvedBy,
             Instant resolvedAt, MessageView message, String conversationId) {
     }

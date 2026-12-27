@@ -22,7 +22,7 @@ class GameRoomSummaryTest {
     private final GameRoomService service = new GameRoomService(mock(QuizVersionRepository.class),
             mock(QuizVersionQuestionRepository.class), mock(QuizRepository.class),
             mock(QuizRuntimePackageService.class), mock(ClassroomRepository.class), mock(StudentRepository.class),
-            mock(GameRoomManager.class), mock(GameResultWriter.class), mock(JdbcTemplate.class), new ObjectMapper());
+            mock(GameRoomManager.class), mock(GameResultWriter.class), mock(GamePractice.class), mock(JdbcTemplate.class), new ObjectMapper());
 
     @Test
     void accuracyIsCorrectOverAnsweredAndNullBeforeTheFirstAnswer() {

@@ -31,7 +31,7 @@ public class GameSnapshotStore {
     }
 
     void save(Room room) {
-        if (redis == null) return;
+        if (redis == null || room.practice) return;
         try {
             redis.opsForValue().set(KEY_PREFIX + room.id, mapper.writeValueAsString(room), TTL);
         } catch (RuntimeException failure) {
