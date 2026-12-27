@@ -188,6 +188,20 @@ class ChatNotificationListenerTest {
     }
 
     @Test
+    void ticketOfAnUnlistedSupporterNotifiesTheOthers() {
+        when(users.findActiveUserIdsHoldingPermission(anyString(), anyString(), any())).thenReturn(List.of("it", "it2"));
+        jdbc.update("insert into chat_user_settings (tenant_id, user_id, support_unlisted) values ('t', 'it', true)");
+        try {
+            commit(message("a", "lỗi", "it"));
+        } finally {
+            jdbc.update("delete from chat_user_settings");
+        }
+
+        assertThat(notices.all).singleElement()
+                .satisfies(n -> assertThat(n.recipientUserIds()).containsExactly("it2"));
+    }
+
+    @Test
     void newSupportTicketNotifiesOfflineSupportStaff() {
         // The requester holds the permission too: the sender is still not told.
         when(users.findActiveUserIdsHoldingPermission(anyString(), anyString(), any()))

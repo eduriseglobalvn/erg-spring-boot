@@ -5,6 +5,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
@@ -115,7 +116,7 @@ public class ChatModerationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation was not found."));
         if (assigneeUserId != null) {
             String assignee = assigneeUserId.isBlank() ? null : assigneeUserId;
-            if (assignee != null && !supportStaffIds(users, tenantId).contains(assignee)) {
+            if (assignee != null && !listedSupportStaffIds(jdbc, users, tenantId).contains(assignee)) {
                 throw new BadRequestException("assigneeUserId is invalid.");
             }
             jdbc.update("update chat_conversations set assignee_user_id = ? where tenant_id = ? and id = ?",
@@ -148,12 +149,40 @@ public class ChatModerationService {
      */
     @Transactional(readOnly = true)
     public List<SupportStaffView> supportStaff(ChatActor staff) {
-        Set<String> ids = supportStaffIds(users, staff.tenantId());
+        Set<String> ids = listedSupportStaffIds(jdbc, users, staff.tenantId());
         if (ids.isEmpty()) return List.of();
         return namedJdbc.query("select id, coalesce(full_name, '') from users"
                         + " where tenant_id = :tenantId and id in (:ids) order by 2, 1",
                 params(staff).addValue("ids", ids),
                 (rs, row) -> new SupportStaffView(rs.getString(1), rs.getString(2)));
+    }
+
+    /** Everyone whose role lets them work the queue, and whether they are listed as «IT hỗ trợ». */
+    @Transactional(readOnly = true)
+    public List<SupportMemberView> supportMembers(ChatActor admin) {
+        Set<String> ids = supportStaffIds(users, admin.tenantId());
+        if (ids.isEmpty()) return List.of();
+        Set<String> listed = listedSupportStaffIds(jdbc, users, admin.tenantId());
+        return namedJdbc.query("select id, coalesce(full_name, '') from users"
+                        + " where tenant_id = :tenantId and id in (:ids) order by 2, 1",
+                params(admin).addValue("ids", ids),
+                (rs, row) -> new SupportMemberView(rs.getString(1), rs.getString(2), listed.contains(rs.getString(1))));
+    }
+
+    /** Lists or unlists someone; their role and their old conversations stay as they are. Someone must remain listed. */
+    @Transactional
+    public void setSupportMember(ChatActor admin, String userId, boolean listed) {
+        String tenantId = admin.tenantId();
+        if (!supportStaffIds(users, tenantId).contains(userId)) throw new BadRequestException("userId is invalid.");
+        // One change at a time per tenant, so two admins cannot unlist the last two people together.
+        jdbc.query("select pg_advisory_xact_lock(hashtext(?))", rs -> { }, "chat-support-members:" + tenantId);
+        if (!listed && listedSupportStaffIds(jdbc, users, tenantId).equals(Set.of(userId))) {
+            throw new BadRequestException("At least one person must stay in IT support.");
+        }
+        jdbc.update("""
+                insert into chat_user_settings (tenant_id, user_id, support_unlisted) values (?, ?, ?)
+                on conflict (tenant_id, user_id) do update set support_unlisted = excluded.support_unlisted
+                """, tenantId, userId, !listed);
     }
 
     /** Newest first. Refused for anyone who is neither support staff nor a homeroom teacher. */
@@ -238,15 +267,16 @@ public class ChatModerationService {
                 row.resolvedBy(), row.resolvedAt(), messages.get(row.messageId()), row.conversationId())).toList();
     }
 
-    /** Who should hear of a new message in this conversation as a queue item: all support staff while it is a ticket
-     *  nobody has picked up (no STAFF participant, as ChatNotificationListener decides it), otherwise nobody. */
+    /** Who should hear of a new message in this conversation as a queue item: all listed support staff while none of
+     *  them has picked the ticket up (as ChatNotificationListener decides it), otherwise nobody. */
     Set<String> unclaimedTicketAudience(String tenantId, String conversationId) {
-        boolean unclaimed = !jdbc.queryForList("""
-                select 1 from chat_conversations c where c.tenant_id = ? and c.id = ? and c.kind = 'SUPPORT'
-                  and not exists (select 1 from chat_participants p where p.tenant_id = c.tenant_id
-                                    and p.conversation_id = c.id and p.role = 'STAFF')
-                """, tenantId, conversationId).isEmpty();
-        return unclaimed ? supportStaffIds(users, tenantId) : Set.of();
+        boolean ticket = !jdbc.queryForList("select 1 from chat_conversations"
+                + " where tenant_id = ? and id = ? and kind = 'SUPPORT'", tenantId, conversationId).isEmpty();
+        if (!ticket) return Set.of();
+        List<String> handlers = jdbc.queryForList("select user_id from chat_participants"
+                + " where tenant_id = ? and conversation_id = ? and role = 'STAFF'", String.class, tenantId, conversationId);
+        Set<String> listed = listedSupportStaffIds(jdbc, users, tenantId);
+        return handlers.stream().anyMatch(listed::contains) ? Set.of() : listed;
     }
 
     /** Active users who may work the support queue. */
@@ -255,6 +285,14 @@ public class ChatModerationService {
                 ChatRealtimeChannel.SUPPORT_PERMISSION, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))));
         // The super admins hold "*", which the permission lookup does not expand.
         staff.addAll(users.findActiveUserIdsHoldingRole(tenantId, "system.super_admin"));
+        return staff;
+    }
+
+    /** {@link #supportStaffIds} without those an admin took off the «IT hỗ trợ» list. */
+    static Set<String> listedSupportStaffIds(JdbcTemplate jdbc, UserRepository users, String tenantId) {
+        Set<String> staff = supportStaffIds(users, tenantId);
+        jdbc.queryForList("select user_id from chat_user_settings where tenant_id = ? and support_unlisted",
+                String.class, tenantId).forEach(staff::remove);
         return staff;
     }
 

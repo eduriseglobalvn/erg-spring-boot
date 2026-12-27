@@ -14,6 +14,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
@@ -110,6 +111,7 @@ class ChatModerationServiceIntegrationTest {
     @BeforeEach
     void clean() {
         jdbc.update("delete from chat_conversations");
+        jdbc.update("delete from chat_user_settings");
         jdbc.update("update lms_students set academic_class_id = '9A1'");
         events.clear();
     }
@@ -196,6 +198,29 @@ class ChatModerationServiceIntegrationTest {
                 new SupportStaffView("it", "Name it"));
         // Teachers and students see the same list: it is their «IT» contact group.
         assertThat(moderation.supportStaff(T1)).isEqualTo(moderation.supportStaff(IT));
+    }
+
+    @Test
+    void unlistedSupporterLeavesTheListAndTheirTicketsGoBackToTheOthers() {
+        String id = chat.createSupport(A, "lỗi", null, null, "s1").id();
+        chat.send(IT, id, "Đang xem", null, null, "r1");
+        assertThat(moderation.unclaimedTicketAudience("t", id)).isEmpty();
+
+        moderation.setSupportMember(IT, "it", false);
+
+        assertThat(moderation.supportStaff(T1)).containsExactly(new SupportStaffView("boss", "Name boss"));
+        assertThat(moderation.supportMembers(IT)).containsExactly(new SupportMemberView("boss", "Name boss", true),
+                new SupportMemberView("it", "Name it", false));
+        assertThat(moderation.unclaimedTicketAudience("t", id)).containsExactly("boss");
+        assertThatThrownBy(() -> moderation.updateSupport(IT, id, null, "it")).isInstanceOf(BadRequestException.class);
+        // The old conversation still opens, for the requester and for them.
+        assertThat(chat.messages(A, id, null, 20)).hasSize(2);
+        assertThat(chat.messages(IT, id, null, 20)).hasSize(2);
+
+        assertThatThrownBy(() -> moderation.setSupportMember(IT, "boss", false)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> moderation.setSupportMember(IT, "t1", true)).isInstanceOf(BadRequestException.class);
+        moderation.setSupportMember(IT, "it", true);
+        assertThat(moderation.supportStaff(T1)).hasSize(2);
     }
 
     @Test
