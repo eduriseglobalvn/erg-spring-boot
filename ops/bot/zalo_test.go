@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -49,8 +50,12 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer zalo.Close()
-	cfg := Config{ZaloLMSChat: "lms", ZaloAllowed: map[string]bool{"boss": true}, GitHubAPI: gh.URL, GitHubOrg: "o", GitHubRepos: []string{"erg-system"}}
-	b := &Bot{cfg: cfg, zalo: NewZalo("T", zalo.URL), gh: NewGH(cfg), readers: map[string]func(context.Context, []string) (Reply, error){
+	cfg := Config{ZaloAllowed: map[string]bool{"boss": true}, GitHubAPI: gh.URL, GitHubOrg: "o", GitHubRepos: []string{"erg-system"}}
+	groups := &zaloGroups{path: filepath.Join(t.TempDir(), "g.json")}
+	if err := groups.set("lms", kindLMS); err != nil {
+		t.Fatal(err)
+	}
+	b := &Bot{cfg: cfg, zalo: NewZalo("T", zalo.URL), gh: NewGH(cfg), groups: groups, readers: map[string]func(context.Context, []string) (Reply, error){
 		"status": func(context.Context, []string) (Reply, error) { return Reply{HTML: "SERVER"}, nil }}}
 	say := func(text string) {
 		var u zUpdate

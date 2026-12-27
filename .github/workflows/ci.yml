@@ -257,8 +257,6 @@ jobs:
         run: node --test scripts/openapi-contract-lib.test.cjs scripts/graphql-schema-contract-lib.test.cjs scripts/check-openapi-breaking.test.cjs
       - name: Deploy secret check
         run: bash scripts/deploy-secret-check.test.sh
-      - name: Teachers' notice
-        run: node --test scripts/teacher-notice.test.mjs
       - name: Check breaking changes against pull request base
         if: github.event_name == 'pull_request'
         shell: bash

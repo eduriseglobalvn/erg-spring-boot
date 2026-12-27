@@ -8,8 +8,7 @@ import (
 	"strings"
 )
 
-// The teachers' Zalo group. The bot sees a message there only when it is mentioned or replied to. What was fixed and
-// whether it is live comes from GitHub Actions (scripts/teacher-notice.mjs), not from here.
+// Bug reports from the teachers' Zalo group. The bot sees a message there only when it is mentioned or replied to.
 
 // Also without marks, or with the marks as separate characters.
 var bugRe = regexp.MustCompile(`(?is)b[aá]\p{Mn}*o\s*l[oôỗ]\p{Mn}*i\b[\s:,.-]*(.*)`)
