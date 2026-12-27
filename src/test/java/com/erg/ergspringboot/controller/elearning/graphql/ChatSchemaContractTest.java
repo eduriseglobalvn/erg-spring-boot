@@ -43,10 +43,11 @@ class ChatSchemaContractTest {
     private static final Path SCHEMA = Path.of("src/main/resources/graphql/schema.graphqls");
     private static final List<String> QUERIES = List.of("chatConversations", "chatMessages", "chatContacts",
             "chatUnreadCount", "chatSupportQueue", "chatReports", "chatReport", "chatSupportContext",
-            "chatMyPresenceHidden", "chatSupportStaff", "chatPeerLocks");
+            "chatMyPresenceHidden", "chatSupportStaff", "chatPeerLocks", "chatSupportMembers");
     private static final List<String> MUTATIONS = List.of("chatOpenDirect", "chatCreateSupport", "chatSend",
             "chatMarkRead", "chatSetHeart", "chatReport", "chatUpdateSupport", "chatResolveReport",
-            "chatSetPresenceHidden", "chatReact", "chatCreateGroup", "chatUpdateGroup", "chatSetPeerLock");
+            "chatSetPresenceHidden", "chatReact", "chatCreateGroup", "chatUpdateGroup", "chatSetPeerLock",
+            "chatSetSupportMember");
 
     /** Stands in for the namespace root owned by the dashboard controller. */
     @Controller

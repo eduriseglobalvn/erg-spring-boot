@@ -72,11 +72,13 @@ public class ChatNotificationListener {
             List<Recipient> participants = recipients(event.tenantId(), event.conversationId());
             List<Recipient> audience = new ArrayList<>(participants.stream()
                     .filter(r -> event.recipientUserIds().contains(r.userId())).toList());
-            boolean picked = participants.stream().anyMatch(r -> "STAFF".equals(r.role()));
-            boolean unclaimed = !picked && isSupportTicket(event.tenantId(), event.conversationId());
-            Set<String> staff = picked || unclaimed ? supportStaff(event.tenantId()) : Set.of();
+            boolean ticket = isSupportTicket(event.tenantId(), event.conversationId());
+            Set<String> staff = ticket ? supportStaff(event.tenantId()) : Set.of();
+            // A handler who left IT support no longer counts: the ticket goes back to everyone.
+            boolean unclaimed = ticket && participants.stream()
+                    .noneMatch(r -> "STAFF".equals(r.role()) && staff.contains(r.userId()));
             if (unclaimed) {
-                // No supporter has picked the ticket up yet: everyone who could should hear of it.
+                // No supporter has the ticket: everyone who could should hear of it.
                 staff.forEach(id -> audience.add(new Recipient(id, "STAFF")));
             }
             for (Recipient to : audience) {
@@ -130,7 +132,7 @@ public class ChatNotificationListener {
     }
 
     private Set<String> supportStaff(String tenantId) {
-        return ChatModerationService.supportStaffIds(users, tenantId);
+        return ChatModerationService.listedSupportStaffIds(jdbc, users, tenantId);
     }
 
     private void publish(String tenantId, String type, String conversationId, String title, String preview,

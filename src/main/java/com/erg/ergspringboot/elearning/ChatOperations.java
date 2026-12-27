@@ -10,6 +10,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.PeerLockView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -134,6 +135,14 @@ public class ChatOperations {
 
     public List<SupportStaffView> supportStaff(ChatActor staff) {
         return moderation.supportStaff(staff);
+    }
+
+    public List<SupportMemberView> supportMembers(ChatActor admin) {
+        return moderation.supportMembers(admin);
+    }
+
+    public void setSupportMember(ChatActor admin, String userId, boolean listed) {
+        moderation.setSupportMember(admin, userId, listed);
     }
 
     public List<ChatContact> contacts(ChatActor actor) {

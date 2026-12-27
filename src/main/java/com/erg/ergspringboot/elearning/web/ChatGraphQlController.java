@@ -10,6 +10,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.PeerLockView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
@@ -84,6 +85,13 @@ public class ChatGraphQlController {
     @ElearningChatAccess
     public List<SupportStaffView> chatSupportStaff(@Argument String tenantId) {
         return chat.supportStaff(actor(tenantId));
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "chatSupportMembers")
+    @ElearningSupportQueueManage
+    public List<SupportMemberView> chatSupportMembers(@Argument String tenantId) {
+        accessSupport.assertPermission(accessSupport.currentPrincipal(), LOCK_ADMIN);
+        return chat.supportMembers(actor(tenantId));
     }
 
     @SchemaMapping(typeName = "ElearningQuery", field = "chatMyPresenceHidden")
@@ -195,6 +203,14 @@ public class ChatGraphQlController {
         return true;
     }
 
+    @MutationMapping
+    @ElearningSupportQueueManage
+    public boolean chatSetSupportMember(@Argument ChatSetSupportMemberInput input) {
+        accessSupport.assertPermission(accessSupport.currentPrincipal(), LOCK_ADMIN);
+        chat.setSupportMember(actor(input.tenantId()), input.userId(), input.listed());
+        return true;
+    }
+
     /** A teacher for a class they teach; the wider scopes need {@link #LOCK_ADMIN}. */
     @MutationMapping
     @ElearningChatAccess
@@ -248,6 +264,8 @@ public class ChatGraphQlController {
     public record ChatResolveReportInput(String tenantId, String reportId) { }
 
     public record ChatSetPresenceHiddenInput(String tenantId, boolean hidden) { }
+
+    public record ChatSetSupportMemberInput(String tenantId, String userId, boolean listed) { }
 
     public record ChatSetPeerLockInput(String tenantId, String scope, String scopeId, boolean locked) { }
 }
