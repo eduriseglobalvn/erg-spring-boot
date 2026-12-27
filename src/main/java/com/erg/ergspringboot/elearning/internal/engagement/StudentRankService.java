@@ -415,7 +415,7 @@ public class StudentRankService {
         return events;
     }
 
-    private static Event practiceEvent(ResultSet rs) throws SQLException {
+    static Event practiceEvent(ResultSet rs) throws SQLException {
             Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
             OffsetDateTime started = rs.getObject("started_at", OffsetDateTime.class);
             int questions = rs.getInt("total_questions");
@@ -431,7 +431,7 @@ public class StudentRankService {
         return event.assignmentId() + "|" + event.kind() + (event.attemptId() == null ? "" : "|" + event.attemptId());
     }
 
-    private static Event event(ResultSet rs) throws SQLException {
+    static Event event(ResultSet rs) throws SQLException {
         String assignmentId = rs.getString("assignment_id");
         Instant at = rs.getObject("at", OffsetDateTime.class).toInstant();
         if ("MISSED".equals(rs.getString("kind"))) return Event.missed(assignmentId, at);

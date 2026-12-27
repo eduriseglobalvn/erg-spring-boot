@@ -1365,7 +1365,7 @@ type Mutation {
   choosePet(species: String, name: String, tenantId: String): StudentPet!
   "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
   feedPet(tenantId: String): StudentPet!
-  "offer: egg_random (150 coins; C 60%, B 28%, A 10%, S 2%), egg_c (150 coins), egg_b (400 coins), egg_a (3 gems) or egg_week (400 coins); rejected with 3 eggs held or without the price"
+  "offer: egg_random (150 coins; C 60%, B 28%, A 10%, S 2%), egg_c (100 coins), egg_b (400 coins), egg_a (3 gems) or egg_week (400 coins); rejected with 3 eggs held or without the price"
   buyPetEgg(offer: String!, tenantId: String): PetEgg!
   "Makes this egg the one that fills; rejected while the companion is still an egg"
   incubatePetEgg(eggId: ID!, tenantId: String): StudentPet!
@@ -2062,6 +2062,7 @@ extend type Mutation {
   updateLessonLogEntry(input: UpdateLessonLogEntryInput!): LessonLogPeriod!
   "Confirms every happened, unconfirmed period of the week; a week with none is a no-op. Errors: MONTH_CLOSED, WEEK_LOCKED"
   confirmLessonLogWeek(weekStart: Date!): LessonLogStats!
+  "Attendance is also copied to the later back-to-back periods of the same class and subject that have none yet; see attendancePeriods"
   saveAttendanceAndLog(input: SaveAttendanceAndLogInput!): LessonLogPeriod!
   remindLessonReport(teacherIds: [ID!]!): Int!
   "Phòng đào tạo confirms the week, which locks it for the teacher. Errors: WEEK_NOT_COMPLETE"
@@ -2090,7 +2091,7 @@ type LessonLogReview { teacherId: ID!, teacherName: String!, periods: [LessonLog
 type LessonLogReopenRequest { teacherId: ID!, teacherName: String!, schoolId: ID!, schoolName: String!, weekStart: Date!, reason: String, at: DateTime! }
 type LessonLogClassYear { "First day of the school year" from: Date!, "Last day of the school year" to: Date!, periods: [LessonLogPeriod!]! }
 type LessonLogDay { date: Date!, session: String, periods: [LessonLogPeriod!]!, holiday: String, holidayAction: String }
-type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, "Students who came late; they are not absentees" lateStudents: [LessonLogStudent!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean!, "The lesson has begun: the log can be written only from then on" started: Boolean!, "Phòng đào tạo confirmed the week: the log and its absentees cannot change" locked: Boolean! }
+type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, "Students who came late; they are not absentees" lateStudents: [LessonLogStudent!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean!, "The lesson has begun: the log can be written only from then on" started: Boolean!, "Phòng đào tạo confirmed the week: the log and its absentees cannot change" locked: Boolean!, "Periods whose attendance the save that returned this wrote: this one and the later back-to-back periods it was copied to; empty on a read" attendancePeriods: [Int!]! }
 type LessonLogAbsentee { studentId: ID!, shortName: String!, excused: Boolean! }
 type LessonLogStudent { studentId: ID!, shortName: String! }
 type LessonLogStats { taught: Int!, confirmed: Int!, pending: Int! }

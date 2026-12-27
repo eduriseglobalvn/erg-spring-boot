@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -123,7 +124,7 @@ class LessonLogReader {
                         entry == null ? null : entry.getComment(), entry == null ? "PENDING" : entry.getStatus(),
                         entry != null && entry.isLate(), happened(slot, periodNo, now),
                         entry == null ? 0 : entry.getVersion().intValue(), kctSize, extra,
-                        backfilled.contains(slot.eventId()), started(slot, slot.periodStart(), now), locked)));
+                        backfilled.contains(slot.eventId()), started(slot, slot.periodStart(), now), locked, List.of())));
             }
         }
         result.sort(Comparator.comparing((Row r) -> r.period().date()).thenComparingInt(r -> r.period().periodNo())
@@ -148,6 +149,12 @@ class LessonLogReader {
      */
     @Transactional(readOnly = true)
     public LessonLogPeriod refreshed(String tenantId, Row row, LessonLogEntry entry) {
+        return refreshed(tenantId, row, entry, List.of());
+    }
+
+    /** As above, after a save that wrote the attendance of {@code attendancePeriods}. */
+    @Transactional(readOnly = true)
+    public LessonLogPeriod refreshed(String tenantId, Row row, LessonLogEntry entry, List<Integer> attendancePeriods) {
         LessonLogPeriod p = row.period();
         LessonSlot slot = row.slot();
         List<Integer> extra = extraPeriods(entry.getExtraPeriods());
@@ -159,7 +166,7 @@ class LessonLogReader {
                 p.teacherName(), p.ppctPeriod(), entry.getActualPeriod(), title, mark.absent(), mark.late(),
                 entry.getComment(), entry.getStatus(), entry.isLate(), p.happened(),
                 entry.getVersion() == null ? 0 : entry.getVersion().intValue(), p.curriculumPeriodCount(), extra, p.backfilled(),
-                p.started(), p.locked());
+                p.started(), p.locked(), attendancePeriods);
     }
 
     /** "11,12" to [11, 12]; null or blank is no further lesson. */
@@ -294,6 +301,35 @@ class LessonLogReader {
         long perPeriod = Duration.between(slot.start(), slot.end()).toMillis() / Math.max(1, slot.periodCount());
         Instant end = slot.start().plusMillis(perPeriod * (periodNo - slot.periodStart() + 1L));
         return !end.isAfter(now);
+    }
+
+    /**
+     * The back-to-back periods around {@code row} in one class and subject, same day and session, in order: a double lesson,
+     * whether the timetable holds it as one event or as one event per period. {@code rows} are one teacher's.
+     */
+    static List<Row> run(List<Row> rows, Row row) {
+        LessonSlot slot = row.slot();
+        TreeMap<Integer, Row> same = new TreeMap<>();
+        for (Row r : rows) {
+            LessonSlot s = r.slot();
+            if (s.date().equals(slot.date()) && s.classId().equals(slot.classId()) && Objects.equals(s.subjectId(), slot.subjectId())
+                    && Objects.equals(s.session(), slot.session())) {
+                same.putIfAbsent(r.period().periodNo(), r);
+            }
+        }
+        int first = row.period().periodNo();
+        while (same.containsKey(first - 1)) first--;
+        List<Row> run = new ArrayList<>();
+        for (int no = first; same.containsKey(no); no++) run.add(same.get(no));
+        return run;
+    }
+
+    /** Periods of one class, subject and day that already carry attendance, whatever the marks are. */
+    Set<Integer> attendedPeriods(String tenantId, LessonSlot slot) {
+        return new HashSet<>(jdbc.queryForList("""
+                select distinct lesson_index from lms_attendance_records
+                where tenant_id = ? and class_id = ? and subject_id = ? and attendance_date = ?
+                """, Integer.class, tenantId, slot.classId(), slot.subjectId(), slot.date()));
     }
 
     static String key(String eventId, Short periodNo) {
