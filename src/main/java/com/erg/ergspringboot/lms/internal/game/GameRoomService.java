@@ -14,6 +14,7 @@ import com.erg.ergspringboot.lcms.persistence.quiz.version.QuizVersionRepository
 import com.erg.ergspringboot.lms.internal.game.GameDtos.CreateGameRoomRequest;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.JoinRequest;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.JoinResponse;
+import com.erg.ergspringboot.lms.internal.game.GameDtos.PracticeRoomRequest;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.RoomSummary;
 import com.erg.ergspringboot.lms.internal.game.GameDtos.RulesRequest;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
@@ -72,6 +73,7 @@ public class GameRoomService {
     private final StudentRepository students;
     private final GameRoomManager manager;
     private final GameResultWriter writer;
+    private final GamePractice practice;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     /** Wrong-code attempts per user; five misses lock joining for a minute. */
@@ -81,7 +83,7 @@ public class GameRoomService {
     public GameRoomService(QuizVersionRepository versions, QuizVersionQuestionRepository questions,
                            QuizRepository quizzes, QuizRuntimePackageService packages, ClassroomRepository classes,
                            StudentRepository students, GameRoomManager manager, GameResultWriter writer,
-                           JdbcTemplate jdbc, ObjectMapper mapper) {
+                           GamePractice practice, JdbcTemplate jdbc, ObjectMapper mapper) {
         this.versions = versions;
         this.questions = questions;
         this.quizzes = quizzes;
@@ -90,6 +92,7 @@ public class GameRoomService {
         this.students = students;
         this.manager = manager;
         this.writer = writer;
+        this.practice = practice;
         this.jdbc = jdbc;
         this.mapper = mapper;
     }
@@ -155,6 +158,11 @@ public class GameRoomService {
         if (room.roster.isEmpty()) throw new BadRequestException("The class has no students with a login");
         manager.register(room);
         return summary(room);
+    }
+
+    /** A match for the teacher alone, with sample questions: to get to know a game before a class plays it. */
+    public RoomSummary practice(UserAccessContext access, PracticeRoomRequest request) {
+        return summary(practice.open(access, request == null ? null : request.gameType()));
     }
 
     /** Hacking is on unless the host turned it off. */
@@ -259,6 +267,7 @@ public class GameRoomService {
     /** The class list was read when the room opened; a student added to the class or given a login since then is added now. */
     private boolean inClass(UserAccessContext access, Room room) {
         if (room.roster.containsKey(access.userId())) return true;
+        if (room.practice) return false;
         List<Student> added = students.findAudienceStudentsInClassesAmong(
                 access.tenantId(), List.of(room.classId), List.of(access.userId()));
         if (added.isEmpty()) return false;

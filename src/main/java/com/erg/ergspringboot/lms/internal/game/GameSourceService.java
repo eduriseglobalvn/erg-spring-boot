@@ -46,7 +46,7 @@ public class GameSourceService {
      */
     public JoinResponse openRoom(UserAccessContext access) {
         return manager.all().stream()
-                .filter(room -> room.open() && room.status != Status.ENDING && room.tenantId.equals(access.tenantId())
+                .filter(room -> room.open() && !room.practice && room.status != Status.ENDING && room.tenantId.equals(access.tenantId())
                         && room.roster.containsKey(access.userId()))
                 .max(Comparator.comparingLong(room -> room.createdAt))
                 .map(room -> new JoinResponse(room.id))

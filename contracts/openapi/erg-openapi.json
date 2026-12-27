@@ -15978,6 +15978,14 @@
         },
         "type": "object"
       },
+      "PracticeRoomRequest": {
+        "properties": {
+          "gameType": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PreferenceUpdateItemRequest": {
         "properties": {
           "emailEnabled": {
@@ -31833,6 +31841,36 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseJoinResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-game-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/games/rooms/practice": {
+      "post": {
+        "operationId": "practice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PracticeRoomRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRoomSummary"
                 }
               }
             },
