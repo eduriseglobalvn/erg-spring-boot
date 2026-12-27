@@ -32,13 +32,20 @@ func (b *Bot) handleZalo(ctx context.Context, u zUpdate) {
 	}()
 	m := u.Message
 	text := zaloCommand(m.Text)
-	if m.From.IsBot || !strings.HasPrefix(text, "/") {
+	if m.From.IsBot {
 		return
 	}
 	say := func(html string) {
 		if err := b.zalo.Send(ctx, m.Chat.ID, html); err != nil {
 			log.Printf("zalo send: %v", err)
 		}
+	}
+	if b.cfg.ZaloLMSChat != "" && m.Chat.ID == b.cfg.ZaloLMSChat {
+		say(b.teacherMessage(ctx, m.From.DisplayName, m.Text))
+		return
+	}
+	if !strings.HasPrefix(text, "/") {
+		return
 	}
 	fields := strings.Fields(text)
 	name, args := strings.ToLower(strings.TrimPrefix(fields[0], "/")), fields[1:]

@@ -46,15 +46,36 @@ Config: `/opt/erg/bot/bot.env` (mode 600), see `config.go` for every `BOT_*` var
 
 ## Zalo and GitHub Project (runs beside Telegram)
 
-Zalo gets every notification Telegram gets (watchdog, boot, daily report), Alertmanager alerts (the bot polls
-`BOT_ALERTMANAGER_URL` every 30 s and posts 🔴 new / ✅ ended), `deploy.sh`, `backup.sh`, `uptime.yml`, and GitHub
-events: issue assigned/unassigned, opened, closed, reopened, and Status changes on the org Project. Telegram stays
-required; to drop it later, Telegram code and config are untouched.
+One bot, two Zalo groups, each with its own kind of message:
+
+| Group | Gets | Sent by |
+|---|---|---|
+| Notification (`BOT_ZALO_CHAT_ID`) | Server and deploys only: watchdog, boot, daily report, alerts (the bot polls `BOT_ALERTMANAGER_URL` every 30 s and posts 🔴 new / ✅ ended), backup, uptime | this bot, `deploy.sh`, `backup.sh`, `uptime.yml` |
+| LMS, the teachers (`BOT_ZALO_LMS_CHAT_ID`) | What was fixed or changed, and whether it is live | GitHub Actions, see below |
+
+GitHub events (issue assigned/unassigned, opened, closed, reopened, Status changes on the org Project) go to Telegram
+only. Telegram stays required; to drop it later, Telegram code and config are untouched.
+
+### The teachers' group
+
+- The text is the `## Tin cho giáo viên` section of a pull request into `dev`, in plain Vietnamese. **The owner approves
+  the text first**, then the pull request gets the label `bao-giao-vien`. Without the label nothing is sent.
+- Merged into `dev`: `teacher-notice.yml` sends "🛠 ĐÃ SỬA XONG, CHỜ LÊN TRANG THẬT". Production deployed: the last step
+  of `deploy.yml` sends "✅ ĐÃ LÊN TRANG THẬT" with the notices of the pull requests in that deploy. Both run
+  `scripts/teacher-notice.mjs`, the same file in both repositories.
+- A change that needs both repositories: put the section and label only on the one released last (the frontend).
+- A teacher writes `@bot báo lỗi <nội dung>`: the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
+  `gv-bao-loi`) and answers its number. Write "Lỗi số N" in the notice of the fix, so the teacher recognises it. No command runs in
+  this group, not even for allow-listed people.
+- Set up: the group owner adds the bot, someone sends `@bot /id` there (it answers until the group is configured), then the chat id goes into `BOT_ZALO_LMS_CHAT_ID`
+  in `bot.env` and into the GitHub secret `ZALO_LMS_CHAT_ID` of both repositories. `ZALO_BOT_TOKEN` must be a secret of
+  both too. Bug reports also need `BOT_GITHUB_TOKEN`. Until the secrets are set, nothing is sent to this group.
 
 | Variable | Meaning |
 |---|---|
 | `BOT_ZALO_TOKEN` | Zalo bot token (bot.zapps.me). Empty = Zalo off |
-| `BOT_ZALO_CHAT_ID` | Group chat id that gets notifications (`/id` in the group shows it) |
+| `BOT_ZALO_CHAT_ID` | Group chat id that gets server and deploy notices (`/id` in the group shows it) |
+| `BOT_ZALO_LMS_CHAT_ID` | The teachers' group: takes bug reports. Must differ from `BOT_ZALO_CHAT_ID` |
 | `BOT_ZALO_ALLOWED_USER_IDS` | Comma list of Zalo user ids allowed to run commands. Required with a token |
 | `BOT_ZALO_API_URL` | Default `https://bot-api.zaloplatforms.com` |
 | `BOT_GITHUB_LISTEN` | Webhook listener, default `127.0.0.1:8790`, `off` to disable |

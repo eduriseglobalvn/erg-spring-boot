@@ -17,7 +17,7 @@ import (
 )
 
 // The org webhook (events: Issues, Projects v2 items) reaches the bot through the Cloudflare tunnel at /github.
-// Each event becomes one notification on Telegram and Zalo.
+// Each event becomes one notification on Telegram.
 
 // hookMsg is a parsed event. Issue events are ready to send (Text); a Project event carries only the item's node id,
 // so it is looked up before sending.
@@ -230,7 +230,7 @@ func (b *Bot) relay(ctx context.Context, queue <-chan *hookMsg) {
 		case m = <-queue:
 		}
 		if m.NodeID == "" {
-			b.notify(ctx, m.Topic, m.Text)
+			b.notifyTelegram(ctx, m.Topic, m.Text)
 			continue
 		}
 		if b.gh == nil || b.cfg.GitHubProject == 0 {
@@ -248,7 +248,7 @@ func (b *Bot) relay(ctx context.Context, queue <-chan *hookMsg) {
 			continue
 		}
 		if it != nil {
-			b.notify(ctx, "ĐỔI TRẠNG THÁI", statusText(m, it))
+			b.notifyTelegram(ctx, "ĐỔI TRẠNG THÁI", statusText(m, it))
 		}
 	}
 }

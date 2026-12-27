@@ -186,6 +186,10 @@ func TestNotifyReachesBothChannels(t *testing.T) {
 	if got := b.zout.q[1].html; !strings.HasPrefix(got, "<b>[THÔNG BÁO] [CẢNH BÁO HỆ THỐNG]</b>") {
 		t.Errorf("zalo label: %q", got)
 	}
+	b.notifyTelegram(context.Background(), "ISSUE MỚI", "c")
+	if len(b.out.q) != 2 || len(b.zout.q) != 2 {
+		t.Errorf("a GitHub event must reach Telegram only: telegram %d, zalo %d", len(b.out.q), len(b.zout.q))
+	}
 	if labeled("X", "") != "" {
 		t.Error("empty message must stay empty")
 	}

@@ -37,7 +37,8 @@ type Config struct {
 
 	// Zalo runs beside Telegram: the same notifications go to both, and the same commands work in both.
 	ZaloToken   string // empty disables Zalo
-	ZaloChatID  string // group or user that receives notifications
+	ZaloChatID  string // group or user that receives notifications: server and deploys only
+	ZaloLMSChat string // the teachers' group: takes bug reports, runs no server command and gets no server notice
 	ZaloAPI     string
 	ZaloAllowed map[string]bool // Zalo user ids allowed to give commands
 
@@ -136,6 +137,12 @@ func loadZaloGitHub(c *Config) error {
 	c.ZaloAllowed = map[string]bool{}
 	for _, id := range splitList(env("BOT_ZALO_ALLOWED_USER_IDS", "")) {
 		c.ZaloAllowed[id] = true
+	}
+
+	c.ZaloLMSChat = env("BOT_ZALO_LMS_CHAT_ID", "")
+	if c.ZaloLMSChat != "" && c.ZaloLMSChat == c.ZaloChatID {
+		log.Printf("Zalo: BOT_ZALO_LMS_CHAT_ID trùng BOT_ZALO_CHAT_ID nên bị bỏ qua, nhóm giáo viên phải là nhóm riêng")
+		c.ZaloLMSChat = ""
 	}
 
 	c.GitHubListen = offIsEmpty(env("BOT_GITHUB_LISTEN", "127.0.0.1:8790"))

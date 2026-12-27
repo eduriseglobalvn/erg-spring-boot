@@ -25,6 +25,56 @@ func TestZaloCommandDropsMention(t *testing.T) {
 	}
 }
 
+func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
+	var created struct {
+		Title  string   `json:"title"`
+		Body   string   `json:"body"`
+		Labels []string `json:"labels"`
+	}
+	issues := 0
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		issues++
+		_ = json.NewDecoder(r.Body).Decode(&created)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"number":570}`))
+	}))
+	defer gh.Close()
+	var replies []string
+	zalo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct {
+			Text string `json:"text"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		replies = append(replies, m.Text)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer zalo.Close()
+	cfg := Config{ZaloLMSChat: "lms", ZaloAllowed: map[string]bool{"boss": true}, GitHubAPI: gh.URL, GitHubOrg: "o", GitHubRepos: []string{"erg-system"}}
+	b := &Bot{cfg: cfg, zalo: NewZalo("T", zalo.URL), gh: NewGH(cfg), readers: map[string]func(context.Context, []string) (Reply, error){
+		"status": func(context.Context, []string) (Reply, error) { return Reply{HTML: "SERVER"}, nil }}}
+	say := func(text string) {
+		var u zUpdate
+		u.Message.From.ID, u.Message.From.DisplayName, u.Message.Chat.ID, u.Message.Text = "boss", "Cô Lan", "lms", text
+		b.handleZalo(context.Background(), u)
+	}
+
+	say("@ERG Bot báo lỗi: lớp 6/1 không nộp được bài @an")
+	if issues != 1 || created.Title != "[BUG][GV báo] lớp 6/1 không nộp được bài @an" || !strings.Contains(created.Body, "Cô Lan") ||
+		strings.Contains(created.Body, "@an") || !strings.Contains(replies[0], "570") {
+		t.Fatalf("report: %d %+v %q", issues, created, replies)
+	}
+	say("@ERG Bot ba\u0301o lo\u0302\u0303i điểm sai") // some phones send the marks apart from the letters
+	if issues != 2 {
+		t.Fatal("decomposed Vietnamese was not understood")
+	}
+	say("@ERG Bot /status") // even from someone allowed to run it elsewhere
+	say("@ERG Bot báo lỗi")
+	say("cảm ơn @ERG Bot")
+	if issues != 2 || strings.Contains(strings.Join(replies, ""), "SERVER") || len(replies) != 5 {
+		t.Fatalf("other messages: %d %q", issues, replies)
+	}
+}
+
 func TestParseZaloUpdatesTakesObjectArrayOrNull(t *testing.T) {
 	if u, err := parseZaloUpdates(json.RawMessage("null")); err != nil || len(u) != 0 {
 		t.Fatalf("null: %v %v", u, err)
