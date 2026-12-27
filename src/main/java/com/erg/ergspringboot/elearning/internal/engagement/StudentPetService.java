@@ -121,13 +121,14 @@ public class StudentPetService {
                 season.end().toOffsetDateTime());
         List<Event> all = new ArrayList<>(jdbc.query(RankFacts.FACTS, facts, (rs, n) -> event(rs)));
         // Self-study warms the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
-        List<PracticeRun> runs = jdbc.query(RankFacts.WALLET_PRACTICES, facts, (rs, n) -> new PracticeRun(
+        List<PetEngine.PracticeRun> runs = jdbc.query(RankFacts.WALLET_PRACTICES, facts, (rs, n) -> new PetEngine.PracticeRun(
                 rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
-                practiceCorrect(rs), rs.getLong("answer_count") == 0));
+                practiceCorrect(rs), rs.getLong("answer_count") == 0,
+                wasted(StudentRankService.practiceEvent(rs))));
         // Self-study written with 0 before the score fallback existed: topped up once (PRACFIX).
         Set<String> zeroWritten = new HashSet<>(jdbc.queryForList("select assignment_id from student_pet_ledger where tenant_id = :t "
                 + "and student_id = :s and kind = 'PRACTICE' and warmth_delta = 0 and score10 is null and assignment_id is not null", key, String.class));
-        all.addAll(practiceEvents(runs, zeroWritten));
+        all.addAll(PetEngine.practiceEvents(runs, zeroWritten));
         // The admin's PET pause: what happened inside it gives and takes nothing, now or later.
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.PET);
         all.removeIf(e -> RankSeasons.paused(pauses, e.at()));
@@ -155,7 +156,7 @@ public class StudentPetService {
         due.removeIf(paused);
 
         // Self-study EXP already given on the days of the new events, for the daily cap.
-        java.util.Map<LocalDate, Integer> practised = new java.util.HashMap<>();
+        Map<LocalDate, Integer> practised = new HashMap<>();
         events.stream().map(e -> PetEngine.day(e.at())).min(LocalDate::compareTo).ifPresent(first -> jdbc.query("""
                 select cast(timezone(:zone, at) as date) as day, sum(growth_delta) as exp from student_pet_ledger
                 where tenant_id = :t and student_id = :s and kind = 'PRACTICE' and growth_delta > 0
@@ -501,37 +502,6 @@ public class StudentPetService {
                 .addValue("dueOnly", dueOnly), LocalDate.class));
     }
 
-    /** A self-study hand-in: part = quiz|part; noAnswers: no per-answer rows, so its correct count is the score fallback. */
-    record PracticeRun(String attemptId, Instant at, String part, int correct, boolean noAnswers) { }
-
-    /**
-     * One PRACTICE event per run. A retry adds only the correct answers beyond the best earlier run of the same part in the same
-     * local week (Monday start, like the rank's weekly self-study reset), so repeating a part cannot be farmed.
-     * The egg gets 1 degree for a part's first run of the week, at most {@link PetEngine#WARM_WORK_PER_DAY} a local day; a retry gives none.
-     * shortcut: a run earlier than the season window is unseen, so a retry just after a season start may count in full.
-     */
-    static List<Event> practiceEvents(List<PracticeRun> runs, Set<String> zeroWritten) {
-        java.util.Map<String, Integer> best = new java.util.HashMap<>();
-        java.util.Map<LocalDate, Integer> warmed = new java.util.HashMap<>();
-        List<Event> events = new ArrayList<>();
-        List<PracticeRun> ordered = runs.stream()
-                .sorted(java.util.Comparator.comparing(PracticeRun::at).thenComparing(PracticeRun::attemptId)).toList();
-        for (PracticeRun r : ordered) {
-            LocalDate week = r.at().atZone(LeaderboardXp.ZONE).toLocalDate()
-                    .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
-            String key = r.part() + "|" + week;
-            int before = best.getOrDefault(key, 0);
-            best.put(key, Math.max(before, r.correct()));
-            // A part's first run of the week counts whole; a retry only what beats it.
-            if (r.correct() <= before) continue;
-            int warmth = before == 0 && warmed.merge(PetEngine.day(r.at()), 1, Integer::sum) <= PetEngine.WARM_WORK_PER_DAY ? 1 : 0;
-            // Only a run without answer rows can have been written as 0 by the old code; its top-up has its own key.
-            String kind = r.noAnswers() && zeroWritten.contains(r.attemptId()) ? "PRACFIX" : "PRACTICE";
-            events.add(new Event(r.attemptId(), kind, r.at(), 0, false, false, r.correct() - before, warmth));
-        }
-        return events;
-    }
-
     /** Correct answers of a practice row, with the assigned work's fallback (score x questions) when there are no answer rows. */
     static int practiceCorrect(ResultSet rs) throws SQLException {
         double percent = rs.getDouble("percent");
@@ -553,8 +523,14 @@ public class StudentPetService {
         Object percent = rs.getObject("percent");
         double score10 = StudentRankService.score10(score == null ? null : ((Number) score).doubleValue(),
                 max == null ? null : ((Number) max).doubleValue(), percent == null ? null : ((Number) percent).doubleValue());
-        return Event.submit(assignmentId, at, score10, rs.getBoolean("late"),
+        Event event = Event.submit(assignmentId, at, score10, rs.getBoolean("late"),
                 opened != null && at.isBefore(opened.plus(PetEngine.EARLY_WITHIN)), StudentRankService.correct(rs, score10));
+        return wasted(StudentRankService.event(rs)) ? event.cold() : event;
+    }
+
+    /** Work the rank pays 0 XP for (more than half wrong, or rushed) does not warm an egg either (owner 27/12/2026). */
+    private static boolean wasted(RankEngine.Event event) {
+        return !event.at().isBefore(PetEngine.SHARED_CAP_START) && RankTopicXp.earnsNothing(event);
     }
 
     private static SqlParameterSource ledgerRow(MapSqlParameterSource key, Row row) {
