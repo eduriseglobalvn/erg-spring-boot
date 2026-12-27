@@ -81,7 +81,7 @@ class StudentTierIntegrationTest {
         student("s-cuong", "Cường");
         student("s-dung", "Dũng");
         for (String a : List.of("a1", "a2", "a3")) attempt("s-an", a, 100);   // 3 x 120 XP (ACCURACY 100 + ON_TIME 20)
-        for (String a : List.of("a1", "a2", "a3")) attempt("s-binh", a, 40);  // 3 x 60 XP
+        for (String a : List.of("a1", "a2", "a3")) attempt("s-binh", a, 50);  // 3 x 70 XP; below 50% earns nothing (#539)
         for (String a : List.of("a1", "a2")) attempt("s-cuong", a, 100);      // only two hand-ins: not ranked
         entityManager.flush();
     }
