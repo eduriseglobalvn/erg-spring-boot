@@ -51,6 +51,7 @@ public class GameResultWriter {
 
     /** Queues the batch write of a finished room; never blocks the game thread. */
     public void enqueue(Room room) {
+        if (room.practice) return;
         executor.execute(() -> {
             try {
                 write(room);

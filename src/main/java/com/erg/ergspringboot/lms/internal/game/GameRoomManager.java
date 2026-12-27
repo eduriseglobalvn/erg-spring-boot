@@ -103,12 +103,17 @@ public class GameRoomManager {
 
     /** Assigns a 4-digit code unique among open rooms and registers the room. */
     public Room register(Room room) {
-        if (openCount() >= balance.getMaxOpenRooms()) throw new ConflictException("Too many open game rooms");
+        if (!room.practice && openCount() >= balance.getMaxOpenRooms()) throw new ConflictException("Too many open game rooms");
         GameDefinition game = room.definition();
         if (!game.modes().containsKey(room.mode)) {
             // A game without playing alone starts in its first mode, at that mode's first group size.
             room.mode = game.modes().keySet().iterator().next();
             room.groupSize = game.sizes(room.mode).isEmpty() ? 0 : game.sizes(room.mode).get(0);
+        }
+        if (room.practice) {
+            room.code = "";
+            rooms.put(room.id, room);
+            return room;
         }
         for (int attempt = 0; attempt < 100; attempt++) {
             String code = String.format("%04d", ThreadLocalRandom.current().nextInt(10_000));
@@ -136,7 +141,7 @@ public class GameRoomManager {
     }
 
     private long openCount() {
-        return rooms.values().stream().filter(Room::open).count();
+        return rooms.values().stream().filter(room -> room.open() && !room.practice).count();
     }
 
     /** Runs {@code body} under the room lock, then writes the messages it queued. */
@@ -300,7 +305,7 @@ public class GameRoomManager {
                 broadcast(room, "room.phase", GameViews.phase(room));
             }
             case "host.start" -> {
-                requireHost(conn);
+                if (!room.practice) requireHost(conn);
                 engine.startCountdown(room, now);
                 broadcast(room, "room.countdown", Map.of("startsAt", room.countdownEndsAt, "serverNow", now));
                 broadcast(room, "room.phase", GameViews.phase(room));
@@ -482,7 +487,7 @@ public class GameRoomManager {
         if (live && now - room.lastStatsAt >= 2000) {
             room.lastStatsAt = now;
             for (Conn c : room.connections.values()) {
-                if (c.host()) send(room, c, "class.stats", GameViews.classStats(room, onlinePlayers(room)));
+                if (c.host()) send(room, c, "class.stats", GameViews.classStats(room, (int) room.connections.values().stream().filter(p -> !p.host()).count()));
             }
         }
         seaStep(room, now);
@@ -521,7 +526,7 @@ public class GameRoomManager {
         snapshot(room, now);
     }
 
-    private void evict(Room room) {
+    void evict(Room room) {
         rooms.remove(room.id);
         codes.remove(room.code, room.id);
         for (Conn c : room.connections.values()) room.outbox.add(new Out(c, null));
@@ -589,7 +594,4 @@ public class GameRoomManager {
         }
     }
 
-    private int onlinePlayers(Room room) {
-        return (int) room.connections.values().stream().filter(c -> !c.host()).count();
-    }
 }
