@@ -313,6 +313,19 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void aHandInWithMoreThanHalfWrongDoesNotWarmTheEgg() {
+        OffsetDateTime day = OffsetDateTime.ofInstant(PetEngine.SHARED_CAP_START, NOW.getOffset()).plusHours(8);
+        pets.myPet(TENANT, "usr-s-b");
+        for (int i = 0; i < 2; i++) assignment("half" + i, day.plusDays(5));
+        attempt("s-b", "half0", 4, day);
+        attempt("s-b", "half1", 5, day.plusHours(1));
+        entityManager.flush();
+        pets.myPet(TENANT, "usr-s-b");
+        assertThat(jdbc.queryForList("select assignment_id || ':' || warmth_delta from student_pet_ledger where tenant_id = ? and student_id = 's-b' "
+                + "and assignment_id in ('half0', 'half1') order by assignment_id", String.class, TENANT)).containsExactly("half0:0", "half1:1");
+    }
+
+    @Test
     void theDailyWarmthCapHoldsForAssignmentsAcrossCalls() {
         OffsetDateTime day = OffsetDateTime.ofInstant(PetEngine.SHARED_CAP_START, NOW.getOffset()).plusHours(8);
         int before = pets.myPet(TENANT, "usr-s-b").warmth();

@@ -1,12 +1,15 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -35,7 +38,8 @@ final class PetEngine {
     /**
      * Pieces of work that warm an egg in one local day, so an egg cannot be hatched in one day of short quizzes. Self-study alone until
      * {@link #SHARED_CAP_START}, from then on self-study and assignments together (owner 27/12/2026, erg-system#539). The streak degree is
-     * extra, and an EGG_SPEED event still multiplies each piece.
+     * extra, and an EGG_SPEED event still multiplies each piece. From the same day on, work that earns 0 XP ({@link RankTopicXp#earnsNothing})
+     * gives no degree and takes no place among the three; its seeds and EXP stay.
      */
     static final int WARM_WORK_PER_DAY = 3;
     static final Instant SHARED_CAP_START = LocalDate.of(2026, 12, 28).atStartOfDay(LeaderboardXp.ZONE).toInstant();
@@ -150,6 +154,39 @@ final class PetEngine {
                 .map(e -> e.warmth() > 0 && !e.at().isBefore(SHARED_CAP_START)
                         && warmed.merge(day(e.at()), 1, Integer::sum) > WARM_WORK_PER_DAY ? e.cold() : e)
                 .toList();
+    }
+
+    /**
+     * A self-study hand-in: part = quiz|part; noAnswers: no per-answer rows, so its correct count is the score fallback; wasted: it earns
+     * 0 XP, so it does not warm the egg.
+     */
+    record PracticeRun(String attemptId, Instant at, String part, int correct, boolean noAnswers, boolean wasted) { }
+
+    /**
+     * One PRACTICE event per run. A retry adds only the correct answers beyond the best earlier run of the same part in the same
+     * local week (Monday start, like the rank's weekly self-study reset), so repeating a part cannot be farmed.
+     * The egg gets 1 degree for a part's first run of the week that is not wasted, at most {@link #WARM_WORK_PER_DAY} a local day.
+     * shortcut: a run earlier than the season window is unseen, so a retry just after a season start may count in full.
+     */
+    static List<Event> practiceEvents(List<PracticeRun> runs, Set<String> zeroWritten) {
+        Map<String, Integer> best = new HashMap<>();
+        Set<String> warmParts = new HashSet<>();
+        Map<LocalDate, Integer> warmed = new HashMap<>();
+        List<Event> events = new ArrayList<>();
+        List<PracticeRun> ordered = runs.stream()
+                .sorted(Comparator.comparing(PracticeRun::at).thenComparing(PracticeRun::attemptId)).toList();
+        for (PracticeRun r : ordered) {
+            String key = r.part() + "|" + day(r.at()).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            int before = best.getOrDefault(key, 0);
+            best.put(key, Math.max(before, r.correct()));
+            // A part's first run of the week counts whole; a retry only what beats it.
+            if (r.correct() <= before) continue;
+            int warmth = !r.wasted() && warmParts.add(key) && warmed.merge(day(r.at()), 1, Integer::sum) <= WARM_WORK_PER_DAY ? 1 : 0;
+            // Only a run without answer rows can have been written as 0 by the old code; its top-up has its own key.
+            String kind = r.noAnswers() && zeroWritten.contains(r.attemptId()) ? "PRACFIX" : "PRACTICE";
+            events.add(new Event(r.attemptId(), kind, r.at(), 0, false, false, r.correct() - before, warmth));
+        }
+        return events;
     }
 
     /** Degrees an egg of {@code rarity} needs; null is the first egg. */
