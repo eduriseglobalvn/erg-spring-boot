@@ -12,7 +12,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** V261 (erg-system#555): every profile that already exists becomes a regular teacher. */
+/** V262 (erg-system#555): every profile that already exists becomes a regular teacher. */
 @Testcontainers(disabledWithoutDocker = true)
 class EmployeeTeacherTypeMigrationIntegrationTest {
 
@@ -22,7 +22,7 @@ class EmployeeTeacherTypeMigrationIntegrationTest {
 
     @Test
     void existingProfilesBecomeRegularAndOtherValuesAreRefused() throws Exception {
-        migrate("260");
+        migrate("261");
         try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                 Statement statement = connection.createStatement()) {
             statement.execute("set app.maintenance_mode = 'true'");
@@ -30,7 +30,7 @@ class EmployeeTeacherTypeMigrationIntegrationTest {
                     + " values ('u', 't', 'u@example.test', 'GV', 'active', now(), now())");
             statement.execute("insert into employee_profiles (id, tenant_id, user_id, employee_code) values ('p', 't', 'u', 'GV-1')");
 
-            migrate("261");
+            migrate("262");
 
             try (ResultSet result = statement.executeQuery("select teacher_type from employee_profiles where id = 'p'")) {
                 assertThat(result.next()).isTrue();
