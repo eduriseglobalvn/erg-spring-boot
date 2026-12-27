@@ -45,6 +45,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -67,6 +68,10 @@ public class TeachingHoursService {
     private static final String USER_NAMES = "select id, coalesce(full_name, '') from users where tenant_id = :tenant and id in (:ids)";
     private static final String SCHOOL_NAMES = "select id, name from education_units where tenant_id = :tenant and id in (:ids)";
     private static final String SUBJECT_NAMES = "select id, name from curriculum_subjects where tenant_id = :tenant and id in (:ids)";
+
+    private static final String VISITING_TEACHERS =
+            "select user_id from employee_profiles where tenant_id = :tenant and teacher_type = 'VISITING'";
+    private static final Predicate<String> ANY_TEACHER = id -> true;
 
     private final TeachingPeriodReadPort calendar;
     private final LessonLogReportPort classLog;
@@ -209,20 +214,20 @@ public class TeachingHoursService {
 
     @Transactional(readOnly = true)
     public TeachingMonthSheet monthSheet(String tenantId, YearMonth month, String role) {
-        return sheet(tenantId, month, TeachingSheets.role(role), null, null);
+        return sheet(tenantId, month, TeachingSheets.role(role), null, null, ANY_TEACHER);
     }
 
     /** As above for a month still open whose published events the caller already read ({@link #openMonthEvents}). */
     @Transactional(readOnly = true)
     public TeachingMonthSheet monthSheet(String tenantId, YearMonth month, String role, List<TeachingPeriod> events) {
-        return sheet(tenantId, month, TeachingSheets.role(role), events, null);
+        return sheet(tenantId, month, TeachingSheets.role(role), events, null, ANY_TEACHER);
     }
 
     /** As above showing only the rows (and counting only the teachers) of the schools in {@code scope}. */
     @Transactional(readOnly = true)
     public TeachingMonthSheet monthSheet(String tenantId, SchoolScope scope, YearMonth month, String role,
             List<TeachingPeriod> events) {
-        return sheet(tenantId, month, TeachingSheets.role(role), events, scope.schools());
+        return sheet(tenantId, month, TeachingSheets.role(role), events, scope.schools(), ANY_TEACHER);
     }
 
     /** The published events of the month, or null once HR closed it (the sheet is then read from its snapshot). */
@@ -233,15 +238,17 @@ public class TeachingHoursService {
 
     /**
      * {@code preloaded} are the month's published events when the caller already read them (export), else null.
-     * {@code only} limits the sheet to those schools (null = every school).
+     * {@code only} limits the sheet to those schools (null = every school); {@code shown} to those teachers, which the
+     * caller of an open month has already applied to {@code preloaded}.
      */
     private TeachingMonthSheet sheet(String tenantId, YearMonth month, String role, List<TeachingPeriod> preloaded,
-            Set<String> only) {
+            Set<String> only, Predicate<String> shown) {
         List<TeachingWeek> weeks = TeachingWeekSplitter.split(month);
         boolean closed = isClosed(tenantId, month);
         List<TeachingPeriod> all = (closed ? List.<TeachingPeriod>of() : preloaded != null ? preloaded : monthEvents(tenantId, month))
                 .stream().filter(e -> only == null || only.contains(e.schoolId())).toList();
-        List<SnapshotLine> both = lines(tenantId, month, closed, all, only, weeks);
+        List<SnapshotLine> both = lines(tenantId, month, closed, all, only, weeks).stream()
+                .filter(l -> shown.test(l.line.teacherId())).toList();
         List<Line> lines = both.stream().filter(l -> role.equals(l.role)).map(l -> l.line).toList();
         Set<String> teachers = closed ? both.stream().map(l -> l.line.teacherId()).collect(Collectors.toSet())
                 : all.stream().map(TeachingPeriod::teacherUserId).collect(Collectors.toSet());
@@ -258,6 +265,14 @@ public class TeachingHoursService {
         String status = closed ? "CLOSED" : ended(month) && !teachers.isEmpty() && confirmed == teachers.size() ? "READY" : "COLLECTING";
         return new TeachingMonthSheet(month.toString(), status, weeks, rows, confirmed, teachers.size(),
                 closed ? closedAt(tenantId, month) : null);
+    }
+
+    /** Which teachers are of {@code type} on their employee profile today (none = REGULAR); null = everyone. */
+    private Predicate<String> ofType(String tenantId, String type) {
+        if (type == null) return ANY_TEACHER;
+        Set<String> visiting = Set.copyOf(jdbc.queryForList(VISITING_TEACHERS,
+                new MapSqlParameterSource("tenant", tenantId), String.class));
+        return "VISITING".equals(type) ? visiting::contains : Predicate.not(visiting::contains);
     }
 
     /** Both role sheets of the month: the snapshot once HR closed it, else the lines of {@code all} (already narrowed to {@code only}). */
@@ -305,14 +320,15 @@ public class TeachingHoursService {
     @Transactional(readOnly = true)
     public TeachingPeriodPage periods(String tenantId, String role, LocalDate from, LocalDate to, String schoolId,
             String teacherId, String q, int page) {
-        return periods(tenantId, SchoolScope.TENANT, role, from, to, schoolId, teacherId, q, page);
+        return periods(tenantId, SchoolScope.TENANT, role, from, to, schoolId, teacherId, null, q, page);
     }
 
     /** {@code scope} limits the schools read: a school outside it is 403, none asked = every school of the scope. */
     @Transactional(readOnly = true)
     public TeachingPeriodPage periods(String tenantId, SchoolScope scope, String role, LocalDate from, LocalDate to,
-            String schoolId, String teacherId, String q, int page) {
+            String schoolId, String teacherId, String teacherType, String q, int page) {
         String wanted = TeachingSheets.role(role);
+        String type = TeachingSheets.teacherType(teacherType);
         LocalDate start = from != null ? from : LocalDate.of(today().getYear(), 1, 1);
         LocalDate end = to != null ? to : start.withDayOfYear(start.lengthOfYear());
         if (end.isBefore(start)) throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
@@ -325,7 +341,7 @@ public class TeachingHoursService {
             // paging, counting and ordering run in SQL: a page click no longer expands the whole range
             int pageNo = Math.max(page, 0);
             PeriodSlice slice = calendar.periodSlice(tenantId, start, end, clock.instant(), wanted, schools == null ? null : schools.get(0),
-                    blank(teacherId) ? null : teacherId, pageNo * PAGE_SIZE, PAGE_SIZE);
+                    blank(teacherId) ? null : teacherId, type, pageNo * PAGE_SIZE, PAGE_SIZE);
             checkExportSize(slice.total());
             List<Tiet> slicePeriods = slice.rows().stream().map(r -> new Tiet(r.event(), r.periodNo(),
                     TeachingSheets.dateOf(r.event()), r.from(), r.to())).toList();
@@ -335,11 +351,9 @@ public class TeachingHoursService {
         // reads one school at a time, so a search (or a caller of several schools) still expands the range; narrow it with
         // schoolId, teacherId or dates (the size cap applies), or give the port a school list / index the titles.
         List<TeachingPeriod> events = TeachingSheets.ofRole(publishedEvents(tenantId, start, end, schools,
-                blank(teacherId) ? null : teacherId), wanted);
+                blank(teacherId) ? null : teacherId, type), wanted);
         checkExportSize(events);
-        List<Tiet> tiets = TeachingSheets.expand(events).stream().sorted(Comparator.comparing(Tiet::from)
-                .thenComparing(t -> t.event().schoolName()).thenComparing(t -> t.event().className())
-                .thenComparingInt(Tiet::periodNo)).toList();
+        List<Tiet> tiets = sorted(TeachingSheets.expand(events));
         if (needle == null) {
             int skip = Math.min(Math.max(page, 0) * PAGE_SIZE, tiets.size());
             return new TeachingPeriodPage(periodRows(tenantId, tiets.subList(skip, Math.min(tiets.size(), skip + PAGE_SIZE))),
@@ -365,12 +379,17 @@ public class TeachingHoursService {
     /** The year (or one {@code month} of it) of one {@code schoolId} or of every school; refuses more than {@link #MAX_EXPORT_PERIODS}. */
     @Transactional(readOnly = true)
     public TeachingExport export(String tenantId, int year, String schoolId, Integer month) {
-        return export(tenantId, SchoolScope.TENANT, year, schoolId, month);
+        return export(tenantId, SchoolScope.TENANT, year, schoolId, month, null);
     }
 
-    /** As above for the schools of {@code scope}: a school outside it is 403, none asked = every school of the scope. */
+    /**
+     * As above for the schools of {@code scope}: a school outside it is 403, none asked = every school of the scope.
+     * {@code teacherType} (REGULAR or VISITING, blank = both) is the teacher's type today, also for closed months.
+     */
     @Transactional(readOnly = true)
-    public TeachingExport export(String tenantId, SchoolScope scope, int year, String schoolId, Integer month) {
+    public TeachingExport export(String tenantId, SchoolScope scope, int year, String schoolId, Integer month,
+            String teacherType) {
+        String type = TeachingSheets.teacherType(teacherType);
         List<String> schools = scope.schoolsFor(schoolId);
         if (month != null && (month < 1 || month > 12)) {
             throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_MONTH", "Tháng phải từ 1 đến 12");
@@ -379,7 +398,7 @@ public class TeachingHoursService {
         LocalDate last = month == null ? LocalDate.of(year, 12, 31) : YearMonth.of(year, month).atEndOfMonth();
         LocalDate to = last.isAfter(today()) ? today() : last; // periods not taught yet are not counted
         Set<String> only = scope.wide() ? null : Set.copyOf(schools);
-        List<TeachingPeriod> events = from.isAfter(to) ? List.of() : publishedEvents(tenantId, from, to, schools, null);
+        List<TeachingPeriod> events = from.isAfter(to) ? List.of() : publishedEvents(tenantId, from, to, schools, null, type);
         checkExportSize(events);
         // shortcut: the filtered range is expanded and its lesson titles read in one go, bounded by MAX_EXPORT_PERIODS.
         List<Tiet> mainPeriods = sorted(TeachingSheets.expand(TeachingSheets.ofRole(events, MAIN)));
@@ -390,24 +409,27 @@ public class TeachingHoursService {
         List<TeachingPeriodRow> assistant = periodRows(assistantPeriods, titles);
         List<TeachingMonthSheet> mainMonths = new ArrayList<>();
         List<TeachingMonthSheet> assistantMonths = new ArrayList<>();
+        Predicate<String> shown = ofType(tenantId, type);
         for (int m = month == null ? 1 : month; m <= (month == null ? 12 : month); m++) {
             YearMonth ym = YearMonth.of(year, m);
             List<TeachingPeriod> inMonth = events.stream().filter(e -> YearMonth.from(TeachingSheets.dateOf(e)).equals(ym)).toList();
             if (inMonth.isEmpty() && !isClosed(tenantId, ym)) continue;
             // a tenant-wide caller keeps the whole closed-month snapshot, as before
-            mainMonths.add(sheet(tenantId, ym, MAIN, inMonth, only));
-            assistantMonths.add(sheet(tenantId, ym, ASSISTANT, inMonth, only));
+            TeachingMonthSheet mainSheet = sheet(tenantId, ym, MAIN, inMonth, only, shown);
+            if (type != null && mainSheet.teacherCount() == 0) continue; // a closed month with nobody of the type: empty
+            mainMonths.add(mainSheet);
+            assistantMonths.add(sheet(tenantId, ym, ASSISTANT, inMonth, only, shown));
         }
         return new TeachingExport(year, main, assistant, mainMonths, assistantMonths);
     }
 
     /** Published events narrowed to {@code schools} (null = every school); the port reads one school per call. */
     private List<TeachingPeriod> publishedEvents(String tenantId, LocalDate from, LocalDate to, List<String> schools,
-            String teacherId) {
+            String teacherId, String teacherType) {
         List<TeachingPeriod> all = schools == null
-                ? calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, null, teacherId)
+                ? calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, null, teacherId, teacherType)
                 : schools.stream().flatMap(s -> calendar.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, s,
-                        teacherId).stream()).toList();
+                        teacherId, teacherType).stream()).toList();
         Instant now = clock.instant(); // a period later today is not taught yet (BUG-134)
         return all.stream().filter(e -> e.start().isBefore(now)).toList();
     }
@@ -423,8 +445,14 @@ public class TeachingHoursService {
         }
     }
 
+    /** The order of {@code periodSlice}'s SQL, so a search and the export list rows as the pages do. */
+    private static final Comparator<Tiet> SHEET_ORDER = Comparator.comparing(Tiet::from)
+            .thenComparing((Tiet t) -> t.event().schoolName()).thenComparing(t -> t.event().className())
+            .thenComparingInt(Tiet::periodNo).thenComparing(t -> t.event().eventId())
+            .thenComparing(t -> t.event().teacherUserId());
+
     private static List<Tiet> sorted(List<Tiet> tiets) {
-        return tiets.stream().sorted(Comparator.comparing(Tiet::from).thenComparingInt(Tiet::periodNo)).toList();
+        return tiets.stream().sorted(SHEET_ORDER).toList();
     }
 
     private List<TeachingPeriodRow> periodRows(String tenantId, List<Tiet> tiets) {
@@ -437,7 +465,8 @@ public class TeachingHoursService {
 .map(t -> new TeachingPeriodRow(t.date(), t.date().getDayOfWeek().getValue(), t.periodNo(),
                 t.event().schoolName(), HH_MM.format(t.from()), HH_MM.format(t.to()), t.event().className(),
                 t.event().levelName(), t.event().subjectName(), titles.get(t.event().eventId() + '#' + t.periodNo()),
-                t.event().teacherName())).toList();
+                t.event().teacherName(), t.event().schoolLevel(), t.event().sessionPeriod(t.periodNo()),
+                t.event().teacherUserId())).toList();
     }
 
     private Map<String, String> lessonTitles(String tenantId, Collection<TeachingPeriod> events) {

@@ -9,6 +9,7 @@ import com.erg.ergspringboot.timekeeping.TeachingWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,31 @@ class TeachingSheetsTest {
     private static TeachingPeriod period(String teacher, String role, String clazz, String date, int count) {
         Instant start = LocalDate.parse(date).atTime(8, 0).atZone(TeachingSheets.ZONE).toInstant();
         return new TeachingPeriod("e-" + teacher + clazz + date, teacher, "GV " + teacher, role, "c-" + clazz, clazz, "s1", "Tin",
-                "sch1", "THCS A", "l1", "Level 1", start, start.plusSeconds(45L * 60 * count), 1, count);
+                "sch1", "THCS A", "l1", "Level 1", start, start.plusSeconds(45L * 60 * count), 1, count, "grade-6", List.of());
+    }
+
+    private static TeachingPeriod graded(String grade, Integer... sessionSlots) {
+        return new TeachingPeriod("e", "t", "GV t", "MAIN", "c", "6A", "s1", "Tin", "sch1", "THCS A", "l1", "Level 1",
+                Instant.EPOCH, Instant.EPOCH, 1, 1, grade, List.of(sessionSlots));
+    }
+
+    @Test
+    void theSchoolLevelComesFromTheClassGrade() {
+        assertThat(List.of("grade-1", "grade-5", "grade-6", "grade-9", "grade-10", "grade-12", "Khối 8", "2"))
+                .extracting(g -> graded(g).schoolLevel()).containsExactly(1, 1, 2, 2, 3, 3, 2, 1);
+        assertThat(Arrays.asList(null, "", "mam non", "grade-0", "grade-13", "grade-99999999999"))
+                .extracting(g -> graded(g).schoolLevel()).containsOnlyNulls();
+    }
+
+    @Test
+    void theSessionPeriodIsTheRankAmongTheSlotsOfTheSameSession() {
+        TeachingPeriod afternoon = graded("grade-6", 6, 7, 8, 9, 10);
+        assertThat(afternoon.sessionPeriod(6)).isEqualTo(1);
+        assertThat(afternoon.sessionPeriod(8)).isEqualTo(3);
+        assertThat(graded("grade-6", 1, 2, 3, 4, 5).sessionPeriod(3)).isEqualTo(3);
+        assertThat(graded("grade-6", 5, 6, 7).sessionPeriod(5)).isEqualTo(1); // four morning slots only
+        assertThat(afternoon.sessionPeriod(1)).isEqualTo(1); // already stored relative to the session
+        assertThat(graded("grade-6").sessionPeriod(7)).isEqualTo(7); // no template or no session
     }
 
     @Test

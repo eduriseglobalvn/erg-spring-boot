@@ -102,7 +102,7 @@ class EmployeeManagementServiceTest {
                 new EmployeeProfileRequest(
                         "GV-002", "training", "Senior Teacher", "FULL_TIME",
                         LocalDate.parse("2024-01-01"), null, new BigDecimal("7.5"),
-                        "Seven years teaching", "manager-1", "HCM", Map.of("phone", "0911000000")
+                        "Seven years teaching", "manager-1", "HCM", Map.of("phone", "0911000000"), null
                 )
         );
 
@@ -157,11 +157,62 @@ class EmployeeManagementServiceTest {
         assertThat(response.meta().total()).isEqualTo(1);
         assertThat(response.users()).singleElement().satisfies(employee -> {
             assertThat(employee.employeeCode()).isEqualTo("GV-001");
+            assertThat(employee.teacherType()).isEqualTo("REGULAR");
             assertThat(employee.scopes()).containsExactly("SCHOOL:school-1");
             assertThat(employee.activeDeviceCount()).isEqualTo(2);
             assertThat(employee.activePlatforms()).containsExactly("WEB_DESKTOP", "WEB_MOBILE");
             assertThat(employee.riskCode()).isEqualTo("RAPID_SESSION_REPLACEMENT");
         });
+    }
+
+    @Test
+    void teacherTypeIsStoredKeptOnNullAndRegularForANewProfile() {
+        User user = new User();
+        user.setId("user-1");
+        user.setTenantId("tenant-a");
+        EmployeeProfile existing = profile("profile-1", "tenant-a", "user-1", "GV-001");
+        when(userRepository.findByIdAndTenantId("user-1", "tenant-a")).thenReturn(Optional.of(user));
+        when(profileRepository.findByUserIdAndTenantId("user-1", "tenant-a")).thenReturn(Optional.of(existing));
+        when(profileRepository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
+        when(userOperations.getUserDetail("user-1", "tenant-a")).thenReturn(mock(UserDetailResponse.class));
+
+        assertThat(update("VISITING").profile().teacherType()).isEqualTo("VISITING");
+        assertThat(update(null).profile().teacherType()).isEqualTo("VISITING");
+
+        when(profileRepository.findByUserIdAndTenantId("user-1", "tenant-a")).thenReturn(Optional.empty());
+        assertThat(update(null).profile().teacherType()).isEqualTo("REGULAR");
+    }
+
+    @Test
+    void anUnknownTeacherTypeFailsValidation() {
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            assertThat(validator.validate(typed("PART_TIME"))).extracting(v -> v.getPropertyPath().toString())
+                    .containsExactly("teacherType");
+            assertThat(validator.validate(typed("REGULAR"))).isEmpty();
+            assertThat(validator.validate(typed(null))).isEmpty();
+        }
+    }
+
+    @Test
+    void aPersonWithoutAProfileIsListedAsRegular() {
+        UserItemResponse user = new UserItemResponse(
+                "user-2", "new@erg.edu.vn", "No Profile", null, null, "ACTIVE",
+                "internal", "employee", "password", List.of(), true, null, "2024-01-01T00:00:00Z");
+        when(userOperations.listUsers("tenant-a", 1, 25, null, null, null))
+                .thenReturn(new UserListResponse(List.of(user), new Meta(1, 25, 1, 1)));
+
+        assertThat(service.listEmployees("tenant-a", 1, 25, null, null, null).users())
+                .singleElement().extracting(e -> e.teacherType()).isEqualTo("REGULAR");
+    }
+
+    private com.erg.ergspringboot.common.dto.users.EmployeeDtos.EmployeeDetailResponse update(String teacherType) {
+        return service.updateEmployee("user-1", "tenant-a", new UpdateEmployeeRequest(null, null, typed(teacherType)),
+                new UserAuditContext("admin-1", "request-1", "127.0.0.1", "JUnit"));
+    }
+
+    private static EmployeeProfileRequest typed(String teacherType) {
+        return new EmployeeProfileRequest("GV-001", null, null, null, null, null, null, null, null, null, null, teacherType);
     }
 
     private EmployeeProfile profile(String id, String tenantId, String userId, String employeeCode) {
