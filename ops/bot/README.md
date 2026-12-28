@@ -70,7 +70,7 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
 - A change that needs both repositories: put the section and label only on the one released last (the frontend).
 - A teacher writes `@bot /bug <nội dung>` (or `@bot báo lỗi <nội dung>`): the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
   `gv-bao-loi`), answers its link and sends a copy to Telegram. The issue holds the words, as the owner chose on 28/12/2026
-  although the repository is public; emails, phones and secrets are masked, and who reported it stays in Telegram. Server
+  although the repository is public; emails, phones and secrets are masked, people mentioned with @ are left out, and who reported it stays in Telegram. Server
   commands do not run in this group, not even for allow-listed people.
   A photo with those words as its caption counts too; the photo goes to Telegram, never into a public issue. A photo that mentions the bot and has no
   caption the bot can read is still recorded, and the log says so.
@@ -164,3 +164,5 @@ Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret valu
   a report into public issues.
 - **2026-12-28, `/bug`.** Built from `dev` (164b4a17), sha256 `3ec44a67…`, installed with `install.sh` at 10:35 (Vietnam time),
   service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28b`.
+- **2026-12-28, the ticket's link and words.** Built from `dev` (8fbed2e8), sha256 `38df2fee…`, installed with `install.sh` at
+  11:20 (Vietnam time), service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28c`.
