@@ -250,7 +250,6 @@ public class LessonLogCommandUseCase {
         LessonLogPeriod p = row.period();
         if (!validated && monthLock.isClosed(tenantId, YearMonth.from(p.date()))) throw LessonLogException.monthClosed();
         if (!validated) checkActual(tenantId, row, actualPeriod, extraPeriods);
-        if (expectedVersion != null && expectedVersion != p.version()) throw LessonLogException.staleVersion();
         String comment = normalize(rawComment);
 
         LessonLogEntry entry = row.entry() != null ? row.entry() : newEntry(tenantId, actorId, row);
@@ -263,7 +262,9 @@ public class LessonLogCommandUseCase {
         String oldExtra = entry.getExtraPeriods();
         String extra = extraPeriods == null ? oldExtra : stored(actualPeriod, extraPeriods);
         boolean extraChanged = !Objects.equals(extra, oldExtra);
+        // before the version: the same save arriving twice (its first answer got lost) is done, not a conflict
         if (!isNew && !actualChanged && !commentChanged && !extraChanged) return entry;
+        if (expectedVersion != null && expectedVersion != p.version()) throw LessonLogException.staleVersion();
 
         entry.setActualPeriod(actualPeriod);
         entry.setExtraPeriods(extra);
