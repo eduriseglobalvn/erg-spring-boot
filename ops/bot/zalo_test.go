@@ -41,7 +41,7 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 		issues++
 		_ = json.NewDecoder(r.Body).Decode(&created)
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"number":570}`))
+		_, _ = w.Write([]byte(`{"number":570,"html_url":"https://github.com/o/erg-system/issues/570"}`))
 	}))
 	defer gh.Close()
 	var replies []string
@@ -80,7 +80,7 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 
 	say("@ERG Bot báo lỗi: lớp 6/1 không nộp được bài @an")
 	if issues != 1 || created.Title != "[BUG][GV báo] lớp 6/1 không nộp được bài @an" || !strings.Contains(created.Body, "Cô Lan") ||
-		strings.Contains(created.Body, "@an") || !strings.Contains(replies[0], "570") {
+		strings.Contains(created.Body, "@an") || !strings.HasPrefix(replies[0], "Đã tạo ticket: https://github.com/o/erg-system/issues/570\n") {
 		t.Fatalf("report: %d %+v %q", issues, created, replies)
 	}
 	say("@ERG Bot ba\u0301o lo\u0302\u0303i điểm sai") // some phones send the marks apart from the letters
@@ -88,11 +88,12 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 		t.Fatal("decomposed Vietnamese was not understood")
 	}
 	repoInfo = `{"private":false}`
-	say("@ERG Bot báo lỗi em Nguyễn Văn A bị sai điểm")
-	if all := created.Title + created.Body; issues != 3 || strings.Contains(all, "Nguyễn") || strings.Contains(all, "Cô Lan") {
-		t.Fatalf("a public repository must not show who or what: %+v", created)
+	say("@ERG Bot báo lỗi lớp 6/1 bị sai điểm, gọi lan@erg.edu.vn")
+	if all := created.Title + created.Body; issues != 3 || created.Title != "[BUG][GV báo] lớp 6/1 bị sai điểm, gọi "+Redact("lan@erg.edu.vn") ||
+		strings.Contains(all, "lan@") || strings.Contains(all, "Cô Lan") {
+		t.Fatalf("a public issue holds the words, not who reported: %+v", created)
 	}
-	if last := b.out.q[len(b.out.q)-1].html; !strings.Contains(last, "Nguyễn Văn A") || !strings.Contains(last, "570") {
+	if last := b.out.q[len(b.out.q)-1].html; !strings.Contains(last, "Cô Lan") || !strings.Contains(last, "bị sai điểm") || !strings.Contains(last, "570") {
 		t.Fatalf("the words must reach Telegram: %q", last)
 	}
 	say("@ERG Bot /status") // even from someone allowed to run it elsewhere
