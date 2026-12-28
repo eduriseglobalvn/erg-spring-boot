@@ -269,7 +269,7 @@ class LessonLogReader {
         int taught = (int) periods.stream().filter(p -> p.happened() && (!p.backfilled() || "CONFIRMED".equals(p.status()))).count();
         int confirmed = (int) periods.stream().filter(p -> "CONFIRMED".equals(p.status())).count();
         int pending = (int) periods.stream().filter(LessonLogPeriod::owed).count();
-        return new LessonLogStats(taught, confirmed, pending);
+        return new LessonLogStats(taught, confirmed, pending, 0);
     }
 
     /** The class whose PPCT is furthest ahead of its actual period this week (lag of at least 1), or null. */
@@ -330,6 +330,18 @@ class LessonLogReader {
                 select distinct lesson_index from lms_attendance_records
                 where tenant_id = ? and class_id = ? and subject_id = ? and attendance_date = ?
                 """, Integer.class, tenantId, slot.classId(), slot.subjectId(), slot.date()));
+    }
+
+    /** Status by student of one period; a student without a record is not in the map. */
+    Map<String, String> attendanceOf(String tenantId, LessonSlot slot, int periodNo) {
+        Map<String, String> statuses = new HashMap<>();
+        jdbc.query("""
+                select student_id, status from lms_attendance_records
+                where tenant_id = ? and class_id = ? and subject_id = ? and attendance_date = ? and lesson_index = ?
+                """, rs -> {
+            statuses.put(rs.getString("student_id"), rs.getString("status"));
+        }, tenantId, slot.classId(), slot.subjectId(), slot.date(), periodNo);
+        return statuses;
     }
 
     static String key(String eventId, Short periodNo) {

@@ -62,6 +62,9 @@ public class TkRequest extends BaseEntity {
     @Column(name = "work_date")
     private LocalDate workDate;
 
+    @Column(name = "proposed_in")
+    private LocalTime proposedIn;
+
     @Column(name = "proposed_out")
     private LocalTime proposedOut;
 

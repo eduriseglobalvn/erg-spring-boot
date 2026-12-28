@@ -486,7 +486,7 @@ class DayAggregationServiceTest {
     private DayAggregationService service(Instant now) {
         return new DayAggregationService(punches, days, holidays, requests, context,
                 new TeacherPeriodReader(calendar, bulkCalendar, mock(PlatformTransactionManager.class)), users,
-                saturdays, balances, Clock.fixed(now, ZoneOffset.UTC));
+                saturdays, balances, Clock.fixed(now, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
     }
 
     private void approved(TkRequest... approvedRequests) {

@@ -74,16 +74,20 @@ class RequestRules {
         r.setToDate(null);
         r.setPart(DayPart.FULL);
         r.setWorkDate(null);
+        r.setProposedIn(null);
         r.setProposedOut(null);
         r.setExplanationReason(null);
         r.setDays(null);
         if (c.type() == RequestType.EXPLANATION) {
             if (c.workDate() == null) throw bad("INVALID_DATE", "Chọn ngày giải trình");
             if (c.explanationReason() == null) throw bad("INVALID_REASON", "Chọn lý do thiếu");
-            boolean needsOut = c.explanationReason() == ExplanationReason.FORGOT || c.explanationReason() == ExplanationReason.DEVICE;
-            if (needsOut && c.proposedOut() == null) throw bad("PROPOSED_OUT_REQUIRED", "Chọn giờ ra đề nghị");
+            boolean needsTime = c.explanationReason() == ExplanationReason.FORGOT || c.explanationReason() == ExplanationReason.DEVICE;
+            if (needsTime && c.proposedOut() == null && c.proposedIn() == null) {
+                throw bad("PROPOSED_OUT_REQUIRED", "Chọn giờ vào hoặc giờ ra đề nghị");
+            }
             r.setWorkDate(c.workDate());
             r.setExplanationReason(c.explanationReason());
+            r.setProposedIn(c.proposedIn());
             r.setProposedOut(c.proposedOut());
             return;
         }
@@ -211,20 +215,38 @@ class RequestRules {
         TkDay day = days.findByTenantIdAndUserIdAndWorkDate(r.getTenantId(), r.getUserId(), date)
                 .filter(d -> d.getStatus() == DayStatus.MISSING_PUNCH)
                 .orElseThrow(() -> unprocessable("NOT_MISSING_PUNCH", "Ngày này không thiếu chấm công"));
-        // An approved explanation can only stand in for a missing OUT (proposed_out); a missing IN is never repaired.
-        if (day.getMissing() != Missing.OUT) {
-            throw unprocessable("MISSING_IN_NOT_EXPLAINABLE", "Ngày này thiếu chấm vào nên không giải trình được."
-                    + " Hãy gửi đơn nghỉ phép hoặc đơn công tác (làm việc bên ngoài) cho ngày này");
-        }
         YearMonth month = YearMonth.from(date);
         long used = requests.countActiveExplanations(r.getTenantId(), r.getUserId(), month.atDay(1), month.atEndOfMonth());
         if (used >= policy.getExplanationsPerMonth()) {
             throw unprocessable("EXPLANATION_LIMIT",
                     "Đã dùng hết " + policy.getExplanationsPerMonth() + " lượt giải trình tháng này");
         }
-        // every reason needs the OUT time, else approval would change nothing and still use up a monthly explanation
+        // every reason needs the missing time, else approval would change nothing and still use up a monthly explanation
+        if (day.getMissing() == Missing.IN) {
+            if (r.getProposedIn() == null) throw unprocessable("PROPOSED_IN_REQUIRED", "Chọn giờ vào đề nghị");
+            r.setProposedOut(null); // the OUT punch exists and wins
+            checkProposedIn(r, day);
+            return;
+        }
+        r.setProposedIn(null);
         if (r.getProposedOut() == null) throw unprocessable("PROPOSED_OUT_REQUIRED", "Chọn giờ ra đề nghị");
         checkProposedOut(r, day);
+    }
+
+    /** Inside the IN punch window and before the OUT punch. */
+    private void checkProposedIn(TkRequest r, TkDay day) {
+        LocalDate date = r.getWorkDate();
+        TkShift shift = context.shiftFor(r.getTenantId(), r.getSchoolId(), date)
+                .orElseThrow(() -> unprocessable("NO_SHIFT", "Ngày này không có ca làm việc"));
+        PunchWindow window = PunchWindow.of(date, shift, context.policyFor(r.getTenantId(), r.getSchoolId(), date));
+        LocalDateTime out = day.getOutPunchId() == null ? window.inCloses() : punches.findById(day.getOutPunchId())
+                .map(p -> LocalDateTime.ofInstant(p.getServerTime(), WorkContextResolver.ZONE)).orElse(window.inCloses());
+        LocalDateTime latest = out.isBefore(window.inCloses()) ? out : window.inCloses();
+        LocalDateTime proposed = date.atTime(r.getProposedIn());
+        if (proposed.isBefore(window.inOpens()) || !proposed.isBefore(latest)) {
+            throw unprocessable("INVALID_PROPOSED_IN", "Giờ vào đề nghị phải từ " + window.hhmm(window.inOpens())
+                    + " và trước " + window.hhmm(latest));
+        }
     }
 
     /** Inside the OUT punch window and after the IN punch. */

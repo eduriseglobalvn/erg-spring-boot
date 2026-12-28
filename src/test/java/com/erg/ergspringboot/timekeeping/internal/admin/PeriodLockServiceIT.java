@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.erg.ergspringboot.exception.ApiException;
 import com.erg.ergspringboot.timekeeping.PeriodStage;
+import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.request.RequestServiceIT.Fixture;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -84,5 +85,18 @@ class PeriodLockServiceIT extends AdminITBase {
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
         assertThatThrownBy(() -> locks.reopen(T, "admin", "sch_lock_other", "2026-10", "Lý do"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    /** Today is 12/11 and the window is 3 days, so October needs a long window to still be open. */
+    @Test
+    void aMissingPunchStillInItsExplanationWindowHoldsTheLockUnlessForced() {
+        punch(T, f.school(), f.teacher(), "IN", Instant.parse("2026-10-30T00:25:00Z"), "VALID");
+        jdbc.update("insert into tk_policies (id, tenant_id, school_id, effective_from, explanation_window_days)"
+                + " values ('pol-window', ?, ?, date '2026-01-01', 20)", T, f.school());
+
+        assertThatThrownBy(() -> locks.lock(T, SchoolScope.TENANT, "admin", f.school(), "2026-10", false))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getMessage())
+                        .isEqualTo("Còn 1 người thiếu chấm công đang trong hạn giải trình, đến hết ngày 19/11/2026"));
+        assertThat(locks.lock(T, SchoolScope.TENANT, "admin", f.school(), "2026-10", true).stage().name()).isEqualTo("LOCKED");
     }
 }

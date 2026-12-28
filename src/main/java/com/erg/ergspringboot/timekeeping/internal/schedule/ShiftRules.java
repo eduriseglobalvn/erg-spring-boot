@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /** Which of a loaded list of shifts applies to a day, and what a day on a shift is worth. No I/O. */
 public final class ShiftRules {
@@ -24,10 +25,14 @@ public final class ShiftRules {
      * The shift in effect on {@code date}, from a list loaded with {@link WorkContextResolver#shiftsOf}: it runs on the date's ISO
      * weekday, was created on or before the date and was not deactivated on or before it (Vietnam dates). So a retired
      * shift still rebuilds its past days, and stops applying from its deactivation day. Once the company rule has
-     * started only company shifts count: a weekday none of them covers has no shift. The newest match wins.
+     * started only company shifts count: a weekday none of them covers has no shift. The newest match wins, except that
+     * a shift created on {@code date} itself never displaces one still in effect that day: an edited shift stays until
+     * midnight when someone has already punched on it, so nobody becomes late by a change made after they arrived.
      */
     public static Optional<TkShift> shiftOn(List<TkShift> shifts, LocalDate date) {
-        return newest(shifts, date, date, date.getDayOfWeek());
+        LocalDate dayBefore = date.minusDays(1);
+        return newest(shifts, date, dayBefore, date.getDayOfWeek())
+                .or(() -> matching(shifts, date, date, date.getDayOfWeek()).min(BY_CREATION));
     }
 
     /**
@@ -58,14 +63,20 @@ public final class ShiftRules {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    private static final Comparator<TkShift> BY_CREATION = Comparator
+            .comparing(TkShift::getCreatedAt, Comparator.nullsFirst(Comparator.<java.time.OffsetDateTime>naturalOrder()))
+            .thenComparing(shift -> Boolean.TRUE.equals(shift.getActive()));
+
     private static Optional<TkShift> newest(List<TkShift> shifts, LocalDate date, LocalDate createdBy, DayOfWeek day) {
+        return matching(shifts, date, createdBy, day).max(BY_CREATION);
+    }
+
+    private static Stream<TkShift> matching(List<TkShift> shifts, LocalDate date, LocalDate createdBy, DayOfWeek day) {
         boolean company = companyDecides(shifts, date);
         int weekday = day.getValue();
         return shifts.stream()
                 .filter(shift -> (shift.isCompany()) == company && inEffect(shift, date, createdBy)
-                        && Arrays.asList(shift.getWeekdays()).contains(weekday))
-                .max(Comparator.comparing(TkShift::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
-                        .thenComparing(shift -> Boolean.TRUE.equals(shift.getActive())));
+                        && Arrays.asList(shift.getWeekdays()).contains(weekday));
     }
 
     /** Created on or before {@code date} (Vietnam). */

@@ -92,7 +92,43 @@ class ApprovalInboxServiceIT extends AdminITBase {
 
     private String submit(String t, Fixture f, LeaveKind kind, LocalDate from, LocalDate to) {
         RequestView draft = requests.create(t, f.teacher(),
-                new RequestCommand(RequestType.LEAVE, kind, from, to, DayPart.FULL, null, null, null, "Việc riêng"));
+                new RequestCommand(RequestType.LEAVE, kind, from, to, DayPart.FULL, null, null, null, "Việc riêng", null));
         return RequestServiceIT.send(requests, t, f.teacher(), draft.id()).id();
+    }
+
+    /** The leave was approved by mistake: she worked that day. Taking it back gives her the worked day again. */
+    @Test
+    void aLeaveOverAWorkedDayIsFlaggedAndRevokingItBringsTheWorkBack() {
+        String t = "tk-revoke-it";
+        Fixture f = Fixture.seed(jdbc, t, "rv");
+        LocalDate worked = LocalDate.of(2026, 11, 11);
+        punch(t, f.school(), f.teacher(), "IN", java.time.Instant.parse("2026-11-11T00:25:00Z"), "VALID");
+        punch(t, f.school(), f.teacher(), "OUT", java.time.Instant.parse("2026-11-11T04:35:00Z"), "VALID");
+        String id = submit(t, f, LeaveKind.SICK, worked, worked);
+        var manager = principal(t, "admin", "timekeeping.manage");
+        assertThat(inbox.detail(manager, id).workedDates()).containsExactly(worked);
+
+        inbox.approve(manager, id, null);
+        if (requests.get(t, f.teacher(), id).status() == com.erg.ergspringboot.timekeeping.RequestStatus.PENDING) {
+            inbox.approve(manager, id, null);
+        }
+        flush();
+        assertThat(statusOf(t, f, worked)).isEqualTo("SICK");
+        assertThat(inbox.detail(manager, id).canRevoke()).isTrue();
+        assertThatThrownBy(() -> inbox.revoke(manager, id, " "))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> inbox.revoke(principal(t, f.lead(), "timekeeping.approve"), id, "Nhầm"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        assertThat(inbox.revoke(manager, id, "Duyệt nhầm, cô có đi làm").status().name()).isEqualTo("CANCELLED");
+        flush();
+        assertThat(statusOf(t, f, worked)).isEqualTo("FULL");
+        assertThat(jdbc.queryForObject("select detail->>'comment' from tk_audit_log where tenant_id = ? and action ="
+                + " 'REVOKE_REQUEST'", String.class, t)).isEqualTo("Duyệt nhầm, cô có đi làm");
+    }
+
+    private String statusOf(String t, Fixture f, LocalDate date) {
+        return jdbc.queryForObject("select status from tk_days where tenant_id = ? and user_id = ? and work_date = ?",
+                String.class, t, f.teacher(), date);
     }
 }

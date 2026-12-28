@@ -16,10 +16,13 @@ import org.springframework.stereotype.Component;
  * At 00:30 (Asia/Ho_Chi_Minh) closes yesterday for every tenant that has a shift: a missing OUT becomes a missing
  * punch and a day without punch or request becomes ABSENT_UNPAID. One instance runs it (cluster lock); each tenant
  * runs under its own tenant context, and a failing tenant is logged and skipped. Locked periods are left alone.
+ * Each run also closes the week before again (same rows when nothing was missed), and it runs once more at 06:30, so a
+ * night the server was down or a tenant failed is made up for while teachers can still explain the missing punch.
  */
 @Component
 public class DailyCloseJob {
 
+    static final int CATCH_UP_DAYS = 7;
     static final String JOB_NAME = "timekeeping-daily-close";
     private static final Logger log = LoggerFactory.getLogger(DailyCloseJob.class);
 
@@ -36,13 +39,13 @@ public class DailyCloseJob {
     }
 
     /** Returns the rows written, 0 when another instance holds the lock. */
-    @Scheduled(cron = "0 30 0 * * *", zone = "Asia/Ho_Chi_Minh")
+    @Scheduled(cron = "0 30 0,6 * * *", zone = "Asia/Ho_Chi_Minh")
     public int run() {
-        Integer rows = jobLock.callExclusively(JOB_NAME, this::closeYesterday);
+        Integer rows = jobLock.callExclusively(JOB_NAME, this::closeRecentDays);
         return rows == null ? 0 : rows;
     }
 
-    private int closeYesterday() {
+    private int closeRecentDays() {
         LocalDate yesterday = LocalDate.ofInstant(clock.instant(), WorkContextResolver.ZONE).minusDays(1);
         List<String> tenants;
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
@@ -50,11 +53,13 @@ public class DailyCloseJob {
         }
         int rows = 0;
         for (String tenantId : tenants) {
-            try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
-                rows += days.closeDay(tenantId, yesterday);
-            } catch (RuntimeException ex) {
-                log.warn("Daily close failed for tenant {} date {}: {}", tenantId, yesterday,
-                        ex.getClass().getSimpleName());
+            for (LocalDate date = yesterday; date.isAfter(yesterday.minusDays(CATCH_UP_DAYS)); date = date.minusDays(1)) {
+                try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.of(tenantId, null, "system"))) {
+                    rows += days.closeDay(tenantId, date);
+                } catch (RuntimeException ex) {
+                    log.warn("Daily close failed for tenant {} date {}: {}", tenantId, date,
+                            ex.getClass().getSimpleName());
+                }
             }
         }
         return rows;
