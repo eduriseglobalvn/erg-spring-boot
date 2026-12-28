@@ -91,6 +91,7 @@ var commandHelp = [][2]string{
 	{"viec", "Việc đang mở của một dev: /viec an"},
 	{"dangky", "Chọn loại tin cho nhóm Zalo đang gõ lệnh: /dangky lms"},
 	{"cancel", "Huỷ thao tác đang chờ xác nhận"},
+	{"issue", "Issue hôm nay và trong tháng còn tồn, kèm trạng thái. /issue ton: mọi issue còn tồn"},
 	{"help", "Danh sách lệnh"},
 }
 
@@ -110,6 +111,7 @@ func NewBot(cfg Config) *Bot {
 		"access": b.cmdAccess, "pg": b.cmdPg, "jvm": b.cmdJvm, "check": b.cmdCheck, "tunnel": b.cmdTunnel,
 		"host": b.cmdHost, "journal": b.cmdJournal, "logins": b.cmdLogins, "images": b.cmdImages, "audit": b.cmdAudit,
 		"giao": b.cmdAssign, "taoviec": b.cmdNewTask, "trangthai": b.cmdStatusSet, "viec": b.cmdTasks,
+		"issue": b.cmdIssues,
 	}
 	b.actions = map[string]func(context.Context, []string) (*Action, error){
 		"restart": b.actRestart, "backup": b.actBackup, "rollback": b.actRollback, "prune": b.actPrune,

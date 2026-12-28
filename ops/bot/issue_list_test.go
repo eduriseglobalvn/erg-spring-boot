@@ -1,0 +1,140 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestIssueList(t *testing.T) {
+	vn := time.FixedZone("VN", 7*3600)
+	now := time.Date(2026, 12, 28, 11, 40, 0, 0, vn)
+	issue := func(n int, title, created, state, reason, closed string, more map[string]any) map[string]any {
+		i := map[string]any{"number": n, "title": title, "created_at": created, "state": state, "state_reason": reason}
+		if closed != "" {
+			i["closed_at"] = closed
+		}
+		for k, v := range more {
+			i[k] = v
+		}
+		return i
+	}
+	fe := map[string][]map[string]any{
+		"open": {
+			issue(9, bugTitlePublic, "2026-12-27T18:00:00Z", "open", "", "", nil), // 01:00 of 28/12 in Vietnam
+			issue(8, bugTitle+"điểm < 5 mất", "2026-12-27T10:00:00Z", "open", "", "", map[string]any{"assignees": []any{map[string]any{}}}),
+			issue(7, "một PR", "2026-12-28T01:00:00Z", "open", "", "", map[string]any{"pull_request": map[string]any{}}),
+			issue(6, bugTitle+"lỗi cũ", "2026-11-02T10:00:00Z", "open", "", "", map[string]any{"labels": []any{map[string]any{"name": "status:needs-decision"}}}),
+		},
+		"closed": {
+			issue(12, bugTitle+"mới sửa", "2026-12-28T01:00:00Z", "closed", "completed", "2026-12-28T04:00:00Z", nil),
+			issue(11, bugTitle+"sửa sáng", "2026-12-28T01:00:00Z", "closed", "completed", "2026-12-28T02:00:00Z", nil),
+			issue(10, bugTitle+"tin thử", "2026-12-28T01:00:00Z", "closed", "not_planned", "2026-12-28T03:00:00Z", nil),
+			issue(5, bugTitle+"báo hôm qua", "2026-12-26T01:00:00Z", "closed", "completed", "2026-12-28T03:00:00Z", nil),
+		},
+	}
+	fail := false
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fail {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		repo, q := strings.Split(r.URL.Path, "/")[3], r.URL.Query()
+		var out any = []any{}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/issues") && repo == "erg-system":
+			out = fe[q.Get("state")]
+		case strings.HasSuffix(r.URL.Path, "/issues"):
+			if q.Get("labels") != "" {
+				t.Errorf("teachers' reports are only in the first repository: %s", r.URL)
+			}
+			if q.Get("state") == "open" {
+				out = []any{issue(3, "[BUG][Game] kẹt", "2026-12-28T01:00:00Z", "open", "", "", nil)}
+			}
+		case strings.HasSuffix(r.URL.Path, "/commits"):
+			out = []map[string]any{{"sha": map[bool]string{true: "new", false: "old"}[q.Get("until") == "2026-12-28T04:00:00Z"]}}
+		case strings.HasSuffix(r.URL.Path, "...new"):
+			out = map[string]any{"status": "ahead"}
+		case strings.HasSuffix(r.URL.Path, "...old"):
+			out = map[string]any{"status": "behind"}
+		default:
+			t.Errorf("unexpected %s", r.URL)
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	}))
+	defer gh.Close()
+	cfg := Config{GitHubAPI: gh.URL, GitHubOrg: "o", GitHubRepos: []string{"erg-system", "erg-spring-boot"}, Location: vn}
+	b := &Bot{cfg: cfg, gh: NewGH(cfg), bugs: &bugLog{path: filepath.Join(t.TempDir(), "b.json")}}
+	_ = b.bugs.add(9, bugReport{Chat: "lms", From: "Cô Lan", What: "không chấm công được @Ngọc Lâm"})
+	list := func(teachers, pre bool, args ...string) string {
+		t.Helper()
+		got, err := b.issueList(context.Background(), now, args, teachers, pre, func(context.Context, string) (string, error) { return "dep", nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	want := `📋 LỖI THẦY CÔ BÁO, 11:40 28/12/2026
+
+HÔM NAY: 4
+Số | Ngày | Trạng thái | Nội dung
+#12 | 28/12 | Đã sửa, chờ lên | mới sửa
+#11 | 28/12 | Đã lên trang thật | sửa sáng
+#10 | 28/12 | Không sửa | tin thử
+#9 | 28/12 | Chưa sửa | không chấm công được
+
+TRONG THÁNG CÒN TỒN (trước hôm nay): 1
+Số | Ngày | Trạng thái | Nội dung
+#8 | 27/12 | Đang làm | điểm < 5 mất
+
+Tồn từ các tháng trước: 1. Gõ /issue ton để xem hết.`
+	if got := htmlToText(list(true, false)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if got := list(true, false, "ton"); !strings.Contains(got, "CÒN TỒN ĐỌNG: 3") || !strings.Contains(got, "#6 | 02/11 | Chờ quyết định | lỗi cũ") || strings.Contains(got, "#12") {
+		t.Errorf("ton: %s", got)
+	}
+	if got := list(false, true); !strings.Contains(got, "BE#3  | 28/12 | Chưa sửa          | [BUG][Game] kẹt") || !strings.Contains(got, "<pre>") || !strings.Contains(got, "điểm &lt; 5") {
+		t.Errorf("Telegram: %s", got)
+	}
+	if got := list(true, false, "abc"); got != issueUsage {
+		t.Errorf("usage: %s", got)
+	}
+
+	var said string
+	zalo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct {
+			Text string `json:"text"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		said += m.Text
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer zalo.Close()
+	b.zalo, b.groups = NewZalo("T", zalo.URL), &zaloGroups{path: filepath.Join(t.TempDir(), "g.json")}
+	b.cfg.ZaloAllowed, b.cfg.ZaloChatID = map[string]bool{"boss": true}, "main"
+	_ = b.groups.set("lms", kindLMS)
+	for _, c := range []struct{ from, chat, want string }{
+		{"anyone", "main", "DANH SÁCH ISSUE"}, {"boss", "boss", "DANH SÁCH ISSUE"},
+		{"boss", "lms", "LỖI THẦY CÔ BÁO"}, {"anyone", "lms", "LỖI THẦY CÔ BÁO"},
+		{"anyone", "anyone", "LỖI THẦY CÔ BÁO"}, {"anyone", "new group", "LỖI THẦY CÔ BÁO"},
+	} {
+		var u zUpdate
+		u.Message.From.ID, u.Message.Chat.ID, u.Message.Text = c.from, c.chat, "@Bot ERG Edtech /issue ton"
+		said = ""
+		if b.handleZalo(context.Background(), u); !strings.Contains(said, c.want) {
+			t.Errorf("%s in %s: want %q, got %q", c.from, c.chat, c.want, said)
+		}
+	}
+
+	fail = true
+	if _, err := b.issueList(context.Background(), now, nil, true, false, nil); err == nil {
+		t.Error("a failure must not look like an empty list")
+	}
+}

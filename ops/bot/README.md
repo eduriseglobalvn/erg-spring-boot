@@ -74,6 +74,10 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
   commands do not run in this group, not even for allow-listed people.
   A photo with those words as its caption counts too; the photo goes to Telegram, never into a public issue. A photo that mentions the bot and has no
   caption the bot can read is still recorded, and the log says so.
+- `@bot /issue` lists the teachers' reports: today's, and this month's still open, with the state of each; `/issue ton` lists
+  everything still open. It works in every chat, for everyone. On Telegram, in the server groups and for allow-listed people
+  outside the teachers' group it lists every issue of both repositories. "Đang làm" means
+  the issue has an assignee; "Đã lên trang thật" is worked out like the message below.
 - **When a report is fixed, close its issue as completed**, once the fix is in `dev`. The bot then tells the group that
   reported it, with the teacher's own words (`teacher_bugs.go`), after production runs everything that was in `dev` of both
   repositories when the issue was closed. Closed as "not planned" or "duplicate", the group hears nothing. Closed again

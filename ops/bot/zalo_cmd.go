@@ -46,7 +46,22 @@ func (b *Bot) handleZalo(ctx context.Context, u zUpdate) {
 		name, args = strings.ToLower(strings.TrimPrefix(fields[0], "/")), fields[1:]
 	}
 	// The teachers' group runs no server command, not even for someone allowed to.
-	if name != "id" && name != "dangky" && b.groups.kind(m.Chat.ID) == kindLMS {
+	teachers := b.groups.kind(m.Chat.ID) == kindLMS
+	// Works in every chat and for everyone: the issues are public on GitHub. Only the people and groups that run the
+	// server get all of them; anyone else gets what teachers reported.
+	if name == "issue" {
+		server := b.cfg.ZaloAllowed[m.From.ID] || m.Chat.ID == b.cfg.ZaloChatID || b.groups.kind(m.Chat.ID) == kindServer
+		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		list, err := b.issueList(cctx, time.Now(), args, teachers || !server, false, b.deployedCommit)
+		if err != nil {
+			log.Printf("zalo: danh sách issue: %v", err)
+			list = "Chưa lấy được danh sách lỗi, thử lại sau."
+		}
+		say(list)
+		return
+	}
+	if name != "id" && name != "dangky" && teachers {
 		say(b.teacherMessage(ctx, u))
 		return
 	}
