@@ -30,11 +30,16 @@ public final class TimekeepingAdminViews {
     /** Per school ("cơ sở"). */
     public record SiteCount(String schoolId, String name, int total, int present, int late) {}
 
+    public enum TodayPersonStatus { NOT_PUNCHED, PRESENT, BUSINESS, LEAVE, OFF }
+
+    public record TodayPerson(String userId, String name, String schoolId, TodayPersonStatus status,
+            Instant firstIn, Instant lastOut, int lateMinutes) {}
+
     public record TodayDashboard(
             LocalDate date, int total, int present, int late, int lateMinutesTotal, int notPunched,
             int notPunchedWithPeriodSoon, int leave, int business, long pendingRequests, long overdueRequests,
             List<Bucket> inBuckets, List<ActionItem> actionItems, List<RecentPunch> recentPunches,
-            List<SiteCount> bySite) {}
+            List<SiteCount> bySite, List<TodayPerson> people) {}
 
     public record RemindCommand(List<String> userIds) {}
 

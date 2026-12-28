@@ -74,6 +74,28 @@ class TodayDashboardServiceIT extends AdminITBase {
     }
 
     @Test
+    void listsPeopleWithTheirDashboardStatusesAndCountedTimes() {
+        secondSchool();
+        request(T, SCHOOL, u(128), "BUSINESS", null, TODAY, TODAY, "APPROVED");
+        punch(T, SCHOOL, "td_b0", "IN", SEVEN_LOCAL.plusSeconds(60), "VALID");
+        var today = dashboard.today(T, SCHOOL, TODAY);
+        assertThat(today.people()).filteredOn(p -> p.status().name().equals("PRESENT")).hasSize(today.present());
+        assertThat(today.people()).filteredOn(p -> p.status().name().equals("NOT_PUNCHED")).hasSize(today.notPunched());
+        assertThat(today.people()).filteredOn(p -> p.userId().equals(u(120))).singleElement()
+                .satisfies(p -> assertThat(p.status().name()).isEqualTo("NOT_PUNCHED"));
+        assertThat(today.people()).filteredOn(p -> p.userId().equals(u(129))).singleElement()
+                .satisfies(p -> assertThat(p.status().name()).isEqualTo("LEAVE"));
+        assertThat(today.people()).filteredOn(p -> p.userId().equals(u(128))).singleElement()
+                .satisfies(p -> assertThat(p.status().name()).isEqualTo("BUSINESS"));
+        assertThat(today.people()).filteredOn(p -> p.userId().equals("td_b0")).singleElement()
+                .satisfies(p -> assertThat(p.schoolId()).isEqualTo(SCHOOL));
+        var scoped = dashboard.today(T, new com.erg.ergspringboot.timekeeping.internal.SchoolScope(Set.of("sch_today_b")), null, TODAY);
+        assertThat(scoped.people()).noneMatch(p -> p.userId().equals(u(120)));
+        var off = dashboard.today(T, SCHOOL, TODAY.plusDays(2));
+        assertThat(off.people()).allMatch(p -> p.status().name().equals("OFF"));
+    }
+
+    @Test
     void rejectingAFlaggedPunchIsAuditedAndTheDayIsRebuilt() {
         var reviewed = reviews.review(T, "admin", flagged, new PunchReviewCommand(ReviewDecision.REJECT, "Không ở trường"));
 

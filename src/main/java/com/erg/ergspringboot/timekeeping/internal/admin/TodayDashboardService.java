@@ -12,6 +12,8 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RecentPunch;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemindResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteCount;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayDashboard;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkDay;
@@ -148,7 +150,9 @@ public class TodayDashboardService {
         List<TkPunch> recent = dayPunches.stream().sorted(Comparator.comparing(TkPunch::getServerTime).reversed())
                 .limit(RECENT).toList();
 
-        Set<String> people = new HashSet<>(periodSoon);
+        Set<String> people = new HashSet<>(roster);
+        people.addAll(presentAt.keySet());
+        people.addAll(periodSoon);
         toReview.forEach(p -> people.add(p.getUserId()));
         recent.forEach(p -> people.add(p.getUserId()));
         overdueRequests.forEach(r -> people.add(r.getUserId()));
@@ -171,11 +175,32 @@ public class TodayDashboardService {
                 (int) presentAt.values().stream().filter(s::equals).count(),
                 lateBySchool.getOrDefault(s, 0L).intValue())).toList();
 
+        Set<String> listedPeople = new HashSet<>(roster);
+        listedPeople.addAll(presentAt.keySet());
+        Map<String, Instant> firstIn = new java.util.HashMap<>();
+        Map<String, Instant> lastOut = new java.util.HashMap<>();
+        counted.forEach(p -> {
+            if (p.getDirection() == PunchDirection.IN) firstIn.putIfAbsent(p.getUserId(), p.getServerTime());
+            else lastOut.put(p.getUserId(), p.getServerTime());
+        });
+        Map<String, Integer> lateMinutes = late.stream().collect(Collectors.toMap(TkDay::getUserId,
+                TkDay::getLateMinutes, Integer::sum));
+        java.text.Collator collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"));
+        List<TodayPerson> persons = listedPeople.stream().map(u -> new TodayPerson(u, names.get(u),
+                presentAt.getOrDefault(u, schoolOf.get(u)),
+                presentAt.containsKey(u) ? TodayPersonStatus.PRESENT : onBusiness.contains(u) ? TodayPersonStatus.BUSINESS
+                        : onLeave.contains(u) ? TodayPersonStatus.LEAVE : notPunched.contains(u)
+                        ? TodayPersonStatus.NOT_PUNCHED : TodayPersonStatus.OFF,
+                firstIn.get(u), lastOut.get(u), lateMinutes.getOrDefault(u, 0)))
+                .sorted(Comparator.comparing(TodayPerson::status)
+                        .thenComparing(TodayPerson::name, Comparator.nullsLast(collator))
+                        .thenComparing(TodayPerson::userId)).toList();
+
         return new TodayDashboard(day, roster.size(), presentAt.size(), late.size(),
                 late.stream().mapToInt(TkDay::getLateMinutes).sum(), notPunched.size(), periodSoon.size(),
                 onLeave.size(), onBusiness.size(), pending.size(), overdue.size(), buckets(counted), actions,
                 recent.stream().map(p -> recent(p, names.get(p.getUserId()), siteNames.get(p.getSiteId()))).toList(),
-                bySite);
+                bySite, persons);
     }
 
     /** "Nhắc chấm công" to tenant users without a counted IN today; one outbox key per person and day. */
