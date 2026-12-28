@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,9 +17,16 @@ import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import jakarta.persistence.EntityManager;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,9 +51,12 @@ class PracticeHttpIntegrationTest {
     private static final String TEACHER = "usr-practice-teacher";
     private static final String STUDENT = "lms.assignment.read_self,lms.assignment.submit";
 
+    @TempDir static Path files;
+
     @DynamicPropertySource
     static void registerPostgres(DynamicPropertyRegistry registry) {
         PostgreSqlTestDatabase.register(registry);
+        registry.add("erg.timekeeping.photos.local-root", files::toString);
     }
 
     static boolean postgresAvailable() {
@@ -303,6 +314,89 @@ class PracticeHttpIntegrationTest {
     }
 
     @Test
+    void anExamPackageIsHandedOutOnlyToStudentsWhoMayStartNow() throws Exception {
+        seed();
+        byte[] first = zip("first");
+        byte[] second = zip("second");
+        String exam = BASE + "/exams/exam-word-1/package";
+        // Replacing an exam reaches every class, so assigning rights are not enough.
+        mockMvc.perform(upload(exam, first, TEACHER, "lms.assignment.create")).andExpect(status().isForbidden());
+        mockMvc.perform(upload(exam, first, "usr-practice-a", STUDENT)).andExpect(status().isForbidden());
+        mockMvc.perform(upload(exam, "not a zip".getBytes(), TEACHER, "lms.manage")).andExpect(status().isBadRequest());
+        mockMvc.perform(upload(BASE + "/exams/bad.id/package", first, TEACHER, "lms.manage")).andExpect(status().isBadRequest());
+
+        String training = id(mockMvc.perform(as(post(BASE + "/assignments"), TEACHER, "*").content(create("training", "")))
+                .andReturn().getResponse().getContentAsString());
+        mockMvc.perform(as(get(BASE + "/me/assignments"), "usr-practice-a", STUDENT))
+                .andExpect(jsonPath("$.data[0].packageVersion").doesNotExist());
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", training), "usr-practice-a", STUDENT)).andExpect(status().isNotFound());
+
+        mockMvc.perform(upload(exam, first, TEACHER, "lms.manage")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(sha256(first)))
+                .andExpect(jsonPath("$.data.size").value(first.length));
+        mockMvc.perform(as(get(BASE + "/exams"), TEACHER, "lms.assignment.create")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1))).andExpect(jsonPath("$.data[0].title").value("Word cơ bản"))
+                .andExpect(jsonPath("$.data[0].minutes").value(50));
+        mockMvc.perform(as(get(BASE + "/exams"), "usr-practice-a", STUDENT)).andExpect(status().isForbidden());
+        // Another tenant sees none of it.
+        mockMvc.perform(get(BASE + "/exams").header("X-Tenant-ID", "tenant-practice-else").header("X-User-ID", TEACHER)
+                        .header("X-Roles", "tester").header("X-Permissions", "lms.assignment.create"))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+        mockMvc.perform(as(get(BASE + "/me/assignments"), "usr-practice-a", STUDENT))
+                .andExpect(jsonPath("$.data[0].packageVersion").value(sha256(first)))
+                .andExpect(jsonPath("$.data[0].packageSize").value(first.length));
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", training), "usr-practice-a", STUDENT))
+                .andExpect(status().isOk()).andExpect(content().bytes(first));
+        // Published again: the next start gets the new one.
+        mockMvc.perform(upload(exam, second, TEACHER, "lms.manage")).andExpect(status().isOk());
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", training), "usr-practice-a", STUDENT)).andExpect(content().bytes(second));
+
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", training), "usr-practice-other", STUDENT)).andExpect(status().isForbidden());
+        String later = id(mockMvc.perform(as(post(BASE + "/assignments"), TEACHER, "*")
+                        .content(create("testing", ",\"openAt\":\"2999-01-01T00:00:00Z\""))).andReturn().getResponse().getContentAsString());
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", later), "usr-practice-a", STUDENT)).andExpect(status().isForbidden());
+
+        // A test is not handed out again once it is handed in, unless the teacher grants a retake.
+        String test = id(mockMvc.perform(as(post(BASE + "/assignments"), TEACHER, "*").content(create("testing", "")))
+                .andReturn().getResponse().getContentAsString());
+        mockMvc.perform(as(post(BASE + "/assignments/{id}/attempts", test), "usr-practice-a", STUDENT).content(attempt("t1", 500, false)))
+                .andExpect(status().isOk());
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", test), "usr-practice-a", STUDENT)).andExpect(status().isConflict());
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", test), "usr-practice-b", STUDENT)).andExpect(status().isOk());
+        mockMvc.perform(as(post(BASE + "/assignments/{id}/students/stu-practice-a/retake", test), TEACHER, "*")).andExpect(status().isOk());
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", test), "usr-practice-a", STUDENT)).andExpect(status().isOk());
+        mockMvc.perform(as(patch(BASE + "/assignments/{id}", training), TEACHER, "*").content("{\"closed\":true}")).andExpect(status().isOk());
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", training), "usr-practice-a", STUDENT)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void aStudentSendsTheFinishedDocumentsOnceAndTheTeacherOpensThem() throws Exception {
+        seed();
+        String id = id(mockMvc.perform(as(post(BASE + "/assignments"), TEACHER, "*").content(create("testing", "")))
+                .andReturn().getResponse().getContentAsString());
+        String mine = BASE + "/assignments/" + id + "/attempts/t1/files";
+        byte[] work = zip("my work");
+        mockMvc.perform(upload(mine, work, "usr-practice-a", STUDENT)).andExpect(status().isNotFound()); // nothing handed in yet
+        mockMvc.perform(as(post(BASE + "/assignments/{id}/attempts", id), "usr-practice-a", STUDENT).content(attempt("t1", 500, false)))
+                .andExpect(status().isOk());
+        String attempts = BASE + "/assignments/" + id + "/students/stu-practice-a/attempts";
+        String attemptId = id(mockMvc.perform(as(get(attempts), TEACHER, "*")).andExpect(jsonPath("$.data[0].fileSize").doesNotExist())
+                .andReturn().getResponse().getContentAsString());
+        String file = BASE + "/assignments/" + id + "/attempts/" + attemptId + "/files";
+        mockMvc.perform(as(get(file), TEACHER, "*")).andExpect(status().isNotFound());
+
+        mockMvc.perform(upload(mine, "no zip".getBytes(), "usr-practice-a", STUDENT)).andExpect(status().isBadRequest());
+        mockMvc.perform(upload(mine, work, "usr-practice-b", STUDENT)).andExpect(status().isNotFound()); // somebody else's hand-in
+        mockMvc.perform(upload(mine, work, "usr-practice-a", STUDENT)).andExpect(status().isOk());
+        mockMvc.perform(upload(mine, zip("changed afterwards"), "usr-practice-a", STUDENT)).andExpect(status().isOk());
+
+        mockMvc.perform(as(get(attempts), TEACHER, "*")).andExpect(jsonPath("$.data[0].fileSize").value(work.length));
+        mockMvc.perform(as(get(file), TEACHER, "*")).andExpect(status().isOk()).andExpect(content().bytes(work));
+        mockMvc.perform(as(get(file), "usr-practice-a", STUDENT)).andExpect(status().isForbidden());
+        mockMvc.perform(as(get(file), "usr-practice-stranger", "lms.assignment.progress.read")).andExpect(status().isForbidden());
+    }
+
+    @Test
     void theHolidayLookIsPublicFollowsTheDateAndOnlyOperatorsEditIt() throws Exception {
         String current = "/api/v1/public/app-themes/current";
         // No header at all: the sign-in screen of the app asks before anybody is logged in.
@@ -355,6 +449,26 @@ class PracticeHttpIntegrationTest {
         mockMvc.perform(get(current).param("date", "2027-06-15")).andExpect(jsonPath("$.data.theme").doesNotExist());
         mockMvc.perform(as(delete(admin + "/{id}", id), TEACHER, "*")).andExpect(status().isOk());
         mockMvc.perform(as(delete(admin + "/{id}", id), TEACHER, "*")).andExpect(status().isNotFound());
+    }
+
+    private MockHttpServletRequestBuilder upload(String url, byte[] body, String userId, String permission) {
+        MockHttpServletRequestBuilder request = put(url).header("X-Tenant-ID", TENANT).header("X-User-ID", userId)
+                .header("X-Roles", "tester").header("X-Permissions", permission).contentType("application/octet-stream").content(body);
+        return url.contains("/exams/") ? request.param("title", "Word cơ bản").param("course", "Word 2019").param("app", "word")
+                .param("minutes", "50").param("taskCount", "2").param("passScore", "700") : request;
+    }
+
+    private static byte[] zip(String text) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("exam.json"));
+            zip.write(text.getBytes());
+        }
+        return bytes.toByteArray();
+    }
+
+    private static String sha256(byte[] body) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
     }
 
     /** The first {@code "id"} of a response body. */

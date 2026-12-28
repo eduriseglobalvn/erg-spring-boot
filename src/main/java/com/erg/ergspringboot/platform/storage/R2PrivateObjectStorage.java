@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.Optional;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
@@ -64,7 +65,7 @@ public final class R2PrivateObjectStorage implements PrivateObjectStorage, AutoC
 
     @Override
     public void put(String key, byte[] bytes, String contentType) {
-        client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType).build(),
+        client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType).overrideConfiguration(limits(key)).build(),
                 RequestBody.fromBytes(bytes));
     }
 
@@ -92,10 +93,17 @@ public final class R2PrivateObjectStorage implements PrivateObjectStorage, AutoC
     @Override
     public Optional<byte[]> get(String key) {
         try {
-            return Optional.of(client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build()).asByteArray());
+            return Optional.of(client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).overrideConfiguration(limits(key)).build()).asByteArray());
         } catch (NoSuchKeyException missing) {
             return Optional.empty();
         }
+    }
+
+    /** Practice files may be 25 MB, which does not fit the client's 5 seconds per attempt; photos keep that bound. */
+    private static AwsRequestOverrideConfiguration limits(String key) {
+        var limits = AwsRequestOverrideConfiguration.builder();
+        if (key.startsWith(LocalPrivateObjectStorage.PRACTICE_PREFIX)) limits.apiCallAttemptTimeout(Duration.ofSeconds(60)).apiCallTimeout(Duration.ofSeconds(90));
+        return limits.build();
     }
 
     private static void requireText(String value, String name) {

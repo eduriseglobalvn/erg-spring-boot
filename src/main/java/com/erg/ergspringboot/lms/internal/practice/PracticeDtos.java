@@ -28,17 +28,25 @@ public final class PracticeDtos {
     public record PracticeTaskResult(String taskId, Integer projectIndex, Integer taskIndex, String skill, String text,
                                      Boolean correct, String reason) { }
 
-    /** {@code submittedAt} is when the server received it; startedAt and finishedAt are the clock of the student's PC. */
+    /** {@code fileSize}: size of the documents sent with it, null when none were. {@code submittedAt} is when the server received it; startedAt and finishedAt are the clock of the student's PC. */
     public record PracticeAttempt(String id, String clientAttemptId, String startedAt, String finishedAt, String submittedAt,
                                   int durationSeconds, int score, boolean passed, int correctCount, int taskCount, boolean late,
-                                  List<PracticeTaskResult> tasks) { }
+                                  List<PracticeTaskResult> tasks, Long fileSize) { }
+
+    /** An exam package on the LMS. {@code version} is the SHA-256 of the package. */
+    public record PracticeExam(String examId, String version, String title, String course, String app, int minutes, int taskCount, int passScore,
+                               long size, String uploadedAt) { }
 
     public record PracticeRetakeGrant(String studentId, boolean retakeGranted) { }
 
-    /** {@code retakeGranted}: a teacher gave one more hand-in on a test and it is not used yet. */
+    /**
+     * {@code retakeGranted}: a teacher gave one more hand-in on a test and it is not used yet. {@code packageVersion} and
+     * {@code packageSize} describe the exam package on the LMS; null when the exam was never uploaded.
+     */
     public record MyPracticeAssignment(String id, String examId, String title, String app, String kind, String teacherName,
                                        String className, String openAt, String dueAt, boolean closed, int taskCount, int passScore,
-                                       int attemptCount, Integer bestScore, Integer latestScore, boolean retakeGranted) { }
+                                       int attemptCount, Integer bestScore, Integer latestScore, boolean retakeGranted,
+                                       String packageVersion, Long packageSize) { }
 
     public record SubmitPracticeAttemptRequest(String clientAttemptId, String startedAt, String finishedAt, Integer durationSeconds,
                                                Integer score, Boolean passed, Integer correctCount, Integer taskCount,

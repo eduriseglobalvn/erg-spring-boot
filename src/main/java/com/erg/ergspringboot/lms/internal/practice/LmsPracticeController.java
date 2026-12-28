@@ -8,10 +8,12 @@ import com.erg.ergspringboot.lms.authorization.LmsAssignmentReadSelf;
 import com.erg.ergspringboot.lms.authorization.LmsAssignmentUpdate;
 import com.erg.ergspringboot.lms.authorization.LmsAttemptGrade;
 import com.erg.ergspringboot.lms.authorization.LmsSubmit;
+import com.erg.ergspringboot.lms.authorization.PracticeExamPublish;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.CreatePracticeAssignmentsRequest;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.MyPracticeAssignment;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.PracticeAssignment;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.PracticeAttempt;
+import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.PracticeExam;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.PracticeProgress;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.PracticeRetakeGrant;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.SubmitPracticeAttemptRequest;
@@ -21,11 +23,15 @@ import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.platform.web.RequestCorrelation;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,10 +47,46 @@ public class LmsPracticeController {
 
     private final PracticeAssignmentService assignments;
     private final PracticeAttemptService attempts;
+    private final PracticeFileService files;
 
-    public LmsPracticeController(PracticeAssignmentService assignments, PracticeAttemptService attempts) {
+    public LmsPracticeController(PracticeAssignmentService assignments, PracticeAttemptService attempts, PracticeFileService files) {
         this.assignments = assignments;
         this.attempts = attempts;
+        this.files = files;
+    }
+
+    @GetMapping("/exams")
+    @LmsAssignmentCreate
+    public ApiResponse<List<PracticeExam>> listPracticeExams(HttpServletRequest request) {
+        return ok("Practice exams", files.exams(UserAccessContext.from(request)), request);
+    }
+
+    @PutMapping(value = "/exams/{examId}/package", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @PracticeExamPublish
+    public ApiResponse<PracticeExam> publishPracticeExam(@PathVariable String examId, @RequestParam String title, @RequestParam String course,
+                                                         @RequestParam String app, @RequestParam Integer minutes, @RequestParam Integer taskCount,
+                                                         @RequestParam Integer passScore, @RequestBody byte[] body, HttpServletRequest request) {
+        return ok("Practice exam stored", files.publish(UserAccessContext.from(request), examId, title, course, app, minutes, taskCount, passScore, body), request);
+    }
+
+    @GetMapping("/assignments/{id}/package")
+    @LmsAssignmentReadSelf
+    public ResponseEntity<byte[]> practiceAssignmentPackage(@PathVariable String id, HttpServletRequest request) {
+        return zip(files.packageFor(UserAccessContext.from(request), id));
+    }
+
+    @PutMapping(value = "/assignments/{id}/attempts/{clientAttemptId}/files", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @LmsSubmit
+    public ApiResponse<Void> storePracticeAttemptFiles(@PathVariable String id, @PathVariable String clientAttemptId, @RequestBody byte[] body,
+                                                       HttpServletRequest request) {
+        files.storeWork(UserAccessContext.from(request), id, clientAttemptId, body);
+        return ok("Practice documents stored", null, request);
+    }
+
+    @GetMapping("/assignments/{id}/attempts/{attemptId}/files")
+    @LmsAssignmentProgressRead
+    public ResponseEntity<byte[]> practiceAttemptFiles(@PathVariable String id, @PathVariable String attemptId, HttpServletRequest request) {
+        return zip(files.work(UserAccessContext.from(request), id, attemptId));
     }
 
     @PostMapping("/assignments")
@@ -103,6 +145,11 @@ public class LmsPracticeController {
     public ApiResponse<SubmitPracticeAttemptResponse> submitPracticeAttempt(@PathVariable String id, @RequestBody SubmitPracticeAttemptRequest body,
                                                      HttpServletRequest request) {
         return ok("Practice attempt stored", attempts.submit(UserAccessContext.from(request), id, body), request);
+    }
+
+    private static ResponseEntity<byte[]> zip(byte[] body) {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM).header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Content-Type-Options", "nosniff").body(body);
     }
 
     private static <T> ApiResponse<T> ok(String message, T data, HttpServletRequest request) {
