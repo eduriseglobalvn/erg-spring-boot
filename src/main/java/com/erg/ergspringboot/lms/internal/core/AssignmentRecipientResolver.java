@@ -36,7 +36,11 @@ final class AssignmentRecipientResolver {
                 if (resolvedClass == null) {
                     throw new BadRequestException("classId is required for class recipient mode");
                 }
-                yield studentRepository.findByTenantIdAndAcademicClassIdOrderByFullNameAsc(tenantId, resolvedClass);
+                // A student who left the school (taken off the roll) gets no new class work.
+                yield studentRepository.findByTenantIdAndAcademicClassIdOrderByFullNameAsc(tenantId, resolvedClass).stream()
+                        .filter(student -> !"ARCHIVED".equalsIgnoreCase(student.getStatus())
+                                && !"INACTIVE".equalsIgnoreCase(student.getStatus()))
+                        .toList();
             }
             case MODE_GROUP -> {
                 String resolvedGroup = blankToNull(groupId);

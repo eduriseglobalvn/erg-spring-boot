@@ -39,6 +39,18 @@ class DailyCloseJobTest {
     }
 
     @Test
+    void aNightThatWasMissedIsClosedByTheNextRun() {
+        when(shifts.findTenantIds()).thenReturn(List.of("t1"));
+        when(days.closeDay("t1", YESTERDAY)).thenThrow(new IllegalStateException("db"));
+        when(days.closeDay("t1", YESTERDAY.minusDays(1))).thenReturn(4);
+
+        assertThat(new DailyCloseJob(shifts, days, runningLock(), CLOCK).run()).isEqualTo(4);
+
+        verify(days).closeDay("t1", YESTERDAY.minusDays(6));
+        verify(days, never()).closeDay("t1", YESTERDAY.minusDays(7));
+    }
+
+    @Test
     void lockHeldElsewhereSkipsTheRun() {
         ClusterJobLock heldElsewhere = new ClusterJobLock(null) {
             @Override

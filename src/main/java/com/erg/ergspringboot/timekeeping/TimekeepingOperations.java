@@ -4,6 +4,8 @@ import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ApprovalDetail;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ApprovalPage;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.BulkApproveResult;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.DayCorrectionCommand;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.DayRecord;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.HolidayCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.HolidayConfig;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.HolidayImportCommand;
@@ -35,12 +37,14 @@ import com.erg.ergspringboot.timekeeping.TimekeepingViews.ClockView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.DayDetailView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.MonthView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PhotoFile;
+import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchAttemptCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.TodayView;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.admin.ApprovalInboxService;
 import com.erg.ergspringboot.timekeeping.internal.admin.CompanySettingsService;
+import com.erg.ergspringboot.timekeeping.internal.admin.DayCorrectionService;
 import com.erg.ergspringboot.timekeeping.internal.admin.HolidayImportService;
 import com.erg.ergspringboot.timekeeping.internal.admin.HolidayService;
 import com.erg.ergspringboot.timekeeping.internal.admin.SaturdayModeService;
@@ -54,6 +58,7 @@ import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.evidence.FaceConsentService;
 import com.erg.ergspringboot.platform.storage.LocalPrivateObjectStorage;
 import com.erg.ergspringboot.timekeeping.internal.me.SelfViewService;
+import com.erg.ergspringboot.timekeeping.internal.punch.PunchAttemptService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchService;
 import com.erg.ergspringboot.timekeeping.internal.request.ApprovalService;
 import com.erg.ergspringboot.timekeeping.internal.request.RequestService;
@@ -75,6 +80,7 @@ import org.springframework.stereotype.Service;
 public class TimekeepingOperations {
 
     private final PunchService punches;
+    private final PunchAttemptService attempts;
     private final SelfViewService views;
     private final DayAggregationService days;
     private final FaceConsentService consents;
@@ -88,7 +94,7 @@ public class TimekeepingOperations {
     /** The admin (A01–A05) use cases, grouped so the facade constructor stays readable. */
     record Admin(TodayDashboardService today, TimesheetService timesheet, PeriodLockService locks,
             PunchReviewService reviews, SiteShiftConfigService sitesShifts, TimekeepingConfigService config,
-            CompanySettingsService company, ApprovalInboxService inbox) {}
+            CompanySettingsService company, ApprovalInboxService inbox, DayCorrectionService corrections) {}
 
     /** Days off and Saturday modes (B11). */
     record DayOffs(HolidayService holidays, HolidayImportService imports, SaturdayModeService saturdays) {}
@@ -98,8 +104,10 @@ public class TimekeepingOperations {
             ApprovalService approvals, Clock clock, TodayDashboardService today, TimesheetService timesheet,
             PeriodLockService locks, PunchReviewService reviews, SiteShiftConfigService sitesShifts,
             TimekeepingConfigService config, ApprovalInboxService inbox, HolidayService holidays,
-            HolidayImportService imports, SaturdayModeService saturdays, CompanySettingsService company) {
-        this.admin = new Admin(today, timesheet, locks, reviews, sitesShifts, config, company, inbox);
+            HolidayImportService imports, SaturdayModeService saturdays, CompanySettingsService company,
+            DayCorrectionService corrections, PunchAttemptService attempts) {
+        this.attempts = attempts;
+        this.admin = new Admin(today, timesheet, locks, reviews, sitesShifts, config, company, inbox, corrections);
         this.dayOffs = new DayOffs(holidays, imports, saturdays);
         this.punches = punches;
         this.views = views;
@@ -128,6 +136,15 @@ public class TimekeepingOperations {
             return punches.punch(principal.tenantId(), principal.userId(), idempotencyKey, command);
         } catch (DataIntegrityViolationException race) {
             return punches.replay(principal.tenantId(), principal.userId(), idempotencyKey).orElseThrow(() -> race);
+        }
+    }
+
+    /** Keeps a tap that never became a punch as evidence; a key the server already knows is ignored. */
+    public void recordPunchAttempt(ErgPrincipal principal, String idempotencyKey, PunchAttemptCommand command) {
+        try {
+            attempts.record(principal.tenantId(), principal.userId(), idempotencyKey, command);
+        } catch (DataIntegrityViolationException sentTwice) {
+            // the other request with this key stored it
         }
     }
 
@@ -168,8 +185,9 @@ public class TimekeepingOperations {
         return requests.form(principal.tenantId(), principal.userId(), id);
     }
 
-    public RequestView submitRequest(ErgPrincipal principal, String id) {
-        return requests.submit(principal.tenantId(), principal.userId(), id);
+    /** {@code replacesId}: the caller's pending request this draft takes the place of, or null. */
+    public RequestView submitRequest(ErgPrincipal principal, String id, String replacesId) {
+        return requests.submit(principal.tenantId(), principal.userId(), id, replacesId);
     }
 
     public RequestView cancelRequest(ErgPrincipal principal, String id) {
@@ -225,8 +243,8 @@ public class TimekeepingOperations {
                 size);
     }
 
-    public PeriodLockView lockPeriod(ErgPrincipal p, String schoolId, String period) {
-        return admin.locks().lock(p.tenantId(), SchoolScope.of(p).requireWide(), p.userId(), schoolId, period);
+    public PeriodLockView lockPeriod(ErgPrincipal p, String schoolId, String period, boolean force) {
+        return admin.locks().lock(p.tenantId(), SchoolScope.of(p).requireWide(), p.userId(), schoolId, period, force);
     }
 
     public PeriodLockView reopenPeriod(ErgPrincipal p, String schoolId, String period, String reason) {
@@ -235,6 +253,14 @@ public class TimekeepingOperations {
 
     public RecentPunch reviewPunch(ErgPrincipal p, String punchId, PunchReviewCommand command) {
         return admin.reviews().review(p.tenantId(), SchoolScope.of(p), p.userId(), punchId, command);
+    }
+
+    public DayRecord dayRecord(ErgPrincipal p, String userId, LocalDate date) {
+        return admin.corrections().day(p.tenantId(), SchoolScope.of(p), userId, date);
+    }
+
+    public DayRecord correctDay(ErgPrincipal p, String userId, LocalDate date, DayCorrectionCommand command) {
+        return admin.corrections().correct(p.tenantId(), SchoolScope.of(p), p.userId(), userId, date, command);
     }
 
     public List<SiteConfig> sites(ErgPrincipal p, String schoolId) {
@@ -341,6 +367,10 @@ public class TimekeepingOperations {
 
     public RequestView approve(ErgPrincipal p, String requestId, String comment) {
         return admin.inbox().approve(p, requestId, comment);
+    }
+
+    public RequestView revoke(ErgPrincipal p, String requestId, String reason) {
+        return admin.inbox().revoke(p, requestId, reason);
     }
 
     public RequestView reject(ErgPrincipal p, String requestId, String comment) {

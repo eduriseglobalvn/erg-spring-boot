@@ -10,6 +10,7 @@ import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.lms.internal.core.ClassTeacherService;
 import com.erg.ergspringboot.lms.internal.core.LmsOperationalCommandService;
 import com.erg.ergspringboot.lms.internal.core.StudentCredentialResetService;
+import com.erg.ergspringboot.lms.internal.core.StudentRollService;
 import java.util.List;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -21,9 +22,11 @@ public class LmsOperationalOperations {
     private final StudentCredentialResetService credentials;
     private final ClassTeacherService classTeachers;
     private final ErgPolicyService policy;
+    private final StudentRollService roll;
 
     public LmsOperationalOperations(LmsOperationalCommandService commands, StudentCredentialResetService credentials,
-                                    ClassTeacherService classTeachers, ErgPolicyService policy) {
+                                    ClassTeacherService classTeachers, ErgPolicyService policy, StudentRollService roll) {
+        this.roll = roll;
         this.commands = commands;
         this.credentials = credentials;
         this.classTeachers = classTeachers;
@@ -59,7 +62,22 @@ public class LmsOperationalOperations {
     public ClassResponse archiveClass(String schoolId, String classId, Long version, UserAccessContext access) { return commands.archiveClass(schoolId, classId, version, access); }
     public StudentResponse createStudent(String schoolId, CreateStudentRequest request, UserAccessContext access) { return commands.createStudent(schoolId, request, access, !canApproveStudents()); }
     public StudentResponse updateStudent(String schoolId, String studentId, UpdateStudentRequest request, UserAccessContext access) { return commands.updateStudent(schoolId, studentId, request, access); }
-    public StudentResponse archiveStudent(String schoolId, String studentId, Long version, UserAccessContext access) { return commands.archiveStudent(schoolId, studentId, version, access); }
+    /** Teacher of the class, or the office: report that a student left, or take the report back. */
+    public StudentResponse requestStudentWithdrawal(UserAccessContext access, String classId, String studentId, String reason) { return roll.requestWithdrawal(credentials.scopedClass(access, classId), studentId, reason, access); }
+    public StudentResponse cancelStudentWithdrawal(UserAccessContext access, String classId, String studentId) { return roll.cancelWithdrawal(credentials.scopedClass(access, classId), studentId, access); }
+    public StudentResponse deactivateStudent(String schoolId, String studentId, UserAccessContext access) {
+        if (!canApproveStudents()) throw new ForbiddenException("Only the academic office takes a student off the roll.");
+        return roll.deactivate(schoolId, studentId, access);
+    }
+    public StudentResponse restoreStudent(String schoolId, String studentId, UserAccessContext access) {
+        if (!canApproveStudents()) throw new ForbiddenException("Only the academic office puts a student back on the roll.");
+        return roll.restore(schoolId, studentId, access);
+    }
+    public ClassResponse mergeClasses(String schoolId, String targetClassId, List<String> sourceClassIds, UserAccessContext access) { return roll.mergeClasses(schoolId, targetClassId, sourceClassIds, access); }
+    public StudentResponse archiveStudent(String schoolId, String studentId, Long version, UserAccessContext access) {
+        commands.archiveStudent(schoolId, studentId, version, access); // checks the record version
+        return roll.deactivate(schoolId, studentId, access); // same end state, and the student login is turned off
+    }
     public BulkStudentImportResponse importStudents(String schoolId, BulkStudentImportRequest request, String key, UserAccessContext access) { return commands.importStudents(schoolId, request, key, access, !canApproveStudents()); }
     public EnrollmentResponse enroll(EnrollStudentRequest request, String key, UserAccessContext access) { return commands.enroll(request, key, access); }
     public BulkEnrollmentResponse bulkEnroll(BulkEnrollRequest request, String key, UserAccessContext access) { return commands.bulkEnroll(request, key, access); }

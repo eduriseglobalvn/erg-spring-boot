@@ -241,7 +241,7 @@ class DayAggregationServiceTest {
 
         assertThat(day.getStatus()).isEqualTo(DayStatus.MISSING_PUNCH);
         assertThat(day.getMissing()).isEqualTo(Missing.OUT);
-        assertThat(day.getWorkUnits()).isEqualByComparingTo("0.5");
+        assertThat(day.getWorkUnits()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -486,7 +486,7 @@ class DayAggregationServiceTest {
     private DayAggregationService service(Instant now) {
         return new DayAggregationService(punches, days, holidays, requests, context,
                 new TeacherPeriodReader(calendar, bulkCalendar, mock(PlatformTransactionManager.class)), users,
-                saturdays, balances, Clock.fixed(now, ZoneOffset.UTC));
+                saturdays, balances, Clock.fixed(now, ZoneOffset.UTC), mock(PlatformTransactionManager.class));
     }
 
     private void approved(TkRequest... approvedRequests) {

@@ -12,6 +12,7 @@ import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkTeachingConfirmation;
 import com.erg.ergspringboot.timekeeping.persistence.TkTeachingConfirmationRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkTeachingMonth;
+import com.erg.ergspringboot.timekeeping.persistence.TkTeachingMonthLine;
 import com.erg.ergspringboot.timekeeping.persistence.TkTeachingMonthLineRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkTeachingMonthRepository;
 import java.time.Clock;
@@ -73,6 +74,9 @@ public class TeachingMonthService {
         row.setConfirmedTotal(mine[0]);
         row.setConfirmedAssistantTotal(mine[1]);
         row.setConfirmedAt(clock.instant());
+        if (row.getIssueNote() != null) {
+            audit(tenantId, userId, "RESOLVE_TEACHING_ISSUE", month, Map.of("issueNote", row.getIssueNote()));
+        }
         row.setIssueNote(null);
         return TeachingHoursService.confirmationView(confirmations.saveAndFlush(row));
     }
@@ -146,7 +150,7 @@ public class TeachingMonthService {
         c.setConfirmedTotal(null);
         c.setConfirmedAssistantTotal(null);
         c.setConfirmedAt(null);
-        c.setIssueNote(null);
+        // a reported issue stays readable: the timetable moved, which does not prove the reported mistake is fixed
         notify(tenantId, month, c.getTeacherUserId(), live);
         return true;
     }
@@ -161,8 +165,12 @@ public class TeachingMonthService {
         return reset;
     }
 
+    /**
+     * Closes the month. 409 MISSING_REPORTS while taught periods are not reported in the class log yet: once closed the
+     * teacher can no longer report them. {@code force} closes anyway and the audit row says how many were left out.
+     */
     @Transactional
-    public void close(String tenantId, String actorId, YearMonth month) {
+    public void close(String tenantId, String actorId, YearMonth month, boolean force) {
         // two admins closing together queue here; the second sees CLOSED and returns
         requests.advisoryLock("teaching-month-close:" + tenantId + ':' + month);
         TkTeachingMonth row = months.findByTenantIdAndMonth(tenantId, month.toString()).orElse(null);
@@ -181,6 +189,11 @@ public class TeachingMonthService {
                     || !equal(c.getConfirmedTotal(), t.getValue()[0]) || !equal(c.getConfirmedAssistantTotal(), t.getValue()[1]);
         }).count();
         if (missing > 0) throw conflict("NOT_ALL_CONFIRMED", "Còn " + missing + " giáo viên chưa xác nhận");
+        TeachingHoursService.Unreported unreported = hours.unreported(tenantId, events);
+        if (!force && unreported.periods() > 0) {
+            throw conflict("MISSING_REPORTS", "Còn " + unreported.periods() + " tiết của " + unreported.teachers()
+                    + " giáo viên chưa báo giảng. Chốt rồi thì giáo viên không báo giảng được nữa");
+        }
         snapshots.saveAll(hours.snapshot(tenantId, month, events));
         if (row == null) {
             row = new TkTeachingMonth();
@@ -191,17 +204,52 @@ public class TeachingMonthService {
         row.setClosedAt(clock.instant());
         row.setClosedBy(actorId);
         months.save(row);
-        TkAuditLog entry = new TkAuditLog();
-        entry.setTenantId(tenantId);
-        entry.setActorId(actorId);
-        entry.setAction("CLOSE_TEACHING_MONTH");
-        entry.setTargetType("TEACHING_MONTH");
-        entry.setTargetId(month.toString());
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("month", month.toString());
+        detail.put("unreportedPeriods", unreported.periods());
         detail.put("teachers", live.size());
         detail.put("mainPeriods", live.values().stream().mapToInt(t -> t[0]).sum());
         detail.put("assistantPeriods", live.values().stream().mapToInt(t -> t[1]).sum());
+        audit(tenantId, actorId, "CLOSE_TEACHING_MONTH", month, detail);
+    }
+
+    /**
+     * Opens a closed month again: teachers can report and correct, and the sheet follows the timetable. The frozen lines
+     * go; their totals stay in the audit row. Teachers whose totals moved meanwhile are asked to confirm again.
+     */
+    @Transactional
+    public void reopen(String tenantId, String actorId, YearMonth month, String reason) {
+        if (reason == null || reason.isBlank()) throw new TimekeepingException(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", "Nhập lý do mở lại tháng");
+        if (reason.length() > 1000) throw new TimekeepingException(HttpStatus.BAD_REQUEST, "TEXT_TOO_LONG", "Tối đa 1000 ký tự");
+        requests.advisoryLock("teaching-month-close:" + tenantId + ':' + month);
+        TkTeachingMonth row = months.findByTenantIdAndMonth(tenantId, month.toString())
+                .filter(m -> "CLOSED".equals(m.getStatus()))
+                .orElseThrow(() -> conflict("MONTH_NOT_CLOSED", "Tháng chưa chốt"));
+        List<TkTeachingMonthLine> frozen = snapshots.findByTenantIdAndMonth(tenantId, month.toString());
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("month", month.toString());
+        detail.put("reason", reason.strip());
+        detail.put("closedAt", String.valueOf(row.getClosedAt()));
+        detail.put("closedBy", row.getClosedBy());
+        detail.put("lines", frozen.stream().map(l -> Map.of("teacher", l.getTeacherUserId(), "role", l.getRole(),
+                "school", l.getSchoolId(), "subject", l.getSubjectId(), "total", l.getTotal())).toList());
+        snapshots.deleteAll(frozen);
+        snapshots.flush(); // closing again writes the same keys
+        row.setStatus("COLLECTING");
+        row.setClosedAt(null);
+        row.setClosedBy(null);
+        months.saveAndFlush(row);
+        audit(tenantId, actorId, "REOPEN_TEACHING_MONTH", month, detail);
+        recheck(tenantId, month);
+    }
+
+    private void audit(String tenantId, String actorId, String action, YearMonth month, Map<String, Object> detail) {
+        TkAuditLog entry = new TkAuditLog();
+        entry.setTenantId(tenantId);
+        entry.setActorId(actorId);
+        entry.setAction(action);
+        entry.setTargetType("TEACHING_MONTH");
+        entry.setTargetId(month.toString());
         entry.setDetail(detail);
         entry.setAt(clock.instant());
         audit.save(entry);

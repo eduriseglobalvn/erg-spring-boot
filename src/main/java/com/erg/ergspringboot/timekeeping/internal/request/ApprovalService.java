@@ -118,7 +118,9 @@ public class ApprovalService {
         for (TkRequestStep other : current) {
             if (other != acted) other.setStatus(StepStatus.SKIPPED); // first action wins for a shared step
         }
-        if (forSomeoneElse) audit(r, actor, approve, stepNo, acted.getComment(), now);
+        if (forSomeoneElse) {
+            audit(r, actor, approve ? "APPROVE_ON_BEHALF" : "REJECT_ON_BEHALF", stepNo, acted.getComment(), now);
+        }
         if (!approve) {
             all.stream().filter(s -> s.getStatus() == StepStatus.WAITING).forEach(s -> s.setStatus(StepStatus.SKIPPED));
             r.setStatus(RequestStatus.REJECTED);
@@ -151,6 +153,29 @@ public class ApprovalService {
         notifier.approved(r, stepNo);
     }
 
+    /**
+     * Takes back an APPROVED request (approved by mistake, or the person came to work after all) and rebuilds its days
+     * from the punches. For a timekeeping.manage holder, never on their own request; a reason is required and audited.
+     */
+    @Transactional
+    public void revoke(String tenantId, String requestId, ErgPrincipal actor, String reason,
+            Optional<List<TeacherPeriod>> periodsInRange) {
+        if (reason == null || reason.isBlank()) throw RequestRules.bad("COMMENT_REQUIRED", "Nhập lý do thu hồi");
+        if (reason.length() > RequestRules.NOTE_MAX) throw RequestRules.bad("NOTE_TOO_LONG", "Ghi chú tối đa 1000 ký tự");
+        TkRequest r = requests.findForUpdate(tenantId, requestId).orElseThrow(RequestService::notFound);
+        if (!tenantId.equals(actor.tenantId()) || actor.userId().equals(r.getUserId())
+                || !policy.isAllowedAny(actor, null, tenantId, List.of(MANAGE))) {
+            throw new AccessDeniedException("Bạn không có quyền thu hồi đơn này");
+        }
+        if (r.getStatus() != RequestStatus.APPROVED) throw new ConflictException("Chỉ thu hồi được đơn đã duyệt");
+        requireOpen(r);
+        r.setStatus(RequestStatus.CANCELLED);
+        requests.flush(); // the aggregation reads APPROVED requests
+        if (r.getType() != RequestType.WFH) days.recomputeDays(tenantId, r.getUserId(), dates(r), periodsInRange);
+        audit(r, actor, "REVOKE_REQUEST", r.getCurrentStep(), reason.strip(), clock.instant());
+        notifier.revoked(r, reason.strip());
+    }
+
     /** 409 PERIOD_LOCKED when any month the request covers is locked for the requester's school. */
     private void requireOpen(TkRequest r) {
         List<LocalDate> covered = dates(r);
@@ -160,11 +185,11 @@ public class ApprovalService {
         }
     }
 
-    private void audit(TkRequest r, ErgPrincipal actor, boolean approve, int stepNo, String comment, Instant now) {
+    private void audit(TkRequest r, ErgPrincipal actor, String action, Integer stepNo, String comment, Instant now) {
         TkAuditLog row = new TkAuditLog();
         row.setTenantId(r.getTenantId());
         row.setActorId(actor.userId());
-        row.setAction(approve ? "APPROVE_ON_BEHALF" : "REJECT_ON_BEHALF");
+        row.setAction(action);
         row.setTargetType("REQUEST");
         row.setTargetId(r.getId());
         Map<String, Object> detail = new LinkedHashMap<>();

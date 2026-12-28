@@ -191,14 +191,14 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         assertThat(changed.confirmation().status()).isEqualTo("PENDING");
 
         // HR cannot close until everyone confirmed, then the snapshot freezes both sheets
-        assertThat(codeOf(() -> months.close(tenant, "hr", OCT))).isEqualTo("NOT_ALL_CONFIRMED");
+        assertThat(codeOf(() -> months.close(tenant, "hr", OCT, false))).isEqualTo("NOT_ALL_CONFIRMED");
         months.confirm(tenant, main, OCT, new ConfirmTeachingCommand(3, 0, changed.confirmation().version()));
         months.reportIssue(tenant, assistant, OCT, new ReportTeachingIssueCommand("Thieu tiet"));
         assertThat(hours.my(tenant, assistant, OCT).confirmation().status()).isEqualTo("ISSUE_REPORTED");
-        assertThat(codeOf(() -> months.close(tenant, "hr", OCT))).isEqualTo("NOT_ALL_CONFIRMED");
+        assertThat(codeOf(() -> months.close(tenant, "hr", OCT, false))).isEqualTo("NOT_ALL_CONFIRMED");
         months.confirm(tenant, assistant, OCT, new ConfirmTeachingCommand(0, 1, hours.my(tenant, assistant, OCT).confirmation().version()));
         assertThat(hours.monthSheet(tenant, OCT, "MAIN").status()).isEqualTo("READY");
-        months.close(tenant, "hr", OCT);
+        months.close(tenant, "hr", OCT, true);
 
         publishedEvent("2026-10-21", main, null);
         MyTeachingMonth frozen = hours.my(tenant, main, OCT);
@@ -219,6 +219,34 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         assertThat(audit.get("target_id")).isEqualTo("2026-10");
         assertThat((String) audit.get("detail")).contains("\"teachers\": 2", "\"mainPeriods\": 3", "\"assistantPeriods\": 1");
         assertThat(hours.export(tenant, 2026).mainMonths()).extracting(m -> m.month()).contains("2026-10");
+
+        // reopening needs a reason, brings back the live timetable (the period added meanwhile) and asks to confirm again
+        assertThat(codeOf(() -> months.reopen(tenant, "hr", OCT, " "))).isEqualTo("REASON_REQUIRED");
+        months.reopen(tenant, "hr", OCT, "Con tiet chua bao giang");
+        MyTeachingMonth reopened = hours.my(tenant, main, OCT);
+        assertThat(reopened.status()).isNotEqualTo("CLOSED");
+        assertThat(reopened.total()).isEqualTo(4);
+        assertThat(reopened.confirmation().status()).isEqualTo("PENDING");
+        assertThat(codeOf(() -> months.reopen(tenant, "hr", OCT, "Lan nua"))).isEqualTo("MONTH_NOT_CLOSED");
+        assertThat(jdbc.queryForObject("select detail->>'reason' from tk_audit_log where tenant_id = ? and action ="
+                + " 'REOPEN_TEACHING_MONTH'", String.class, tenant)).isEqualTo("Con tiet chua bao giang");
+        assertThat(jdbc.queryForObject("select count(*) from tk_teaching_month_lines where tenant_id = ?", Integer.class, tenant))
+                .isZero();
+
+        // an issue the teacher reported outlives the timetable change that sends them back to PENDING
+        months.reportIssue(tenant, main, OCT, new ReportTeachingIssueCommand("Thieu tiet thu 6"));
+        publishedEvent("2026-10-22", main, null);
+        months.recheck(tenant, OCT);
+        assertThat(hours.my(tenant, main, OCT).confirmation()).satisfies(c -> {
+            assertThat(c.status()).isEqualTo("PENDING");
+            assertThat(c.issueNote()).isEqualTo("Thieu tiet thu 6");
+        });
+
+        // periods still unreported hold the close back, and closing again after a reopen works
+        months.confirm(tenant, main, OCT, new ConfirmTeachingCommand(5, 0, hours.my(tenant, main, OCT).confirmation().version()));
+        assertThat(codeOf(() -> months.close(tenant, "hr", OCT, false))).isEqualTo("MISSING_REPORTS");
+        months.close(tenant, "hr", OCT, true);
+        assertThat(hours.my(tenant, main, OCT).total()).isEqualTo(5);
     }
 
     /** Two admins closing the same month together: one freezes it, the other finds it closed; one snapshot, one audit row. */
@@ -369,11 +397,11 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         publishedEvent("2026-11-04", noProfile, null);
         YearMonth sep = YearMonth.of(2026, 9);
         months.confirm(tenant, regular, sep, new ConfirmTeachingCommand(1, 0, 0));
-        months.close(tenant, "hr", sep);
+        months.close(tenant, "hr", sep, true);
         months.confirm(tenant, regular, OCT, new ConfirmTeachingCommand(1, 0, 0));
         months.confirm(tenant, noProfile, OCT, new ConfirmTeachingCommand(1, 0, 0));
         months.confirm(tenant, visiting, OCT, new ConfirmTeachingCommand(1, 1, 0));
-        months.close(tenant, "hr", OCT);
+        months.close(tenant, "hr", OCT, true);
 
         SchoolScope all = SchoolScope.TENANT;
         TeachingExport unfiltered = hours.export(tenant, all, 2026, null, null, null);
@@ -533,7 +561,7 @@ class TeachingHoursIT extends TeachingScheduleITBase {
         try {
             var calls = java.util.stream.IntStream.range(0, 2).mapToObj(i -> pool.submit(() -> {
                 start.await();
-                months.close(tenant, "hr" + i, OCT);
+                months.close(tenant, "hr" + i, OCT, true);
                 return null;
             })).toList();
             start.countDown();

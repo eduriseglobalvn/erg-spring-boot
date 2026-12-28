@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 356
+  route-count: 361
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -457,6 +457,14 @@ rest:
       statement-budget: 4
       row-budget: 500
       payload-budget-bytes: 131072
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: GET /api/v1/timekeeping/admin/people/{userId}/days/{date} => com.erg.ergspringboot.timekeeping.web.TimekeepingAdminController.dayRecord
+      classification: persistent-read
+      statement-budget: 20
+      row-budget: 200
+      payload-budget-bytes: 262144
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
@@ -2108,6 +2116,14 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
+    - route: POST /api/v1/timekeeping/admin/people/{userId}/days/{date}/correct => com.erg.ergspringboot.timekeeping.web.TimekeepingAdminController.correctDay
+      classification: persistent-write
+      statement-budget: 30
+      row-budget: 200
+      payload-budget-bytes: 65536
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
     - route: POST /api/v1/timekeeping/admin/periods/{period}/lock => com.erg.ergspringboot.timekeeping.web.TimekeepingAdminController.lock
       classification: persistent-write
       statement-budget: 8
@@ -2172,6 +2188,14 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
+    - route: POST /api/v1/timekeeping/admin/teaching/months/{month}/reopen => com.erg.ergspringboot.timekeeping.web.TimekeepingTeachingController.reopenTeachingMonth
+      classification: persistent-write
+      statement-budget: 8
+      row-budget: 50
+      payload-budget-bytes: 65536
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
     - route: POST /api/v1/timekeeping/approvals/bulk-approve => com.erg.ergspringboot.timekeeping.web.TimekeepingApprovalController.bulkApprove
       classification: persistent-write
       statement-budget: 600
@@ -2196,11 +2220,27 @@ rest:
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
+    - route: POST /api/v1/timekeeping/approvals/{requestId}/revoke => com.erg.ergspringboot.timekeeping.web.TimekeepingApprovalController.revokeRequest
+      classification: persistent-write
+      statement-budget: 60
+      row-budget: 500
+      payload-budget-bytes: 65536
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
     - route: POST /api/v1/timekeeping/me/face-consent => com.erg.ergspringboot.timekeeping.web.TimekeepingSelfController.faceConsent
       classification: persistent-write
       statement-budget: 2
       row-budget: 1
       payload-budget-bytes: 4096
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: POST /api/v1/timekeeping/me/punch-attempts => com.erg.ergspringboot.timekeeping.web.TimekeepingSelfController.punchAttempt
+      classification: persistent-write
+      statement-budget: 10
+      row-budget: 50
+      payload-budget-bytes: 65536
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none

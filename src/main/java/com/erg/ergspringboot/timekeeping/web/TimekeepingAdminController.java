@@ -4,6 +4,8 @@ import static com.erg.ergspringboot.timekeeping.web.TimekeepingSelfController.ok
 import static com.erg.ergspringboot.timekeeping.web.TimekeepingSelfController.principal;
 
 import com.erg.ergspringboot.common.response.ApiResponse;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.DayCorrectionCommand;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.DayRecord;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.HolidayCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.HolidayConfig;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.HolidayImportCommand;
@@ -104,7 +106,7 @@ public class TimekeepingAdminController {
     public ApiResponse<PeriodLockView> lock(@PathVariable String period, @RequestBody PeriodLockCommand command,
             HttpServletRequest request) {
         return ok("Period locked", timekeeping.lockPeriod(principal(), command == null ? null : command.schoolId(),
-                period), request);
+                period, command != null && Boolean.TRUE.equals(command.force())), request);
     }
 
     @PostMapping("/periods/{period}/reopen")
@@ -120,6 +122,22 @@ public class TimekeepingAdminController {
     public ApiResponse<RecentPunch> review(@PathVariable String id, @RequestBody PunchReviewCommand command,
             HttpServletRequest request) {
         return ok("Punch reviewed", timekeeping.reviewPunch(principal(), id, command), request);
+    }
+
+    /** One person's day with everything known about it: punches, taps that failed, approved requests, corrections. */
+    @GetMapping(TimekeepingPaths.PERSON_DAY)
+    @TimekeepingRead
+    public ApiResponse<DayRecord> dayRecord(@PathVariable String userId,
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date, HttpServletRequest request) {
+        return ok("Day loaded", timekeeping.dayRecord(principal(), userId, date), request);
+    }
+
+    @PostMapping(TimekeepingPaths.PERSON_DAY_CORRECTION)
+    @TimekeepingManage
+    public ApiResponse<DayRecord> correctDay(@PathVariable String userId,
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestBody DayCorrectionCommand command, HttpServletRequest request) {
+        return ok("Day corrected", timekeeping.correctDay(principal(), userId, date, command), request);
     }
 
     @GetMapping("/sites")

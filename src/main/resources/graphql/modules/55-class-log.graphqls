@@ -45,7 +45,7 @@ enum LessonReportState { ON_TIME LATE MISSING NONE }
 input UpdateLessonLogEntryInput { eventId: ID!, date: Date!, periodNo: Int!, actualPeriod: Int!, "Further KCT periods taught in the same period; null keeps the saved ones, [] clears them" extraPeriods: [Int!], comment: String, expectedVersion: Int }
 input SaveAttendanceAndLogInput { eventId: ID!, date: Date!, periodNo: Int!, records: [LessonLogAttendanceInput!]!, actualPeriod: Int!, extraPeriods: [Int!], comment: String, expectedVersion: Int }
 input LessonLogWeekInput { teacherId: ID!, schoolId: ID!, weekStart: Date! }
-input LessonLogAttendanceInput { studentId: ID!, status: String! }
+input LessonLogAttendanceInput { studentId: ID!, status: String!, "The status when the caller read it, PRESENT for a student not marked yet; STALE_ATTENDANCE when somebody changed it since. Null skips the check" seenStatus: String }
 
 type LessonLogWeek { weekStart: Date!, weekEnd: Date!, weekNo: Int!, days: [LessonLogDay!]!, stats: LessonLogStats!, lagChip: LessonLogLag, "Confirmations of the caller's week by Phòng đào tạo, one per school; empty for a class week" approvals: [LessonLogWeekApproval!]! }
 type LessonLogWeekApproval { schoolId: ID!, schoolName: String!, locked: Boolean!, reopenRequested: Boolean!, "Whole history, oldest first" events: [LessonLogWeekEvent!]! }
@@ -57,7 +57,7 @@ type LessonLogDay { date: Date!, session: String, periods: [LessonLogPeriod!]!, 
 type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, "Students who came late; they are not absentees" lateStudents: [LessonLogStudent!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean!, "The lesson has begun: the log can be written only from then on" started: Boolean!, "Phòng đào tạo confirmed the week: the log and its absentees cannot change" locked: Boolean!, "Periods whose attendance the save that returned this wrote: this one and the later back-to-back periods it was copied to; empty on a read" attendancePeriods: [Int!]! }
 type LessonLogAbsentee { studentId: ID!, shortName: String!, excused: Boolean! }
 type LessonLogStudent { studentId: ID!, shortName: String! }
-type LessonLogStats { taught: Int!, confirmed: Int!, pending: Int! }
+type LessonLogStats { taught: Int!, confirmed: Int!, pending: Int!, "Periods a confirmation left out because their month is closed; 0 on a read" skippedClosed: Int! }
 type LessonLogLag { classId: ID!, className: String!, lag: Int! }
 type LessonLogChange { id: ID!, at: DateTime!, actorId: ID!, actorName: String, classId: ID!, className: String!, date: Date!, periodNo: Int!, field: String!, oldValue: String, newValue: String }
 type CurriculumLessonRow { topic: String, period: Int!, title: String! }
