@@ -20,6 +20,7 @@ func TestFixedBugsAreToldOnceLive(t *testing.T) {
 	issues := []map[string]any{
 		issue(1, bugTitlePublic, "completed", closedAt),
 		issue(2, bugTitle+"Mất số thông báo", "completed", closedAt),
+		issue(4, bugTitle+"trang trắng", "completed", closedAt),
 		issue(3, bugTitlePublic, "not_planned", closedAt),
 	}
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +63,7 @@ func TestFixedBugsAreToldOnceLive(t *testing.T) {
 		bugs: &bugLog{path: filepath.Join(dir, "b.json")}}
 	_ = b.groups.set("a", kindLMS)
 	_ = b.groups.set("b", kindLMS)
+	_ = b.bugs.add(4, bugReport{Chat: "server group", From: "Anh Tú", What: "trang trắng"})
 	_ = b.bugs.add(1, bugReport{Chat: "a", From: "Cô Lan", What: "điểm < 5 không hiện"})
 	round := func() {
 		t.Helper()
@@ -79,7 +81,7 @@ func TestFixedBugsAreToldOnceLive(t *testing.T) {
 	live["be"] = true
 	round()
 	round()
-	if len(got) != 2 {
+	if len(got) != 3 || !strings.HasPrefix(got[2], "server group: ") || !strings.Contains(got[2], "Anh Tú báo: trang trắng") || strings.Contains(got[2], "Lỗi số 2") {
 		t.Fatalf("want one message per group, got %q", got)
 	}
 	if want := "a: " + bugsFixed + "\n\nLỗi số 1, Cô Lan báo: điểm < 5 không hiện\n\nLỗi số 2: Mất số thông báo\n\n" + bugsFooter; got[0] != want {
@@ -91,7 +93,7 @@ func TestFixedBugsAreToldOnceLive(t *testing.T) {
 
 	issues[0]["closed_at"] = "2026-12-29T05:00:00Z" // reopened and fixed again
 	round()
-	if len(got) != 3 || !strings.HasPrefix(got[2], "a: ") || strings.Contains(got[2], "Lỗi số 2") {
+	if len(got) != 4 || !strings.HasPrefix(got[3], "a: ") || strings.Contains(got[3], "Lỗi số 2") {
 		t.Errorf("fixed again: %q", got)
 	}
 }

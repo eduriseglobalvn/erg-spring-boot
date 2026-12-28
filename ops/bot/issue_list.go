@@ -13,14 +13,13 @@ import (
 	"unicode/utf8"
 )
 
-// /issue: what was reported today and what is still open, with the state of each. Whoever runs the server
-// sees every issue of both repositories; the teachers' group and everyone else see the teachers' reports.
+// /issue: what was reported today and what is still open, with the state of each. Every chat gets the same answer.
 
 const (
 	issuePage  = 50 // bodies come along, and send reads at most 1 MB
 	issuePages = 10
-	issueRows  = 25 // per section, so an answer stays readable on a phone
-	issueUsage = "Cách dùng: /issue (hôm nay và trong tháng còn tồn), /issue ton (mọi lỗi còn tồn)."
+	issueRows  = 15 // per section, so an answer stays readable on a phone
+	issueUsage = "Cách dùng:\n/issue: hôm nay và trong tháng còn tồn\n/issue open: mọi issue còn tồn\n/issue teacher: chỉ lỗi giáo viên báo\n/issue teacher open: mọi lỗi giáo viên báo còn tồn"
 )
 
 type listedIssue struct {
@@ -115,16 +114,23 @@ func (b *Bot) closedStates(ctx context.Context, issues []listedIssue, deployed f
 
 func issueKey(i listedIssue) string { return i.repo + "#" + strconv.Itoa(i.Number) }
 
-// issueList answers /issue. teachers limits it to their reports; pre draws the columns for Telegram's fixed-width text,
+// issueList answers /issue [teacher] [open]. pre draws the columns for Telegram's fixed-width text,
 // which Zalo does not have.
-func (b *Bot) issueList(ctx context.Context, now time.Time, args []string, teachers, pre bool,
+func (b *Bot) issueList(ctx context.Context, now time.Time, args []string, pre bool,
 	deployed func(context.Context, string) (string, error)) (string, error) {
 	if err := b.needGH(); err != nil {
 		return "", err
 	}
-	all := len(args) == 1 && (strings.EqualFold(args[0], "ton") || strings.EqualFold(args[0], "tồn"))
-	if len(args) > 0 && !all {
-		return issueUsage, nil
+	all, teachers := false, false
+	for _, a := range args {
+		switch strings.ToLower(a) {
+		case "open":
+			all = true
+		case "teacher":
+			teachers = true
+		default:
+			return issueUsage, nil
+		}
 	}
 	repos, label := b.cfg.GitHubRepos, ""
 	if teachers {
@@ -204,7 +210,7 @@ func (b *Bot) issueList(ctx context.Context, now time.Time, args []string, teach
 	}
 	name := "DANH SÁCH ISSUE"
 	if teachers {
-		name = "LỖI THẦY CÔ BÁO"
+		name = "LỖI GIÁO VIÊN BÁO"
 	}
 	head := fmt.Sprintf("📋 <b>%s</b>, %s\n\n", name, now.Format("15:04 02/01/2006"))
 	if all {
@@ -212,7 +218,7 @@ func (b *Bot) issueList(ctx context.Context, now time.Time, args []string, teach
 	}
 	out := head + section("HÔM NAY", today) + "\n\n" + section("TRONG THÁNG CÒN TỒN (trước hôm nay)", thisMonth)
 	if len(older) > 0 {
-		out += fmt.Sprintf("\n\nTồn từ các tháng trước: %d. Gõ /issue ton để xem hết.", len(older))
+		out += fmt.Sprintf("\n\nTồn từ các tháng trước: %d. Gõ /issue open để xem hết.", len(older))
 	}
 	return out, nil
 }
@@ -253,6 +259,6 @@ func table(rows [][]string, pre bool) string {
 }
 
 func (b *Bot) cmdIssues(ctx context.Context, args []string) (Reply, error) {
-	text, err := b.issueList(ctx, time.Now(), args, false, true, b.deployedCommit)
+	text, err := b.issueList(ctx, time.Now(), args, true, b.deployedCommit)
 	return Reply{HTML: text}, err
 }

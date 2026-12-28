@@ -53,8 +53,8 @@ One bot, a kind of message per Zalo group:
 | `notification` | Server and deploys only: watchdog, boot, daily report, alerts (the bot polls `BOT_ALERTMANAGER_URL` every 30 s and posts 🔴 new / ✅ ended) |
 | `lms`, the teachers | What was fixed or changed, and whether it is live |
 
-An allow-listed person picks the kind in the group itself: `@bot /dangky lms`, `/dangky notification`, `/dangky huy`;
-`/dangky` alone tells what the group gets. The choice is kept in `BOT_ZALO_GROUPS_FILE`. The main notification group
+An allow-listed person picks the kind in the group itself: `@bot /register lms`, `/register notification`, `/register off`;
+`/register` alone tells what the group gets. The choice is kept in `BOT_ZALO_GROUPS_FILE`. The main notification group
 (`BOT_ZALO_CHAT_ID`) is fixed: `deploy.sh`, `backup.sh` and `uptime.yml` send there too, and to no other group.
 
 GitHub events (issue assigned/unassigned, opened, closed, reopened, Status changes on the org Project) go to Telegram
@@ -74,10 +74,14 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
   commands do not run in this group, not even for allow-listed people.
   A photo with those words as its caption counts too; the photo goes to Telegram, never into a public issue. A photo that mentions the bot and has no
   caption the bot can read is still recorded, and the log says so.
-- `@bot /issue` lists the teachers' reports: today's, and this month's still open, with the state of each; `/issue ton` lists
-  everything still open. It works in every chat, for everyone. On Telegram, in the server groups and for allow-listed people
-  outside the teachers' group it lists every issue of both repositories. "Đang làm" means
-  the issue has an assignee; "Đã lên trang thật" is worked out like the message below.
+- `@bot /issue` lists the issues of both repositories: today's, and this month's still open, with the state of each.
+  `/issue open` lists everything still open, `/issue teacher` only the teachers' reports. It works in every chat, for
+  everyone, with the same answer. "Đang làm" means the issue has an assignee; "Đã lên trang thật" is worked out like the
+  message below.
+- `/bug` works in every group, and the answer about the fix goes to the group that reported it. In a private chat it is for
+  allow-listed people only.
+- Command names are English. The Vietnamese names used until 28/12/2026 (`/dangky`, `/giao`, `/taoviec`, `/trangthai`,
+  `/viec`) still work but are not shown.
 - **When a report is fixed, close its issue as completed**, once the fix is in `dev`. The bot then tells the group that
   reported it, with the teacher's own words (`teacher_bugs.go`), after production runs everything that was in `dev` of both
   repositories when the issue was closed. Closed as "not planned" or "duplicate", the group hears nothing. Closed again
@@ -107,11 +111,11 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
 
 Zalo commands (only allow-listed ids; in the group mention the bot): every read command above, plus
 
-- `/giao 12 an [Doing]`: assign issue 12 (or `erg-spring-boot#12`, or the issue URL) to `an`, add it to the Project
+- `/assign 12 an [Doing]`: assign issue 12 (or `erg-spring-boot#12`, or the issue URL) to `an`, add it to the Project
   and set Status (default `BOT_GITHUB_NEW_STATUS`).
-- `/taoviec [repo] an [BUG][LMS] Tiêu đề`: create the issue (title must follow `[Loại][Module]`), assign, add to Project.
-- `/trangthai 12 Done`: set the Project Status.
-- `/viec [an]`: open issues, optionally only one dev's.
+- `/newtask [repo] an [BUG][LMS] Tiêu đề`: create the issue (title must follow `[Loại][Module]`), assign, add to Project.
+- `/setstatus 12 Done`: set the Project Status.
+- `/tasks [an]`: open issues, optionally only one dev's.
 - Actions (`/restart backend 123456`): the TOTP code goes last; there are no buttons on Zalo.
 
 Set up once:

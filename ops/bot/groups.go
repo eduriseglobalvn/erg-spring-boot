@@ -12,7 +12,7 @@ import (
 	"sync"
 )
 
-// Which kind of message each Zalo group gets, chosen in the group itself with /dangky.
+// Which kind of message each Zalo group gets, chosen in the group itself with /register.
 const (
 	kindLMS    = "lms"          // teachers: what was fixed or changed, and whether it is live
 	kindServer = "notification" // server and deploys
@@ -101,7 +101,7 @@ var kindLabel = map[string]string{
 	"":         "chưa nhận loại tin nào",
 }
 
-// registerGroup answers /dangky [lms|notification|huy], typed in the group it is about by an allow-listed person.
+// registerGroup answers /register [lms|notification|off], typed in the group it is about by an allow-listed person.
 func (b *Bot) registerGroup(chat, chatType string, args []string) string {
 	if strings.EqualFold(chatType, "PRIVATE") {
 		return "Gõ lệnh này trong nhóm cần đăng ký, không phải trong tin nhắn riêng."
@@ -116,11 +116,11 @@ func (b *Bot) registerGroup(chat, chatType string, args []string) string {
 	}
 	switch kind {
 	case kindLMS, kindServer:
-	case "huy", "huỷ", "hủy":
+	case "off", "huy":
 		kind = ""
 	default:
 		return "Nhóm này đang nhận: " + kindLabel[b.groups.kind(chat)] +
-			"\n\n/dangky lms: tin cho giáo viên (đã sửa gì, đã lên trang thật chưa)\n/dangky notification: tin máy chủ và deploy\n/dangky huy: thôi nhận tin"
+			"\n\n/register lms: tin cho giáo viên (đã sửa gì, đã lên trang thật chưa)\n/register notification: tin máy chủ và deploy\n/register off: thôi nhận tin"
 	}
 	if err := b.groups.set(chat, kind); err != nil {
 		log.Printf("zalo groups: %v", err)

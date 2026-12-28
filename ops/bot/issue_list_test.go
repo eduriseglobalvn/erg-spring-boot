@@ -71,16 +71,16 @@ func TestIssueList(t *testing.T) {
 	cfg := Config{GitHubAPI: gh.URL, GitHubOrg: "o", GitHubRepos: []string{"erg-system", "erg-spring-boot"}, Location: vn}
 	b := &Bot{cfg: cfg, gh: NewGH(cfg), bugs: &bugLog{path: filepath.Join(t.TempDir(), "b.json")}}
 	_ = b.bugs.add(9, bugReport{Chat: "lms", From: "Cô Lan", What: "không chấm công được @Ngọc Lâm"})
-	list := func(teachers, pre bool, args ...string) string {
+	list := func(pre bool, args ...string) string {
 		t.Helper()
-		got, err := b.issueList(context.Background(), now, args, teachers, pre, func(context.Context, string) (string, error) { return "dep", nil })
+		got, err := b.issueList(context.Background(), now, args, pre, func(context.Context, string) (string, error) { return "dep", nil })
 		if err != nil {
 			t.Fatal(err)
 		}
 		return got
 	}
 
-	want := `📋 LỖI THẦY CÔ BÁO, 11:40 28/12/2026
+	want := `📋 LỖI GIÁO VIÊN BÁO, 11:40 28/12/2026
 
 HÔM NAY: 4
 Số | Ngày | Trạng thái | Nội dung
@@ -93,17 +93,17 @@ TRONG THÁNG CÒN TỒN (trước hôm nay): 1
 Số | Ngày | Trạng thái | Nội dung
 #8 | 27/12 | Đang làm | điểm < 5 mất
 
-Tồn từ các tháng trước: 1. Gõ /issue ton để xem hết.`
-	if got := htmlToText(list(true, false)); got != want {
+Tồn từ các tháng trước: 1. Gõ /issue open để xem hết.`
+	if got := htmlToText(list(false, "teacher")); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if got := list(true, false, "ton"); !strings.Contains(got, "CÒN TỒN ĐỌNG: 3") || !strings.Contains(got, "#6 | 02/11 | Chờ quyết định | lỗi cũ") || strings.Contains(got, "#12") {
-		t.Errorf("ton: %s", got)
+	if got := list(false, "teacher", "OPEN"); !strings.Contains(got, "CÒN TỒN ĐỌNG: 3") || !strings.Contains(got, "#6 | 02/11 | Chờ quyết định | lỗi cũ") || strings.Contains(got, "#12") {
+		t.Errorf("open: %s", got)
 	}
-	if got := list(false, true); !strings.Contains(got, "BE#3  | 28/12 | Chưa sửa          | [BUG][Game] kẹt") || !strings.Contains(got, "<pre>") || !strings.Contains(got, "điểm &lt; 5") {
+	if got := list(true); !strings.Contains(got, "BE#3  | 28/12 | Chưa sửa          | [BUG][Game] kẹt") || !strings.Contains(got, "<pre>") || !strings.Contains(got, "điểm &lt; 5") {
 		t.Errorf("Telegram: %s", got)
 	}
-	if got := list(true, false, "abc"); got != issueUsage {
+	if got := list(false, "abc"); got != issueUsage {
 		t.Errorf("usage: %s", got)
 	}
 
@@ -120,21 +120,30 @@ Tồn từ các tháng trước: 1. Gõ /issue ton để xem hết.`
 	b.zalo, b.groups = NewZalo("T", zalo.URL), &zaloGroups{path: filepath.Join(t.TempDir(), "g.json")}
 	b.cfg.ZaloAllowed, b.cfg.ZaloChatID = map[string]bool{"boss": true}, "main"
 	_ = b.groups.set("lms", kindLMS)
-	for _, c := range []struct{ from, chat, want string }{
-		{"anyone", "main", "DANH SÁCH ISSUE"}, {"boss", "boss", "DANH SÁCH ISSUE"},
-		{"boss", "lms", "LỖI THẦY CÔ BÁO"}, {"anyone", "lms", "LỖI THẦY CÔ BÁO"},
-		{"anyone", "anyone", "LỖI THẦY CÔ BÁO"}, {"anyone", "new group", "LỖI THẦY CÔ BÁO"},
-	} {
+	send := func(from, chat, chatType, text, caption string) string {
 		var u zUpdate
-		u.Message.From.ID, u.Message.Chat.ID, u.Message.Text = c.from, c.chat, "@Bot ERG Edtech /issue ton"
+		u.Message.From.ID, u.Message.Chat.ID, u.Message.Chat.ChatType, u.Message.Text, u.Message.Caption = from, chat, chatType, text, caption
 		said = ""
-		if b.handleZalo(context.Background(), u); !strings.Contains(said, c.want) {
-			t.Errorf("%s in %s: want %q, got %q", c.from, c.chat, c.want, said)
+		b.handleZalo(context.Background(), u)
+		return said
+	}
+	for _, chat := range []string{"lms", "main", "new group", "private"} {
+		if got := send("anyone", chat, "GROUP", "@Bot ERG Edtech /issue", ""); !strings.Contains(got, "DANH SÁCH ISSUE") || !strings.Contains(got, "BE#3 |") {
+			t.Errorf("/issue in %s: %q", chat, got)
 		}
+	}
+	// /bug alone gets the usage, which shows that the command was taken.
+	if send("anyone", "new group", "GROUP", "@Bot ERG Edtech /bug", "") != teacherUsage || send("anyone", "main", "GROUP", "", "@Bot ERG Edtech /bug") == "" ||
+		send("boss", "boss", "PRIVATE", "/bug", "") != teacherUsage {
+		t.Error("/bug must work in every group, and in private for allowed people")
+	}
+	b.audit = &Audit{path: filepath.Join(t.TempDir(), "audit.log")}
+	if got := send("anyone", "anyone", "PRIVATE", "/bug spam", "") + send("anyone", "new group", "GROUP", "@Bot ERG Edtech /status", ""); got != "" {
+		t.Errorf("a stranger must get nothing: %q", got)
 	}
 
 	fail = true
-	if _, err := b.issueList(context.Background(), now, nil, true, false, nil); err == nil {
+	if _, err := b.issueList(context.Background(), now, nil, false, nil); err == nil {
 		t.Error("a failure must not look like an empty list")
 	}
 }
