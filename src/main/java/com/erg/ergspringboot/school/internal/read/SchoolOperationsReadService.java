@@ -264,7 +264,8 @@ public class SchoolOperationsReadService {
                 student.getParentPhone(), subjectIds, student.getStatus(),
                 student.getMetrics() == null ? null : student.getMetrics().getAverageScore(),
                 // Only a student with a login account has a username worth handing out.
-                student.getAuthUserId() == null ? null : student.getUsername());
+                student.getAuthUserId() == null ? null : student.getUsername(), student.getAcademicClassId(),
+                student.getRecordVersion() == null ? "0" : student.getRecordVersion().toString());
     }
 
     private SchoolSubject subjectResponse(CurriculumSubject subject, Map<String, Long> studentsBySubject) {

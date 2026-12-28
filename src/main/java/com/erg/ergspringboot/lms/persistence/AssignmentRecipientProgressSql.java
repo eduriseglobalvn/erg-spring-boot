@@ -3,6 +3,7 @@ package com.erg.ergspringboot.lms.persistence;
 /**
  * JPQL of the assignment progress recipient lists. The student set is driven from the saved recipient rows, or, for an assignment
  * without rows (BUG-D-003), from the class roster of a class-mode assignment: never from every student of the tenant.
+ * A suspended student (INACTIVE) is left out: teachers do not see them until the admin puts them back.
  */
 // BUG-012: attempts started before the learner was resolved carry the login id, so attempt matches accept both ids.
 final class AssignmentRecipientProgressSql {
@@ -39,6 +40,7 @@ final class AssignmentRecipientProgressSql {
             join Assignment assignment on assignment.tenantId = recipient.tenantId and assignment.id = recipient.assignmentId
             join Student student on student.tenantId = recipient.tenantId and student.id = recipient.studentId
               and student.preview = false
+              and upper(coalesce(student.status, '')) <> 'INACTIVE'
             where recipient.tenantId = :tenantId and recipient.assignmentId = :assignmentId
             """;
 
@@ -46,6 +48,7 @@ final class AssignmentRecipientProgressSql {
             from Assignment assignment
             join Student student on student.tenantId = assignment.tenantId and student.academicClassId = assignment.academicClassId
               and student.preview = false
+              and upper(coalesce(student.status, '')) <> 'INACTIVE'
             where assignment.tenantId = :tenantId and assignment.id = :assignmentId
               and lower(coalesce(assignment.recipientMode, 'class')) = 'class'
             """;
@@ -55,6 +58,7 @@ final class AssignmentRecipientProgressSql {
             join Student student on student.tenantId = assignment.tenantId
             where assignment.tenantId = :tenantId and assignment.id = :assignmentId and student.id in :studentIds
               and student.preview = false
+              and upper(coalesce(student.status, '')) <> 'INACTIVE'
             """;
 
     /** Overdue and no on-time completed attempt: the rows of the missing/late list. */

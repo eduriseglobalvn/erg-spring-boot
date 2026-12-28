@@ -41,6 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LmsOperationalCommandService {
     private static final Set<String> ACTIVE_STATUSES = Set.of("ACTIVE", "INACTIVE", "ARCHIVED", "DRAFT", "ENROLLED");
+    /** "Tạm ngưng": kept in the admin list, hidden from teachers, login closed. */
+    private static final String INACTIVE = StudentLoginSuspension.INACTIVE;
     /** A student a teacher added: listed in the class, cannot sign in until an academic-office manager approves. */
     public static final String PENDING_APPROVAL = "PENDING_APPROVAL";
 
@@ -55,7 +57,7 @@ public class LmsOperationalCommandService {
     private final LmsReadCacheInvalidator caches;
     private final ClassAssignmentBackfill assignmentBackfill;
     private final StudentIdentity identity;
-
+    private StudentLoginSuspension suspension;
 
     public LmsOperationalCommandService(
             ClassroomRepository classrooms,
@@ -91,6 +93,11 @@ public class LmsOperationalCommandService {
         this.activities = activities;
         this.guard = new LmsOperationalScopeGuard(classrooms, students, schools);
         this.identity = new StudentIdentity(students);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setStudentLoginSuspension(StudentLoginSuspension suspension) {
+        this.suspension = suspension;
     }
 
     @Transactional
@@ -282,8 +289,10 @@ public class LmsOperationalCommandService {
             student.setStudentCode(required(request.studentCode(), "Student code"));
         }
         if (request.fullName() != null) student.setFullName(required(request.fullName(), "Student name"));
-        if (request.academicClassId() != null && !Objects.equals(request.academicClassId(), student.getAcademicClassId())) {
-            throw new ConflictException("Move the student through the enrollment command.");
+        String previousClass = student.getAcademicClassId();
+        String previousStatus = student.getStatus();
+        if (trim(request.academicClassId()) != null && !request.academicClassId().equals(previousClass)) {
+            moveToClass(student, request.academicClassId(), access);
         }
         applyStudent(student, request);
         linkAuthUser(access, student, request.authUserId());
@@ -296,11 +305,28 @@ public class LmsOperationalCommandService {
             student.setStatus(status(request.status(), student.getStatus()));
         }
         Student saved = students.save(student);
-        audit(access, "LMS_STUDENT_UPDATED", saved.getId(), Map.of("schoolId", schoolId));
-        evictClasses(access.tenantId(), saved.getAcademicClassId());
+        if (suspension != null) suspension.statusChanged(access, saved, previousStatus);
+        audit(access, "LMS_STUDENT_UPDATED", saved.getId(), Map.of("schoolId", schoolId,
+                "previousStatus", String.valueOf(previousStatus), "status", String.valueOf(saved.getStatus())));
+        evictClasses(access.tenantId(), previousClass, saved.getAcademicClassId());
         evictIdentity(access.tenantId(), previousLogin, saved.getAuthUserId());
         evictSchool(access.tenantId(), schoolId);
         return studentResponse(saved);
+    }
+
+    /** A move keeps the status and closes the enrolment of the class left, so the student is in one class only. */
+    private void moveToClass(Student student, String classId, UserAccessContext access) {
+        Classroom target = guard.scopedClass(access, classId, student.getSchoolId());
+        String status = student.getStatus();
+        boolean enrolled = enrollments.leaveOtherClasses(access.tenantId(), student.getId(), target.getId());
+        if (enrolled) {
+            student.setAcademicClassId(target.getId());
+            if (assignmentBackfill != null && !INACTIVE.equalsIgnoreCase(status)) assignmentBackfill.grantOpenClassAssignments(student);
+        } else {
+            enrollOne(new EnrollStudentRequest(student.getId(), target.getId(), target.getAcademicYear()), null, access,
+                    new EnrollmentTouched());
+        }
+        student.setStatus(status);
     }
 
     @Transactional
@@ -437,9 +463,10 @@ public class LmsOperationalCommandService {
         StudentEnrollment saved = enrollments.save(enrollment);
         String previousClassId = student.getAcademicClassId();
         student.setAcademicClassId(classroom.getId());
-        student.setStatus("ENROLLED");
+        boolean suspended = INACTIVE.equalsIgnoreCase(student.getStatus()); // placing a suspended student does not bring them back
+        if (!suspended) student.setStatus("ENROLLED");
         students.save(student);
-        if (assignmentBackfill != null) assignmentBackfill.grantOpenClassAssignments(student);
+        if (assignmentBackfill != null && !suspended) assignmentBackfill.grantOpenClassAssignments(student);
         audit(access, "LMS_STUDENT_ENROLLED", student.getId(), Map.of("classId", classroom.getId(), "schoolId", student.getSchoolId()));
         if (previousClassId != null) touched.classIds().add(previousClassId);
         touched.classIds().add(classroom.getId());
@@ -465,7 +492,6 @@ public class LmsOperationalCommandService {
         evictEnrollment(access.tenantId(), touched);
         return new BulkEnrollmentResponse(root, request.items().size(), request.items().size() - replayed, replayed, results);
     }
-
 
     /** PERF-05: writes here stay in one school (guards reject cross-school classes); directory pages span schools. */
     private void evictSchool(String tenantId, String schoolId) {
@@ -514,7 +540,7 @@ public class LmsOperationalCommandService {
         var account = accounts.provisionForImport(access, schoolId, item.username(), trim(item.email()),
                 student.getFullName(), trim(item.phone()), item.password());
         student.setAuthUserId(account.userId()); student.setUsername(account.login()); // the login actually created
-        if (PENDING_APPROVAL.equals(student.getStatus())) setLoginStatus(account.userId(), "INACTIVE");
+        if (PENDING_APPROVAL.equals(student.getStatus()) || INACTIVE.equals(student.getStatus())) setLoginStatus(account.userId(), INACTIVE);
         Student saved = students.save(student);
         audit(access, "LMS_STUDENT_ACCOUNT_CREATED", saved.getId(), Map.of("schoolId", schoolId));
         evictIdentity(access.tenantId(), saved.getAuthUserId());
@@ -553,7 +579,6 @@ public class LmsOperationalCommandService {
         if (request.parentEmail() != null) student.setParentEmail(trim(request.parentEmail())); if (request.parentRelationship() != null) student.setParentRelationship(trim(request.parentRelationship()));
         if (request.enrollmentDate() != null) student.setEnrollmentDate(request.enrollmentDate()); if (request.note() != null) student.setNote(trim(request.note()));
     }
-
 
     private void audit(UserAccessContext access, String action, String resourceId, Map<String, Object> metadata) {
         UserActivity activity = new UserActivity();

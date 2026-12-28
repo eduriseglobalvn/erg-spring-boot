@@ -29,7 +29,13 @@ final class AssignmentRecipientResolver {
         this.studentGroupMemberRepository = studentGroupMemberRepository;
     }
 
+    /** Suspended students get no new work; coming back grants the class's open assignments (ClassAssignmentBackfill). */
     List<Student> resolveRecipients(String tenantId, String mode, String classId, String groupId, List<String> studentIds) {
+        return candidates(tenantId, mode, classId, groupId, studentIds).stream()
+                .filter(student -> !StudentLoginSuspension.INACTIVE.equalsIgnoreCase(student.getStatus())).toList();
+    }
+
+    private List<Student> candidates(String tenantId, String mode, String classId, String groupId, List<String> studentIds) {
         return switch (mode) {
             case MODE_CLASS -> {
                 String resolvedClass = blankToNull(classId);

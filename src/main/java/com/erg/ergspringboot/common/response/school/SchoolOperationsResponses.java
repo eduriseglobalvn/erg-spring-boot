@@ -60,7 +60,8 @@ public final class SchoolOperationsResponses {
 
     public record SchoolStudent(
             String id, String code, String fullName, String birthDate, String grade, String className,
-            String guardianPhone, List<String> subjectIds, String status, Double averageScore, String username
+            String guardianPhone, List<String> subjectIds, String status, Double averageScore, String username,
+            String classId, String version
     ) {}
 
     public record SchoolSubject(String id, String name, String code, long studentCount, int teacherCount) {}

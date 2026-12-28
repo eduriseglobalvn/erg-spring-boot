@@ -110,6 +110,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
 
     Optional<Student> findFirstByTenantIdAndAuthUserId(String tenantId, String authUserId);
 
+    List<Student> findByTenantIdAndAuthUserId(String tenantId, String authUserId);
+
     @Query(
             value = """
                     select new com.erg.ergspringboot.lms.persistence.projection.StudentRosterProjection(
@@ -151,7 +153,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                     where student.tenantId = :tenantId
                       and student.academicClassId = :academicClassId
                       and student.preview = false
-                      and (:status is null or lower(student.status) = :status
+                      and ((:status is null and upper(coalesce(student.status, '')) <> 'INACTIVE') or lower(student.status) = :status
                            or (:status = 'active' and upper(student.status) = 'PENDING_APPROVAL'))
                     order by\s""" + GIVEN_NAME_ORDER + ", student.studentCode asc",
             countQuery = """
@@ -160,7 +162,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                     where student.tenantId = :tenantId
                       and student.academicClassId = :academicClassId
                       and student.preview = false
-                      and (:status is null or lower(student.status) = :status
+                      and ((:status is null and upper(coalesce(student.status, '')) <> 'INACTIVE') or lower(student.status) = :status
                            or (:status = 'active' and upper(student.status) = 'PENDING_APPROVAL'))
                     """
     )
@@ -203,6 +205,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                       and (assignment.recipientMode is null or upper(assignment.recipientMode) = 'CLASS')
                       and completedAttempt.id is null
                       and student.preview = false
+                      and upper(coalesce(student.status, '')) <> 'INACTIVE'
                     order by assignment.dueAt asc, student.fullName asc, student.studentCode asc
                     """,
             countQuery = """
@@ -224,6 +227,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                       and (assignment.recipientMode is null or upper(assignment.recipientMode) = 'CLASS')
                       and completedAttempt.id is null
                       and student.preview = false
+                      and upper(coalesce(student.status, '')) <> 'INACTIVE'
                     """
     )
     Page<OverdueStudentProjection> findTeacherOverdueStudents(String tenantId, String teacherId, Pageable pageable, java.util.Collection<String> completedStates);
@@ -308,7 +312,11 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                         or upper(student.status) not in ('AT_RISK', 'ACTIVE', 'ENROLLED', 'PENDING_APPROVAL'))))
             """;
 
-    @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by " + GIVEN_NAME_ORDER + ", student.id asc",
+    /** Students no longer studying (the "inactive" group of the filter) close the list, after every page of the others. */
+    String SUSPENDED_LAST = "case when upper(student.status) in ('AT_RISK', 'ACTIVE', 'ENROLLED', 'PENDING_APPROVAL')"
+            + " then 0 else 1 end asc, ";
+
+    @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by " + SUSPENDED_LAST + GIVEN_NAME_ORDER + ", student.id asc",
             countQuery = "select count(student.id) " + SCHOOL_STUDENT_FILTER)
     /** assignedClassIds: classes with at least one subject; never empty (pass a placeholder id). */
     Page<Student> findSchoolStudents(String tenantId, String schoolId, String search, String grade,
