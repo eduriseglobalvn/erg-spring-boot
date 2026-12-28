@@ -20,7 +20,8 @@ import java.time.temporal.ChronoUnit;
  *       {@code deductMinutes}: for late and for early leave separately, 0 if within tolerance, otherwise the minutes
  *       rounded up to a multiple of {@code blockMin}; the two are summed.
  *   <li>Closed day: IN only is MISSING_PUNCH, 0 units, missing OUT; OUT only is MISSING_PUNCH, 0 units, missing
- *       IN: the day counts only once explained or corrected (owner, 28/12/2026); no punch at all is MISSING_PUNCH, 0 units, missing IN (the roll-up step turns that into
+ *       IN: the day counts only once explained or corrected (owner, 28/12/2026); no punch at
+ *       all is MISSING_PUNCH, 0 units, missing IN (the roll-up step turns that into
  *       ABSENT_UNPAID when there is no leave request).
  *   <li>Open day with IN only: judged on lateness alone and provisionally credited the full units, no missing punch.
  *       An open day with no punch yet is reported like the closed one (MISSING_PUNCH, 0, IN); callers should not
