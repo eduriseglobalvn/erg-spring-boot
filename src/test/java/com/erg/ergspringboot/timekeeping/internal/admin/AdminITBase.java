@@ -1,14 +1,19 @@
 package com.erg.ergspringboot.timekeeping.internal.admin;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+
 import com.erg.ergspringboot.ErgSpringApplication;
 import com.erg.ergspringboot.calendar.CalendarReadPort;
 import com.erg.ergspringboot.calendar.LessonReportCounter;
 import com.erg.ergspringboot.config.PostgreSqlTestDatabase;
 import com.erg.ergspringboot.notifications.NotificationAdminOperations;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -86,6 +91,18 @@ public abstract class AdminITBase {
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected TransactionTemplate transactions;
     @PersistenceContext protected EntityManager entityManager;
+
+    /** For a test that moves through the day: it declares its own {@code @MockitoBean Clock} and sets it here. */
+    protected static void setClock(Clock mock, Instant now) {
+        lenient().when(mock.instant()).thenReturn(now);
+        lenient().when(mock.getZone()).thenReturn(WorkContextResolver.ZONE);
+        lenient().doAnswer(call -> Clock.fixed(now, call.getArgument(0))).when(mock).withZone(any());
+    }
+
+    /** {@code time} ("HH:mm") of {@code date} in Vietnam. */
+    protected static Instant instant(LocalDate date, String time) {
+        return date.atTime(LocalTime.parse(time)).atZone(WorkContextResolver.ZONE).toInstant();
+    }
 
     /** Pushes pending JPA writes so plain JDBC assertions see them. */
     protected void flush() {

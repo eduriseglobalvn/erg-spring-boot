@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.erg.ergspringboot.notifications.NotificationPushOptions;
 import com.erg.ergspringboot.notifications.NotificationTokenCipher;
 import com.erg.ergspringboot.notifications.config.NotificationPushProperties;
 import com.erg.ergspringboot.notifications.config.WebPushVapidKeys;
@@ -26,6 +27,7 @@ import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -101,6 +103,52 @@ class WebPushNotificationDeliveryAdapterTest {
         assertThat(payload.get("tag").asText()).isEqualTo("msg-1");
         assertThat(payload.get("requireInteraction").asBoolean()).isFalse();
         assertThat(sent.getUrgency()).isEqualTo(Urgency.NORMAL);
+        assertThat(sent.getTTL()).isEqualTo(86_400);
+    }
+
+    @Test
+    void aReminderIsHighUrgencyExpiresAndOpensItsAction() throws Exception {
+        respond(201);
+
+        adapter().deliver(request("/teacher/timekeeping", Map.of("priority", "normal",
+                NotificationPushOptions.URGENCY, NotificationPushOptions.URGENCY_HIGH,
+                NotificationPushOptions.EXPIRES_AT, Instant.now().plus(Duration.ofHours(2)).toString(),
+                NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION)));
+
+        Notification sent = prepared();
+        JsonNode payload = json.readTree(new String(sent.getPayload(), StandardCharsets.UTF_8));
+        assertThat(sent.getUrgency()).isEqualTo(Urgency.HIGH);
+        assertThat(payload.get("requireInteraction").asBoolean()).isFalse();
+        assertThat(sent.getTTL()).isBetween(7190, 7200);
+        assertThat(payload.get("url").asText()).isEqualTo("/teacher/timekeeping");
+    }
+
+    @Test
+    void anExpiredPushIsNotSent() throws Exception {
+        SendResult result = adapter().deliver(request("/teacher/timekeeping", Map.of(
+                NotificationPushOptions.EXPIRES_AT, Instant.now().minusSeconds(1).toString())));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.errorCode()).isEqualTo("WEB_PUSH_EXPIRED");
+        assertThat(result.retryable()).isFalse();
+        assertThat(result.invalidTarget()).as("the device stays registered").isFalse();
+        assertThat(executed).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"//evil.example", "https://evil.example", "/\\evil.example"})
+    void aBadOptionFallsBackToTheDefault(String actionUrl) throws Exception {
+        respond(201);
+
+        adapter().deliver(request(actionUrl, Map.of(NotificationPushOptions.URGENCY, "loud",
+                NotificationPushOptions.EXPIRES_AT, "tomorrow",
+                NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION)));
+
+        Notification sent = prepared();
+        JsonNode payload = json.readTree(new String(sent.getPayload(), StandardCharsets.UTF_8));
+        assertThat(sent.getUrgency()).isEqualTo(Urgency.NORMAL);
+        assertThat(sent.getTTL()).isEqualTo(86_400);
+        assertThat(payload.get("url").asText()).isEqualTo("/notifications/msg-1");
     }
 
     @Test
@@ -293,10 +341,14 @@ class WebPushNotificationDeliveryAdapterTest {
     }
 
     private NotificationDeliveryRequest request(Map<String, String> data) {
+        return request(null, data);
+    }
+
+    private NotificationDeliveryRequest request(String actionUrl, Map<String, String> data) {
         Map<String, String> payload = new java.util.HashMap<>(data);
         payload.put("deviceRegistrationId", DEVICE_ID);
         return new NotificationDeliveryRequest(TENANT, "msg-1", "push", "web_push", "vapid", DEVICE_ID,
-                new NotificationDeliveryPayload("Họp phụ huynh", "Tối thứ 6", null, null, payload));
+                new NotificationDeliveryPayload("Họp phụ huynh", "Tối thứ 6", actionUrl, null, payload));
     }
 
     private NotificationDeviceRegistrationEntity device(String endpoint) throws Exception {

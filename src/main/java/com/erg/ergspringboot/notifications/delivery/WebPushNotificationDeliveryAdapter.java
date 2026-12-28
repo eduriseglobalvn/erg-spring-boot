@@ -2,6 +2,7 @@ package com.erg.ergspringboot.notifications.delivery;
 
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.notifications.NotificationPriority;
+import com.erg.ergspringboot.notifications.NotificationPushOptions;
 import com.erg.ergspringboot.notifications.NotificationTokenCipher;
 import com.erg.ergspringboot.notifications.config.NotificationPushProperties;
 import com.erg.ergspringboot.notifications.config.WebPushVapidKeys;
@@ -156,6 +157,10 @@ public class WebPushNotificationDeliveryAdapter implements NotificationDeliveryA
             return SendResult.failure(false, true, 0, "WEB_PUSH_DEVICE_UNAVAILABLE", "Device is gone or disabled.",
                     null, 0);
         }
+        int ttl = NotificationPushOptions.secondsLeft(request.payload().data()).orElse(TTL_SECONDS);
+        if (ttl == 0) {
+            return permanent("WEB_PUSH_EXPIRED", "The notification expired before it could be sent.", 0, 0);
+        }
         long started = System.nanoTime();
         HttpPost post;
         try {
@@ -167,8 +172,9 @@ public class WebPushNotificationDeliveryAdapter implements NotificationDeliveryA
                     .userPublicKey(cipher.decrypt(device.getP256dh()))
                     .userAuth(cipher.decrypt(device.getAuth()))
                     .payload(payload(request, priority))
-                    .ttl(TTL_SECONDS)
-                    .urgency(priority == NotificationPriority.URGENT ? Urgency.HIGH : Urgency.NORMAL)
+                    .ttl(ttl)
+                    .urgency(priority == NotificationPriority.URGENT
+                            || NotificationPushOptions.highUrgency(request.payload().data()) ? Urgency.HIGH : Urgency.NORMAL)
                     .build();
             post = pushService.preparePost(notification, Encoding.AES128GCM);
         } catch (BadRequestException exception) {
@@ -228,10 +234,18 @@ public class WebPushNotificationDeliveryAdapter implements NotificationDeliveryA
         payload.put("priority", priority.name());
         payload.put("eventType", request.payload().data().get("eventType"));
         payload.put("portal", request.payload().data().get("portal"));
-        payload.put("url", "/notifications/" + request.notificationId());
+        payload.put("url", url(request));
         payload.put("tag", request.payload().collapseKey() == null ? request.notificationId() : request.payload().collapseKey());
         payload.put("requireInteraction", priority == NotificationPriority.URGENT);
         return json.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** The inbox message, or its own action when asked for and it is a path of this site. */
+    private static String url(NotificationDeliveryRequest request) {
+        String action = request.payload().actionUrl();
+        boolean open = NotificationPushOptions.OPEN_ACTION.equals(request.payload().data().get(NotificationPushOptions.OPEN));
+        return open && action != null && action.startsWith("/") && !action.startsWith("//") && action.indexOf('\\') < 0
+                ? action : "/notifications/" + request.notificationId();
     }
 
     private static Duration retryAfter(HttpResponse response) {
