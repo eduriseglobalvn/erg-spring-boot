@@ -13,7 +13,7 @@ import (
 // "/bug", or "báo lỗi", also without marks or with the marks as separate characters.
 var bugRe = regexp.MustCompile(`(?is)(?:/bug|b[aá]\p{Mn}*o\s*l[oôỗ]\p{Mn}*i)\b[\s:,.-]*(.*)`)
 
-const teacherUsage = "Để báo lỗi, thầy cô nhắc tên BOT rồi ghi: /bug + nội dung, có thể kèm ảnh.\nVí dụ: /bug lớp 6/1 không nộp được bài Unit 3."
+const teacherUsage = "Để báo lỗi, thầy cô nhắc tên BOT rồi ghi: /bug + nội dung, có thể kèm ảnh.\nVí dụ: /bug lớp 6/1 không nộp được bài Unit 3.\nTicket ai cũng xem được, thầy cô đừng ghi họ tên học sinh."
 
 // teacherMessage answers one message of the teachers' group: a bug report becomes an issue, anything else gets the usage.
 func (b *Bot) teacherMessage(ctx context.Context, u zUpdate) string {
@@ -39,21 +39,22 @@ func (b *Bot) teacherMessage(ctx context.Context, u zUpdate) string {
 		return failed
 	}
 	repo := b.cfg.GitHubRepos[0]
-	// Anyone on the internet reads the issues of a public repository, and a report can name a student: there the issue
-	// holds only the number, and the words go to the Telegram chat. Not knowing counts as public.
+	// The owner chose on 28/12/2026 to have the words in the issue although anyone on the internet can read it there. Who
+	// reported and the photo, which can show names, stay in Telegram. Not knowing counts as public.
 	private, err := b.gh.Private(ctx, repo)
 	if err != nil {
 		log.Printf("zalo: chưa biết repo có riêng tư không: %v", err)
 	}
-	title, body := bugTitlePublic, "Nội dung nằm trong Telegram vận hành, vì repo này công khai."
+	words, who, picture := Redact(what), "Giáo viên", "\n\nCó ảnh kèm theo, xem trong Telegram vận hành."
 	if private {
-		title = bugTitle + clip(strings.Join(strings.Fields(what), " "), 100)
-		// A zero-width space after @ keeps a chat name from notifying a GitHub user.
-		body = strings.ReplaceAll(fmt.Sprintf("%s báo trong nhóm Zalo giáo viên:\n\n%s", from, what), "@", "@\u200b")
-		if photo != "" {
-			body += "\n\nẢnh: " + photo
-		}
+		words, who, picture = what, from, "\n\nẢnh: "+photo
 	}
+	if photo == "" {
+		picture = ""
+	}
+	title := bugTitle + clip(strings.Join(strings.Fields(words), " "), 100)
+	// A zero-width space after @ keeps a chat name from notifying a GitHub user.
+	body := strings.ReplaceAll(fmt.Sprintf("%s báo trong nhóm Zalo giáo viên:\n\n%s", who, words), "@", "@\u200b") + picture
 	i, err := b.gh.Report(ctx, repo, title, body)
 	if err != nil {
 		log.Printf("zalo: tạo issue cho giáo viên lỗi: %v", err)

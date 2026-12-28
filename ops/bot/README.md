@@ -69,8 +69,8 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
   goes out once per group (`BOT_NOTICE_LOG`). A failure is told on Telegram.
 - A change that needs both repositories: put the section and label only on the one released last (the frontend).
 - A teacher writes `@bot /bug <nội dung>` (or `@bot báo lỗi <nội dung>`): the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
-  `gv-bao-loi`), answers its link and sends the words to Telegram. While that repository is public the issue holds only
-  the number, because a report can name a student. Server
+  `gv-bao-loi`), answers its link and sends a copy to Telegram. The issue holds the words, as the owner chose on 28/12/2026
+  although the repository is public; emails, phones and secrets are masked, and who reported it stays in Telegram. Server
   commands do not run in this group, not even for allow-listed people.
   A photo with those words as its caption counts too; the photo goes to Telegram, never into a public issue. A photo that mentions the bot and has no
   caption the bot can read is still recorded, and the log says so.

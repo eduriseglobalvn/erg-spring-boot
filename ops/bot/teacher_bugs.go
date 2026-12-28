@@ -20,11 +20,11 @@ const (
 	bugsFixed  = "✅ LỖI THẦY CÔ BÁO ĐÃ SỬA XONG, ĐÃ LÊN TRANG THẬT"
 	bugsFooter = "Thầy cô thử lại giúp. Nếu còn lỗi, nhắc tên BOT rồi ghi: /bug + nội dung."
 	bugTitle   = "[BUG][GV báo] "
-	// The title while the repository is public.
+	// The title of reports made before 28/12/2026 noon, which held only the number.
 	bugTitlePublic = bugTitle + "Lỗi giáo viên báo qua Zalo"
 )
 
-// bugReport is what the bot keeps on the server about a report, since a public issue holds only the number.
+// bugReport is what the bot keeps on the server about a report, since a public issue does not name who reported it.
 type bugReport struct {
 	Chat string `json:"chat"`
 	From string `json:"from"`
