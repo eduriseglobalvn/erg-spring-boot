@@ -180,7 +180,8 @@ public class PracticeAssignmentService {
                 iso(instant(rs.getTimestamp("started_at"))), iso(instant(rs.getTimestamp("finished_at"))),
                 iso(instant(rs.getTimestamp("created_at"))), rs.getInt("duration_seconds"), rs.getInt("score"),
                 rs.getBoolean("passed"), rs.getInt("correct_count"), rs.getInt("task_count"), rs.getBoolean("late"),
-                mapper.readValue(rs.getString("tasks"), new TypeReference<List<PracticeTaskResult>>() { }), rs.getObject("file_size", Long.class)), access.tenantId(), id, studentId);
+                mapper.readValue(rs.getString("tasks"), new TypeReference<List<PracticeTaskResult>>() { }),
+                rs.getObject("file_size", Long.class)), access.tenantId(), id, studentId);
     }
 
     /** One more hand-in on a testing assignment, only once the student has used what they had. */

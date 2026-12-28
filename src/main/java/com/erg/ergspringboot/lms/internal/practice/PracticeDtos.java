@@ -28,7 +28,10 @@ public final class PracticeDtos {
     public record PracticeTaskResult(String taskId, Integer projectIndex, Integer taskIndex, String skill, String text,
                                      Boolean correct, String reason) { }
 
-    /** {@code fileSize}: size of the documents sent with it, null when none were. {@code submittedAt} is when the server received it; startedAt and finishedAt are the clock of the student's PC. */
+    /**
+     * {@code fileSize}: size of the documents sent with it, null when none were. {@code submittedAt} is when the server
+     * received it; startedAt and finishedAt are the clock of the student's PC.
+     */
     public record PracticeAttempt(String id, String clientAttemptId, String startedAt, String finishedAt, String submittedAt,
                                   int durationSeconds, int score, boolean passed, int correctCount, int taskCount, boolean late,
                                   List<PracticeTaskResult> tasks, Long fileSize) { }

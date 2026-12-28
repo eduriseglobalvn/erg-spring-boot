@@ -66,7 +66,8 @@ public class LmsPracticeController {
     public ApiResponse<PracticeExam> publishPracticeExam(@PathVariable String examId, @RequestParam String title, @RequestParam String course,
                                                          @RequestParam String app, @RequestParam Integer minutes, @RequestParam Integer taskCount,
                                                          @RequestParam Integer passScore, @RequestBody byte[] body, HttpServletRequest request) {
-        return ok("Practice exam stored", files.publish(UserAccessContext.from(request), examId, title, course, app, minutes, taskCount, passScore, body), request);
+        return ok("Practice exam stored", files.publish(UserAccessContext.from(request), examId, title,
+                course, app, minutes, taskCount, passScore, body), request);
     }
 
     @GetMapping("/assignments/{id}/package")

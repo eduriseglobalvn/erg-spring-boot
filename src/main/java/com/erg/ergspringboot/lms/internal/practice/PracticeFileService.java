@@ -95,9 +95,11 @@ public class PracticeFileService {
                             storage_key, uploaded_by, uploaded_at)
                         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         on conflict (tenant_id, exam_id) do update set version = excluded.version, title = excluded.title, course = excluded.course,
-                            app = excluded.app, minutes = excluded.minutes, task_count = excluded.task_count, pass_score = excluded.pass_score, size_bytes = excluded.size_bytes,
+                            app = excluded.app, minutes = excluded.minutes, task_count = excluded.task_count, pass_score = excluded.pass_score,
+                            size_bytes = excluded.size_bytes,
                             storage_key = excluded.storage_key, uploaded_by = excluded.uploaded_by, uploaded_at = excluded.uploaded_at
-                        """, access.tenantId(), examId, version, name, group, app, limit, tasks, pass, (long) body.length, key, access.userId(), timestamp(now));
+                        """, access.tenantId(), examId, version, name, group, app, limit, tasks, pass,
+                        (long) body.length, key, access.userId(), timestamp(now));
                 return old.isEmpty() ? null : old.getFirst();
             });
         } catch (RuntimeException failed) {
