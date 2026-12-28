@@ -68,13 +68,17 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
   the commits production runs: "🛠 ĐÃ SỬA XONG, CHỜ LÊN TRANG THẬT" once merged, "✅ ĐÃ LÊN TRANG THẬT" once live. Each
   goes out once per group (`BOT_NOTICE_LOG`). A failure is told on Telegram.
 - A change that needs both repositories: put the section and label only on the one released last (the frontend).
-- A teacher writes `@bot báo lỗi <nội dung>`: the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
+- A teacher writes `@bot /bug <nội dung>` (or `@bot báo lỗi <nội dung>`): the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
   `gv-bao-loi`), answers its number and sends the words to Telegram. While that repository is public the issue holds only
-  the number, because a report can name a student. Write "Lỗi số N" in the notice of the fix, so the teacher recognises it. Server
+  the number, because a report can name a student. Server
   commands do not run in this group, not even for allow-listed people.
-  A photo with those words as its caption counts too; its link goes to Telegram. A photo that mentions the bot and has no
+  A photo with those words as its caption counts too; the photo goes to Telegram, never into a public issue. A photo that mentions the bot and has no
   caption the bot can read is still recorded, and the log says so.
-- Both need `BOT_GITHUB_TOKEN`: a fine-grained token on the two repositories with Issues read/write, Pull requests read
+- **When a report is fixed, close its issue as completed**, once the fix is in `dev`. The bot then tells the group that
+  reported it, with the teacher's own words (`teacher_bugs.go`), after production runs everything that was in `dev` of both
+  repositories when the issue was closed. Closed as "not planned" or "duplicate", the group hears nothing. Closed again
+  after a reopen, it is told again. `Fixes #N` closes the issue when the release reaches `main`, which works too.
+- All of this needs `BOT_GITHUB_TOKEN`: a fine-grained token on the two repositories with Issues read/write, Pull requests read
   and Contents read.
 
 | Variable | Meaning |
@@ -82,6 +86,7 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
 | `BOT_ZALO_TOKEN` | Zalo bot token (bot.zapps.me). Empty = Zalo off |
 | `BOT_ZALO_CHAT_ID` | Group chat id that gets server and deploy notices (`/id` in the group shows it) |
 | `BOT_ZALO_GROUPS_FILE` / `BOT_NOTICE_LOG` | Default `/opt/erg/bot/zalo-groups.json` / `teacher-notices.json`, written by the bot |
+| `BOT_TEACHER_BUGS_FILE` | Default `/opt/erg/bot/teacher-bugs.json`: who reported what, by issue number. Holds names, so it stays on the server |
 | `BOT_FE_DEPLOYED_FILE` | Default `/opt/erg/fe/DEPLOYED`: the live frontend commit |
 | `BOT_ZALO_ALLOWED_USER_IDS` | Comma list of Zalo user ids allowed to run commands. Required with a token |
 | `BOT_ZALO_API_URL` | Default `https://bot-api.zaloplatforms.com` |

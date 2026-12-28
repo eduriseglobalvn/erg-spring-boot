@@ -202,7 +202,7 @@ func (g *GH) Private(ctx context.Context, repo string) (bool, error) {
 func (g *GH) Report(ctx context.Context, repo, title, body string) (*ghIssue, error) {
 	var i ghIssue
 	if err := g.send(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/issues", g.org, repo),
-		map[string]any{"title": title, "body": body, "labels": []string{"type:bug", "gv-bao-loi"}}, &i); err != nil {
+		map[string]any{"title": title, "body": body, "labels": []string{"type:bug", bugLabel}}, &i); err != nil {
 		return nil, err
 	}
 	return &i, nil

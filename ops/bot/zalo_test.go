@@ -55,11 +55,22 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 	}))
 	defer zalo.Close()
 	cfg := Config{NotifyChatID: 1, ZaloAllowed: map[string]bool{"boss": true}, GitHubAPI: gh.URL, GitHubOrg: "o", GitHubRepos: []string{"erg-system"}}
+	var photos []string
+	tg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct {
+			Photo string `json:"photo"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		photos = append(photos, r.URL.Path+" "+m.Photo)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer tg.Close()
+	bugs := &bugLog{path: filepath.Join(t.TempDir(), "b.json")}
 	groups := &zaloGroups{path: filepath.Join(t.TempDir(), "g.json")}
 	if err := groups.set("lms", kindLMS); err != nil {
 		t.Fatal(err)
 	}
-	b := &Bot{cfg: cfg, zalo: NewZalo("T", zalo.URL), gh: NewGH(cfg), groups: groups, out: newOutbox(), readers: map[string]func(context.Context, []string) (Reply, error){
+	b := &Bot{cfg: cfg, zalo: NewZalo("T", zalo.URL), gh: NewGH(cfg), groups: groups, bugs: bugs, tg: &TG{base: tg.URL, http: tg.Client()}, out: newOutbox(), readers: map[string]func(context.Context, []string) (Reply, error){
 		"status": func(context.Context, []string) (Reply, error) { return Reply{HTML: "SERVER"}, nil }}}
 	say := func(text string) {
 		var u zUpdate
@@ -105,6 +116,9 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 			t.Fatalf("photo with words: %q", got)
 		}
 	}
+	if len(photos) != 2 || photos[0] != "/sendPhoto https://z/a.jpg?x=1" {
+		t.Fatalf("the photo itself must reach Telegram: %q", photos)
+	}
 	if strings.Contains(created.Title+created.Body, "z/a.jpg") {
 		t.Fatal("a public issue must not link the photo")
 	}
@@ -117,6 +131,17 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 	photo(`,"caption":"@Bot ERG Edtech đẹp quá"`)
 	if issues != 7 || replies[len(replies)-1] != teacherUsage {
 		t.Fatalf("a photo that reports nothing: %d %q", issues, replies)
+	}
+
+	say("@Bot ERG Edtech /bug lớp 6/1 không mở được bài")
+	if all, err := bugs.all(); err != nil || issues != 8 || all["570"] != (bugReport{Chat: "lms", From: "Cô Lan", What: "lớp 6/1 không mở được bài"}) {
+		t.Fatalf("/bug: %d %+v %v", issues, all, err)
+	}
+	if photo(`,"caption":"@Bot ERG Edtech /bug mất chữ"`); issues != 9 {
+		t.Fatal("/bug under a photo was not taken")
+	}
+	if say("@Bot ERG Edtech /bug"); issues != 9 || replies[len(replies)-1] != teacherUsage {
+		t.Fatal("/bug alone must get the usage")
 	}
 }
 

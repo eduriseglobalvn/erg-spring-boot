@@ -10,10 +10,10 @@ import (
 
 // Bug reports from the teachers' Zalo group. The bot sees a message there only when it is mentioned or replied to.
 
-// Also without marks, or with the marks as separate characters.
-var bugRe = regexp.MustCompile(`(?is)b[aá]\p{Mn}*o\s*l[oôỗ]\p{Mn}*i\b[\s:,.-]*(.*)`)
+// "/bug", or "báo lỗi", also without marks or with the marks as separate characters.
+var bugRe = regexp.MustCompile(`(?is)(?:/bug|b[aá]\p{Mn}*o\s*l[oôỗ]\p{Mn}*i)\b[\s:,.-]*(.*)`)
 
-const teacherUsage = "Để báo lỗi, thầy cô nhắc tên BOT rồi ghi: báo lỗi + nội dung.\nVí dụ: báo lỗi lớp 6/1 không nộp được bài Unit 3."
+const teacherUsage = "Để báo lỗi, thầy cô nhắc tên BOT rồi ghi: /bug + nội dung, có thể kèm ảnh.\nVí dụ: /bug lớp 6/1 không nộp được bài Unit 3."
 
 // teacherMessage answers one message of the teachers' group: a bug report becomes an issue, anything else gets the usage.
 func (b *Bot) teacherMessage(ctx context.Context, u zUpdate) string {
@@ -45,9 +45,9 @@ func (b *Bot) teacherMessage(ctx context.Context, u zUpdate) string {
 	if err != nil {
 		log.Printf("zalo: chưa biết repo có riêng tư không: %v", err)
 	}
-	title, body := "[BUG][GV báo] Lỗi giáo viên báo qua Zalo", "Nội dung nằm trong Telegram vận hành, vì repo này công khai."
+	title, body := bugTitlePublic, "Nội dung nằm trong Telegram vận hành, vì repo này công khai."
 	if private {
-		title = "[BUG][GV báo] " + clip(strings.Join(strings.Fields(what), " "), 100)
+		title = bugTitle + clip(strings.Join(strings.Fields(what), " "), 100)
 		// A zero-width space after @ keeps a chat name from notifying a GitHub user.
 		body = strings.ReplaceAll(fmt.Sprintf("%s báo trong nhóm Zalo giáo viên:\n\n%s", from, what), "@", "@\u200b")
 		if photo != "" {
@@ -59,10 +59,18 @@ func (b *Bot) teacherMessage(ctx context.Context, u zUpdate) string {
 		log.Printf("zalo: tạo issue cho giáo viên lỗi: %v", err)
 		return failed
 	}
+	if err := b.bugs.add(i.Number, bugReport{Chat: u.Message.Chat.ID, From: from, What: clip(what, 300)}); err != nil {
+		log.Printf("zalo: chưa lưu được lỗi số %d: %v", i.Number, err)
+	}
 	html := fmt.Sprintf("🐞 <b>Lỗi số %d</b>, %s báo:\n%s", i.Number, esc(from), esc(clip(what, 3000)))
 	if photo != "" {
 		html += fmt.Sprintf("\n<a href=\"%s\">Xem ảnh</a>", esc(photo))
 	}
 	b.notifyTelegram(ctx, "GIÁO VIÊN BÁO LỖI", html)
-	return fmt.Sprintf("Đã ghi lỗi số %d. Khi sửa xong, BOT sẽ báo trong nhóm này.", i.Number)
+	if photo != "" && b.tg != nil && b.cfg.NotifyChatID != 0 { // the link may stop working, the copy in Telegram stays
+		if err := b.tg.SendPhoto(ctx, b.cfg.NotifyChatID, photo, fmt.Sprintf("Ảnh của lỗi số %d", i.Number)); err != nil {
+			log.Printf("zalo: chưa chuyển được ảnh của lỗi số %d: %v", i.Number, err)
+		}
+	}
+	return fmt.Sprintf("Đã ghi lỗi số %d. Khi sửa xong và lên trang thật, BOT sẽ báo lại trong nhóm này.", i.Number)
 }
