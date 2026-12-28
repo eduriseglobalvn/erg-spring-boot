@@ -50,7 +50,7 @@ final class PracticeDraftRules {
             ".pptx", ".potx", ".thmx", ".txt", ".csv", ".rtf", ".pdf", ".mp3", ".wav", ".mp4", ".wmv", ".glb", ".obj", ".fbx", ".3mf",
             ".stl", ".ply");
     private static final Set<String> ZIP_TYPES = Set.of(".docx", ".dotx", ".xlsx", ".xltx", ".pptx", ".potx", ".thmx", ".3mf");
-    private static final Set<String> OPS = Set.of("ne", "contains", "gte", "lte");
+    private static final Set<String> OPS = Set.of("ne", "contains", "lacks", "gte", "lte");
     /** 64: a hand-in keeps that much of a task id, and "-dap-an" still fits the app's 100. */
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
     static final Pattern DEVICE_NAME = Pattern.compile("^(con|prn|aux|nul|com\\d|lpt\\d)\\s*(\\.|$)",
@@ -196,8 +196,12 @@ final class PracticeDraftRules {
         }
         List<PracticeDraftFile> all = files(placed);
         if (all.size() > MAX_FILES) throw new BadRequestException("Một đề có tối đa " + MAX_FILES + " file.");
-        if (all.stream().mapToLong(PracticeDraftFile::size).sum() > PracticeFileService.MAX_PACKAGE) {
-            throw new BadRequestException("Tất cả file của đề cộng lại lớn hơn " + (PracticeFileService.MAX_PACKAGE >> 20) + " MB.");
+        // Counted apart: students never download the answers.
+        long answers = placed.stream().map(PracticeDraftProject::answer).filter(Objects::nonNull).mapToLong(PracticeDraftFile::size).sum();
+        long given = all.stream().mapToLong(PracticeDraftFile::size).sum() - answers;
+        if (Math.max(answers, given) > PracticeFileService.MAX_PACKAGE) {
+            throw new BadRequestException((given > PracticeFileService.MAX_PACKAGE ? "File gốc và file bổ trợ" : "File đáp án")
+                    + " của cả đề cộng lại lớn hơn " + (PracticeFileService.MAX_PACKAGE >> 20) + " MB.");
         }
         return placed;
     }
