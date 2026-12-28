@@ -79,7 +79,7 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
                 true
         );
 
-        assertThat(response.students().items()).hasSize(12);
+        assertThat(response.students().items()).hasSize(11); // the 12th is suspended (inactive)
         assertThat(response.assignments().items()).hasSize(5);
         assertThat(response.scoreSummary()).isNotNull();
         assertThat(response.riskSummary()).isNotNull();
@@ -99,7 +99,7 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
     @Test
     void aGroupAssignmentScoreCountsForTheClassOfEachRecipient() {
         String tenantId = "tenant-qc";
-        seedClassWorkspace(tenantId, "class-qa", 1, 0);
+        seedClassWorkspace(tenantId, "class-qa", 2, 0); // the last one seeded is inactive
         Classroom classB = new Classroom();
         classB.setId("class-qb"); classB.setTenantId(tenantId); classB.setSchoolId("school-qc"); classB.setName("Query Count 10A2");
         classB.setGrade("10"); classB.setAcademicYear("2026"); classB.setStatus("active");

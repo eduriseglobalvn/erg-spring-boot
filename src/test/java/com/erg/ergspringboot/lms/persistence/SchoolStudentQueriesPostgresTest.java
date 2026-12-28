@@ -31,6 +31,9 @@ class SchoolStudentQueriesPostgresTest {
     }
 
     @Autowired private StudentRepository students;
+    @Autowired private AssignmentRecipientProgressRepository progress;
+    @Autowired private AssignmentProgressCountRepository counts;
+    @Autowired private ClassroomRepository classrooms;
     @Autowired private JdbcTemplate jdbc;
 
     @BeforeEach
@@ -52,7 +55,7 @@ class SchoolStudentQueriesPostgresTest {
     void pagesAndFiltersInSql() {
         var all = students.findSchoolStudents("qt", "qs", null, null, null, null, List.of("qc-6a"), PageRequest.of(0, 2));
         assertThat(all.getTotalElements()).isEqualTo(4);
-        assertThat(all.getContent()).extracting(Student::getId).containsExactly("qs-3", "qs-1"); // last word: Le, Nguyen
+        assertThat(all.getContent()).extracting(Student::getId).containsExactly("qs-1", "qs-2"); // qs-3 and qs-4 left school: last page
 
         assertThat(students.findSchoolStudents("qt", "qs", "%an%", null, null, null, List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
                 .extracting(Student::getId).containsExactly("qs-1", "qs-2"); // "An Nguyen", "Binh Tran"
@@ -87,6 +90,45 @@ class SchoolStudentQueriesPostgresTest {
                 .extracting(row -> row.id()).containsExactly("v-3", "v-5");
         assertThat(students.findClassRoster("qt", "vc", null, PageRequest.of(1, 2)).getContent())
                 .extracting(row -> row.id()).containsExactly("v-2", "v-4");
+    }
+
+    @Test
+    void suspendedStudentsAndThoseWhoLeftAreTwoGroupsAndLeftComesLast() {
+        jdbc.update("update lms_students set status = 'ARCHIVED' where id = 'qs-1'");
+        jdbc.update("insert into lms_students (id, created_at, updated_at, tenant_id, school_id, academic_class_id, full_name, status)"
+                + " values ('qs-6', now(), now(), 'qt', 'qs', 'qc-6a', 'Van Zung', 'INACTIVE')");
+
+        assertThat(schoolStudents("left")).contains("qs-1").doesNotContain("qs-6");
+        assertThat(schoolStudents("inactive")).contains("qs-6").doesNotContain("qs-1");
+        assertThat(schoolStudents(null)).endsWith("qs-6", "qs-1");
+    }
+
+    private List<String> schoolStudents(String status) {
+        return students.findSchoolStudents("qt", "qs", null, null, null, status, List.of("qc-6a"), PageRequest.of(0, 20))
+                .map(Student::getId).getContent();
+    }
+
+    @Test
+    void aSuspendedStudentClosesTheAdminListAndLeavesTheTeachersLists() {
+        jdbc.update("update lms_students set status = 'INACTIVE' where id = 'qs-1'");
+        jdbc.update("insert into lms_students (id, created_at, updated_at, tenant_id, school_id, academic_class_id, full_name, status)"
+                + " values ('qs-5', now(), now(), 'qt', 'qs', 'qc-6a', 'Van Zung', 'ACTIVE')");
+
+        assertThat(students.findSchoolStudents("qt", "qs", null, null, "6A", null, List.of("qc-6a"), PageRequest.of(0, 10)).getContent())
+                .extracting(Student::getId).containsExactly("qs-2", "qs-5", "qs-1");
+        assertThat(students.findClassRoster("qt", "qc-6a", null, PageRequest.of(0, 10)).getContent())
+                .extracting(row -> row.id()).contains("qs-2", "qs-5").doesNotContain("qs-1");
+        assertThat(students.findClassRoster("qt", "qc-6a", "active", PageRequest.of(0, 10)).getContent())
+                .extracting(row -> row.id()).contains("qs-5").doesNotContain("qs-1");
+
+        jdbc.update("insert into lms_assignments (id, created_at, updated_at, tenant_id, academic_class_id, kind) values"
+                + " ('as-s', now(), now(), 'qt', 'qc-6a', 'training')");
+        long expected = jdbc.queryForObject("select count(*) from lms_students where academic_class_id = 'qc-6a' and tenant_id = 'qt'"
+                + " and coalesce(status, '') <> 'INACTIVE' and not preview", Long.class);
+        assertThat(progress.recipientsFromRoster("qt", "as-s", PageRequest.of(0, 10)).getContent())
+                .extracting(row -> row.studentId()).hasSize((int) expected).doesNotContain("qs-1");
+        assertThat(counts.countClassRosterRecipients("qt", List.of("as-s")).getFirst()).extracting("total").isEqualTo(expected);
+        assertThat(classrooms.findClassWorkspace("qt", "qc-6a", null).orElseThrow().studentCount()).isEqualTo(expected);
     }
 
     @Test

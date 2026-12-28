@@ -20,6 +20,7 @@ public interface AssignmentProgressCountRepository extends Repository<Assignment
                 on student.tenantId = recipient.tenantId
                 and student.id = recipient.studentId
                 and student.preview = false
+                and upper(coalesce(student.status, '')) <> 'INACTIVE'
             where recipient.tenantId = :tenantId
               and recipient.assignmentId in :assignmentIds
             group by recipient.assignmentId
@@ -34,6 +35,7 @@ public interface AssignmentProgressCountRepository extends Repository<Assignment
                 on student.tenantId = assignment.tenantId
                 and student.academicClassId = assignment.academicClassId
                 and student.preview = false
+                and upper(coalesce(student.status, '')) <> 'INACTIVE'
             where assignment.tenantId = :tenantId
               and assignment.id in :assignmentIds
               and lower(coalesce(assignment.recipientMode, 'class')) = 'class'
@@ -57,6 +59,7 @@ public interface AssignmentProgressCountRepository extends Repository<Assignment
                 on student.tenantId = assignment.tenantId
                 and student.id = attempt.studentId
                 and student.preview = false
+                and upper(coalesce(student.status, '')) <> 'INACTIVE'
             where assignment.tenantId = :tenantId
               and assignment.id in :assignmentIds
             """ + AssignmentRecipientScope.RECIPIENT_OF_ASSIGNMENT + """

@@ -148,6 +148,9 @@ public class StudentCredentialResetService {
     public StudentLoginLockResponse unlock(UserAccessContext access, String classId, String studentId,
             String requestId, String ipAddress, String userAgent) {
         StudentLogin target = studentLogin(access, classId, studentId);
+        if (StudentLoginSuspension.INACTIVE.equalsIgnoreCase(target.student().getStatus())) {
+            throw new BadRequestException("This student is suspended."); // only the admin's status change reopens the login
+        }
         User user = target.user();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         Optional<OffsetDateTime> wasLockedUntil = lockedUntil(user, now);
