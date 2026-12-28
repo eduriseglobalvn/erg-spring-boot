@@ -37,7 +37,8 @@ public class OpenApiConfig {
             AccessRule.publicFor("GET", "/api/v1/lcms/media/blob/quiz-media/**"),
             AccessRule.publicFor("GET", "/api/v1/timekeeping/photos/file"),
             AccessRule.publicFor("GET", "/api/v1/users/avatars/*"),
-            AccessRule.publicFor("GET", "/api/v1/ams/public/qr/*")
+            AccessRule.publicFor("GET", "/api/v1/ams/public/qr/*"),
+            AccessRule.publicFor("GET", "/api/v1/public/app-themes/current")
     );
 
     /** Unversioned duplicates of the v1 content/curriculum API, kept only for compatibility. */
