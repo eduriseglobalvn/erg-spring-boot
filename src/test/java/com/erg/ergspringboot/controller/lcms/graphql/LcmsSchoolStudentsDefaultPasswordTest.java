@@ -33,7 +33,8 @@ class LcmsSchoolStudentsDefaultPasswordTest {
         authProperties.setStudentDefaultPassword("default-for-test");
         controller = new LcmsSchoolOperationsGraphQlController(
                 new SchoolQueryOperations(reads, authProperties), new GraphQlAccessSupport(new ErgPolicyService()));
-        SchoolStudent student = new SchoolStudent("s1", "HS001", "An", null, "6", "6A", null, List.of(), "ACTIVE", null, "an.hs001");
+        SchoolStudent student = new SchoolStudent("s1", "HS001", "An", null, "6", "6A", null, List.of(), "ACTIVE", null, "an.hs001",
+                "class-1", "0");
         when(reads.students("tenant-a", "school-a", null, null, null, null, 0, 200)).thenReturn(new SchoolStudentPage(
                 List.of(student), 0, 200, 1, 1, false, false, new SchoolStudentStats(1, 0, 1, 1, 1), null));
     }

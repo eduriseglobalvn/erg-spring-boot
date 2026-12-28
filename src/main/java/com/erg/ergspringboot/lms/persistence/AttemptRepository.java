@@ -339,7 +339,8 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
                       and assignment.assignedBy = :teacherId
                       and lower(attempt.status) in :reviewStates
                       and not exists (select previewStudent.id from Student previewStudent
-                          where previewStudent.tenantId = attempt.tenantId and previewStudent.preview = true
+                          where previewStudent.tenantId = attempt.tenantId
+                            and (previewStudent.preview = true or upper(coalesce(previewStudent.status, '')) = 'INACTIVE')
                             and (previewStudent.id = attempt.studentId or previewStudent.authUserId = attempt.studentId))
                     order by attempt.updatedAt desc
                     """,
@@ -353,7 +354,8 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
                       and assignment.assignedBy = :teacherId
                       and lower(attempt.status) in :reviewStates
                       and not exists (select previewStudent.id from Student previewStudent
-                          where previewStudent.tenantId = attempt.tenantId and previewStudent.preview = true
+                          where previewStudent.tenantId = attempt.tenantId
+                            and (previewStudent.preview = true or upper(coalesce(previewStudent.status, '')) = 'INACTIVE')
                             and (previewStudent.id = attempt.studentId or previewStudent.authUserId = attempt.studentId))
                     """
     )
