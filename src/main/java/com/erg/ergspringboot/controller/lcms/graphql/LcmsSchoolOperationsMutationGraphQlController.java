@@ -8,6 +8,7 @@ import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.lcms.authorization.LcmsClassManage;
 import com.erg.ergspringboot.lcms.authorization.LcmsEnrollmentManage;
 import com.erg.ergspringboot.lcms.authorization.LcmsStudentManage;
+import com.erg.ergspringboot.lcms.authorization.LcmsStudentWithdrawalReport;
 import com.erg.ergspringboot.lms.LmsOperationalOperations;
 import com.erg.ergspringboot.platform.security.AuthenticationRequiredException;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
@@ -125,6 +126,49 @@ public class LcmsSchoolOperationsMutationGraphQlController {
     @LcmsStudentManage
     public OperationalStudentResponse rejectSchoolStudent(@Argument DecideSchoolStudentInput input) {
         return decideStudent(input, false);
+    }
+
+    @MutationMapping
+    @LcmsStudentWithdrawalReport
+    public OperationalStudentResponse requestStudentWithdrawal(@Argument StudentWithdrawalInput input) {
+        ErgPrincipal principal = principal();
+        UserAccessContext access = access(principal, input.tenantId(), "lms.student.manage", "lms.class.manage", "lms.student_group.update", "*");
+        return studentResponse(operations.requestStudentWithdrawal(access, input.classId(), input.studentId(), input.reason()));
+    }
+
+    @MutationMapping
+    @LcmsStudentWithdrawalReport
+    public OperationalStudentResponse cancelStudentWithdrawal(@Argument StudentWithdrawalInput input) {
+        ErgPrincipal principal = principal();
+        UserAccessContext access = access(principal, input.tenantId(), "lms.student.manage", "lms.class.manage", "lms.student_group.update", "*");
+        return studentResponse(operations.cancelStudentWithdrawal(access, input.classId(), input.studentId()));
+    }
+
+    @MutationMapping
+    @LcmsStudentManage
+    public OperationalStudentResponse deactivateSchoolStudent(@Argument DecideSchoolStudentInput input) {
+        ErgPrincipal principal = principal();
+        UserAccessContext access = access(principal, input.tenantId(), "lms.student.manage", "*");
+        accessSupport.assertEducationUnitScope(principal, input.schoolId());
+        return studentResponse(operations.deactivateStudent(input.schoolId(), input.studentId(), access));
+    }
+
+    @MutationMapping
+    @LcmsStudentManage
+    public OperationalStudentResponse restoreSchoolStudent(@Argument DecideSchoolStudentInput input) {
+        ErgPrincipal principal = principal();
+        UserAccessContext access = access(principal, input.tenantId(), "lms.student.manage", "*");
+        accessSupport.assertEducationUnitScope(principal, input.schoolId());
+        return studentResponse(operations.restoreStudent(input.schoolId(), input.studentId(), access));
+    }
+
+    @MutationMapping
+    @LcmsClassManage
+    public OperationalClassResponse mergeSchoolClasses(@Argument MergeSchoolClassesInput input) {
+        ErgPrincipal principal = principal();
+        UserAccessContext access = access(principal, input.tenantId(), "lms.class.manage", "*");
+        accessSupport.assertEducationUnitScope(principal, input.schoolId());
+        return classResponse(operations.mergeClasses(input.schoolId(), input.targetClassId(), input.sourceClassIds(), access));
     }
 
     private OperationalStudentResponse decideStudent(DecideSchoolStudentInput input, boolean approve) {
@@ -251,6 +295,8 @@ public class LcmsSchoolOperationsMutationGraphQlController {
                                          String name, String grade, String academicYear, String homeroomTeacherId, String status) {}
     public record SchoolClassTeachersInput(String tenantId, String schoolId) {}
     public record SetSchoolTeacherClassesInput(String tenantId, String schoolId, String teacherUserId, List<String> classIds) {}
+    public record StudentWithdrawalInput(String tenantId, String classId, String studentId, String reason) {}
+    public record MergeSchoolClassesInput(String tenantId, String schoolId, String targetClassId, List<String> sourceClassIds) {}
     public record ArchiveSchoolClassInput(String tenantId, String schoolId, String classId, String version) {}
     public record CreateSchoolStudentInput(String tenantId, String schoolId, String studentCode, String fullName, String academicClassId, String email,
                                            String username, String gender, String birthday, String phone, String address,

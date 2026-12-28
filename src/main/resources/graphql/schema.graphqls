@@ -57,7 +57,7 @@ type LcmsQuery {
 input SchoolDirectoryInput { tenantId: String, search: String, status: String, schoolType: String, page: Int, size: Int }
 input SchoolOperationsInput { tenantId: String, schoolId: String! }
 """status: studying | at-risk | inactive. size: 1..200, default 20."""
-input SchoolStudentsInput { tenantId: String, schoolId: String!, search: String, grade: String, className: String, status: String, page: Int, size: Int }
+input SchoolStudentsInput { tenantId: String, schoolId: String!, search: String, grade: String, className: String, "studying, at-risk, pending, withdrawal, inactive or unplaced" status: String, page: Int, size: Int }
 
 type SchoolDirectoryWorkspace {
   items: [SchoolDirectoryItem!]!
@@ -116,7 +116,7 @@ type SchoolOperationsPermissions { canCreateSchool: Boolean!, canUpdateSchool: B
 type SchoolAcademicYear { id: String!, startYear: Int!, endYear: Int!, displayName: String!, status: String!, startsOn: String, endsOn: String, version: String! }
 type SchoolGrade { id: String!, academicYearId: String!, gradeCode: String!, label: String!, sortOrder: Int!, status: String!, source: String! }
 type SchoolClass { id: String!, name: String!, grade: String, homeroomTeacher: String, studentCount: Int!, status: String, version: String }
-type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float, username: String }
+type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float, username: String, "A teacher reported that the student left and the office has not decided yet" withdrawalRequestedAt: String, withdrawalReason: String, withdrawalRequestedByName: String }
 type SchoolSubject { id: String!, name: String!, code: String, studentCount: Int!, teacherCount: Int! }
 
 type QuizQuestionAnalytics {
@@ -662,6 +662,9 @@ type StudentRosterItem {
   currentAttemptStatus: String
   "The teacher turned this student's login off (Khoá tài khoản)"
   loginDisabled: Boolean!
+  "Set while a report that the student left waits for the academic office"
+  withdrawalRequestedAt: String
+  withdrawalReason: String
 }
 
 type AssignmentSummaryPage {
@@ -1552,6 +1555,16 @@ extend type Mutation {
   approveSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
   "Academic office only: a student waiting for approval is archived; the login stays disabled."
   rejectSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Teacher of the class or the academic office: reports that a student left. The student stays on the roll until the office decides."
+  requestStudentWithdrawal(input: StudentWithdrawalInput!): OperationalStudentResponse!
+  "Takes a withdrawal report back (teacher) or turns it down (office); the student stays on the roll."
+  cancelStudentWithdrawal(input: StudentWithdrawalInput!): OperationalStudentResponse!
+  "Academic office only: the student leaves the roll (status ARCHIVED) and the student login is turned off. Scores, attendance and XP are kept."
+  deactivateSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Academic office only: a student who left is back on the roll of their class and can sign in again."
+  restoreSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Moves the students of the source classes into the target class and archives the sources (never deleted). Returns the target class."
+  mergeSchoolClasses(input: MergeSchoolClassesInput!): OperationalClassResponse!
   importSchoolStudents(input: ImportSchoolStudentsInput!): BulkStudentImportResponse!
   enrollSchoolStudent(input: EnrollSchoolStudentInput!): OperationalEnrollmentResponse!
   bulkEnrollSchoolStudents(input: BulkEnrollSchoolStudentsInput!): BulkEnrollmentResponse!
@@ -1645,6 +1658,8 @@ input UpdateSchoolStudentInput {
 }
 
 input ArchiveSchoolStudentInput { tenantId: String, schoolId: String!, studentId: String!, version: String! }
+input StudentWithdrawalInput { tenantId: String, classId: String!, studentId: String!, reason: String }
+input MergeSchoolClassesInput { tenantId: String, schoolId: String!, targetClassId: String!, sourceClassIds: [String!]! }
 input DecideSchoolStudentInput { tenantId: String, schoolId: String!, studentId: String! }
 input ImportSchoolStudentsInput { tenantId: String, schoolId: String!, idempotencyKey: String, items: [CreateSchoolStudentInput!]! }
 
