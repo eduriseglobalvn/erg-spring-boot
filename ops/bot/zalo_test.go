@@ -41,7 +41,7 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 		issues++
 		_ = json.NewDecoder(r.Body).Decode(&created)
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"number":570}`))
+		_, _ = w.Write([]byte(`{"number":570,"html_url":"https://github.com/o/erg-system/issues/570"}`))
 	}))
 	defer gh.Close()
 	var replies []string
@@ -80,7 +80,7 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 
 	say("@ERG Bot báo lỗi: lớp 6/1 không nộp được bài @an")
 	if issues != 1 || created.Title != "[BUG][GV báo] lớp 6/1 không nộp được bài @an" || !strings.Contains(created.Body, "Cô Lan") ||
-		strings.Contains(created.Body, "@an") || !strings.Contains(replies[0], "570") {
+		strings.Contains(created.Body, "@an") || !strings.HasPrefix(replies[0], "Đã tạo ticket: https://github.com/o/erg-system/issues/570\n") {
 		t.Fatalf("report: %d %+v %q", issues, created, replies)
 	}
 	say("@ERG Bot ba\u0301o lo\u0302\u0303i điểm sai") // some phones send the marks apart from the letters

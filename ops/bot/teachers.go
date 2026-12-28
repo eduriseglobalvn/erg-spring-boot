@@ -72,5 +72,5 @@ func (b *Bot) teacherMessage(ctx context.Context, u zUpdate) string {
 			log.Printf("zalo: chưa chuyển được ảnh của lỗi số %d: %v", i.Number, err)
 		}
 	}
-	return fmt.Sprintf("Đã ghi lỗi số %d. Khi sửa xong và lên trang thật, BOT sẽ báo lại trong nhóm này.", i.Number)
+	return fmt.Sprintf("Đã tạo ticket: %s\nKhi sửa xong và lên trang thật, BOT sẽ báo lại trong nhóm này.", i.HTMLURL)
 }
