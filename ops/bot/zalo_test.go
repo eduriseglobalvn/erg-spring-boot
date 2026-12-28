@@ -90,6 +90,34 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 	if issues != 3 || strings.Contains(strings.Join(replies, ""), "SERVER") || len(replies) != 6 {
 		t.Fatalf("other messages: %d %q", issues, replies)
 	}
+
+	photo := func(fields string) string {
+		us, err := parseZaloUpdates(json.RawMessage(`{"event_name":"message.image.received","message":{"from":{"id":"t"},"chat":{"id":"lms"}` + fields + `}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.handleZalo(context.Background(), us[0])
+		return b.out.q[len(b.out.q)-1].html
+	}
+	const words = `,"caption":"@Bot ERG Edtech báo lỗi khi hover không thấy chữ"`
+	for _, link := range []string{`,"photo_url":"https://z/a.jpg?x=1"`, `,"photo":"https://z/a.jpg?x=1"`} {
+		if got := photo(words + link); !strings.Contains(got, "khi hover không thấy chữ") || !strings.Contains(got, `"https://z/a.jpg?x=1"`) {
+			t.Fatalf("photo with words: %q", got)
+		}
+	}
+	if strings.Contains(created.Title+created.Body, "z/a.jpg") {
+		t.Fatal("a public issue must not link the photo")
+	}
+	if got := photo(words + `,"photo":{"id":"p"}`); !strings.Contains(got, "khi hover") || strings.Contains(got, "href") {
+		t.Fatalf("photo of an unknown shape: %q", got)
+	}
+	if got := photo(""); issues != 7 || !strings.Contains(got, "không đọc được chú thích") {
+		t.Fatalf("photo without readable words: %d %q", issues, got)
+	}
+	photo(`,"caption":"@Bot ERG Edtech đẹp quá"`)
+	if issues != 7 || replies[len(replies)-1] != teacherUsage {
+		t.Fatalf("a photo that reports nothing: %d %q", issues, replies)
+	}
 }
 
 func TestParseZaloUpdatesTakesObjectArrayOrNull(t *testing.T) {

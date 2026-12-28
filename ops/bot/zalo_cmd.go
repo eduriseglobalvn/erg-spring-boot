@@ -47,7 +47,7 @@ func (b *Bot) handleZalo(ctx context.Context, u zUpdate) {
 	}
 	// The teachers' group runs no server command, not even for someone allowed to.
 	if name != "id" && name != "dangky" && b.groups.kind(m.Chat.ID) == kindLMS {
-		say(b.teacherMessage(ctx, m.From.DisplayName, m.Text))
+		say(b.teacherMessage(ctx, u))
 		return
 	}
 	if name == "" {
