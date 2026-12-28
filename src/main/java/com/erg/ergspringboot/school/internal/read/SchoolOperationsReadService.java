@@ -177,8 +177,14 @@ public class SchoolOperationsReadService {
                 .collect(Collectors.toMap(Classroom::getId, Function.identity()));
         SchoolStudentStats stats = studentStats(studentRepository.summarizeSchoolStudents(tenantId, schoolId, like,
                 safeGrade, safeClassName, safeStatus, assignedClassIds(subjectIdsByClass)));
+        // Who reported each student of this page as having left, in one lookup.
+        List<String> requesterIds = result.getContent().stream().map(Student::getWithdrawalRequestedBy)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        Map<String, String> requesterNames = requesterIds.isEmpty() ? Map.of()
+                : users.findByTenantIdAndIds(tenantId, requesterIds).stream()
+                        .collect(Collectors.toMap(UserAccountProjection::id, UserAccountProjection::displayName, (a, b) -> a));
         return new SchoolStudentPage(
-                result.getContent().stream().map(student -> studentResponse(student, classroomById, subjectIdsByClass)).toList(),
+                result.getContent().stream().map(student -> studentResponse(student, classroomById, subjectIdsByClass, requesterNames)).toList(),
                 safePage, safeSize, result.getTotalElements(), result.getTotalPages(), result.hasNext(), result.hasPrevious(), stats, null);
     }
 
@@ -253,8 +259,8 @@ public class SchoolOperationsReadService {
                 classroom.getRecordVersion() == null ? null : classroom.getRecordVersion().toString());
     }
 
-    private SchoolStudent studentResponse(
-            Student student, Map<String, Classroom> classroomById, Map<String, List<String>> subjectIdsByClass) {
+    private SchoolStudent studentResponse(Student student, Map<String, Classroom> classroomById,
+            Map<String, List<String>> subjectIdsByClass, Map<String, String> requesterNames) {
         Classroom classroom = classroomById.get(student.getAcademicClassId());
         List<String> subjectIds = student.getAcademicClassId() == null ? List.of()
                 : subjectIdsByClass.getOrDefault(student.getAcademicClassId(), List.of());
@@ -264,7 +270,10 @@ public class SchoolOperationsReadService {
                 student.getParentPhone(), subjectIds, student.getStatus(),
                 student.getMetrics() == null ? null : student.getMetrics().getAverageScore(),
                 // Only a student with a login account has a username worth handing out.
-                student.getAuthUserId() == null ? null : student.getUsername());
+                student.getAuthUserId() == null ? null : student.getUsername(),
+                student.getWithdrawalRequestedAt() == null ? null : student.getWithdrawalRequestedAt().toString(),
+                student.getWithdrawalReason(),
+                student.getWithdrawalRequestedBy() == null ? null : requesterNames.get(student.getWithdrawalRequestedBy()));
     }
 
     private SchoolSubject subjectResponse(CurriculumSubject subject, Map<String, Long> studentsBySubject) {

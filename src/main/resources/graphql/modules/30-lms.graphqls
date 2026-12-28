@@ -137,6 +137,9 @@ type StudentRosterItem {
   currentAttemptStatus: String
   "The teacher turned this student's login off (Khoá tài khoản)"
   loginDisabled: Boolean!
+  "Set while a report that the student left waits for the academic office"
+  withdrawalRequestedAt: String
+  withdrawalReason: String
 }
 
 type AssignmentSummaryPage {

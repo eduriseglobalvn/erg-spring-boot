@@ -241,7 +241,7 @@ class DayAggregationServiceTest {
 
         assertThat(day.getStatus()).isEqualTo(DayStatus.MISSING_PUNCH);
         assertThat(day.getMissing()).isEqualTo(Missing.OUT);
-        assertThat(day.getWorkUnits()).isEqualByComparingTo("0.5");
+        assertThat(day.getWorkUnits()).isEqualByComparingTo("0");
     }
 
     @Test

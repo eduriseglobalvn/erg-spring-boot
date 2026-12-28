@@ -145,14 +145,17 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                             limit 1),
                         (case when upper(student.status) <> 'PENDING_APPROVAL' and exists (
                             select 1 from User login where login.id = student.authUserId
-                              and upper(login.status) = 'INACTIVE') then true else false end)
+                              and upper(login.status) = 'INACTIVE') then true else false end),
+                        student.withdrawalRequestedAt,
+                        student.withdrawalReason
                     )
                     from Student student
                     where student.tenantId = :tenantId
                       and student.academicClassId = :academicClassId
                       and student.preview = false
                       and (:status is null or lower(student.status) = :status
-                           or (:status = 'active' and upper(student.status) = 'PENDING_APPROVAL'))
+                           or (:status = 'active' and (student.status is null
+                                or upper(student.status) in ('ENROLLED', 'PENDING_APPROVAL', 'AT_RISK'))))
                     order by\s""" + GIVEN_NAME_ORDER + ", student.studentCode asc",
             countQuery = """
                     select count(student.id)
@@ -161,7 +164,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                       and student.academicClassId = :academicClassId
                       and student.preview = false
                       and (:status is null or lower(student.status) = :status
-                           or (:status = 'active' and upper(student.status) = 'PENDING_APPROVAL'))
+                           or (:status = 'active' and (student.status is null
+                                or upper(student.status) in ('ENROLLED', 'PENDING_APPROVAL', 'AT_RISK'))))
                     """
     )
     // BUG-C-013: each student's own newest attempt in this class comes from subqueries in the page query, no extra statement.
@@ -283,7 +287,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             + " collate(student.fullName as vi_base) asc";
 
     /**
-     * Shared filter of the school student list; status is the UI group: studying, at-risk, pending (approval), inactive,
+     * Shared filter of the school student list; status is the UI group: studying, at-risk, pending (approval),
+     * withdrawal (a teacher reported the student left, not decided yet), inactive,
      * or unplaced (no class, or a class with no subject: the students the "Đã xếp môn" count leaves out).
      */
     String SCHOOL_STUDENT_FILTER = """
@@ -302,13 +307,18 @@ public interface StudentRepository extends JpaRepository<Student, String> {
                    or (:status = 'at-risk' and upper(student.status) = 'AT_RISK')
                    or (:status = 'studying' and upper(student.status) in ('ACTIVE', 'ENROLLED'))
                    or (:status = 'pending' and upper(student.status) = 'PENDING_APPROVAL')
+                   or (:status = 'withdrawal' and student.withdrawalRequestedAt is not null
+                        and upper(student.status) in ('AT_RISK', 'ACTIVE', 'ENROLLED'))
                    or (:status = 'unplaced' and (student.academicClassId is null
                         or student.academicClassId not in :assignedClassIds))
                    or (:status = 'inactive' and (student.status is null
                         or upper(student.status) not in ('AT_RISK', 'ACTIVE', 'ENROLLED', 'PENDING_APPROVAL'))))
             """;
 
-    @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by " + GIVEN_NAME_ORDER + ", student.id asc",
+    /** Students who left (archived, inactive) sort after everyone still on the roll. */
+    String LEFT_LAST_ORDER = "(case when upper(student.status) in ('ARCHIVED', 'INACTIVE') then 1 else 0 end) asc";
+
+    @Query(value = "select student " + SCHOOL_STUDENT_FILTER + " order by " + LEFT_LAST_ORDER + ", " + GIVEN_NAME_ORDER + ", student.id asc",
             countQuery = "select count(student.id) " + SCHOOL_STUDENT_FILTER)
     /** assignedClassIds: classes with at least one subject; never empty (pass a placeholder id). */
     Page<Student> findSchoolStudents(String tenantId, String schoolId, String search, String grade,
@@ -331,6 +341,7 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             select student.academicClassId, count(student.id) from Student student
             where student.tenantId = :tenantId and student.schoolId = :schoolId and student.academicClassId is not null
               and student.preview = false
+              and (student.status is null or upper(student.status) not in ('ARCHIVED', 'INACTIVE'))
             group by student.academicClassId
             """)
     List<Object[]> countSchoolStudentsByClass(String tenantId, String schoolId);
