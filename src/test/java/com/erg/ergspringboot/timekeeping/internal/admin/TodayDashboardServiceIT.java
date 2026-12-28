@@ -17,11 +17,8 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
 import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
-import java.text.Collator;
 import java.time.Instant;
 import java.time.LocalTime;
-import java.util.Comparator;
-import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -138,13 +135,18 @@ class TodayDashboardServiceIT extends AdminITBase {
                 + " created_at) values ('shift_td_off', ?, 'td_off_school', 'Ca sáng', '07:30', '11:30', 1.0, '{6}',"
                 + " '2020-01-01')", T);
         teacher(T, "td_off", "td_off_school", "Đặng An");
+        teacher(T, "td_off_2", "td_off_school", "Dương Bình");
+        teacher(T, "td_off_3", "td_off_school", "Ánh Lê");
+        teacher(T, "td_off_4", "td_off_school", "Anh Lê");
+        teacher(T, "td_off_5", "td_off_school", "Bùi Chi");
         var people = dashboard.today(T, (String) null, TODAY).people();
         assertThat(people).extracting(TodayPerson::status).contains(TodayPersonStatus.values());
         assertThat(people).filteredOn(p -> p.userId().equals("td_off")).singleElement()
                 .satisfies(p -> assertThat(p.status()).isEqualTo(TodayPersonStatus.OFF));
-        Collator collator = Collator.getInstance(Locale.forLanguageTag("vi"));
-        assertThat(people).isSortedAccordingTo(Comparator.comparing(TodayPerson::status)
-                .thenComparing(TodayPerson::name, Comparator.nullsLast(collator)).thenComparing(TodayPerson::userId));
+        assertThat(people).extracting(TodayPerson::status).isSorted();
+        assertThat(people).filteredOn(p -> p.status() == TodayPersonStatus.OFF)
+                .extracting(TodayPerson::name)
+                .containsExactly("Anh Lê", "Ánh Lê", "Bùi Chi", "Dương Bình", "Đặng An");
     }
 
     @Test
