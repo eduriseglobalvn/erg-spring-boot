@@ -34,8 +34,11 @@ class TenantMigrationPolicyContractTest {
                     require(sql, "alter table " + table + " enable row level security", file, table, violations);
                     require(sql, "create policy " + table + "_tenant_isolation on " + table,
                             file, table, violations);
-                    boolean tenantKeyed = definition.contains("primary key (tenant_id")
-                            || definition.contains("unique (tenant_id")
+                    // group(2) ends at the first ")", often a varchar(n): the keys are further on in the statement.
+                    int end = sql.indexOf(';', tables.start());
+                    String statement = sql.substring(tables.start(), end < 0 ? sql.length() : end);
+                    boolean tenantKeyed = statement.contains("primary key (tenant_id")
+                            || statement.contains("unique (tenant_id")
                             || sql.matches("(?s).*index[^;]*on\\s+" + Pattern.quote(table)
                                     + "\\s*\\(\\s*tenant_id[^;]*;.*");
                     if (!tenantKeyed) {

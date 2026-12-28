@@ -93,7 +93,9 @@ public final class R2PrivateObjectStorage implements PrivateObjectStorage, AutoC
     @Override
     public Optional<byte[]> get(String key) {
         try {
-            return Optional.of(client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).overrideConfiguration(limits(key)).build()).asByteArray());
+            GetObjectRequest request = GetObjectRequest.builder().bucket(bucket).key(key)
+                    .overrideConfiguration(limits(key)).build();
+            return Optional.of(client.getObjectAsBytes(request).asByteArray());
         } catch (NoSuchKeyException missing) {
             return Optional.empty();
         }
@@ -102,7 +104,9 @@ public final class R2PrivateObjectStorage implements PrivateObjectStorage, AutoC
     /** Practice files may be 25 MB, which does not fit the client's 5 seconds per attempt; photos keep that bound. */
     private static AwsRequestOverrideConfiguration limits(String key) {
         var limits = AwsRequestOverrideConfiguration.builder();
-        if (key.startsWith(LocalPrivateObjectStorage.PRACTICE_PREFIX)) limits.apiCallAttemptTimeout(Duration.ofSeconds(60)).apiCallTimeout(Duration.ofSeconds(90));
+        if (key.startsWith(LocalPrivateObjectStorage.PRACTICE_PREFIX)) {
+            limits.apiCallAttemptTimeout(Duration.ofSeconds(60)).apiCallTimeout(Duration.ofSeconds(90));
+        }
         return limits.build();
     }
 
