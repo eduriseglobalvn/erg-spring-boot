@@ -72,6 +72,8 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
   `gv-bao-loi`), answers its number and sends the words to Telegram. While that repository is public the issue holds only
   the number, because a report can name a student. Write "Lỗi số N" in the notice of the fix, so the teacher recognises it. Server
   commands do not run in this group, not even for allow-listed people.
+  A photo with those words as its caption counts too; its link goes to Telegram. A photo that mentions the bot and has no
+  caption the bot can read is still recorded, and the log says so.
 - Both need `BOT_GITHUB_TOKEN`: a fine-grained token on the two repositories with Issues read/write, Pull requests read
   and Contents read.
 
@@ -152,3 +154,6 @@ Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret valu
 - **2026-12-27, messages per Zalo group.** Built from `dev` (37f1c491), sha256 `180b4d8e…`, installed with `install.sh`,
   service active. On 28/12 the owner registered the teachers' group with `/dangky lms` and added `BOT_GITHUB_TOKEN` to
   `bot.env`. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-27`.
+- **2026-12-28, bug reports kept out of public issues.** Built from `dev` (1b0f900d), sha256 `078d1cce…`, installed with
+  `install.sh`, service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28`, which writes the words of
+  a report into public issues.

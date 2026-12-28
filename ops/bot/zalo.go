@@ -34,7 +34,27 @@ type zUpdate struct {
 			ChatType string `json:"chat_type"`
 		} `json:"chat"`
 		Text string `json:"text"`
+		// A photo carries its words in caption, and text is empty. Zalo's documentation names the field photo and its
+		// reference client photo_url; neither says what photo holds, so anything but a link is passed over.
+		Caption  string          `json:"caption"`
+		PhotoURL string          `json:"photo_url"`
+		Photo    json.RawMessage `json:"photo"`
 	} `json:"message"`
+}
+
+const zaloImageEvent = "message.image.received"
+
+// photo tells whether the message is a photo, and its link when Zalo gave one.
+func (u zUpdate) photo() (link string, is bool) {
+	link = u.Message.PhotoURL
+	if link == "" {
+		_ = json.Unmarshal(u.Message.Photo, &link)
+	}
+	is = link != "" || len(u.Message.Photo) > 0 || u.EventName == zaloImageEvent
+	if !strings.HasPrefix(link, "https://") {
+		link = ""
+	}
+	return link, is
 }
 
 const zaloMax = 2000 // sendMessage takes 1-2000 characters
