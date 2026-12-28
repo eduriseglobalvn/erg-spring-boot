@@ -108,7 +108,7 @@ class DailyCloseIT {
 
         assertThat(first).containsOnlyKeys("usr_tkc_a", "usr_tkc_b", "usr_tkc_c", "usr_tkc_f", "usr_tkc_g");
         assertThat(first.get("usr_tkc_a")).containsEntry("status", "MISSING_PUNCH").containsEntry("missing", "OUT");
-        assertThat(first.get("usr_tkc_a").get("work_units").toString()).isEqualTo("0.50");
+        assertThat(first.get("usr_tkc_a").get("work_units").toString()).isEqualTo("0.00");
         assertThat(first.get("usr_tkc_b")).containsEntry("status", "ABSENT_UNPAID");
         assertThat(first.get("usr_tkc_c")).containsEntry("status", "LEAVE").containsEntry("leave_kind", "UNPAID");
         assertThat(first.get("usr_tkc_f")).containsEntry("status", "ABSENT_UNPAID");

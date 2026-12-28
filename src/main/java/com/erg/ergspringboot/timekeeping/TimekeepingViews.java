@@ -18,6 +18,12 @@ public final class TimekeepingViews {
             PunchDirection direction, Double lat, Double lng, Double accuracyM, boolean mockReported, String reason,
             byte[] photo) {}
 
+    /**
+     * A tap that never became a punch, reported once the device is online again. {@code tappedAt} is the device's time and
+     * only evidence: it never counts as a punch.
+     */
+    public record PunchAttemptCommand(PunchDirection direction, Instant tappedAt, String reason) {}
+
     public record SiteView(String id, String name, double lat, double lng, int radiusM) {}
 
     public record ShiftView(String id, String name, LocalTime start, LocalTime end, BigDecimal workUnits) {}

@@ -164,4 +164,19 @@ class WorkContextResolverStandardTest {
     private static TeacherPeriod period(String school) {
         return new TeacherPeriod(Instant.EPOCH, Instant.EPOCH, "6A1", "Toán", null, "e", "c", "s", school, null, 1, 1, "MAIN");
     }
+
+    /** Edited at 09:00 after someone punched: the old row runs until midnight, its replacement from tomorrow. */
+    @Test
+    void anEditedShiftKeepsTheDayItWasEditedOnWhenSomeoneHadPunched() {
+        TkShift old = shift(null, 11, 1, 1, 2, 3, 4, 5);
+        TkShift edited = shift(null, 12, 9, 1, 2, 3, 4, 5); // Wednesday
+        old.setDeactivatedAt(Instant.parse("2026-12-09T17:00:00Z")); // midnight that ends 09/12 in Vietnam
+        List<TkShift> shifts = List.of(old, edited);
+
+        assertThat(ShiftRules.shiftOn(shifts, LocalDate.of(2026, 12, 9))).contains(old);
+        assertThat(ShiftRules.shiftOn(shifts, LocalDate.of(2026, 12, 10))).contains(edited);
+
+        old.setDeactivatedAt(Instant.parse("2026-12-09T02:00:00Z")); // nobody had punched: in effect at once
+        assertThat(ShiftRules.shiftOn(shifts, LocalDate.of(2026, 12, 9))).contains(edited);
+    }
 }

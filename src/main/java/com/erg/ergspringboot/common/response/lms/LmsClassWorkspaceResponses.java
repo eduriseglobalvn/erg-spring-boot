@@ -67,7 +67,10 @@ public final class LmsClassWorkspaceResponses {
             String currentAssignmentTitle,
             String currentAttemptStatus,
             // The teacher's "Khoá tài khoản" (BUG-112) is on.
-            boolean loginDisabled
+            boolean loginDisabled,
+            // Set while a report that the student left waits for the academic office.
+            OffsetDateTime withdrawalRequestedAt,
+            String withdrawalReason
     ) {
     }
 

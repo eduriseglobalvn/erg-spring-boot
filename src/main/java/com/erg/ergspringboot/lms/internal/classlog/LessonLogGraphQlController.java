@@ -172,7 +172,7 @@ public class LessonLogGraphQlController {
     public LessonLogPeriod saveAttendanceAndLog(@Argument SaveAttendanceAndLogInput input) {
         ErgPrincipal principal = principal(WRITE);
         access.assertPermission(principal, "lms.attendance.write", "lms.manage", "*");
-        List<AttendanceMark> marks = input.records().stream().map(r -> new AttendanceMark(r.studentId(), r.status())).toList();
+        List<AttendanceMark> marks = input.records().stream().map(r -> new AttendanceMark(r.studentId(), r.status(), r.seenStatus())).toList();
         return commands.saveAttendanceAndLog(tenant(principal), principal.userId(), input.eventId(), input.date(),
                 input.periodNo(), marks, input.actualPeriod(), input.extraPeriods(), input.comment(), input.expectedVersion());
     }
@@ -198,7 +198,7 @@ public class LessonLogGraphQlController {
 
     public record LessonLogWeekInput(String teacherId, String schoolId, String weekStart) {}
 
-    public record LessonLogAttendanceInput(String studentId, String status) {}
+    public record LessonLogAttendanceInput(String studentId, String status, String seenStatus) {}
 
     public record SaveAttendanceAndLogInput(String eventId, String date, int periodNo, List<LessonLogAttendanceInput> records,
                                             int actualPeriod, List<Integer> extraPeriods, String comment, Integer expectedVersion) {}

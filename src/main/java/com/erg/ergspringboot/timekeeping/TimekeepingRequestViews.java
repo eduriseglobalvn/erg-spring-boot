@@ -14,7 +14,8 @@ public final class TimekeepingRequestViews {
 
     /**
      * A draft's fields. LEAVE/WFH/BUSINESS use {@code fromDate..toDate} (+ {@code part} for a single-day leave);
-     * EXPLANATION uses {@code workDate}, {@code explanationReason} and {@code proposedOut}. There is no {@code days}:
+     * EXPLANATION uses {@code workDate}, {@code explanationReason} and the time that is
+     * missing, {@code proposedIn} or {@code proposedOut}. There is no {@code days}:
      * the server counts it.
      */
     public record RequestCommand(
@@ -26,7 +27,8 @@ public final class TimekeepingRequestViews {
             LocalDate workDate,
             LocalTime proposedOut,
             ExplanationReason explanationReason,
-            String note) {}
+            String note,
+            LocalTime proposedIn) {}
 
     /** One approver of one step; a step held by several people (e.g. two vice principals) has one ref each. */
     public record ApproverRef(int stepNo, String resolver, String userId, String displayName, String title) {}
@@ -57,7 +59,8 @@ public final class TimekeepingRequestViews {
             Instant lastRemindedAt,
             List<RequestStepView> steps,
             List<EvidenceView> evidence,
-            String formFileName) {}
+            String formFileName,
+            LocalTime proposedIn) {}
 
     /** The leave form (Word file) a requester uploaded to a LEAVE request. */
     public record FormFile(String fileName, byte[] bytes) {}
@@ -69,5 +72,7 @@ public final class TimekeepingRequestViews {
             BigDecimal days, BigDecimal balanceBefore, BigDecimal balanceAfter, List<PeriodView> affectedPeriods,
             List<ApproverRef> approvers) {}
 
-    public record ExplanationContext(LocalTime suggestedOut, int remaining, List<EvidenceView> evidence) {}
+    /** {@code attemptedIn}: the first tap on "Chấm vào" of the day that never reached the server, if the device reported one. */
+    public record ExplanationContext(LocalTime suggestedOut, int remaining, List<EvidenceView> evidence,
+            LocalTime attemptedIn) {}
 }

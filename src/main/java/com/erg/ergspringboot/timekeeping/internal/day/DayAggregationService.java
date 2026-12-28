@@ -53,9 +53,12 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The single implementation behind {@code recomputeDay}: turns one person's day into its {@code tk_days} row.
@@ -67,7 +70,8 @@ import org.springframework.transaction.annotation.Transactional;
  * LEAVE (ANNUAL / PAID_PERSONAL / UNPAID, 0 units, kind kept in {@code leave_kind} so the sheet shows P vs KP) or
  * SICK; approved BUSINESS → BUSINESS with the shift units; approved AM/PM leave → HALF with half the shift units
  * (half leave + half work, whether or not the person punched); otherwise the punches through
- * {@link WorkUnitCalculator}, where an approved EXPLANATION's {@code proposed_out} stands in for a missing OUT.
+ * {@link WorkUnitCalculator}, where an approved EXPLANATION's {@code proposed_in} / {@code proposed_out} stands in for a
+ * missing IN / OUT.
  * A closed day without punch or request is ABSENT_UNPAID; an open one gets no row. Only APPROVED requests count.
  *
  * <p>Locked period: {@link #recompute(String, String, LocalDate)} and {@link #closeDay} skip (and log) a day whose
@@ -92,10 +96,13 @@ public class DayAggregationService {
     private final SaturdayModeResolver saturdays;
     private final LeaveBalanceService balances;
     private final Clock clock;
+    private final TransactionTemplate perPerson;
 
     DayAggregationService(TkPunchRepository punches, TkDayRepository days, TkHolidayRepository holidays,
             TkRequestRepository requests, WorkContextResolver context, TeacherPeriodReader periods, UserRepository users,
-            SaturdayModeResolver saturdays, LeaveBalanceService balances, Clock clock) {
+            SaturdayModeResolver saturdays, LeaveBalanceService balances, Clock clock,
+            PlatformTransactionManager transactionManager) {
+        this.perPerson = new TransactionTemplate(transactionManager);
         this.punches = punches;
         this.days = days;
         this.holidays = holidays;
@@ -138,6 +145,14 @@ public class DayAggregationService {
     @Transactional
     public void recompute(String tenantId, String userId, LocalDate date, Optional<List<TeacherPeriod>> dayPeriods) {
         recompute(tenantId, userId, date, false, () -> dayPeriods);
+    }
+
+    /** Rebuilds a past day that shows no missing punch: the nightly close may not have reached it yet. */
+    @Transactional
+    public void closeIfComplete(String tenantId, String userId, LocalDate date, Optional<List<TeacherPeriod>> dayPeriods) {
+        boolean missing = days.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date)
+                .filter(day -> day.getStatus() == DayStatus.MISSING_PUNCH).isPresent();
+        if (!missing) recompute(tenantId, userId, date, dayPeriods);
     }
 
     /** {@link #recomputeDays(String, String, List, Optional)} reading the range's periods here, once, in one query. */
@@ -275,8 +290,29 @@ public class DayAggregationService {
                         ex.getClass().getSimpleName());
             }
         }
-        days.saveAll(rows);
+        try {
+            days.saveAll(rows);
+        } catch (DataAccessException collision) {
+            // a punch or an approval wrote one of these rows meanwhile: one person must not cost everyone their day
+            log.warn("Daily close of tenant {} date {} falls back to one person at a time: {}", tenantId, date,
+                    collision.getClass().getSimpleName());
+            return closeOneByOne(tenantId, date, rows.stream().map(TkDay::getUserId).toList());
+        }
         return rows.size();
+    }
+
+    private int closeOneByOne(String tenantId, LocalDate date, List<String> userIds) {
+        int written = 0;
+        for (String userId : userIds) {
+            try {
+                perPerson.executeWithoutResult(status -> recompute(tenantId, userId, date));
+                written++;
+            } catch (RuntimeException ex) {
+                log.warn("Daily close failed for tenant {} user {} date {}: {}", tenantId, userId, date,
+                        ex.getClass().getSimpleName());
+            }
+        }
+        return written;
     }
 
     /**
@@ -455,16 +491,20 @@ public class DayAggregationService {
             day.setLeaveKind(leave.getLeaveKind());
         } else {
             Instant outTime = out.map(TkPunch::getServerTime).orElse(null);
+            Instant inTime = in.map(TkPunch::getServerTime).orElse(null);
             TkRequest explanation = first(approved, RequestType.EXPLANATION);
+            if (inTime == null && explanation != null && explanation.getProposedIn() != null) {
+                inTime = date.atTime(explanation.getProposedIn()).atZone(WorkContextResolver.ZONE).toInstant();
+            }
             if (outTime == null && explanation != null && explanation.getProposedOut() != null) {
                 outTime = date.atTime(explanation.getProposedOut()).atZone(WorkContextResolver.ZONE).toInstant();
             }
-            if (in.isEmpty() && outTime == null) {
+            if (inTime == null && outTime == null) {
                 if (!closed) return Optional.empty();
                 set(day, DayStatus.ABSENT_UNPAID, BigDecimal.ZERO);
             } else {
                 DayResult result = WorkUnitCalculator.compute(new DayInput(shift.getStartTime(), shift.getEndTime(),
-                        shift.getWorkUnits(), in.map(TkPunch::getServerTime).orElse(null), outTime,
+                        shift.getWorkUnits(), inTime, outTime,
                         school.policy().getLateToleranceMin(), school.policy().getLateBlockMin(),
                         WorkContextResolver.ZONE, closed));
                 set(day, result.status(), result.workUnits());

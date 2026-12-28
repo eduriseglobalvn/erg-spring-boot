@@ -209,7 +209,7 @@ class CompanyTimekeepingIT extends AdminITBase {
     }
 
     @Test
-    void saturdayIsHalfAUnitAndAQuarterWithAMissingPunch() throws Exception {
+    void saturdayIsHalfAUnitAndNothingWithAMissingPunch() throws Exception {
         String half = colleague("half");
         at(SAT, "07:50");
         assertThat(punch(teacher, "IN")).isEqualTo("200");
@@ -221,8 +221,8 @@ class CompanyTimekeepingIT extends AdminITBase {
         flush();
 
         assertThat((BigDecimal) dayColumn(teacher, SAT, "work_units")).isEqualByComparingTo("0.5");
-        assertThat((BigDecimal) dayColumn(half, SAT, "work_units")).isEqualByComparingTo("0.25");
-        assertThat(self.month(tenant, half, YearMonth.of(2026, 11)).actualUnits()).isEqualByComparingTo("0.25");
+        assertThat((BigDecimal) dayColumn(half, SAT, "work_units")).isEqualByComparingTo("0");
+        assertThat(self.month(tenant, half, YearMonth.of(2026, 11)).actualUnits()).isEqualByComparingTo("0");
     }
 
     @Test

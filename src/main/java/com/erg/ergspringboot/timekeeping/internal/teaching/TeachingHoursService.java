@@ -187,6 +187,20 @@ public class TeachingHoursService {
                         e.className(), HH_MM.format(e.start()), HH_MM.format(e.end()))).toList();
     }
 
+    /** Taught periods of main teachers not reported in the class log yet, and how many teachers they belong to. */
+    public record Unreported(int periods, int teachers) {}
+
+    Unreported unreported(String tenantId, List<TeachingPeriod> events) {
+        List<TeachingPeriod> main = TeachingSheets.ofRole(events, MAIN);
+        if (main.isEmpty()) return new Unreported(0, 0);
+        Map<String, String> teacherOf = main.stream().collect(Collectors.toMap(TeachingPeriod::eventId,
+                TeachingPeriod::teacherUserId, (a, b) -> a));
+        Map<String, TeachingPeriod> byEvent = main.stream().collect(Collectors.toMap(TeachingPeriod::eventId, e -> e, (a, b) -> a));
+        List<PeriodState> missing = classLog.periodStates(tenantId, slots(byEvent.values()), clock.instant()).stream()
+                .filter(s -> s.happened() && !s.confirmed()).toList();
+        return new Unreported(missing.size(), (int) missing.stream().map(s -> teacherOf.get(s.eventId())).distinct().count());
+    }
+
     private static List<TeachingRow> rows(List<TeachingPeriod> events, List<TeachingWeek> weeks) {
         Map<String, List<TeachingPeriod>> groups = events.stream().collect(Collectors.groupingBy(
                 e -> e.schoolId() + '|' + e.subjectId() + '|' + e.classId(), LinkedHashMap::new, Collectors.toList()));

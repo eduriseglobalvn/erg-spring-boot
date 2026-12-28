@@ -43,7 +43,8 @@ public class LmsClassScoreBoardOperations {
     public ClassScoreBoardResponse scoreBoard(String tenantId, String classId) {
         ClassWorkspaceProjection info = classrooms.findClassWorkspace(tenantId, classId, null)
                 .orElseThrow(() -> new NoSuchElementException("Class not found."));
-        var rosterPage = students.findClassRoster(tenantId, classId, null,
+        // "active" = on the roll: a student the office took off the roll keeps their attempts but leaves the board.
+        var rosterPage = students.findClassRoster(tenantId, classId, "active",
                         PageRequest.of(0, MAX_STUDENTS)); // findClassRoster orders by given name first
         List<ScoreBoardStudent> roster = rosterPage.getContent().stream()
                 .map(s -> new ScoreBoardStudent(s.id(), s.studentCode(), s.fullName())).toList();

@@ -14,6 +14,11 @@ public class LessonLogException extends ApiException {
         return new LessonLogException(HttpStatus.CONFLICT, "STALE_VERSION", "The entry changed since it was read; reload and retry.");
     }
 
+    public static LessonLogException staleAttendance() {
+        return new LessonLogException(HttpStatus.CONFLICT, "STALE_ATTENDANCE",
+                "The attendance of this period changed since it was read; reload and retry.");
+    }
+
     public static LessonLogException monthClosed() {
         return new LessonLogException(HttpStatus.CONFLICT, "MONTH_CLOSED", "The month of this period is closed.");
     }

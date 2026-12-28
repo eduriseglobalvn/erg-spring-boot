@@ -11,6 +11,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingOperations;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.ClockView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.DayDetailView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.MonthView;
+import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchAttemptCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.TodayView;
@@ -26,6 +27,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -72,6 +74,15 @@ public class TimekeepingSelfController {
             HttpServletRequest request) {
         PunchCommand command = new PunchCommand(direction, lat, lng, accuracyM, mockReported, reason, bytes(photo));
         return ok("Punch recorded", timekeeping.punch(principal(), idempotencyKey, command), request);
+    }
+
+    /** The key is the one the lost punch was sent with, so a punch that did arrive is never listed as lost. */
+    @PostMapping("/punch-attempts")
+    @TimekeepingSelf
+    public ApiResponse<Void> punchAttempt(@RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody PunchAttemptCommand command, HttpServletRequest request) {
+        timekeeping.recordPunchAttempt(principal(), idempotencyKey, command);
+        return ok("Punch attempt recorded", null, request);
     }
 
     @PostMapping("/face-consent")

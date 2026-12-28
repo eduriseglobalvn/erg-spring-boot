@@ -57,7 +57,7 @@ type LcmsQuery {
 input SchoolDirectoryInput { tenantId: String, search: String, status: String, schoolType: String, page: Int, size: Int }
 input SchoolOperationsInput { tenantId: String, schoolId: String! }
 """status: studying | at-risk | inactive. size: 1..200, default 20."""
-input SchoolStudentsInput { tenantId: String, schoolId: String!, search: String, grade: String, className: String, status: String, page: Int, size: Int }
+input SchoolStudentsInput { tenantId: String, schoolId: String!, search: String, grade: String, className: String, "studying, at-risk, pending, withdrawal, inactive or unplaced" status: String, page: Int, size: Int }
 
 type SchoolDirectoryWorkspace {
   items: [SchoolDirectoryItem!]!
@@ -116,7 +116,7 @@ type SchoolOperationsPermissions { canCreateSchool: Boolean!, canUpdateSchool: B
 type SchoolAcademicYear { id: String!, startYear: Int!, endYear: Int!, displayName: String!, status: String!, startsOn: String, endsOn: String, version: String! }
 type SchoolGrade { id: String!, academicYearId: String!, gradeCode: String!, label: String!, sortOrder: Int!, status: String!, source: String! }
 type SchoolClass { id: String!, name: String!, grade: String, homeroomTeacher: String, studentCount: Int!, status: String, version: String }
-type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float, username: String }
+type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float, username: String, "A teacher reported that the student left and the office has not decided yet" withdrawalRequestedAt: String, withdrawalReason: String, withdrawalRequestedByName: String }
 type SchoolSubject { id: String!, name: String!, code: String, studentCount: Int!, teacherCount: Int! }
 
 type QuizQuestionAnalytics {
@@ -662,6 +662,9 @@ type StudentRosterItem {
   currentAttemptStatus: String
   "The teacher turned this student's login off (Khoá tài khoản)"
   loginDisabled: Boolean!
+  "Set while a report that the student left waits for the academic office"
+  withdrawalRequestedAt: String
+  withdrawalReason: String
 }
 
 type AssignmentSummaryPage {
@@ -1552,6 +1555,16 @@ extend type Mutation {
   approveSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
   "Academic office only: a student waiting for approval is archived; the login stays disabled."
   rejectSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Teacher of the class or the academic office: reports that a student left. The student stays on the roll until the office decides."
+  requestStudentWithdrawal(input: StudentWithdrawalInput!): OperationalStudentResponse!
+  "Takes a withdrawal report back (teacher) or turns it down (office); the student stays on the roll."
+  cancelStudentWithdrawal(input: StudentWithdrawalInput!): OperationalStudentResponse!
+  "Academic office only: the student leaves the roll (status ARCHIVED) and the student login is turned off. Scores, attendance and XP are kept."
+  deactivateSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Academic office only: a student who left is back on the roll of their class and can sign in again."
+  restoreSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Moves the students of the source classes into the target class and archives the sources (never deleted). Returns the target class."
+  mergeSchoolClasses(input: MergeSchoolClassesInput!): OperationalClassResponse!
   importSchoolStudents(input: ImportSchoolStudentsInput!): BulkStudentImportResponse!
   enrollSchoolStudent(input: EnrollSchoolStudentInput!): OperationalEnrollmentResponse!
   bulkEnrollSchoolStudents(input: BulkEnrollSchoolStudentsInput!): BulkEnrollmentResponse!
@@ -1645,6 +1658,8 @@ input UpdateSchoolStudentInput {
 }
 
 input ArchiveSchoolStudentInput { tenantId: String, schoolId: String!, studentId: String!, version: String! }
+input StudentWithdrawalInput { tenantId: String, classId: String!, studentId: String!, reason: String }
+input MergeSchoolClassesInput { tenantId: String, schoolId: String!, targetClassId: String!, sourceClassIds: [String!]! }
 input DecideSchoolStudentInput { tenantId: String, schoolId: String!, studentId: String! }
 input ImportSchoolStudentsInput { tenantId: String, schoolId: String!, idempotencyKey: String, items: [CreateSchoolStudentInput!]! }
 
@@ -2090,7 +2105,7 @@ enum LessonReportState { ON_TIME LATE MISSING NONE }
 input UpdateLessonLogEntryInput { eventId: ID!, date: Date!, periodNo: Int!, actualPeriod: Int!, "Further KCT periods taught in the same period; null keeps the saved ones, [] clears them" extraPeriods: [Int!], comment: String, expectedVersion: Int }
 input SaveAttendanceAndLogInput { eventId: ID!, date: Date!, periodNo: Int!, records: [LessonLogAttendanceInput!]!, actualPeriod: Int!, extraPeriods: [Int!], comment: String, expectedVersion: Int }
 input LessonLogWeekInput { teacherId: ID!, schoolId: ID!, weekStart: Date! }
-input LessonLogAttendanceInput { studentId: ID!, status: String! }
+input LessonLogAttendanceInput { studentId: ID!, status: String!, "The status when the caller read it, PRESENT for a student not marked yet; STALE_ATTENDANCE when somebody changed it since. Null skips the check" seenStatus: String }
 
 type LessonLogWeek { weekStart: Date!, weekEnd: Date!, weekNo: Int!, days: [LessonLogDay!]!, stats: LessonLogStats!, lagChip: LessonLogLag, "Confirmations of the caller's week by Phòng đào tạo, one per school; empty for a class week" approvals: [LessonLogWeekApproval!]! }
 type LessonLogWeekApproval { schoolId: ID!, schoolName: String!, locked: Boolean!, reopenRequested: Boolean!, "Whole history, oldest first" events: [LessonLogWeekEvent!]! }
@@ -2102,7 +2117,7 @@ type LessonLogDay { date: Date!, session: String, periods: [LessonLogPeriod!]!, 
 type LessonLogPeriod { eventId: ID!, date: Date!, periodNo: Int!, classId: ID!, className: String!, subjectId: ID, subjectName: String!, teacherName: String, ppctPeriod: Int!, actualPeriod: Int!, lessonTitle: String, absentees: [LessonLogAbsentee!]!, "Students who came late; they are not absentees" lateStudents: [LessonLogStudent!]!, comment: String, status: LessonLogStatus!, late: Boolean!, happened: Boolean!, version: Int!, "Highest period of the subject KCT (the limit of actualPeriod); null when the KCT is not set up" curriculumPeriodCount: Int, "Further KCT periods taught in the same period, after actualPeriod; lessonTitle joins all of them" extraPeriods: [Int!]!, "The timetable received this period only after its day: it is neither missing nor late" backfilled: Boolean!, "The lesson has begun: the log can be written only from then on" started: Boolean!, "Phòng đào tạo confirmed the week: the log and its absentees cannot change" locked: Boolean!, "Periods whose attendance the save that returned this wrote: this one and the later back-to-back periods it was copied to; empty on a read" attendancePeriods: [Int!]! }
 type LessonLogAbsentee { studentId: ID!, shortName: String!, excused: Boolean! }
 type LessonLogStudent { studentId: ID!, shortName: String! }
-type LessonLogStats { taught: Int!, confirmed: Int!, pending: Int! }
+type LessonLogStats { taught: Int!, confirmed: Int!, pending: Int!, "Periods a confirmation left out because their month is closed; 0 on a read" skippedClosed: Int! }
 type LessonLogLag { classId: ID!, className: String!, lag: Int! }
 type LessonLogChange { id: ID!, at: DateTime!, actorId: ID!, actorName: String, classId: ID!, className: String!, date: Date!, periodNo: Int!, field: String!, oldValue: String, newValue: String }
 type CurriculumLessonRow { topic: String, period: Int!, title: String! }

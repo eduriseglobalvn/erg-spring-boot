@@ -2389,6 +2389,32 @@
         },
         "type": "object"
       },
+      "ApiResponseDayRecord": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DayRecord"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseDeadLetterReplayResponse": {
         "properties": {
           "data": {
@@ -7751,6 +7777,9 @@
           "canAct": {
             "type": "boolean"
           },
+          "canRevoke": {
+            "type": "boolean"
+          },
           "context": {
             "$ref": "#/components/schemas/MonthContext"
           },
@@ -7760,6 +7789,13 @@
           "teammatesOnLeave": {
             "items": {
               "$ref": "#/components/schemas/TeammateLeave"
+            },
+            "type": "array"
+          },
+          "workedDates": {
+            "items": {
+              "format": "date",
+              "type": "string"
             },
             "type": "array"
           }
@@ -10556,6 +10592,14 @@
         },
         "type": "object"
       },
+      "CloseTeachingMonthCommand": {
+        "properties": {
+          "force": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "CommandResult": {
         "properties": {
           "id": {
@@ -12730,6 +12774,39 @@
         },
         "type": "object"
       },
+      "DayChange": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": {},
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DayCorrectionCommand": {
+        "properties": {
+          "inTime": {
+            "type": "string"
+          },
+          "outTime": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "DayDetailView": {
         "properties": {
           "date": {
@@ -12822,6 +12899,43 @@
         },
         "type": "object"
       },
+      "DayPunch": {
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "VALID",
+              "FLAGGED",
+              "PENDING_REVIEW",
+              "REJECTED"
+            ],
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "DayPunchView": {
         "properties": {
           "photoPurged": {
@@ -12832,6 +12946,102 @@
           },
           "punch": {
             "$ref": "#/components/schemas/PunchView"
+          }
+        },
+        "type": "object"
+      },
+      "DayRecord": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/PunchAttempt"
+            },
+            "type": "array"
+          },
+          "blockCode": {
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DayChange"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "earlyMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "in": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lateMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "missing": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "out": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "punches": {
+            "items": {
+              "$ref": "#/components/schemas/DayPunch"
+            },
+            "type": "array"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/RequestView"
+            },
+            "type": "array"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "shiftEnd": {
+            "type": "string"
+          },
+          "shiftStart": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "FULL",
+              "LATE_EARLY",
+              "HALF",
+              "LEAVE",
+              "SICK",
+              "BUSINESS",
+              "MISSING_PUNCH",
+              "ABSENT_UNPAID",
+              "HOLIDAY",
+              "UNPAID_OFF",
+              "OFF"
+            ],
+            "type": "string"
+          },
+          "units": {
+            "type": "number"
+          },
+          "userId": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -13507,6 +13717,9 @@
       },
       "ExplanationContext": {
         "properties": {
+          "attemptedIn": {
+            "type": "string"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/EvidenceView"
@@ -16204,6 +16417,9 @@
       },
       "PeriodLockCommand": {
         "properties": {
+          "force": {
+            "type": "boolean"
+          },
           "reason": {
             "type": "string"
           },
@@ -17037,6 +17253,48 @@
         },
         "type": "object"
       },
+      "PunchAttempt": {
+        "properties": {
+          "direction": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tappedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PunchAttemptCommand": {
+        "properties": {
+          "direction": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "tappedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PunchResult": {
         "properties": {
           "alreadyPunched": {
@@ -17754,6 +18012,14 @@
         },
         "type": "object"
       },
+      "ReopenTeachingMonthCommand": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ReorderGroup": {
         "properties": {
           "groupId": {
@@ -17931,6 +18197,9 @@
             ],
             "type": "string"
           },
+          "proposedIn": {
+            "type": "string"
+          },
           "proposedOut": {
             "type": "string"
           },
@@ -18088,6 +18357,9 @@
               "AM",
               "PM"
             ],
+            "type": "string"
+          },
+          "proposedIn": {
             "type": "string"
           },
           "proposedOut": {
@@ -18260,6 +18532,14 @@
           "expectedVersion",
           "reason"
         ],
+        "type": "object"
+      },
+      "RevokeCommand": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RevokeEmployeeSessionRequest": {
@@ -35834,6 +36114,94 @@
         ]
       }
     },
+    "/api/v1/timekeeping/admin/people/{userId}/days/{date}": {
+      "get": {
+        "operationId": "dayRecord",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDayRecord"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "timekeeping-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/people/{userId}/days/{date}/correct": {
+      "post": {
+        "operationId": "correctDay",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayCorrectionCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDayRecord"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "timekeeping-admin-controller"
+        ]
+      }
+    },
     "/api/v1/timekeeping/admin/periods/{period}/lock": {
       "post": {
         "operationId": "lock",
@@ -36588,6 +36956,55 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseTeachingMonthCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTeachingMonthSheet"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "timekeeping-teaching-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/teaching/months/{month}/reopen": {
+      "post": {
+        "operationId": "reopenTeachingMonth",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenTeachingMonthCommand"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -37122,6 +37539,46 @@
         ]
       }
     },
+    "/api/v1/timekeeping/approvals/{requestId}/revoke": {
+      "post": {
+        "operationId": "revokeRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRequestView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "timekeeping-approval-controller"
+        ]
+      }
+    },
     "/api/v1/timekeeping/me/clock": {
       "get": {
         "operationId": "clock",
@@ -37212,6 +37669,46 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseMonthView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "timekeeping-self-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/me/punch-attempts": {
+      "post": {
+        "operationId": "punchAttempt",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PunchAttemptCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
                 }
               }
             },
@@ -37951,6 +38448,14 @@
             "in": "path",
             "name": "id",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "replaces",
+            "required": false,
             "schema": {
               "type": "string"
             }

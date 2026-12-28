@@ -5,8 +5,10 @@ import com.erg.ergspringboot.exception.ApiException;
 import com.erg.ergspringboot.platform.security.ErgPolicyService;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.timekeeping.ApprovalBox;
+import com.erg.ergspringboot.timekeeping.DayPart;
 import com.erg.ergspringboot.timekeeping.DueFilter;
 import com.erg.ergspringboot.timekeeping.LeaveKind;
+import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.RequestStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.StepStatus;
@@ -28,6 +30,8 @@ import com.erg.ergspringboot.timekeeping.internal.request.RequestService;
 import com.erg.ergspringboot.timekeeping.internal.request.RequestViewAssembler;
 import com.erg.ergspringboot.timekeeping.internal.schedule.TeacherPeriodReader;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
+import com.erg.ergspringboot.timekeeping.persistence.TkPunch;
+import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStep;
@@ -39,6 +43,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -79,6 +84,7 @@ public class ApprovalInboxService {
     private final TkRequestRepository requests;
     private final TkRequestStepRepository steps;
     private final TkDayRepository days;
+    private final TkPunchRepository punches;
     private final EmployeeProfileRepository profiles;
     private final RequestViewAssembler views;
     private final ApprovalService approvals;
@@ -92,7 +98,8 @@ public class ApprovalInboxService {
     ApprovalInboxService(TkRequestRepository requests, TkRequestStepRepository steps, TkDayRepository days,
             EmployeeProfileRepository profiles, RequestViewAssembler views, ApprovalService approvals,
             LeaveBalanceService balances, TeacherPeriodReader periods, ErgPolicyService policy, AdminSupport support,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager, TkPunchRepository punches) {
+        this.punches = punches;
         this.requests = requests;
         this.steps = steps;
         this.days = days;
@@ -162,13 +169,31 @@ public class ApprovalInboxService {
                         0, month.atDay(1), month.atEndOfMonth()),
                 (int) requests.countApprovedExplanations(tenantId, r.getUserId(), month.atDay(1), month.atEndOfMonth()));
         return new ApprovalDetail(items(tenantId, List.of(r), support.clock().instant()).get(0), affected, context,
-                teammatesOnLeave(r, from, to), open && (approver || manager), open && !approver && manager);
+                teammatesOnLeave(r, from, to), open && (approver || manager), open && !approver && manager,
+                workedDates(r), r.getStatus() == RequestStatus.APPROVED && manager && !me.userId().equals(r.getUserId()));
     }
 
     public RequestView approve(ErgPrincipal me, String requestId, String comment) {
         TkRequest r = visible(me, requestId);
         approvals.approveStep(me.tenantId(), requestId, me, onBehalf(me, r), comment, periodsIfFinal(me.tenantId(), r));
         return view(me.tenantId(), requestId);
+    }
+
+    /** Takes an approved request back; see {@link ApprovalService#revoke}. */
+    public RequestView revoke(ErgPrincipal me, String requestId, String reason) {
+        TkRequest r = visible(me, requestId);
+        List<LocalDate> dates = ApprovalService.dates(r);
+        Optional<List<TeacherPeriod>> range = periods.read(me.tenantId(), r.getUserId(), dates.get(0), dates.get(dates.size() - 1));
+        approvals.revoke(me.tenantId(), requestId, me, reason, range);
+        return view(me.tenantId(), requestId);
+    }
+
+    /** Days of a leave / business request the person punched on: approving it would replace that work. */
+    private List<LocalDate> workedDates(TkRequest r) {
+        if (r.getType() != RequestType.LEAVE && r.getType() != RequestType.BUSINESS) return List.of();
+        return punches.findByTenantIdAndUserIdAndWorkDateBetweenOrderByServerTimeAscCodeAsc(r.getTenantId(), r.getUserId(),
+                r.getFromDate(), r.getToDate()).stream().filter(p -> p.getStatus() != PunchStatus.REJECTED)
+                .map(TkPunch::getWorkDate).distinct().sorted().toList();
     }
 
     public RequestView reject(ErgPrincipal me, String requestId, String comment) {
@@ -179,7 +204,8 @@ public class ApprovalInboxService {
 
     /**
      * Approves each request in its own transaction. Skipped (with a Vietnamese reason): not found / not visible,
-     * not pending, not the caller's step, a locked month, or annual leave beyond the balance. At most 50 ids.
+     * not pending, not the caller's step, a locked month, annual leave beyond the balance, or a full-day leave over a day
+     * with a punch (that one must be opened and decided on its own). At most 50 ids.
      */
     public BulkApproveResult bulkApprove(ErgPrincipal me, List<String> requestIds) {
         if (requestIds == null || requestIds.isEmpty() || requestIds.size() > BULK_MAX) {
@@ -194,6 +220,7 @@ public class ApprovalInboxService {
                 ownTransaction.executeWithoutResult(status -> {
                     TkRequest r = visible(me, id);
                     requireBalance(r);
+                    requireNotWorked(r);
                     approvals.approveStep(me.tenantId(), id, me, onBehalf(me, r), null, preRead);
                 });
                 approved.add(id);
@@ -260,6 +287,14 @@ public class ApprovalInboxService {
                         "INSUFFICIENT_BALANCE", "Không đủ phép năm");
             }
         }
+    }
+
+    private void requireNotWorked(TkRequest r) {
+        if (r.getType() != RequestType.LEAVE || r.getPart() != DayPart.FULL) return;
+        List<LocalDate> worked = workedDates(r);
+        if (worked.isEmpty()) return;
+        String days = worked.stream().map(d -> d.format(DateTimeFormatter.ofPattern("dd/MM"))).collect(Collectors.joining(", "));
+        throw AdminSupport.conflict("WORKED_ON_LEAVE", "Đã chấm công ngày " + days + ", mở đơn để xem trước khi duyệt");
     }
 
     private List<TeammateLeave> teammatesOnLeave(TkRequest r, LocalDate from, LocalDate to) {

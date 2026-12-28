@@ -4,6 +4,7 @@ import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.timekeeping.DayPart;
 import com.erg.ergspringboot.timekeeping.LeaveKind;
+import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.RequestStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.StepStatus;
@@ -15,11 +16,13 @@ import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestPage;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PeriodView;
+import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.request.ApprovalChainResolver.ChainStep;
 import com.erg.ergspringboot.timekeeping.internal.rules.ExplanationSuggester;
 import com.erg.ergspringboot.timekeeping.internal.schedule.TeacherPeriodReader;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkCodeCounterRepository;
+import com.erg.ergspringboot.timekeeping.persistence.TkPunchAttemptRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestEvidence;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestEvidenceRepository;
@@ -35,6 +38,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -73,6 +77,8 @@ public class RequestService {
     private final TeacherPeriodReader periods;
     private final WorkContextResolver context;
     private final Clock clock;
+    private final DayAggregationService days;
+    private final TkPunchAttemptRepository attempts;
     private final TransactionTemplate write;
     private final TransactionTemplate readOnly;
 
@@ -80,7 +86,9 @@ public class RequestService {
             TkCodeCounterRepository counters, RequestRules rules, ApprovalChainResolver chains, RequestNotifier notifier,
             RequestViewAssembler views, LeaveBalanceService balance, AffectedPeriodsService affected,
             TeacherPeriodReader periods, WorkContextResolver context, Clock clock,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager, DayAggregationService days, TkPunchAttemptRepository attempts) {
+        this.days = days;
+        this.attempts = attempts;
         this.write = new TransactionTemplate(transactionManager);
         this.readOnly = new TransactionTemplate(transactionManager);
         this.readOnly.setReadOnly(true);
@@ -149,9 +157,17 @@ public class RequestService {
      * is borrowed inside it; the transaction re-reads them only if the draft's dates changed in between.
      */
     public RequestView submit(String tenantId, String userId, String id) {
+        return submit(tenantId, userId, id, null);
+    }
+
+    /**
+     * As above, putting the draft in the place of the pending request {@code replacesId}: that one is cancelled in the same
+     * transaction, so a refused draft leaves it waiting for its approver as before.
+     */
+    public RequestView submit(String tenantId, String userId, String id, String replacesId) {
         SchedulePreRead preRead = requests.findByTenantIdAndUserIdAndId(tenantId, userId, id)
                 .filter(r -> r.getStatus() == RequestStatus.DRAFT).map(this::preRead).orElse(null);
-        return write.execute(status -> submitInTransaction(tenantId, userId, id, preRead));
+        return write.execute(status -> submitInTransaction(tenantId, userId, id, replacesId, preRead));
     }
 
     /** The periods of {@code from..to} as read by {@link #preRead}; a failed read is kept as empty. */
@@ -165,11 +181,20 @@ public class RequestService {
         return new SchedulePreRead(from, to, periods.read(r.getTenantId(), r.getUserId(), from, to));
     }
 
-    private RequestView submitInTransaction(String tenantId, String userId, String id, SchedulePreRead preRead) {
+    private RequestView submitInTransaction(String tenantId, String userId, String id, String replacesId,
+            SchedulePreRead preRead) {
         // one submit per person at a time: overlap, balance and explanation-limit checks read the others' rows
         requests.advisoryLock(tenantId + ":" + userId);
         TkRequest r = own(tenantId, userId, id);
         if (r.getStatus() != RequestStatus.DRAFT) throw conflict("NOT_DRAFT", "Đơn đã được gửi");
+        lockPeriods(r);
+        if (replacesId != null && !replacesId.isBlank() && !replacesId.equals(id)) {
+            TkRequest old = own(tenantId, userId, replacesId);
+            // already cancelled: an answer that got lost, or the person cancelled it themselves
+            if (old.getStatus() != RequestStatus.CANCELLED) cancel(old);
+            requests.flush(); // the overlap and limit checks below read the others' rows
+        }
+        if (r.getType() == RequestType.EXPLANATION) closeDay(r, preRead);
         rules.checkForSubmit(r);
         List<ChainStep> chain = chains.resolve(tenantId, r.getSchoolId(), userId, r.getType(),
                 r.getDays() == null ? BigDecimal.ZERO : r.getDays());
@@ -196,8 +221,13 @@ public class RequestService {
     @Transactional
     public RequestView cancel(String tenantId, String userId, String id) {
         TkRequest r = own(tenantId, userId, id);
+        cancel(r);
+        return views.one(r);
+    }
+
+    private void cancel(TkRequest r) {
         if (r.getStatus() == RequestStatus.PENDING) {
-            List<TkRequestStep> all = steps.findByTenantIdAndRequestIdOrderByStepNoAscApproverIdAsc(tenantId, id);
+            List<TkRequestStep> all = steps.findByTenantIdAndRequestIdOrderByStepNoAscApproverIdAsc(r.getTenantId(), r.getId());
             if (all.stream().anyMatch(s -> s.getStatus() == StepStatus.APPROVED)) {
                 throw conflict("CANNOT_CANCEL", "Không thể huỷ đơn đã có bước được duyệt");
             }
@@ -207,7 +237,25 @@ public class RequestService {
             throw conflict("CANNOT_CANCEL", "Không thể huỷ đơn này");
         }
         r.setStatus(RequestStatus.CANCELLED);
-        return views.one(r);
+    }
+
+    /** Waits for a month lock being written, so a request never slips in as PENDING behind it. */
+    private void lockPeriods(TkRequest r) {
+        requests.advisoryLock(periodLockKey(r.getTenantId(), r.getSchoolId()));
+    }
+
+    /** Held by a submit and by the month lock of one school. */
+    public static String periodLockKey(String tenantId, String schoolId) {
+        return "tk-period:" + tenantId + ":" + schoolId;
+    }
+
+    /** A past day the nightly close has not reached still looks complete; close it so its missing punch can be explained. */
+    private void closeDay(TkRequest r, SchedulePreRead preRead) {
+        LocalDate date = r.getWorkDate();
+        if (!date.isBefore(today())) return;
+        days.closeIfComplete(r.getTenantId(), r.getUserId(), date,
+                preRead != null && date.equals(preRead.from()) ? preRead.found() : periods.read(r.getTenantId(), r.getUserId(), date, date));
+        requests.flush();
     }
 
     @Transactional
@@ -248,7 +296,7 @@ public class RequestService {
             LeaveKind kind) {
         String schoolId = schoolOf(tenantId, userId);
         TkRequest probe = new TkRequest();
-        RequestRules.apply(probe, new RequestCommand(RequestType.LEAVE, kind, from, to, part, null, null, null, null));
+        RequestRules.apply(probe, new RequestCommand(RequestType.LEAVE, kind, from, to, part, null, null, null, null, null));
         rules.requireSplittable(tenantId, schoolId, from, probe.getPart());
         BigDecimal days = balance.countDays(tenantId, schoolId, from, to, probe.getPart());
         // per calendar year as at submit; across year-end the year left with the least balance is shown
@@ -281,7 +329,11 @@ public class RequestService {
         int allowed = context.policyFor(tenantId, schoolId, date).getExplanationsPerMonth();
         return new ExplanationContext(suggested, (int) Math.max(0, allowed - used),
                 dayPeriods.stream().map(p -> RequestViewAssembler.evidence(RequestViewAssembler.ref(p),
-                        RequestViewAssembler.label(p))).toList());
+                        RequestViewAssembler.label(p))).toList(),
+                attempts.findByTenantIdAndUserIdAndWorkDateOrderByTappedAtAsc(tenantId, userId, date).stream()
+                        .filter(a -> a.getDirection() == PunchDirection.IN).findFirst()
+                        .map(a -> LocalTime.ofInstant(a.getTappedAt(), WorkContextResolver.ZONE)
+                                .truncatedTo(ChronoUnit.MINUTES)).orElse(null));
     }
 
     /** D14: the teaching periods of the request's day(s) (half a day: that half), read once at submit. */

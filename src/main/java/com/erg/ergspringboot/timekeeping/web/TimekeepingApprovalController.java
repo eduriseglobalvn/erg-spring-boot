@@ -12,9 +12,11 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ApprovalDetail;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ApprovalPage;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.BulkApproveCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.BulkApproveResult;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RevokeCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingOperations;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestView;
 import com.erg.ergspringboot.timekeeping.authorization.TimekeepingApprove;
+import com.erg.ergspringboot.timekeeping.authorization.TimekeepingManage;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -74,6 +76,14 @@ public class TimekeepingApprovalController {
             @RequestBody(required = false) ApprovalComment body, HttpServletRequest request) {
         return ok("Request approved", timekeeping.approve(principal(), requestId, body == null ? null : body.comment()),
                 request);
+    }
+
+    /** Takes an approved request back: its days are worked out from the punches again. */
+    @PostMapping("/{requestId}/revoke")
+    @TimekeepingManage
+    public ApiResponse<RequestView> revokeRequest(@PathVariable String requestId, @RequestBody RevokeCommand body,
+            HttpServletRequest request) {
+        return ok("Request revoked", timekeeping.revoke(principal(), requestId, body == null ? null : body.reason()), request);
     }
 
     @PostMapping("/{requestId}/reject")

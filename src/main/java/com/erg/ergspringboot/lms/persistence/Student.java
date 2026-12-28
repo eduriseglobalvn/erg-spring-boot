@@ -90,6 +90,16 @@ public class Student extends BaseEntity {
 
     private String status;
 
+    /** Set while a teacher's report that the student left waits for the academic office; cleared when it is rejected. */
+    @Column(name = "withdrawal_requested_at")
+    private OffsetDateTime withdrawalRequestedAt;
+
+    @Column(name = "withdrawal_requested_by")
+    private String withdrawalRequestedBy;
+
+    @Column(name = "withdrawal_reason")
+    private String withdrawalReason;
+
     /** Hidden "Học sinh thử" used by teachers to preview the student portal; never counted anywhere. */
     @Column(name = "preview", nullable = false)
     private boolean preview;

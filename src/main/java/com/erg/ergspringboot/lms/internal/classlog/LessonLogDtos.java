@@ -70,7 +70,8 @@ public final class LessonLogDtos {
     /** A student who came late to the period: present, so never among the absentees. */
     public record LessonLogStudent(String studentId, String shortName) {}
 
-    public record LessonLogStats(int taught, int confirmed, int pending) {}
+    /** {@code skippedClosed}: periods a confirmation left out because their month is closed; 0 on a read. */
+    public record LessonLogStats(int taught, int confirmed, int pending, int skippedClosed) {}
 
     public record LessonLogLag(String classId, String className, int lag) {}
 

@@ -47,7 +47,9 @@ class RequestServiceTest {
             mock(TkRequestStepRepository.class), mock(TkRequestEvidenceRepository.class),
             mock(TkCodeCounterRepository.class), rules, chains, mock(RequestNotifier.class),
             mock(RequestViewAssembler.class), balance, affected, mock(TeacherPeriodReader.class), context, clock,
-            mock(org.springframework.transaction.PlatformTransactionManager.class));
+            mock(org.springframework.transaction.PlatformTransactionManager.class),
+            mock(com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService.class),
+            mock(com.erg.ergspringboot.timekeeping.persistence.TkPunchAttemptRepository.class));
 
     @Test
     void decemberToJanuaryShowsTheYearWithTheLeastBalanceLeft() {
