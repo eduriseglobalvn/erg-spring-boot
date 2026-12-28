@@ -93,6 +93,15 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 		strings.Contains(all, "lan@") || strings.Contains(all, "Cô Lan") {
 		t.Fatalf("a public issue holds the words, not who reported: %+v", created)
 	}
+	for in, want := range map[string]string{
+		"sửa lại T2 T3 @Ngọc Lâm":            "sửa lại T2 T3",
+		"nhờ @Trần Văn An xem giúp điểm":     "nhờ xem giúp điểm",
+		"@an lớp 6/1 lỗi, thư a@b không gửi": "lớp 6/1 lỗi, thư a@b không gửi",
+	} {
+		if got := strings.TrimSpace(mentionRe.ReplaceAllString(in, "")); got != want {
+			t.Errorf("mention in %q: got %q, want %q", in, got, want)
+		}
+	}
 	if last := b.out.q[len(b.out.q)-1].html; !strings.Contains(last, "Cô Lan") || !strings.Contains(last, "bị sai điểm") || !strings.Contains(last, "570") {
 		t.Fatalf("the words must reach Telegram: %q", last)
 	}

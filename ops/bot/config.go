@@ -38,7 +38,7 @@ type Config struct {
 	// Zalo runs beside Telegram: the same notifications go to both, and the same commands work in both.
 	ZaloToken   string // empty disables Zalo
 	ZaloChatID  string // group or user that receives notifications: server and deploys only
-	ZaloGroups  string // file with the groups that registered with /dangky, and for which kind of message
+	ZaloGroups  string // file with the groups that registered with /register, and for which kind of message
 	NoticeLog   string // file with the teacher notices each group already got
 	BugLog      string // file with what teachers reported, by issue number
 	FEDeployed  string // file where the frontend's deploy.sh writes the commit that is live

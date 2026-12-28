@@ -85,13 +85,23 @@ var commandHelp = [][2]string{
 	{"restart", "⚠️ Restart một service: /restart backend"},
 	{"rollback", "⚠️ Đưa backend về image trước"},
 	{"prune", "⚠️ Dọn image và build cache cũ"},
-	{"giao", "Giao issue cho dev, đưa lên Project: /giao 12 an [Doing]"},
-	{"taoviec", "Tạo issue mới và giao: /taoviec an [BUG][LMS] Tiêu đề"},
-	{"trangthai", "Đổi Status trên Project: /trangthai 12 Done"},
-	{"viec", "Việc đang mở của một dev: /viec an"},
-	{"dangky", "Chọn loại tin cho nhóm Zalo đang gõ lệnh: /dangky lms"},
+	{"assign", "Giao issue cho dev, đưa lên Project: /assign 12 an [Doing]"},
+	{"newtask", "Tạo issue mới và giao: /newtask an [BUG][LMS] Tiêu đề"},
+	{"setstatus", "Đổi Status trên Project: /setstatus 12 Done"},
+	{"tasks", "Việc đang mở của một dev: /tasks an"},
+	{"register", "Chọn loại tin cho nhóm Zalo đang gõ lệnh: /register lms"},
 	{"cancel", "Huỷ thao tác đang chờ xác nhận"},
+	{"issue", "Issue hôm nay và trong tháng còn tồn, kèm trạng thái. /issue 27/12: theo ngày, /issue open: mọi issue còn tồn"},
 	{"help", "Danh sách lệnh"},
+}
+
+// commandName takes the Vietnamese names commands had until 28/12/2026, so whoever learned them is not stopped.
+func commandName(name string) string {
+	old := map[string]string{"dangky": "register", "giao": "assign", "taoviec": "newtask", "trangthai": "setstatus", "viec": "tasks", "issues": "issue"}
+	if now, ok := old[name]; ok {
+		return now
+	}
+	return name
 }
 
 func NewBot(cfg Config) *Bot {
@@ -109,7 +119,8 @@ func NewBot(cfg Config) *Bot {
 		"ps":        b.cmdPs, "inside": b.cmdInside, "procs": b.cmdProcs, "ls": b.cmdLs, "cat": b.cmdCat, "env": b.cmdEnv,
 		"access": b.cmdAccess, "pg": b.cmdPg, "jvm": b.cmdJvm, "check": b.cmdCheck, "tunnel": b.cmdTunnel,
 		"host": b.cmdHost, "journal": b.cmdJournal, "logins": b.cmdLogins, "images": b.cmdImages, "audit": b.cmdAudit,
-		"giao": b.cmdAssign, "taoviec": b.cmdNewTask, "trangthai": b.cmdStatusSet, "viec": b.cmdTasks,
+		"assign": b.cmdAssign, "newtask": b.cmdNewTask, "setstatus": b.cmdStatusSet, "tasks": b.cmdTasks,
+		"issue": b.cmdIssues,
 	}
 	b.actions = map[string]func(context.Context, []string) (*Action, error){
 		"restart": b.actRestart, "backup": b.actBackup, "rollback": b.actRollback, "prune": b.actPrune,
@@ -192,6 +203,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	}
 	fields := strings.Fields(text)
 	name := strings.ToLower(strings.TrimPrefix(strings.SplitN(fields[0], "@", 2)[0], "/"))
+	name = commandName(name)
 	args := fields[1:]
 	b.audit.Record(m.From.ID, clip(text, 200), "received")
 

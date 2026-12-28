@@ -13,9 +13,14 @@ import (
 // "/bug", or "báo lỗi", also without marks or with the marks as separate characters.
 var bugRe = regexp.MustCompile(`(?is)(?:/bug|b[aá]\p{Mn}*o\s*l[oôỗ]\p{Mn}*i)\b[\s:,.-]*(.*)`)
 
-const teacherUsage = "Để báo lỗi, thầy cô nhắc tên BOT rồi ghi: /bug + nội dung, có thể kèm ảnh.\nVí dụ: /bug lớp 6/1 không nộp được bài Unit 3.\nTicket ai cũng xem được, thầy cô đừng ghi họ tên học sinh."
+// mentionRe finds a person mentioned in the words: Zalo writes "@" and the display name, with nothing to mark its end, so it
+// takes the capitalised words that follow.
+// shortcut: a display name in lower case keeps all but its first word; use the mention's length when Zalo documents one.
+var mentionRe = regexp.MustCompile(`(^|\s)@[\p{L}\p{M}\d_.]+(?:[ \t]+\p{Lu}[\p{L}\p{M}]*)*`)
 
-// teacherMessage answers one message of the teachers' group: a bug report becomes an issue, anything else gets the usage.
+const teacherUsage = "Để báo lỗi, thầy cô nhắc tên BOT rồi ghi: /bug + nội dung, có thể kèm ảnh.\nVí dụ: /bug lớp 6/1 không nộp được bài Unit 3.\nTicket ai cũng xem được, thầy cô đừng ghi họ tên học sinh.\nXem các lỗi đã báo: nhắc tên BOT rồi ghi /issue"
+
+// teacherMessage answers one message of the teachers' group, or a /bug from another group: a bug report becomes an issue, anything else gets the usage.
 func (b *Bot) teacherMessage(ctx context.Context, u zUpdate) string {
 	from, text := u.Message.From.DisplayName, strings.TrimSpace(u.Message.Text+"\n"+u.Message.Caption)
 	photo, isPhoto := u.photo()
@@ -45,7 +50,7 @@ func (b *Bot) teacherMessage(ctx context.Context, u zUpdate) string {
 	if err != nil {
 		log.Printf("zalo: chưa biết repo có riêng tư không: %v", err)
 	}
-	words, who, picture := Redact(what), "Giáo viên", "\n\nCó ảnh kèm theo, xem trong Telegram vận hành."
+	words, who, picture := strings.TrimSpace(mentionRe.ReplaceAllString(Redact(what), "")), "Giáo viên", "\n\nCó ảnh kèm theo, xem trong Telegram vận hành."
 	if private {
 		words, who, picture = what, from, "\n\nẢnh: "+photo
 	}

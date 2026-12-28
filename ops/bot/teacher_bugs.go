@@ -6,13 +6,14 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-// Tells the teachers' group that a bug it reported is fixed. A person closes the issue as completed; the message waits
+// Tells the chat that reported a bug that it is fixed. A person closes the issue as completed; the message waits
 // until production runs everything that was in dev at that moment, so "fixed" is never said before teachers can see it.
 
 const (
@@ -116,8 +117,7 @@ func (b *Bot) bugIsLive(ctx context.Context, bug fixedBug, deployed func(context
 // teacherBugsFixed answers each group whose report is fixed and live, once each time the issue is closed. It shares
 // NoticeLog with teacherNotices, so both run in the same goroutine.
 func (b *Bot) teacherBugsFixed(ctx context.Context, now time.Time, deployed func(context.Context, string) (string, error)) error {
-	groups := b.groups.of(kindLMS)
-	if b.gh == nil || len(groups) == 0 {
+	if b.gh == nil {
 		return nil
 	}
 	sent := map[string]string{}
@@ -132,13 +132,21 @@ func (b *Bot) teacherBugsFixed(ctx context.Context, now time.Time, deployed func
 	if err != nil {
 		return err
 	}
+	// A report made by hand on GitHub has no chat, so the teachers' groups get it.
+	teachers := b.groups.of(kindLMS)
+	chats := slices.Clone(teachers)
+	for _, r := range reports {
+		if !slices.Contains(chats, r.Chat) {
+			chats = append(chats, r.Chat)
+		}
+	}
 	live := map[int]bool{}
-	for _, chat := range groups {
+	for _, chat := range chats {
 		message, keys := bugsFixed, []string(nil)
 		for _, bug := range fixed {
 			report, known := reports[strconv.Itoa(bug.Number)]
 			key := fmt.Sprintf("%s bug#%d %s", chat, bug.Number, bug.ClosedAt.UTC().Format(time.RFC3339))
-			if sent[key] != "" || known && report.Chat != chat {
+			if sent[key] != "" || known && report.Chat != chat || !known && !slices.Contains(teachers, chat) {
 				continue
 			}
 			if _, checked := live[bug.Number]; !checked {
