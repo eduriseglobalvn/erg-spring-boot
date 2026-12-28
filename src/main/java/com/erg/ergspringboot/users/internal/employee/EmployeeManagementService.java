@@ -216,13 +216,14 @@ public class EmployeeManagementService {
         profile.setJobTitle(trimToNull(request.jobTitle()));
         profile.setEmploymentType(trimToNull(request.employmentType()));
         if (request.teacherType() != null) profile.setTeacherType(request.teacherType());
-        profile.setJoinedAt(request.joinedAt());
-        profile.setTerminatedAt(request.terminatedAt());
+        // Not on the web edit form: an omitted value means "unchanged". The other fields are cleared by omission.
+        if (request.joinedAt() != null) profile.setJoinedAt(request.joinedAt());
+        if (request.terminatedAt() != null) profile.setTerminatedAt(request.terminatedAt());
         profile.setExperienceYears(request.experienceYears());
         profile.setExperienceSummary(trimToNull(request.experienceSummary()));
         profile.setManagerId(trimToNull(request.managerId()));
         profile.setWorkLocation(trimToNull(request.workLocation()));
-        profile.setEmergencyContact(request.emergencyContact() == null ? Map.of() : request.emergencyContact());
+        if (request.emergencyContact() != null) profile.setEmergencyContact(request.emergencyContact());
         return profileRepository.save(profile);
     }
 
