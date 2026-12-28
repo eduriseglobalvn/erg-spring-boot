@@ -11,6 +11,7 @@ import static com.erg.ergspringboot.lms.internal.practice.PracticeStore.timestam
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ConflictException;
 import com.erg.ergspringboot.exception.ForbiddenException;
+import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.MyPracticeAssignment;
 import com.erg.ergspringboot.lms.internal.practice.PracticeDtos.SubmitPracticeAttemptRequest;
@@ -63,6 +64,7 @@ public class PracticeAttemptService {
         return jdbc.query("""
                 select a.id, a.exam_id, a.title, a.app, a.kind, u.full_name as teacher_name, c.name as class_name,
                        a.open_at, a.due_at, a.closed_at, a.task_count, a.pass_score, t.n, t.best, t.latest,
+                       k.version as package_version, k.size_bytes as package_size,
                        (select count(*) from lms_practice_retake_grants g
                          where g.tenant_id = a.tenant_id and g.assignment_id = a.id and g.student_id = s.id) as grants
                 from lms_students s
@@ -70,6 +72,7 @@ public class PracticeAttemptService {
                      and (a.open_at is null or a.open_at <= ?) and
                 """ + MEMBER_SQL + """
                 left join academic_classes c on c.tenant_id = a.tenant_id and c.id = a.class_id
+                left join lms_practice_packages k on k.tenant_id = a.tenant_id and k.exam_id = a.exam_id
                 left join users u on u.id = a.assigned_by
                 left join lateral (
                     select count(*) as n, max(x.score) as best,
@@ -85,7 +88,8 @@ public class PracticeAttemptService {
                     iso(instant(rs.getTimestamp("open_at"))), iso(instant(rs.getTimestamp("due_at"))),
                     rs.getTimestamp("closed_at") != null, rs.getInt("task_count"), rs.getInt("pass_score"), count,
                     count == 0 ? null : rs.getInt("best"), count == 0 ? null : rs.getInt("latest"),
-                    testing && rs.getInt("grants") > 0 && count < 1 + rs.getInt("grants"));
+                    testing && rs.getInt("grants") > 0 && count < 1 + rs.getInt("grants"),
+                    rs.getString("package_version"), rs.getObject("package_size", Long.class));
         }, timestamp(Instant.now()), access.tenantId(), learner.get().getId());
     }
 
@@ -97,13 +101,9 @@ public class PracticeAttemptService {
      */
     public SubmitPracticeAttemptResponse submit(UserAccessContext access, String id, SubmitPracticeAttemptRequest body) {
         String tenantId = access.tenantId();
-        Student learner = policy.learner(tenantId, access.userId())
-                .orElseThrow(() -> new ForbiddenException("Only a student account can hand in practice results"));
-        Head head = store.head(tenantId, id);
+        Student learner = learner(access);
         Instant now = Instant.now();
-        if (!member(tenantId, head, learner.getId()) || (head.openAt() != null && now.isBefore(head.openAt()))) {
-            throw new ForbiddenException("This practice assignment is not open for you");
-        }
+        Head head = opened(tenantId, id, learner, now);
         if (body == null) throw new BadRequestException("body is required");
         String clientAttemptId = text(body.clientAttemptId(), "clientAttemptId", 64);
         Instant startedAt = required(body.startedAt(), "startedAt");
@@ -125,10 +125,7 @@ public class PracticeAttemptService {
         if (!stored.isEmpty()) return stored.getFirst();
 
         if (head.closedAt() != null) throw new ConflictException("The practice assignment is closed");
-        Stats stats = store.stats(tenantId, id, learner.getId()).get(learner.getId());
-        if (head.testing() && stats != null && stats.count() >= 1 + stats.grants()) {
-            throw new ConflictException("This test was already handed in; the teacher can grant a retake");
-        }
+        requireHandInLeft(tenantId, head, learner);
         boolean late = head.dueAt() != null && now.isAfter(head.dueAt());
         String attemptId = IdGenerator.newId();
         jdbc.update("""
@@ -138,6 +135,46 @@ public class PracticeAttemptService {
                 """, tenantId, attemptId, id, learner.getId(), clientAttemptId, timestamp(startedAt), timestamp(finishedAt),
                 duration, score, body.passed(), correctCount, taskCount, late, mapper.writeValueAsString(tasks), timestamp(now));
         return response(tenantId, id, learner.getId(), attemptId, late);
+    }
+
+    /** The exam of an assignment the caller may start now: a test is not shown before it opens, after it closed or once it is handed in. */
+    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    public String startable(UserAccessContext access, String id) {
+        Student learner = learner(access);
+        Head head = opened(access.tenantId(), id, learner, Instant.now());
+        if (head.closedAt() != null) throw new ConflictException("The practice assignment is closed");
+        requireHandInLeft(access.tenantId(), head, learner);
+        return head.examId();
+    }
+
+    /** The id of the caller's own hand-in. */
+    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    public String own(UserAccessContext access, String id, String clientAttemptId) {
+        List<String> rows = jdbc.queryForList("""
+                select id from lms_practice_attempts where tenant_id = ? and assignment_id = ? and student_id = ? and client_attempt_id = ?
+                """, String.class, access.tenantId(), id, learner(access).getId(), clientAttemptId);
+        if (rows.isEmpty()) throw new ResourceNotFoundException("practice attempt not found");
+        return rows.getFirst();
+    }
+
+    private Student learner(UserAccessContext access) {
+        return policy.learner(access.tenantId(), access.userId())
+                .orElseThrow(() -> new ForbiddenException("Only a student account can hand in practice results"));
+    }
+
+    private Head opened(String tenantId, String id, Student learner, Instant now) {
+        Head head = store.head(tenantId, id);
+        if (!member(tenantId, head, learner.getId()) || (head.openAt() != null && now.isBefore(head.openAt()))) {
+            throw new ForbiddenException("This practice assignment is not open for you");
+        }
+        return head;
+    }
+
+    private void requireHandInLeft(String tenantId, Head head, Student learner) {
+        Stats stats = store.stats(tenantId, head.id(), learner.getId()).get(learner.getId());
+        if (head.testing() && stats != null && stats.count() >= 1 + stats.grants()) {
+            throw new ConflictException("This test was already handed in; the teacher can grant a retake");
+        }
     }
 
     private SubmitPracticeAttemptResponse response(String tenantId, String assignmentId, String studentId, String attemptId, boolean late) {

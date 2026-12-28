@@ -173,14 +173,14 @@ public class PracticeAssignmentService {
         managed(access, id);
         return jdbc.query("""
                 select id, client_attempt_id, started_at, finished_at, created_at, duration_seconds, score, passed, correct_count,
-                       task_count, late, tasks
+                       task_count, late, tasks, file_size
                 from lms_practice_attempts where tenant_id = ? and assignment_id = ? and student_id = ?
                 order by created_at desc, id desc
                 """, (rs, i) -> new PracticeAttempt(rs.getString("id"), rs.getString("client_attempt_id"),
                 iso(instant(rs.getTimestamp("started_at"))), iso(instant(rs.getTimestamp("finished_at"))),
                 iso(instant(rs.getTimestamp("created_at"))), rs.getInt("duration_seconds"), rs.getInt("score"),
                 rs.getBoolean("passed"), rs.getInt("correct_count"), rs.getInt("task_count"), rs.getBoolean("late"),
-                mapper.readValue(rs.getString("tasks"), new TypeReference<List<PracticeTaskResult>>() { })), access.tenantId(), id, studentId);
+                mapper.readValue(rs.getString("tasks"), new TypeReference<List<PracticeTaskResult>>() { }), rs.getObject("file_size", Long.class)), access.tenantId(), id, studentId);
     }
 
     /** One more hand-in on a testing assignment, only once the student has used what they had. */
@@ -216,6 +216,11 @@ public class PracticeAssignmentService {
         Instant now = Instant.now();
         jdbc.update("update lms_practice_assignments set deleted_at = ?, updated_at = ? where tenant_id = ? and id = ?",
                 timestamp(now), timestamp(now), access.tenantId(), id);
+    }
+
+    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    public void requireManaged(UserAccessContext access, String id) {
+        managed(access, id);
     }
 
     /** The assignment, when the caller assigned it or manages its class. */

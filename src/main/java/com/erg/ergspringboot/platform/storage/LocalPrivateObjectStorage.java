@@ -37,6 +37,9 @@ public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
     /** User avatars ({@code avatars/<uuid>.jpg}), re-encoded by the users module and served by it. */
     public static final String AVATAR_PREFIX = "avatars/";
 
+    /** Exam packages and handed-in documents of the ERG Practice desktop app, served only by its API. */
+    public static final String PRACTICE_PREFIX = "practice/";
+
     private static final Logger log = LoggerFactory.getLogger(LocalPrivateObjectStorage.class);
 
     private final Path root;
@@ -136,7 +139,8 @@ public final class LocalPrivateObjectStorage implements PrivateObjectStorage {
 
     private Path resolve(String key) {
         if (key == null
-                || !(key.startsWith(KEY_PREFIX) || key.startsWith(AMS_PREFIX) || key.startsWith(AVATAR_PREFIX))
+                || !(key.startsWith(KEY_PREFIX) || key.startsWith(AMS_PREFIX) || key.startsWith(AVATAR_PREFIX)
+                        || key.startsWith(PRACTICE_PREFIX))
                 || key.contains("..") || key.contains("\\")
                 || key.contains(":") || key.startsWith("/")) {
             throw new IllegalArgumentException("invalid punch photo key");

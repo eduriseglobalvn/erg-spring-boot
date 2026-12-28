@@ -30,7 +30,7 @@ class PracticeStore {
         this.jdbc = jdbc;
     }
 
-    record Head(String id, String classId, String title, String kind, Instant openAt, Instant dueAt, Instant closedAt,
+    record Head(String id, String classId, String examId, String title, String kind, Instant openAt, Instant dueAt, Instant closedAt,
                 String assignedBy) {
         boolean testing() {
             return "testing".equals(kind);
@@ -50,9 +50,9 @@ class PracticeStore {
 
     Head head(String tenantId, String id) {
         List<Head> rows = jdbc.query("""
-                select id, class_id, title, kind, open_at, due_at, closed_at, assigned_by
+                select id, class_id, exam_id, title, kind, open_at, due_at, closed_at, assigned_by
                 from lms_practice_assignments where tenant_id = ? and id = ? and deleted_at is null
-                """, (rs, i) -> new Head(rs.getString("id"), rs.getString("class_id"), rs.getString("title"), rs.getString("kind"),
+                """, (rs, i) -> new Head(rs.getString("id"), rs.getString("class_id"), rs.getString("exam_id"), rs.getString("title"), rs.getString("kind"),
                 instant(rs.getTimestamp("open_at")), instant(rs.getTimestamp("due_at")), instant(rs.getTimestamp("closed_at")),
                 rs.getString("assigned_by")), tenantId, id);
         if (rows.isEmpty()) throw new ResourceNotFoundException("practice assignment not found");
