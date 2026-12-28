@@ -15,6 +15,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayDashboard;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
+import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkDay;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
@@ -35,7 +36,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -153,8 +153,9 @@ public class TodayDashboardService {
         List<TkPunch> recent = dayPunches.stream().sorted(Comparator.comparing(TkPunch::getServerTime).reversed())
                 .limit(RECENT).toList();
 
-        Set<String> nameIds = new HashSet<>(roster);
-        nameIds.addAll(presentAt.keySet());
+        Set<String> rosterAndPresentIds = new HashSet<>(roster);
+        rosterAndPresentIds.addAll(presentAt.keySet());
+        Set<String> nameIds = new HashSet<>(rosterAndPresentIds);
         nameIds.addAll(periodSoon);
         toReview.forEach(p -> nameIds.add(p.getUserId()));
         recent.forEach(p -> nameIds.add(p.getUserId()));
@@ -178,30 +179,34 @@ public class TodayDashboardService {
                 (int) presentAt.values().stream().filter(s::equals).count(),
                 lateBySchool.getOrDefault(s, 0L).intValue())).toList();
 
-        Set<String> rosterAndPresentIds = new HashSet<>(roster);
-        rosterAndPresentIds.addAll(presentAt.keySet());
-        Map<String, Instant> firstIn = new HashMap<>();
-        Map<String, Instant> lastOut = new HashMap<>();
-        counted.forEach(p -> {
-            if (p.getDirection() == PunchDirection.IN) firstIn.putIfAbsent(p.getUserId(), p.getServerTime());
-            else if (p.getDirection() == PunchDirection.OUT) lastOut.put(p.getUserId(), p.getServerTime());
-        });
-        Map<String, Integer> lateMinutes = late.stream().collect(Collectors.toMap(TkDay::getUserId,
-                TkDay::getLateMinutes, Integer::sum));
-        Collator collator = Collator.getInstance(Locale.forLanguageTag("vi"));
-        List<TodayPerson> dashboardPeople = rosterAndPresentIds.stream().map(u -> new TodayPerson(u, names.get(u),
-                presentAt.getOrDefault(u, schoolOf.get(u)),
-                personStatus(u, presentAt, onBusiness, onLeave, notPunched),
-                firstIn.get(u), lastOut.get(u), lateMinutes.getOrDefault(u, 0)))
-                .sorted(Comparator.comparing(TodayPerson::status)
-                        .thenComparing(TodayPerson::name, Comparator.nullsLast(collator))
-                        .thenComparing(TodayPerson::userId)).toList();
+        List<TodayPerson> dashboardPeople = people(rosterAndPresentIds, names, schoolOf, presentAt, onBusiness,
+                onLeave, notPunched, counted, late);
 
         return new TodayDashboard(day, roster.size(), presentAt.size(), late.size(),
                 late.stream().mapToInt(TkDay::getLateMinutes).sum(), notPunched.size(), periodSoon.size(),
                 onLeave.size(), onBusiness.size(), pending.size(), overdue.size(), buckets(counted), actions,
                 recent.stream().map(p -> recent(p, names.get(p.getUserId()), siteNames.get(p.getSiteId()))).toList(),
                 bySite, dashboardPeople);
+    }
+
+    /** The dashboard's list: status group first, then full name in Vietnamese order. */
+    private static List<TodayPerson> people(Set<String> ids, Map<String, String> names, Map<String, String> schoolOf,
+            Map<String, String> presentAt, Set<String> onBusiness, Set<String> onLeave, Set<String> notPunched,
+            List<TkPunch> counted, List<TkDay> late) {
+        Map<String, List<TkPunch>> punchesOf = counted.stream().collect(Collectors.groupingBy(TkPunch::getUserId));
+        Map<String, Integer> lateMinutes = late.stream().collect(Collectors.toMap(TkDay::getUserId,
+                TkDay::getLateMinutes, Integer::sum));
+        Collator collator = Collator.getInstance(Locale.forLanguageTag("vi"));
+        return ids.stream().map(u -> {
+            List<TkPunch> own = punchesOf.getOrDefault(u, List.of());
+            return new TodayPerson(u, names.get(u), presentAt.getOrDefault(u, schoolOf.get(u)),
+                    personStatus(u, presentAt, onBusiness, onLeave, notPunched),
+                    DayAggregationService.firstIn(own).map(TkPunch::getServerTime).orElse(null),
+                    DayAggregationService.latestOut(own).map(TkPunch::getServerTime).orElse(null),
+                    lateMinutes.getOrDefault(u, 0));
+        }).sorted(Comparator.comparing(TodayPerson::status)
+                .thenComparing(TodayPerson::name, Comparator.nullsLast(collator))
+                .thenComparing(TodayPerson::userId)).toList();
     }
 
     private static TodayPersonStatus personStatus(String id, Map<String, String> presentAt, Set<String> onBusiness,

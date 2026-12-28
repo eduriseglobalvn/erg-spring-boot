@@ -84,8 +84,8 @@ class TodayDashboardServiceIT extends AdminITBase {
         request(T, SCHOOL, u(128), "BUSINESS", null, TODAY, TODAY, "APPROVED");
         punch(T, SCHOOL, "td_b0", "IN", SEVEN_LOCAL.plusSeconds(60), "VALID");
         var today = dashboard.today(T, SCHOOL, TODAY);
-        assertThat(today.people()).filteredOn(p -> p.status().name().equals("PRESENT")).hasSize(today.present());
-        assertThat(today.people()).filteredOn(p -> p.status().name().equals("NOT_PUNCHED")).hasSize(today.notPunched());
+        assertThat(today.people()).filteredOn(p -> p.status() == TodayPersonStatus.PRESENT).hasSize(today.present());
+        assertThat(today.people()).filteredOn(p -> p.status() == TodayPersonStatus.NOT_PUNCHED).hasSize(today.notPunched());
         assertThat(today.people()).filteredOn(p -> p.userId().equals(u(120))).singleElement()
                 .satisfies(p -> assertThat(p.status().name()).isEqualTo("NOT_PUNCHED"));
         assertThat(today.people()).filteredOn(p -> p.userId().equals(u(129))).singleElement()
@@ -97,7 +97,7 @@ class TodayDashboardServiceIT extends AdminITBase {
         var scoped = dashboard.today(T, new SchoolScope(Set.of("sch_today_b")), null, TODAY);
         assertThat(scoped.people()).noneMatch(p -> p.userId().equals(u(120)));
         var off = dashboard.today(T, SCHOOL, TODAY.plusDays(2));
-        assertThat(off.people()).allMatch(p -> p.status().name().equals("OFF"));
+        assertThat(off.people()).allMatch(p -> p.status() == TodayPersonStatus.OFF);
     }
 
     @Test
