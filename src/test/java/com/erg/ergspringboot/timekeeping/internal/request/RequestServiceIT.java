@@ -195,7 +195,7 @@ public class RequestServiceIT {
         assertError(() -> requests.create(TENANT, f.teacher, leave(LeaveKind.ANNUAL, MON, TUE, DayPart.AM)),
                 HttpStatus.BAD_REQUEST, null);
         assertError(() -> requests.create(TENANT, f.teacher, new RequestCommand(RequestType.WFH, null, MON, MON, null,
-                null, null, null, " ")), HttpStatus.BAD_REQUEST, "Nhập lý do");
+                null, null, null, " ", null)), HttpStatus.BAD_REQUEST, "Nhập lý do");
     }
 
     @Test
@@ -210,7 +210,7 @@ public class RequestServiceIT {
     void overlappingActiveRequestsAreAConflict() {
         submit(leave(LeaveKind.ANNUAL, MON, TUE, DayPart.FULL));
 
-        assertError(() -> submit(new RequestCommand(RequestType.WFH, null, TUE, TUE, null, null, null, null, "Ở nhà")),
+        assertError(() -> submit(new RequestCommand(RequestType.WFH, null, TUE, TUE, null, null, null, null, "Ở nhà", null)),
                 HttpStatus.CONFLICT, null);
         // AM and PM of one day do not overlap
         LocalDate wed = LocalDate.of(2026, 11, 18);
@@ -230,7 +230,7 @@ public class RequestServiceIT {
         assertError(() -> submit(explain(LocalDate.of(2026, 11, 10), LocalTime.of(11, 30))),
                 HttpStatus.UNPROCESSABLE_CONTENT, null); // not a missing-punch day
         assertError(() -> requests.create(TENANT, f.teacher, explain(yesterday, null)), HttpStatus.BAD_REQUEST,
-                "Chọn giờ ra đề nghị");
+                "Chọn giờ vào hoặc giờ ra đề nghị");
         assertError(() -> submit(explain(yesterday, LocalTime.of(13, 0))), HttpStatus.UNPROCESSABLE_CONTENT, null);
 
         RequestView ok = submit(explain(yesterday, LocalTime.of(11, 30)));
@@ -243,25 +243,77 @@ public class RequestServiceIT {
                     + " values (?, ?, ?, ?, ?, 'EXPLANATION', ?, 'APPROVED')", UUID.randomUUID().toString(), TENANT,
                     f.school, "DT-X-" + day, f.teacher, LocalDate.of(2026, 11, day));
         }
-        missingOut(LocalDate.of(2026, 11, 10));
-        assertError(() -> submit(explain(LocalDate.of(2026, 11, 10), LocalTime.of(11, 30))),
+        missingOut(LocalDate.of(2026, 11, 9));
+        assertError(() -> submit(explain(LocalDate.of(2026, 11, 9), LocalTime.of(11, 30))),
                 HttpStatus.UNPROCESSABLE_CONTENT, "Đã dùng hết 3 lượt giải trình tháng này");
     }
 
     @Test
-    void aDayMissingItsInCannotBeExplainedAndEveryReasonNeedsTheProposedOut() {
+    void aDayMissingItsInIsExplainedWithTheInTimeAndApprovalMakesItWhole() {
         LocalDate yesterday = LocalDate.of(2026, 11, 11);
-        missingOut(yesterday);
-        jdbc.update("update tk_days set missing = 'IN' where tenant_id = ? and work_date = ?", TENANT, yesterday);
+        punch("OUT", "2026-11-11T04:30:00Z"); // 11:30, the end of the shift
+        jdbc.update("insert into tk_punch_attempts (id, tenant_id, user_id, work_date, direction, tapped_at, idempotency_key)"
+                + " values ('att-in', ?, ?, ?, 'IN', timestamptz '2026-11-11T00:25:00Z', 'lost-1')", TENANT, f.teacher, yesterday);
+        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).attemptedIn()).isEqualTo(LocalTime.of(7, 25));
 
         assertError(() -> submit(explain(yesterday, LocalTime.of(11, 30))), HttpStatus.UNPROCESSABLE_CONTENT,
-                "Ngày này thiếu chấm vào nên không giải trình được. Hãy gửi đơn nghỉ phép hoặc đơn công tác"
-                        + " (làm việc bên ngoài) cho ngày này");
+                "Chọn giờ vào đề nghị");
+        assertError(() -> submit(explainIn(yesterday, LocalTime.of(11, 30))), HttpStatus.UNPROCESSABLE_CONTENT, null);
+        RequestView sent = submit(explainIn(yesterday, LocalTime.of(7, 25)));
+        assertThat(sent.proposedIn()).isEqualTo(LocalTime.of(7, 25));
+        approvals.approveStep(TENANT, sent.id(), principal(f.lead), false, null);
+        entityManager.flush();
+        assertThat(jdbc.queryForMap("select status, missing, late_minutes from tk_days where tenant_id = ? and user_id = ?"
+                + " and work_date = ?", TENANT, f.teacher, yesterday))
+                .containsEntry("status", "FULL").containsEntry("missing", null).containsEntry("late_minutes", 0);
+    }
 
+    @Test
+    void everyReasonNeedsTheMissingTime() {
         LocalDate twoDaysAgo = LocalDate.of(2026, 11, 10); // missing OUT
         missingOut(twoDaysAgo);
         assertError(() -> submit(new RequestCommand(RequestType.EXPLANATION, null, null, null, null, twoDaysAgo, null,
-                ExplanationReason.OUTSIDE, "Họp ở sở")), HttpStatus.UNPROCESSABLE_CONTENT, "Chọn giờ ra đề nghị");
+                ExplanationReason.OUTSIDE, "Họp ở sở", null)), HttpStatus.UNPROCESSABLE_CONTENT, "Chọn giờ ra đề nghị");
+    }
+
+    @Test
+    void aDayTheNightlyCloseSkippedCanStillBeExplained() {
+        LocalDate yesterday = LocalDate.of(2026, 11, 11);
+        punch("IN", "2026-11-11T00:25:00Z");
+        jdbc.update("insert into tk_days (id, tenant_id, school_id, user_id, work_date, status, work_units)"
+                + " values ('open-day', ?, ?, ?, ?, 'FULL', 1)", TENANT, f.school, f.teacher, yesterday); // never closed
+
+        assertThat(submit(explain(yesterday, LocalTime.of(11, 30))).status()).isEqualTo(RequestStatus.PENDING);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED) // the refused send must really roll back
+    void replacingAPendingRequestCancelsItOnlyWhenTheNewOneIsSent() {
+        String tenant = "tk-repl-" + UUID.randomUUID().toString().substring(0, 8);
+        Fixture own = transactions.execute(status -> Fixture.seed(jdbc, tenant, tenant.substring(8, 12)));
+        try {
+            String old = transactions.execute(status -> send(requests, tenant, own.teacher,
+                    requests.create(tenant, own.teacher, leave(LeaveKind.SICK, MON, MON, DayPart.FULL)).id()).id());
+            String draft = transactions.execute(status ->
+                    requests.create(tenant, own.teacher, leave(LeaveKind.SICK, MON, TUE, DayPart.FULL)).id());
+
+            // no Word form yet: the new one is refused and the old one is still waiting
+            assertError(() -> requests.submit(tenant, own.teacher, draft, old), HttpStatus.UNPROCESSABLE_CONTENT, null);
+            assertThat(statusOf(old)).isEqualTo("PENDING");
+            assertThat(statusOf(draft)).isEqualTo("DRAFT");
+
+            transactions.executeWithoutResult(status -> requests.attachForm(tenant, own.teacher, draft, "don.docx", DOCX));
+            assertThat(requests.submit(tenant, own.teacher, draft, old).status()).isEqualTo(RequestStatus.PENDING);
+            assertThat(statusOf(old)).isEqualTo("CANCELLED");
+        } finally {
+            clearInvocations(notifications);
+            transactions.executeWithoutResult(status -> Fixture.purge(jdbc, tenant));
+        }
+    }
+
+    private String statusOf(String id) {
+        return transactions.execute(status ->
+                jdbc.queryForObject("select status from tk_requests where id = ?", String.class, id));
     }
 
     @Test
@@ -292,7 +344,7 @@ public class RequestServiceIT {
 
     @Test
     void onlyAManageHolderMayActOnBehalfAndItIsAudited() {
-        RequestView sent = submit(new RequestCommand(RequestType.WFH, null, MON, MON, null, null, null, null, "Ở nhà"));
+        RequestView sent = submit(new RequestCommand(RequestType.WFH, null, MON, MON, null, null, null, null, "Ở nhà", null));
 
         assertThatThrownBy(() -> approvals.approveStep(TENANT, sent.id(), principal("stranger", "timekeeping.approve"),
                 false, null)).isInstanceOf(AccessDeniedException.class);
@@ -396,7 +448,7 @@ public class RequestServiceIT {
 
     @Test
     void aManageHolderCannotApproveTheirOwnRequestOnBehalf() {
-        RequestView sent = submit(new RequestCommand(RequestType.WFH, null, MON, MON, null, null, null, null, "Ở nhà"));
+        RequestView sent = submit(new RequestCommand(RequestType.WFH, null, MON, MON, null, null, null, null, "Ở nhà", null));
 
         assertThatThrownBy(() -> approvals.approveStep(TENANT, sent.id(), principal(f.teacher, "timekeeping.manage"),
                 true, null)).isInstanceOf(AccessDeniedException.class);
@@ -526,7 +578,7 @@ public class RequestServiceIT {
         try {
             String id = transactions.execute(status -> send(requests, tenant, race.teacher,
                     requests.create(tenant, race.teacher, new RequestCommand(RequestType.WFH, null, MON, MON, null,
-                            null, null, null, "Ở nhà")).id()).id());
+                            null, null, null, "Ở nhà", null)).id()).id());
             transactions.executeWithoutResult(status -> approvals.approveStep(tenant, id, principalIn(tenant, race.lead),
                     false, null));
 
@@ -557,12 +609,24 @@ public class RequestServiceIT {
     }
 
     static RequestCommand leave(LeaveKind kind, LocalDate from, LocalDate to, DayPart part) {
-        return new RequestCommand(RequestType.LEAVE, kind, from, to, part, null, null, null, "Việc gia đình");
+        return new RequestCommand(RequestType.LEAVE, kind, from, to, part, null, null, null, "Việc gia đình", null);
+    }
+
+    private static RequestCommand explainIn(LocalDate date, LocalTime in) {
+        return new RequestCommand(RequestType.EXPLANATION, null, null, null, null, date, null, ExplanationReason.DEVICE,
+                "Mất mạng lúc chấm vào", in);
+    }
+
+    private void punch(String direction, String at) {
+        String id = UUID.randomUUID().toString();
+        jdbc.update("insert into tk_punches (id, tenant_id, school_id, code, user_id, work_date, direction, server_time,"
+                + " status, idempotency_key) values (?, ?, ?, ?, ?, (?::timestamptz at time zone 'Asia/Ho_Chi_Minh')::date, ?,"
+                + " ?::timestamptz, 'VALID', ?)", id, TENANT, f.school, "CC-" + id.substring(0, 12), f.teacher, at, direction, at, id);
     }
 
     private static RequestCommand explain(LocalDate date, LocalTime out) {
         return new RequestCommand(RequestType.EXPLANATION, null, null, null, null, date, out, ExplanationReason.FORGOT,
-                "Quên chấm ra");
+                "Quên chấm ra", null);
     }
 
     static ErgPrincipal principal(String userId, String... permissions) {

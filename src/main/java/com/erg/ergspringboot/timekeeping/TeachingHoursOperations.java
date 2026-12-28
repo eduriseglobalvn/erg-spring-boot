@@ -68,10 +68,18 @@ public class TeachingHoursOperations {
     }
 
     /** Closing a month freezes every school (HR, tenant-wide by design); the sheet sent back is narrowed to the scope. */
-    public TeachingMonthSheet close(ErgPrincipal principal, String month) {
+    public TeachingMonthSheet close(ErgPrincipal principal, String month, boolean force) {
         SchoolScope scope = SchoolScope.of(principal);
         YearMonth parsed = TeachingHoursService.parse(month);
-        months.close(principal.tenantId(), principal.userId(), parsed);
+        months.close(principal.tenantId(), principal.userId(), parsed, force);
+        return hours.monthSheet(principal.tenantId(), scope, parsed, "MAIN", null);
+    }
+
+    /** Reopening is tenant-wide like closing. */
+    public TeachingMonthSheet reopen(ErgPrincipal principal, String month, String reason) {
+        SchoolScope scope = SchoolScope.of(principal);
+        YearMonth parsed = TeachingHoursService.parse(month);
+        months.reopen(principal.tenantId(), principal.userId(), parsed, reason);
         return hours.monthSheet(principal.tenantId(), scope, parsed, "MAIN", null);
     }
 

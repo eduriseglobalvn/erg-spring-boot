@@ -99,7 +99,7 @@ class WorkUnitCalculatorTest {
     void closedDayWithoutOutIsMissingOut() {
         DayResult r = run("07:21", null, true);
         assertThat(r.status()).isEqualTo(DayStatus.MISSING_PUNCH);
-        units(r, "0.5");
+        units(r, "0");
         assertThat(r.missing()).isEqualTo(Missing.OUT);
     }
 
@@ -115,7 +115,7 @@ class WorkUnitCalculatorTest {
     void closedDayWithOutOnlyIsMissingIn() {
         DayResult r = run(null, "11:35", true);
         assertThat(r.status()).isEqualTo(DayStatus.MISSING_PUNCH);
-        units(r, "0.5");
+        units(r, "0");
         assertThat(r.missing()).isEqualTo(Missing.IN);
     }
 

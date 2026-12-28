@@ -70,12 +70,42 @@ public final class TimekeepingAdminViews {
     /** Read-only month sheet over every school the caller may read: one row per person, split by school. */
     public record TimesheetAll(String period, List<TimesheetSchool> schools, List<TimesheetAllRow> rows) {}
 
-    public record PeriodLockCommand(String schoolId, String reason) {}
+    /** {@code force}: lock although some people can still explain a missing punch of the month. */
+    public record PeriodLockCommand(String schoolId, String reason, Boolean force) {}
 
     public record PeriodLockView(String schoolId, String period, PeriodStage stage, Instant lockedAt, String lockedBy,
             Instant reopenedAt, String reopenedBy) {}
 
     public record PunchReviewCommand(ReviewDecision decision, String comment) {}
+
+    // ---- one person's day, to correct it
+
+    /**
+     * The real times of the day as Phòng đào tạo established them; a null time keeps what is there. {@code reason} is
+     * required, shown to the teacher and kept in the history.
+     */
+    public record DayCorrectionCommand(LocalTime inTime, LocalTime outTime, String reason) {}
+
+    /** {@code by} and {@code note}: who corrected or refused the punch and why; null for the teacher's own punch. */
+    public record DayPunch(String id, PunchDirection direction, Instant time, PunchStatus status, String method,
+            String note, String by) {}
+
+    /** A tap that never became a punch: {@code tappedAt} is the device's own time, {@code receivedAt} the server's. */
+    public record PunchAttempt(PunchDirection direction, Instant tappedAt, Instant receivedAt, String reason) {}
+
+    /** {@code action}: CORRECT_DAY; {@code detail} holds the times and result before and after, and the reason. */
+    public record DayChange(Instant at, String by, String action, Map<String, Object> detail) {}
+
+    /**
+     * {@code requests}: the approved requests that shape the day. {@code blockCode} says why it cannot be corrected:
+     * PERIOD_LOCKED, NO_SHIFT, APPROVED_REQUEST (take that request back first) or FUTURE_DAY; null when it can.
+     */
+    public record DayRecord(String userId, String name, String schoolId, LocalDate date, DayStatus status, String code,
+            BigDecimal units, int lateMinutes, int earlyMinutes, Missing missing, LocalTime shiftStart, LocalTime shiftEnd,
+            Instant in, Instant out, List<DayPunch> punches, List<PunchAttempt> attempts, List<RequestView> requests,
+            List<DayChange> changes, String blockCode) {}
+
+    public record RevokeCommand(String reason) {}
 
     // ---- A03 approvals
 
@@ -88,10 +118,13 @@ public final class TimekeepingAdminViews {
 
     public record TeammateLeave(String userId, String name, LocalDate fromDate, LocalDate toDate, RequestStatus status) {}
 
-    /** {@code actingOnBehalf}: the caller is not a current-step approver and would act as manager (audited). */
+    /** {@code actingOnBehalf}: the caller is not a current-step approver and would act as manager (audited).
+     * {@code workedDates}: days of a leave or business request with a punch; approving replaces that work by the request.
+     * {@code canRevoke}: the caller may take this approved request back.
+     */
     public record ApprovalDetail(
             ApprovalItem item, List<PeriodView> affectedPeriods, MonthContext context, List<TeammateLeave> teammatesOnLeave,
-            boolean canAct, boolean actingOnBehalf) {}
+            boolean canAct, boolean actingOnBehalf, List<LocalDate> workedDates, boolean canRevoke) {}
 
     public record ApprovalComment(String comment) {}
 

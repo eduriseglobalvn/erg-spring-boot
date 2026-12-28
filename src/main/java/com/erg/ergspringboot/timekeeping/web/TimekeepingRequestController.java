@@ -95,8 +95,9 @@ public class TimekeepingRequestController {
 
     @PostMapping("/{id}/submit")
     @TimekeepingSelf
-    public ApiResponse<RequestView> submit(@PathVariable String id, HttpServletRequest request) {
-        return ok("Request submitted", timekeeping.submitRequest(principal(), id), request);
+    public ApiResponse<RequestView> submit(@PathVariable String id, @RequestParam(required = false) String replaces,
+            HttpServletRequest request) {
+        return ok("Request submitted", timekeeping.submitRequest(principal(), id, replaces), request);
     }
 
     @PostMapping("/{id}/cancel")

@@ -229,4 +229,20 @@ class LessonLogCommandUseCaseTest {
         assertThat(LessonLogCommandUseCase.isLate(DAY, Instant.parse("2026-11-09T16:59:00Z"))).isFalse();
         assertThat(LessonLogCommandUseCase.isLate(DAY, Instant.parse("2026-11-09T17:00:00Z"))).isTrue();
     }
+
+    @Test
+    void aMarkChangedByAnotherTabStopsTheSaveButARepeatOfTheSameSaveDoesNot() {
+        given(row(null, 10, 10, 0, null));
+        when(reader.attendanceOf("tn", slot, 1)).thenReturn(java.util.Map.of("s1", "LATE"));
+
+        assertThat(codeOf(() -> useCase.saveAttendanceAndLog("tn", "t1", "e1", "2026-11-09", 1,
+                List.of(new LessonLogCommandUseCase.AttendanceMark("s1", "ABSENT", "PRESENT")), 10, null, null, null)))
+                .isEqualTo("STALE_ATTENDANCE");
+        verify(attendance, never()).upsertAttendanceBatch(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
+
+        useCase.saveAttendanceAndLog("tn", "t1", "e1", "2026-11-09", 1,
+                List.of(new LessonLogCommandUseCase.AttendanceMark("s1", "LATE", "PRESENT"),
+                        new LessonLogCommandUseCase.AttendanceMark("s2", "ABSENT", "PRESENT")), 10, null, null, null);
+        verify(attendance).upsertAttendanceBatch(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
+    }
 }

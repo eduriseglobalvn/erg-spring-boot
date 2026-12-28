@@ -5,8 +5,10 @@ import static com.erg.ergspringboot.timekeeping.web.TimekeepingSelfController.pr
 
 import com.erg.ergspringboot.common.response.ApiResponse;
 import com.erg.ergspringboot.timekeeping.TeachingHoursOperations;
+import com.erg.ergspringboot.timekeeping.TeachingViews.CloseTeachingMonthCommand;
 import com.erg.ergspringboot.timekeeping.TeachingViews.ConfirmTeachingCommand;
 import com.erg.ergspringboot.timekeeping.TeachingViews.MyTeachingMonth;
+import com.erg.ergspringboot.timekeeping.TeachingViews.ReopenTeachingMonthCommand;
 import com.erg.ergspringboot.timekeeping.TeachingViews.ReportTeachingIssueCommand;
 import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingConfirmationView;
 import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingExport;
@@ -89,8 +91,18 @@ public class TimekeepingTeachingController {
 
     @PostMapping(TimekeepingPaths.ADMIN_TEACHING + "/months/{month}/close")
     @TimekeepingManage
-    public ApiResponse<TeachingMonthSheet> close(@PathVariable String month, HttpServletRequest request) {
-        return ok("Teaching month closed", teaching.close(principal(), month), request);
+    public ApiResponse<TeachingMonthSheet> close(@PathVariable String month,
+            @RequestBody(required = false) CloseTeachingMonthCommand command, HttpServletRequest request) {
+        boolean force = command != null && Boolean.TRUE.equals(command.force());
+        return ok("Teaching month closed", teaching.close(principal(), month, force), request);
+    }
+
+    @PostMapping(TimekeepingPaths.ADMIN_TEACHING + "/months/{month}/reopen")
+    @TimekeepingManage
+    public ApiResponse<TeachingMonthSheet> reopenTeachingMonth(@PathVariable String month,
+            @RequestBody ReopenTeachingMonthCommand command, HttpServletRequest request) {
+        return ok("Teaching month reopened", teaching.reopen(principal(), month, command == null ? null : command.reason()),
+                request);
     }
 
     @GetMapping(TimekeepingPaths.ADMIN_TEACHING + "/export")

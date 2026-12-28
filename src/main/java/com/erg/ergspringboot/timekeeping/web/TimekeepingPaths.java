@@ -11,6 +11,8 @@ final class TimekeepingPaths {
     static final String ADMIN_TEACHING = ADMIN + "/teaching";
 
     /** Under {@link #ADMIN}. */
+    static final String PERSON_DAY = "/people/{userId}/days/{date}";
+    static final String PERSON_DAY_CORRECTION = PERSON_DAY + "/correct";
     static final String HOLIDAYS = "/holidays";
     static final String HOLIDAY_BY_ID = "/holidays/{id}";
     static final String HOLIDAY_IMPORT_PREVIEW = "/holidays/import-preview";

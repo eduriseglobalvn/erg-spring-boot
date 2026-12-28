@@ -30,7 +30,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LessonLogCommandUseCase {
 
-    public record AttendanceMark(String studentId, String status) {}
+    /** {@code seenStatus}: the student's status when the caller opened the period (a student not marked yet shows as PRESENT), or null when not sent. */
+    public record AttendanceMark(String studentId, String status, String seenStatus) {
+        public AttendanceMark(String studentId, String status) {
+            this(studentId, status, null);
+        }
+    }
+
 
     /** Lessons one period may cover; also keeps the stored list within its column. */
     static final int MAX_LESSONS = 10;
@@ -68,7 +74,7 @@ public class LessonLogCommandUseCase {
         return reader.refreshed(tenantId, row, entry);
     }
 
-    /** Confirms (reports) every happened, unconfirmed period of the week; closed months are skipped. */
+    /** Confirms (reports) every happened, unconfirmed period of the week; closed months are skipped and counted. */
     @Transactional
     public LessonLogStats confirmWeek(String tenantId, String actorId, String weekStart) {
         LocalDate monday = LessonLogQueryUseCase.monday(weekStart);
@@ -76,6 +82,7 @@ public class LessonLogCommandUseCase {
         Instant now = clock.instant();
         List<Row> rows = reader.rows(tenantId, schedule.teacherSlots(tenantId, actorId, monday, monday.plusDays(6)), now);
         boolean sawClosed = false;
+        int skippedClosed = 0;
         boolean sawLocked = false;
         boolean confirmedAny = false;
         Map<YearMonth, Boolean> closed = new HashMap<>(); // one lock query per month of the week, not per period
@@ -90,6 +97,7 @@ public class LessonLogCommandUseCase {
             }
             if (closed.computeIfAbsent(YearMonth.from(p.date()), month -> monthLock.isClosed(tenantId, month))) {
                 sawClosed = true;
+                skippedClosed++;
                 continue;
             }
             LessonLogEntry entry = row.entry() != null ? row.entry() : newEntry(tenantId, actorId, row);
@@ -114,7 +122,7 @@ public class LessonLogCommandUseCase {
             if (isConfirmed) confirmed++;
         }
         return new LessonLogStats(taught, confirmed, (int) rows.stream()
-                .filter(r -> r.period().owed() && !confirmedNow.contains(r)).count());
+                .filter(r -> r.period().owed() && !confirmedNow.contains(r)).count(), skippedClosed);
     }
 
     /**
@@ -138,6 +146,7 @@ public class LessonLogCommandUseCase {
         if (!records.isEmpty()) {
             // The students must belong to the class (one query), then one insert-on-conflict for the whole period.
             attendance.assertStudentsInClass(tenantId, slot.classId(), records.stream().map(AttendanceMark::studentId).toList());
+            requireSeen(reader.attendanceOf(tenantId, slot, periodNo), records);
             attendance.upsertAttendanceBatch(tenantId, actorId, slot.classId(), slot.subjectId(), day.toString(), periodNo,
                     records.stream().map(m -> new LmsAcademicRecordOperations.AttendanceMark(m.studentId(), m.status())).toList());
             written.add(periodNo);
@@ -152,6 +161,18 @@ public class LessonLogCommandUseCase {
             changes.save(change(tenantId, entry, actorId, "absentees", absentees(row.period()), absentees(saved)));
         }
         return saved;
+    }
+
+    /**
+     * STALE_ATTENDANCE when a mark was changed by someone else (another tab, another device) after the caller read it. A
+     * mark that already has the wanted status is no conflict: that is the caller's own save arriving a second time.
+     */
+    private static void requireSeen(Map<String, String> current, List<AttendanceMark> records) {
+        boolean changed = records.stream().filter(m -> m.seenStatus() != null).anyMatch(m -> {
+            String now = current.getOrDefault(m.studentId(), "PRESENT");
+            return !now.equalsIgnoreCase(m.seenStatus()) && !now.equalsIgnoreCase(m.status());
+        });
+        if (changed) throw LessonLogException.staleAttendance();
     }
 
     /** Copies the marks to the periods of {@code run} after {@code periodNo} without attendance; a latecomer is present by then. */
@@ -229,7 +250,6 @@ public class LessonLogCommandUseCase {
         LessonLogPeriod p = row.period();
         if (!validated && monthLock.isClosed(tenantId, YearMonth.from(p.date()))) throw LessonLogException.monthClosed();
         if (!validated) checkActual(tenantId, row, actualPeriod, extraPeriods);
-        if (expectedVersion != null && expectedVersion != p.version()) throw LessonLogException.staleVersion();
         String comment = normalize(rawComment);
 
         LessonLogEntry entry = row.entry() != null ? row.entry() : newEntry(tenantId, actorId, row);
@@ -242,7 +262,9 @@ public class LessonLogCommandUseCase {
         String oldExtra = entry.getExtraPeriods();
         String extra = extraPeriods == null ? oldExtra : stored(actualPeriod, extraPeriods);
         boolean extraChanged = !Objects.equals(extra, oldExtra);
+        // before the version: the same save arriving twice (its first answer got lost) is done, not a conflict
         if (!isNew && !actualChanged && !commentChanged && !extraChanged) return entry;
+        if (expectedVersion != null && expectedVersion != p.version()) throw LessonLogException.staleVersion();
 
         entry.setActualPeriod(actualPeriod);
         entry.setExtraPeriods(extra);

@@ -37,6 +37,11 @@ public final class TeachingViews {
 
     public record ReportTeachingIssueCommand(String note) {}
 
+    /** {@code force}: close although some taught periods are not reported yet. */
+    public record CloseTeachingMonthCommand(Boolean force) {}
+
+    public record ReopenTeachingMonthCommand(String reason) {}
+
     /**
      * One period of the Total sheet; {@code weekday} is ISO 1 (Monday) to 7 (Sunday). {@code schoolLevel} is 1, 2 or 3
      * from the class grade ({@code level} stays the subject level); {@code sessionPeriod} is {@code periodNo} restarted

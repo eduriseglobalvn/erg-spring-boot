@@ -4,6 +4,8 @@ import com.erg.ergspringboot.common.request.notifications.NotificationRequests.A
 import com.erg.ergspringboot.notifications.NotificationAdminOperations;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +27,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class RequestNotifier {
 
     static final String REQUESTER_URL = "/teacher/timekeeping/requests?id=";
+    static final String DAY_URL = "/teacher/timekeeping/timesheet?date=";
     static final String APPROVER_URL = "/admin/employees/teacher-absence?id=";
     private static final Logger log = LoggerFactory.getLogger(RequestNotifier.class);
 
@@ -63,7 +66,24 @@ public class RequestNotifier {
     void rejected(TkRequest r, int stepNo, String comment) {
         String body = "Đơn " + r.getCode() + " (" + label(r.getType()) + ") bị từ chối: " + comment;
         send(r, key(r, "REJECTED", stepNo), "REJECTED", "Đơn bị từ chối",
-                body.length() > 500 ? body.substring(0, 499) + "…" : body, REQUESTER_URL, List.of(r.getUserId()));
+                cut(body), REQUESTER_URL, List.of(r.getUserId()));
+    }
+
+    void revoked(TkRequest r, String reason) {
+        send(r, key(r, "REVOKED", 0), "REVOKED", "Đơn đã duyệt bị thu hồi",
+                cut("Đơn " + r.getCode() + " (" + label(r.getType()) + ") đã được thu hồi, công của các ngày trong đơn tính lại"
+                        + " theo giờ chấm: " + reason), REQUESTER_URL, List.of(r.getUserId()));
+    }
+
+    /** Phòng đào tạo corrected a day; {@code dayId} and {@code nonce} keep each correction distinct in the outbox. */
+    public void dayCorrected(String tenantId, String userId, String dayId, long nonce, LocalDate date, String reason) {
+        String day = date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        send(tenantId, dayId, "tk-day:" + dayId + ":CORRECTED:" + nonce, "DAY_CORRECTED", "Công đã được sửa",
+                cut("Phòng đào tạo đã sửa công ngày " + day + " của bạn: " + reason), DAY_URL + date, List.of(userId));
+    }
+
+    private static String cut(String body) {
+        return body.length() > 500 ? body.substring(0, 499) + "…" : body;
     }
 
     static String label(RequestType type) {
@@ -81,15 +101,19 @@ public class RequestNotifier {
 
     private void send(TkRequest r, String key, String event, String title, String body, String url,
             Collection<String> userIds) {
+        send(r.getTenantId(), r.getId(), key, event, title, body, url + r.getId(), userIds);
+    }
+
+    private void send(String tenantId, String targetId, String key, String event, String title, String body, String url,
+            Collection<String> userIds) {
         if (userIds.isEmpty()) return;
         AdminSendRequest message = new AdminSendRequest(key, "TIMEKEEPING_REQUEST_" + event, "timekeeping_request",
-                r.getId(), title, body, url + r.getId(), "normal", "lms", List.copyOf(userIds), null, Map.of());
-        String tenantId = r.getTenantId();
+                targetId, title, body, url, "normal", "lms", List.copyOf(userIds), null, Map.of());
         Runnable dispatch = () -> {
             try {
                 ownTransaction.executeWithoutResult(status -> notifications.send(tenantId, "system", message));
             } catch (RuntimeException ex) {
-                log.warn("Request notification {} failed for request {}: {}", event, r.getId(), ex.getClass().getSimpleName());
+                log.warn("Request notification {} failed for {}: {}", event, targetId, ex.getClass().getSimpleName());
             }
         };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
