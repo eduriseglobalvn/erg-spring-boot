@@ -32,8 +32,12 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 		Body   string   `json:"body"`
 		Labels []string `json:"labels"`
 	}
-	issues := 0
+	issues, repoInfo := 0, `{"private":true}`
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(repoInfo))
+			return
+		}
 		issues++
 		_ = json.NewDecoder(r.Body).Decode(&created)
 		w.WriteHeader(http.StatusCreated)
@@ -50,12 +54,12 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer zalo.Close()
-	cfg := Config{ZaloAllowed: map[string]bool{"boss": true}, GitHubAPI: gh.URL, GitHubOrg: "o", GitHubRepos: []string{"erg-system"}}
+	cfg := Config{NotifyChatID: 1, ZaloAllowed: map[string]bool{"boss": true}, GitHubAPI: gh.URL, GitHubOrg: "o", GitHubRepos: []string{"erg-system"}}
 	groups := &zaloGroups{path: filepath.Join(t.TempDir(), "g.json")}
 	if err := groups.set("lms", kindLMS); err != nil {
 		t.Fatal(err)
 	}
-	b := &Bot{cfg: cfg, zalo: NewZalo("T", zalo.URL), gh: NewGH(cfg), groups: groups, readers: map[string]func(context.Context, []string) (Reply, error){
+	b := &Bot{cfg: cfg, zalo: NewZalo("T", zalo.URL), gh: NewGH(cfg), groups: groups, out: newOutbox(), readers: map[string]func(context.Context, []string) (Reply, error){
 		"status": func(context.Context, []string) (Reply, error) { return Reply{HTML: "SERVER"}, nil }}}
 	say := func(text string) {
 		var u zUpdate
@@ -72,10 +76,18 @@ func TestTeachersGroupOnlyTakesBugReports(t *testing.T) {
 	if issues != 2 {
 		t.Fatal("decomposed Vietnamese was not understood")
 	}
+	repoInfo = `{"private":false}`
+	say("@ERG Bot báo lỗi em Nguyễn Văn A bị sai điểm")
+	if all := created.Title + created.Body; issues != 3 || strings.Contains(all, "Nguyễn") || strings.Contains(all, "Cô Lan") {
+		t.Fatalf("a public repository must not show who or what: %+v", created)
+	}
+	if last := b.out.q[len(b.out.q)-1].html; !strings.Contains(last, "Nguyễn Văn A") || !strings.Contains(last, "570") {
+		t.Fatalf("the words must reach Telegram: %q", last)
+	}
 	say("@ERG Bot /status") // even from someone allowed to run it elsewhere
 	say("@ERG Bot báo lỗi")
 	say("cảm ơn @ERG Bot")
-	if issues != 2 || strings.Contains(strings.Join(replies, ""), "SERVER") || len(replies) != 5 {
+	if issues != 3 || strings.Contains(strings.Join(replies, ""), "SERVER") || len(replies) != 6 {
 		t.Fatalf("other messages: %d %q", issues, replies)
 	}
 }
