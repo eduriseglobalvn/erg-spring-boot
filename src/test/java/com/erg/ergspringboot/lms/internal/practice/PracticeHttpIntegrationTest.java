@@ -2,12 +2,14 @@ package com.erg.ergspringboot.lms.internal.practice;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -17,12 +19,17 @@ import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import jakarta.persistence.EntityManager;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -449,6 +456,194 @@ class PracticeHttpIntegrationTest {
         mockMvc.perform(get(current).param("date", "2027-06-15")).andExpect(jsonPath("$.data.theme").doesNotExist());
         mockMvc.perform(as(delete(admin + "/{id}", id), TEACHER, "*")).andExpect(status().isOk());
         mockMvc.perform(as(delete(admin + "/{id}", id), TEACHER, "*")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aTeacherWritesAnExamTriesItAndPublishesItWithoutTheAnswers() throws Exception {
+        seed();
+        String create = "{\"title\":\"Đề Word 1\",\"app\":\"word\",\"course\":\"Word 2019\",\"minutes\":50,\"passScore\":700}";
+        mockMvc.perform(as(post(DRAFTS), "usr-practice-a", STUDENT).content(create)).andExpect(status().isForbidden());
+        mockMvc.perform(as(get(DRAFTS), "usr-practice-a", STUDENT)).andExpect(status().isForbidden());
+        mockMvc.perform(as(post(DRAFTS), TEACHER, AUTHOR).content(create.replace("word", "access"))).andExpect(status().isBadRequest());
+        String draft = DRAFTS + "/" + id(mockMvc.perform(as(post(DRAFTS), TEACHER, AUTHOR).content(create)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("draft")).andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.missing", contains("Đề chưa có project nào.")))
+                .andExpect(jsonPath("$.data.examId").value(org.hamcrest.Matchers.matchesPattern("mos-[0-9a-f]{32}")))
+                .andExpect(jsonPath("$.data.ownerName").value("Cô Practice"))
+                .andReturn().getResponse().getContentAsString());
+
+        mockMvc.perform(as(put(draft), TEACHER, AUTHOR).content(saved(1, "Đề Word 1", "")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2)).andExpect(jsonPath("$.data.contentVersion").value(2))
+                .andExpect(jsonPath("$.data.missing", contains("Project 1: chưa có file gốc.", "Project 1: chưa có file đáp án.",
+                        "Project 1: nhiệm vụ 1 chưa có đề bài.")));
+        mockMvc.perform(as(put(draft), TEACHER, AUTHOR).content(saved(1, "Đề Word 1", "In đậm"))).andExpect(status().isConflict());
+        // Only the title differs: the content stays the same version.
+        mockMvc.perform(as(put(draft), TEACHER, AUTHOR).content(saved(2, "Đề Word", "")))
+                .andExpect(jsonPath("$.data.version").value(3)).andExpect(jsonPath("$.data.contentVersion").value(2));
+        mockMvc.perform(as(put(draft), TEACHER, AUTHOR).content(saved(3, "Đề Word", "In đậm"))).andExpect(status().isOk());
+
+        // Files: name, type and bytes are checked.
+        byte[] starter = document("starter");
+        byte[] answer = document("answer");
+        String files = draft + "/projects/p1/files/";
+        mockMvc.perform(upload(files + "starter", starter, "usr-practice-a", STUDENT).param("name", "a.docx")).andExpect(status().isForbidden());
+        for (String bad : List.of("a.docm", "a.xlsx", "../a.docx", "con.docx", ".docx")) {
+            mockMvc.perform(upload(files + "starter", starter, TEACHER, AUTHOR).param("name", bad)).andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(upload(files + "starter", "no zip".getBytes(), TEACHER, AUTHOR).param("name", "a.docx")).andExpect(status().isBadRequest());
+        mockMvc.perform(upload(files + "starter", zip("not Word"), TEACHER, AUTHOR).param("name", "a.docx")).andExpect(status().isBadRequest());
+        mockMvc.perform(upload(files + "extra", "MZ".getBytes(), TEACHER, AUTHOR).param("name", "a.exe")).andExpect(status().isBadRequest());
+        mockMvc.perform(upload(files + "other", starter, TEACHER, AUTHOR).param("name", "a.docx")).andExpect(status().isBadRequest());
+        mockMvc.perform(upload(draft + "/projects/nope/files/starter", starter, TEACHER, AUTHOR).param("name", "a.docx"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(upload(files + "starter", starter, TEACHER, AUTHOR).param("name", "Câu lạc bộ.docx")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.projects[0].starter.name").value("Câu lạc bộ.docx"))
+                .andExpect(jsonPath("$.data.projects[0].starter.size").value(starter.length));
+        mockMvc.perform(upload(files + "answer", answer, TEACHER, AUTHOR).param("name", "dap an.docx")).andExpect(status().isOk());
+        mockMvc.perform(upload(files + "extra", "old".getBytes(), TEACHER, AUTHOR).param("name", "Robot.glb")).andExpect(status().isOk());
+        String withFiles = mockMvc.perform(upload(files + "extra", "new".getBytes(), TEACHER, AUTHOR).param("name", "robot.GLB"))
+                .andExpect(jsonPath("$.data.projects[0].extras", hasSize(1))).andExpect(jsonPath("$.data.state").value("untested"))
+                .andExpect(jsonPath("$.data.contentVersion").value(7)).andExpect(jsonPath("$.data.version").value(8))
+                .andReturn().getResponse().getContentAsString();
+        String answerId = withFiles.replaceAll("(?s).*\"answer\":\\{\"id\":\"([^\"]+)\".*", "$1");
+        mockMvc.perform(as(get(draft + "/files/" + answerId), TEACHER, AUTHOR)).andExpect(status().isOk()).andExpect(content().bytes(answer));
+        mockMvc.perform(as(get(draft + "/files/nope"), TEACHER, AUTHOR)).andExpect(status().isNotFound());
+
+        // Another teacher, and the same user id in another tenant, get what a missing draft gives; an operator sees it.
+        String stranger = "usr-practice-stranger";
+        mockMvc.perform(as(get(DRAFTS), stranger, AUTHOR)).andExpect(status().isOk()).andExpect(jsonPath("$.data", hasSize(0)));
+        for (MockHttpServletRequestBuilder request : List.of(get(draft), get(draft + "/package"), get(draft + "/files/" + answerId), delete(draft),
+                delete(draft + "/files/" + answerId), post(draft + "/publish"), post(draft + "/trial").content(trial(7, true, false)),
+                put(draft).content(saved(8, "Của tôi", "x")))) {
+            mockMvc.perform(as(request, stranger, AUTHOR)).andExpect(status().isNotFound());
+        }
+        mockMvc.perform(upload(files + "starter", starter, stranger, AUTHOR).param("name", "a.docx")).andExpect(status().isNotFound());
+        mockMvc.perform(get(draft).header("X-Tenant-ID", "tenant-practice-else").header("X-User-ID", TEACHER)
+                .header("X-Roles", "tester").header("X-Permissions", AUTHOR)).andExpect(status().isNotFound());
+        mockMvc.perform(as(get(draft), stranger, AUTHOR + ",lms.manage")).andExpect(status().isOk());
+
+        // The trial run decides the state, and counts only for the content it ran on.
+        Map<String, String> authors = unzip(mockMvc.perform(as(get(draft + "/package"), TEACHER, AUTHOR)).andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Version", "7")).andReturn().getResponse().getContentAsByteArray());
+        assertThat(authors.keySet()).containsExactly("exam.json", "cau-lac-bo.docx", "p1-dap-an.docx", "p1/robot.GLB");
+        assertThat(authors.get("exam.json")).contains("\"answer\":\"p1-dap-an.docx\"").doesNotContain("tested");
+        mockMvc.perform(as(post(draft + "/publish"), TEACHER, AUTHOR)).andExpect(status().isConflict());
+        mockMvc.perform(as(post(draft + "/trial"), TEACHER, AUTHOR).content(trial(6, true, false))).andExpect(status().isConflict());
+        mockMvc.perform(as(post(draft + "/trial"), TEACHER, AUTHOR).content(trial(7, true, false).replace("\"t1\"", "\"t9\"")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(as(post(draft + "/trial"), TEACHER, AUTHOR).content(trial(7, true, true)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.state").value("failed"));
+        mockMvc.perform(as(post(draft + "/publish"), TEACHER, AUTHOR)).andExpect(status().isConflict());
+        mockMvc.perform(as(post(draft + "/trial"), TEACHER, AUTHOR).content(trial(7, true, false)))
+                .andExpect(jsonPath("$.data.state").value("ready")).andExpect(jsonPath("$.data.contentVersion").value(7))
+                .andExpect(jsonPath("$.data.version").value(10)).andExpect(jsonPath("$.data.trial.machine").value("PC-01"))
+                .andExpect(jsonPath("$.data.projects[0].suggestions[0].value").value(14));
+
+        mockMvc.perform(as(post(draft + "/publish"), "usr-practice-a", STUDENT)).andExpect(status().isForbidden());
+        mockMvc.perform(as(post(draft + "/publish"), TEACHER, AUTHOR)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.publishedCurrent").value(true)).andExpect(jsonPath("$.data.publishedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.state").value("ready"));
+        String version = version();
+        mockMvc.perform(as(post(draft + "/publish"), TEACHER, AUTHOR)).andExpect(status().isOk());
+        assertThat(version()).isEqualTo(version);
+
+        // A class gets it: the student's package has no trace of the answer.
+        String examId = withFiles.replaceAll("(?s).*?\"examId\":\"([^\"]+)\".*", "$1");
+        String assignment = id(mockMvc.perform(as(post(BASE + "/assignments"), TEACHER, "*")
+                .content(create("training", "").replace("exam-word-1", examId))).andReturn().getResponse().getContentAsString());
+        mockMvc.perform(as(get(DRAFTS), TEACHER, AUTHOR)).andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].classNames", contains("Practice 6A"))).andExpect(jsonPath("$.data[0].taskCount").value(1));
+        byte[] handedOut = mockMvc.perform(as(get(BASE + "/assignments/{id}/package", assignment), "usr-practice-a", STUDENT))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        Map<String, String> students = unzip(handedOut);
+        assertThat(students.keySet()).containsExactly("exam.json", "cau-lac-bo.docx", "p1/robot.GLB");
+        assertThat(students.get("exam.json")).doesNotContain("\"answer\"").doesNotContain("tested").doesNotContain("dap-an")
+                .contains("\"id\":\"" + examId + "\"", "\"file\":\"cau-lac-bo.docx\"", "\"value\":true", "\"path\":\"\"", "\"value\":null");
+
+        // Changed after publishing: students keep the published one. A new answer drops the suggestions and the trial.
+        mockMvc.perform(as(put(draft), TEACHER, AUTHOR).content(saved(12, "Đề Word mới", "In đậm")))
+                .andExpect(jsonPath("$.data.publishedCurrent").value(false)).andExpect(jsonPath("$.data.state").value("ready"));
+        mockMvc.perform(as(delete(draft + "/files/" + answerId), TEACHER, AUTHOR)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("draft")).andExpect(jsonPath("$.data.trial").doesNotExist())
+                .andExpect(jsonPath("$.data.projects[0].suggestions", hasSize(0)));
+        mockMvc.perform(as(delete(draft), TEACHER, AUTHOR)).andExpect(status().isOk());
+        mockMvc.perform(as(get(draft), TEACHER, AUTHOR)).andExpect(status().isNotFound());
+        mockMvc.perform(as(get(BASE + "/assignments/{id}/package", assignment), "usr-practice-a", STUDENT))
+                .andExpect(status().isOk()).andExpect(content().bytes(handedOut));
+    }
+
+    @Test
+    void aDraftRefusesContentTheDesktopAppCannotTake() throws Exception {
+        seed();
+        String draft = DRAFTS + "/" + id(mockMvc.perform(as(post(DRAFTS), TEACHER, AUTHOR)
+                .content("{\"title\":\"Đề\",\"app\":\"word\",\"course\":\"Word\",\"minutes\":50,\"passScore\":700}"))
+                .andReturn().getResponse().getContentAsString());
+        String good = saved(1, "Đề", "In đậm");
+        String project = "{\"id\":\"%s\",\"title\":\"\",\"tasks\":[]}";
+        String check = "{\"path\":\"a\",\"value\":1,\"hint\":\"\"}";
+        String step = "{\"id\":\"Copy\",\"name\":\"Copy\"}";
+        for (String bad : List.of(
+                good.replace("\"p1\"", "\"../p1\""), good.replace("\"p1\"", "\"con\""), good.replace("\"minutes\":50", "\"minutes\":0"),
+                good.replace("\"Đề\"", "\" \""), good.replace("In đậm", "x".repeat(4001)), good.replace("In đậm", "\\u0000"),
+                good.replace("\"value\":true", "\"value\":{\"a\":1}"), good.replace("\"op\":\"ne\"", "\"op\":\"like\""),
+                good.replace("\"checks\":[", "\"checks\":[" + (check + ",").repeat(12)),
+                good.replace(step, (step + ",").repeat(20) + step),
+                projects(java.util.stream.IntStream.range(0, 41).mapToObj(i -> project.formatted("p" + i)).toList()),
+                projects(List.of(project.formatted("p1"), project.formatted("P1"))), projects(List.of("null")))) {
+            mockMvc.perform(as(put(draft), TEACHER, AUTHOR).content(bad)).andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(as(put(draft), TEACHER, AUTHOR)
+                        .content(projects(java.util.stream.IntStream.range(0, 40).mapToObj(i -> project.formatted("p" + i)).toList())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.projectCount").value(40));
+    }
+
+    private static final String DRAFTS = BASE + "/drafts";
+    private static final String AUTHOR = "lms.assignment.create";
+
+    private static String projects(List<String> projects) {
+        return "{\"version\":1,\"title\":\"Đề\",\"course\":\"Word\",\"minutes\":50,\"passScore\":700,\"projects\":[" + String.join(",", projects) + "]}";
+    }
+
+    private static String saved(int version, String title, String text) {
+        return """
+                {"version":%d,"title":"%s","course":"Word 2019","minutes":50,"passScore":700,"projects":[{"id":"p1","title":"Câu lạc bộ",
+                 "tasks":[{"id":"t1","skill":"Định dạng","text":"%s","help":"","checks":[
+                   {"path":"Paragraphs(1).Range.Font.Bold","op":"ne","value":true,"hint":"Chưa in đậm."},
+                   {"path":"","value":null,"hint":"Chưa dùng ribbon.","steps":[{"id":"Copy","name":"Copy"}],"menu":true}]}]}]}
+                """.formatted(version, title, text);
+    }
+
+    private static String trial(int contentVersion, boolean answerPasses, boolean starterPasses) {
+        return """
+                {"contentVersion":%d,"machine":"PC-01","appVersion":"1.0","projects":[{"projectId":"p1",
+                 "tasks":[{"taskId":"t1","answerPasses":%s,"starterPasses":%s,"hint":null}],
+                 "suggestions":[{"path":"Paragraphs(1).Range.Font.Size","op":null,"value":14,"before":"11","hint":"Chưa có cỡ chữ 14."}]}]}
+                """.formatted(contentVersion, answerPasses, starterPasses);
+    }
+
+    /** The version of the only exam of the tenant. */
+    private String version() throws Exception {
+        return mockMvc.perform(as(get(BASE + "/exams"), TEACHER, AUTHOR)).andExpect(jsonPath("$.data", hasSize(1)))
+                .andReturn().getResponse().getContentAsString().replaceAll("(?s).*\"version\":\"([0-9a-f]{64})\".*", "$1");
+    }
+
+    private static byte[] document(String text) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("word/document.xml"));
+            zip.write(text.getBytes());
+        }
+        return bytes.toByteArray();
+    }
+
+    private static Map<String, String> unzip(byte[] body) throws Exception {
+        Map<String, String> entries = new LinkedHashMap<>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(body))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                entries.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        return entries;
     }
 
     private MockHttpServletRequestBuilder upload(String url, byte[] body, String userId, String permission) {

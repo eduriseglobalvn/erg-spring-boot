@@ -40,7 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 public class PracticeAttemptService {
 
     static final int MAX_SCORE = 1000;
-    static final int MAX_TASKS = 200;
+    static final int MAX_TASKS = 400;
     private static final int MAX_TEXT = 2000;
     private static final int LIST_LIMIT = 200;
 
