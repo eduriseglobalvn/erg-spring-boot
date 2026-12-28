@@ -71,11 +71,20 @@ public final class ChatViews {
     public record SupportMemberView(String userId, String displayName, boolean listed) {
     }
 
-    public record ReportView(String id, String reason, String reporterId, Instant createdAt, String resolvedBy,
-            Instant resolvedAt, MessageView message, String conversationId) {
+    /** Someone in a report; class and school are a student's current ones, null for everyone else. */
+    public record ReportPersonView(String userId, String displayName, String classLabel, String schoolName) {
     }
 
-    /** {@code context}: up to 10 messages before the reported one, itself and up to 10 after, oldest first. */
-    public record ReportDetail(ReportView report, List<MessageView> context) {
+    /** {@code sender} wrote the reported message; either person is null once their account is deleted. */
+    public record ReportView(String id, String reason, String reporterId, Instant createdAt, String resolvedBy,
+            Instant resolvedAt, MessageView message, String conversationId, ReportPersonView sender,
+            ReportPersonView reporter) {
+    }
+
+    /**
+     * {@code context}: up to 10 messages before the reported one, itself and up to 10 after, oldest first.
+     * {@code people}: whoever wrote one of them.
+     */
+    public record ReportDetail(ReportView report, List<MessageView> context, List<ReportPersonView> people) {
     }
 }
