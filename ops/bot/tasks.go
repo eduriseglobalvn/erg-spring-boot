@@ -81,13 +81,13 @@ func issueLine(repo string, i *ghIssue) string {
 	return fmt.Sprintf("%s#%d %s\n%s", esc(repo), i.Number, esc(i.Title), esc(i.HTMLURL))
 }
 
-// /giao <issue> <dev> [Status]
+// /assign <issue> <dev> [Status]
 func (b *Bot) cmdAssign(ctx context.Context, args []string) (Reply, error) {
 	if err := b.needGH(); err != nil {
 		return Reply{}, err
 	}
 	if len(args) < 2 {
-		return Reply{}, fmt.Errorf("cách dùng: /giao 12 an [Doing]")
+		return Reply{}, fmt.Errorf("cách dùng: /assign 12 an [Doing]")
 	}
 	repo, n, err := parseRef(args[0], b.cfg.GitHubRepos)
 	if err != nil {
@@ -105,7 +105,7 @@ func (b *Bot) cmdAssign(ctx context.Context, args []string) (Reply, error) {
 		b.toProject(ctx, i.NodeID, strings.Join(args[2:], " ")))}, nil
 }
 
-// /taoviec [repo] <dev> [Loại][Module] Tiêu đề
+// /newtask [repo] <dev> [Loại][Module] Tiêu đề
 func (b *Bot) cmdNewTask(ctx context.Context, args []string) (Reply, error) {
 	if err := b.needGH(); err != nil {
 		return Reply{}, err
@@ -117,7 +117,7 @@ func (b *Bot) cmdNewTask(ctx context.Context, args []string) (Reply, error) {
 		}
 	}
 	if len(args) < 2 {
-		return Reply{}, fmt.Errorf("cách dùng: /taoviec [repo] an [BUG][LMS] Tiêu đề")
+		return Reply{}, fmt.Errorf("cách dùng: /newtask [repo] an [BUG][LMS] Tiêu đề")
 	}
 	login, err := resolveDev(args[0], b.cfg.GitHubUsers)
 	if err != nil {
@@ -138,7 +138,7 @@ func (b *Bot) cmdNewTask(ctx context.Context, args []string) (Reply, error) {
 	return Reply{HTML: head + "\n" + issueLine(repo, i) + "\n" + b.toProject(ctx, i.NodeID, b.cfg.GitHubNewStatus)}, nil
 }
 
-// /trangthai <issue> [Status]; without a Status it lists the columns.
+// /setstatus <issue> [Status]; without a Status it lists the columns.
 func (b *Bot) cmdStatusSet(ctx context.Context, args []string) (Reply, error) {
 	if err := b.needGH(); err != nil {
 		return Reply{}, err
@@ -151,7 +151,7 @@ func (b *Bot) cmdStatusSet(ctx context.Context, args []string) (Reply, error) {
 		if err != nil {
 			return Reply{}, err
 		}
-		return Reply{HTML: "Cách dùng: /trangthai 12 Done\nStatus có: " + esc(strings.Join(m.names, ", "))}, nil
+		return Reply{HTML: "Cách dùng: /setstatus 12 Done\nStatus có: " + esc(strings.Join(m.names, ", "))}, nil
 	}
 	repo, n, err := parseRef(args[0], b.cfg.GitHubRepos)
 	if err != nil {
@@ -164,13 +164,13 @@ func (b *Bot) cmdStatusSet(ctx context.Context, args []string) (Reply, error) {
 	return Reply{HTML: issueLine(repo, i) + "\n" + b.toProject(ctx, i.NodeID, strings.Join(args[1:], " "))}, nil
 }
 
-// /viec <dev>: open issues assigned to them in every repo.
+// /tasks <dev>: open issues assigned to them in every repo.
 func (b *Bot) cmdTasks(ctx context.Context, args []string) (Reply, error) {
 	if err := b.needGH(); err != nil {
 		return Reply{}, err
 	}
 	if len(args) < 1 {
-		return Reply{}, fmt.Errorf("cách dùng: /viec an")
+		return Reply{}, fmt.Errorf("cách dùng: /tasks an")
 	}
 	login, err := resolveDev(args[0], b.cfg.GitHubUsers)
 	if err != nil {

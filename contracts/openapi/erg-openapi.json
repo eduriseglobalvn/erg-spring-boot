@@ -673,6 +673,32 @@
         },
         "type": "object"
       },
+      "ApiResponseAppThemeDetail": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AppThemeDetail"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseApprovalDetail": {
         "properties": {
           "data": {
@@ -2051,6 +2077,32 @@
         },
         "type": "object"
       },
+      "ApiResponseCurrentAppTheme": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CurrentAppTheme"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseCurriculumClassSubjectsResponse": {
         "properties": {
           "data": {
@@ -3325,6 +3377,35 @@
         },
         "type": "object"
       },
+      "ApiResponseListAppThemeDetail": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AppThemeDetail"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListAssetEvent": {
         "properties": {
           "data": {
@@ -3847,6 +3928,35 @@
         },
         "type": "object"
       },
+      "ApiResponseListMyPracticeAssignment": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MyPracticeAssignment"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListNotificationPreferenceResponse": {
         "properties": {
           "data": {
@@ -3968,6 +4078,93 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/PhotoView"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListPracticeAssignment": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeAssignment"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListPracticeAttempt": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeAttempt"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListPracticeExam": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeExam"
             },
             "type": "array"
           },
@@ -5344,6 +5541,110 @@
         },
         "type": "object"
       },
+      "ApiResponsePracticeAssignment": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PracticeAssignment"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponsePracticeExam": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PracticeExam"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponsePracticeProgress": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PracticeProgress"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponsePracticeRetakeGrant": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PracticeRetakeGrant"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponsePreviewChangesResponse": {
         "properties": {
           "data": {
@@ -6670,6 +6971,32 @@
         },
         "type": "object"
       },
+      "ApiResponseSubmitPracticeAttemptResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SubmitPracticeAttemptResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseSyncPreviewResponse": {
         "properties": {
           "data": {
@@ -7287,6 +7614,116 @@
           },
           "timestamp": {
             "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppTheme": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "greeting": {
+            "type": "string"
+          },
+          "motif": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppThemeDetail": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "greeting": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "motif": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeatYearly": {
+            "type": "boolean"
+          },
+          "startDate": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppThemeRequest": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "greeting": {
+            "type": "string"
+          },
+          "motif": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repeatYearly": {
+            "type": "boolean"
+          },
+          "startDate": {
             "type": "string"
           }
         },
@@ -11270,6 +11707,46 @@
         ],
         "type": "object"
       },
+      "CreatePracticeAssignmentsRequest": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "classIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dueAt": {
+            "type": "string"
+          },
+          "examId": {
+            "type": "string"
+          },
+          "examTitle": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "openAt": {
+            "type": "string"
+          },
+          "passScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CreatePrintJob": {
         "properties": {
           "assetIds": {
@@ -11652,6 +12129,14 @@
           },
           "status": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CurrentAppTheme": {
+        "properties": {
+          "theme": {
+            "$ref": "#/components/schemas/AppTheme"
           }
         },
         "type": "object"
@@ -15000,6 +15485,71 @@
         },
         "type": "object"
       },
+      "MyPracticeAssignment": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "attemptCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "bestScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "className": {
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "dueAt": {
+            "type": "string"
+          },
+          "examId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "latestScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "openAt": {
+            "type": "string"
+          },
+          "packageSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "packageVersion": {
+            "type": "string"
+          },
+          "passScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "retakeGranted": {
+            "type": "boolean"
+          },
+          "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "teacherName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MyTeachingMonth": {
         "properties": {
           "assistantRows": {
@@ -15994,9 +16544,253 @@
         },
         "type": "object"
       },
+      "PracticeAssignment": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "assignedBy": {
+            "type": "string"
+          },
+          "classId": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string"
+          },
+          "examId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "openAt": {
+            "type": "string"
+          },
+          "passScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "passedCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "studentCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "submittedCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeAttempt": {
+        "properties": {
+          "clientAttemptId": {
+            "type": "string"
+          },
+          "correctCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "durationSeconds": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "fileSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "finishedAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "score": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string"
+          },
+          "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeTaskResult"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeExam": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "course": {
+            "type": "string"
+          },
+          "examId": {
+            "type": "string"
+          },
+          "minutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "passScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "uploadedAt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeProgress": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/PracticeAssignment"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeStudentProgress"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeRetakeGrant": {
+        "properties": {
+          "retakeGranted": {
+            "type": "boolean"
+          },
+          "studentId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PracticeRoomRequest": {
         "properties": {
           "gameType": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeStudentProgress": {
+        "properties": {
+          "attemptCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "bestScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countedScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lastSubmittedAt": {
+            "type": "string"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "latestScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "retakeGranted": {
+            "type": "boolean"
+          },
+          "studentId": {
+            "type": "string"
+          },
+          "studentName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeTaskResult": {
+        "properties": {
+          "correct": {
+            "type": "boolean"
+          },
+          "projectIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "taskIndex": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "text": {
             "type": "string"
           }
         },
@@ -19510,6 +20304,68 @@
         },
         "type": "object"
       },
+      "SubmitPracticeAttemptRequest": {
+        "properties": {
+          "clientAttemptId": {
+            "type": "string"
+          },
+          "correctCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "durationSeconds": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "finishedAt": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "score": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeTaskResult"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SubmitPracticeAttemptResponse": {
+        "properties": {
+          "attemptCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "bestScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "latestScore": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "SyncPreviewResponse": {
         "properties": {
           "additions": {
@@ -20714,6 +21570,20 @@
         ],
         "type": "object"
       },
+      "UpdatePracticeAssignmentRequest": {
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "dueAt": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdatePreferencesRequest": {
         "properties": {
           "portal": {
@@ -21794,6 +22664,122 @@
         },
         "tags": [
           "learning-content-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/app-themes": {
+      "get": {
+        "operationId": "listAppThemes",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListAppThemeDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "app-theme-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createAppTheme",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppThemeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAppThemeDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "app-theme-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/app-themes/{id}": {
+      "delete": {
+        "operationId": "deleteAppTheme",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "app-theme-controller"
+        ]
+      },
+      "put": {
+        "operationId": "updateAppTheme",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppThemeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAppThemeDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "app-theme-controller"
         ]
       }
     },
@@ -32028,6 +33014,529 @@
         ]
       }
     },
+    "/api/v1/lms/practice/assignments": {
+      "get": {
+        "operationId": "listPracticeAssignments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "classId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPracticeAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createPracticeAssignments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePracticeAssignmentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPracticeAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/assignments/{id}": {
+      "delete": {
+        "operationId": "deletePracticeAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      },
+      "patch": {
+        "operationId": "updatePracticeAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePracticeAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/assignments/{id}/attempts": {
+      "post": {
+        "operationId": "submitPracticeAttempt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitPracticeAttemptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSubmitPracticeAttemptResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/assignments/{id}/attempts/{attemptId}/files": {
+      "get": {
+        "operationId": "practiceAttemptFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attemptId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/assignments/{id}/attempts/{clientAttemptId}/files": {
+      "put": {
+        "operationId": "storePracticeAttemptFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "clientAttemptId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "byte",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/assignments/{id}/package": {
+      "get": {
+        "operationId": "practiceAssignmentPackage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/assignments/{id}/progress": {
+      "get": {
+        "operationId": "practiceProgress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeProgress"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/assignments/{id}/students/{studentId}/attempts": {
+      "get": {
+        "operationId": "practiceStudentAttempts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPracticeAttempt"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/assignments/{id}/students/{studentId}/retake": {
+      "post": {
+        "operationId": "grantPracticeRetake",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeRetakeGrant"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/exams": {
+      "get": {
+        "operationId": "listPracticeExams",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPracticeExam"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/exams/{examId}/package": {
+      "put": {
+        "operationId": "publishPracticeExam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "examId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "title",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "course",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "minutes",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "taskCount",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "passScore",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "byte",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeExam"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/me/assignments": {
+      "get": {
+        "operationId": "myPracticeAssignments",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListMyPracticeAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-practice-controller"
+        ]
+      }
+    },
     "/api/v1/lms/quizzes/{quizId}": {
       "get": {
         "operationId": "quiz",
@@ -33572,6 +35081,37 @@
         },
         "tags": [
           "profile-controller"
+        ]
+      }
+    },
+    "/api/v1/public/app-themes/current": {
+      "get": {
+        "operationId": "currentAppTheme",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCurrentAppTheme"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "tags": [
+          "app-theme-controller"
         ]
       }
     },

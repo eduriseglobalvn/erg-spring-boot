@@ -184,6 +184,30 @@ class EmployeeManagementServiceTest {
     }
 
     @Test
+    void datesAndEmergencyContactAreKeptWhenTheRequestLeavesThemOut() {
+        User user = new User();
+        user.setId("user-1");
+        user.setTenantId("tenant-a");
+        EmployeeProfile existing = profile("profile-1", "tenant-a", "user-1", "GV-001");
+        existing.setJoinedAt(LocalDate.parse("2024-09-01"));
+        existing.setTerminatedAt(LocalDate.parse("2026-05-31"));
+        existing.setEmergencyContact(Map.of("phone", "0911000000"));
+        existing.setJobTitle("Teacher");
+        when(userRepository.findByIdAndTenantId("user-1", "tenant-a")).thenReturn(Optional.of(user));
+        when(profileRepository.findByUserIdAndTenantId("user-1", "tenant-a")).thenReturn(Optional.of(existing));
+        when(profileRepository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
+        when(userOperations.getUserDetail("user-1", "tenant-a")).thenReturn(mock(UserDetailResponse.class));
+
+        var saved = update(null).profile();
+
+        assertThat(saved.joinedAt()).isEqualTo("2024-09-01");
+        assertThat(saved.terminatedAt()).isEqualTo("2026-05-31");
+        assertThat(saved.emergencyContact()).isEqualTo(Map.of("phone", "0911000000"));
+        // The web form clears the other fields by leaving them out.
+        assertThat(saved.jobTitle()).isNull();
+    }
+
+    @Test
     void anUnknownTeacherTypeFailsValidation() {
         try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();

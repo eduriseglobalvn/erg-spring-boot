@@ -45,9 +45,26 @@ func (b *Bot) handleZalo(ctx context.Context, u zUpdate) {
 	if fields := strings.Fields(text); strings.HasPrefix(text, "/") {
 		name, args = strings.ToLower(strings.TrimPrefix(fields[0], "/")), fields[1:]
 	}
-	// The teachers' group runs no server command, not even for someone allowed to.
-	if name != "id" && name != "dangky" && b.groups.kind(m.Chat.ID) == kindLMS {
-		say(b.teacherMessage(ctx, m.From.DisplayName, m.Text))
+	name = commandName(name)
+	// The issue commands work in every chat and for everyone, with the same answer: the issues are public on GitHub.
+	if name == "issue" {
+		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		list, err := b.issueList(cctx, time.Now(), args, false, b.deployedCommit)
+		if err != nil {
+			log.Printf("zalo: danh sách issue: %v", err)
+			list = "Chưa lấy được danh sách lỗi, thử lại sau."
+		}
+		say(list)
+		return
+	}
+	// The teachers' group runs no server command, not even for someone allowed to. Reporting works in every group, but not
+	// in a private chat with a stranger, who could fill GitHub unseen.
+	allowed := b.cfg.ZaloAllowed[m.From.ID]
+	bug := name == "bug" || strings.HasPrefix(strings.ToLower(zaloCommand(m.Caption)), "/bug")
+	if name != "id" && name != "register" && b.groups.kind(m.Chat.ID) == kindLMS ||
+		bug && (allowed || strings.EqualFold(m.Chat.ChatType, "GROUP")) || name == "help" && !allowed {
+		say(b.teacherMessage(ctx, u))
 		return
 	}
 	if name == "" {
@@ -58,12 +75,12 @@ func (b *Bot) handleZalo(ctx context.Context, u zUpdate) {
 		return
 	}
 	// shortcut: the audit log keys users by Telegram's int64 id, so Zalo users are written as 0 plus "zalo:<id>" in the text.
-	if !b.cfg.ZaloAllowed[m.From.ID] {
+	if !allowed {
 		b.audit.Record(0, "zalo:"+m.From.ID+" "+clip(text, 80), "denied")
 		return
 	}
 	b.audit.Record(0, "zalo:"+m.From.ID+" "+clip(text, 200), "received")
-	if name == "dangky" {
+	if name == "register" {
 		say(b.registerGroup(m.Chat.ID, m.Chat.ChatType, args))
 		return
 	}

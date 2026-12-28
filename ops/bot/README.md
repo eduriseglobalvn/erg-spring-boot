@@ -53,8 +53,8 @@ One bot, a kind of message per Zalo group:
 | `notification` | Server and deploys only: watchdog, boot, daily report, alerts (the bot polls `BOT_ALERTMANAGER_URL` every 30 s and posts 🔴 new / ✅ ended) |
 | `lms`, the teachers | What was fixed or changed, and whether it is live |
 
-An allow-listed person picks the kind in the group itself: `@bot /dangky lms`, `/dangky notification`, `/dangky huy`;
-`/dangky` alone tells what the group gets. The choice is kept in `BOT_ZALO_GROUPS_FILE`. The main notification group
+An allow-listed person picks the kind in the group itself: `@bot /register lms`, `/register notification`, `/register off`;
+`/register` alone tells what the group gets. The choice is kept in `BOT_ZALO_GROUPS_FILE`. The main notification group
 (`BOT_ZALO_CHAT_ID`) is fixed: `deploy.sh`, `backup.sh` and `uptime.yml` send there too, and to no other group.
 
 GitHub events (issue assigned/unassigned, opened, closed, reopened, Status changes on the org Project) go to Telegram
@@ -68,10 +68,26 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
   the commits production runs: "🛠 ĐÃ SỬA XONG, CHỜ LÊN TRANG THẬT" once merged, "✅ ĐÃ LÊN TRANG THẬT" once live. Each
   goes out once per group (`BOT_NOTICE_LOG`). A failure is told on Telegram.
 - A change that needs both repositories: put the section and label only on the one released last (the frontend).
-- A teacher writes `@bot báo lỗi <nội dung>`: the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
-  `gv-bao-loi`) and answers its number. Write "Lỗi số N" in the notice of the fix, so the teacher recognises it. Server
+- A teacher writes `@bot /bug <nội dung>` (or `@bot báo lỗi <nội dung>`): the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
+  `gv-bao-loi`), answers its link and sends a copy to Telegram. The issue holds the words, as the owner chose on 28/12/2026
+  although the repository is public; emails, phones and secrets are masked, people mentioned with @ are left out, and who reported it stays in Telegram. Server
   commands do not run in this group, not even for allow-listed people.
-- Both need `BOT_GITHUB_TOKEN`: a fine-grained token on the two repositories with Issues read/write, Pull requests read
+  A photo with those words as its caption counts too; the photo goes to Telegram, never into a public issue. A photo that mentions the bot and has no
+  caption the bot can read is still recorded, and the log says so.
+- `@bot /issue` lists the issues of both repositories: today's, and this month's still open, with the state of each.
+  `/issue open` lists everything still open, `/issue today`, `/issue yesterday` and `/issue 27/12`
+  everything created on that day, `/issue month` everything created this month. It works in every chat, for
+  everyone, with the same answer. "Đang làm" means the issue has an assignee; "Đã lên trang thật" is worked out like the
+  message below.
+- `/bug` works in every group, and the answer about the fix goes to the group that reported it. In a private chat it is for
+  allow-listed people only.
+- Command names are English. The Vietnamese names used until 28/12/2026 (`/dangky`, `/giao`, `/taoviec`, `/trangthai`,
+  `/viec`) still work but are not shown.
+- **When a report is fixed, close its issue as completed**, once the fix is in `dev`. The bot then tells the group that
+  reported it, with the teacher's own words (`teacher_bugs.go`), after production runs everything that was in `dev` of both
+  repositories when the issue was closed. Closed as "not planned" or "duplicate", the group hears nothing. Closed again
+  after a reopen, it is told again. `Fixes #N` closes the issue when the release reaches `main`, which works too.
+- All of this needs `BOT_GITHUB_TOKEN`: a fine-grained token on the two repositories with Issues read/write, Pull requests read
   and Contents read.
 
 | Variable | Meaning |
@@ -79,6 +95,7 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
 | `BOT_ZALO_TOKEN` | Zalo bot token (bot.zapps.me). Empty = Zalo off |
 | `BOT_ZALO_CHAT_ID` | Group chat id that gets server and deploy notices (`/id` in the group shows it) |
 | `BOT_ZALO_GROUPS_FILE` / `BOT_NOTICE_LOG` | Default `/opt/erg/bot/zalo-groups.json` / `teacher-notices.json`, written by the bot |
+| `BOT_TEACHER_BUGS_FILE` | Default `/opt/erg/bot/teacher-bugs.json`: who reported what, by issue number. Holds names, so it stays on the server |
 | `BOT_FE_DEPLOYED_FILE` | Default `/opt/erg/fe/DEPLOYED`: the live frontend commit |
 | `BOT_ZALO_ALLOWED_USER_IDS` | Comma list of Zalo user ids allowed to run commands. Required with a token |
 | `BOT_ZALO_API_URL` | Default `https://bot-api.zaloplatforms.com` |
@@ -95,11 +112,11 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
 
 Zalo commands (only allow-listed ids; in the group mention the bot): every read command above, plus
 
-- `/giao 12 an [Doing]`: assign issue 12 (or `erg-spring-boot#12`, or the issue URL) to `an`, add it to the Project
+- `/assign 12 an [Doing]`: assign issue 12 (or `erg-spring-boot#12`, or the issue URL) to `an`, add it to the Project
   and set Status (default `BOT_GITHUB_NEW_STATUS`).
-- `/taoviec [repo] an [BUG][LMS] Tiêu đề`: create the issue (title must follow `[Loại][Module]`), assign, add to Project.
-- `/trangthai 12 Done`: set the Project Status.
-- `/viec [an]`: open issues, optionally only one dev's.
+- `/newtask [repo] an [BUG][LMS] Tiêu đề`: create the issue (title must follow `[Loại][Module]`), assign, add to Project.
+- `/setstatus 12 Done`: set the Project Status.
+- `/tasks [an]`: open issues, optionally only one dev's.
 - Actions (`/restart backend 123456`): the TOTP code goes last; there are no buttons on Zalo.
 
 Set up once:
@@ -148,3 +165,13 @@ Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret valu
   `/opt/erg/ops/docker/.env.production` and the GitHub secret `ZALO_CHAT_ID`; restarted `erg-ops-bot`, service active.
   A test message to the new group was accepted (HTTP 200), so the 422 above does not affect this group so far.
   Undo: copy back the `.bak-zalo-20261225` file next to each env file, restart, and set the GitHub secret back.
+- **2026-12-27, messages per Zalo group.** Built from `dev` (37f1c491), sha256 `180b4d8e…`, installed with `install.sh`,
+  service active. On 28/12 the owner registered the teachers' group with `/dangky lms` and added `BOT_GITHUB_TOKEN` to
+  `bot.env`. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-27`.
+- **2026-12-28, bug reports kept out of public issues.** Built from `dev` (1b0f900d), sha256 `078d1cce…`, installed with
+  `install.sh`, service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28`, which writes the words of
+  a report into public issues.
+- **2026-12-28, `/bug`.** Built from `dev` (164b4a17), sha256 `3ec44a67…`, installed with `install.sh` at 10:35 (Vietnam time),
+  service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28b`.
+- **2026-12-28, the ticket's link and words.** Built from `dev` (8fbed2e8), sha256 `38df2fee…`, installed with `install.sh` at
+  11:20 (Vietnam time), service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28c`.

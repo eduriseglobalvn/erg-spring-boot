@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -186,7 +187,7 @@ func (b *Bot) watchTeacherNotices(ctx context.Context) {
 	last := ""
 	for ctx.Err() == nil {
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		err := b.teacherNotices(cctx, time.Now(), b.deployedCommit)
+		err := errors.Join(b.teacherNotices(cctx, time.Now(), b.deployedCommit), b.teacherBugsFixed(cctx, time.Now(), b.deployedCommit))
 		cancel()
 		if err != nil && err.Error() != last { // the same failure every round is said once
 			log.Printf("teacher notice: %v", err)

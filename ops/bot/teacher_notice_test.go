@@ -57,7 +57,7 @@ func TestOnlyAllowedPeopleRegisterAGroup(t *testing.T) {
 		audit: &Audit{path: filepath.Join(dir, "audit.log")}, groups: &zaloGroups{path: filepath.Join(dir, "g.json")}}
 	say := func(from string) {
 		var u zUpdate
-		u.Message.From.ID, u.Message.Chat.ID, u.Message.Chat.ChatType, u.Message.Text = from, "g1", "GROUP", "@ERG Bot /dangky lms"
+		u.Message.From.ID, u.Message.Chat.ID, u.Message.Chat.ChatType, u.Message.Text = from, "g1", "GROUP", "@ERG Bot /register lms"
 		b.handleZalo(context.Background(), u)
 	}
 	if say("teacher"); b.groups.kind("g1") != "" {

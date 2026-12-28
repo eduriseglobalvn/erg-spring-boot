@@ -190,11 +190,19 @@ func (g *GH) Create(ctx context.Context, repo, title, login string) (*ghIssue, e
 	return &i, nil
 }
 
+// Private tells whether only invited people can read a repository.
+func (g *GH) Private(ctx context.Context, repo string) (bool, error) {
+	var r struct {
+		Private bool `json:"private"`
+	}
+	return r.Private, g.send(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s", g.org, repo), nil, &r)
+}
+
 // Report creates an unassigned issue for a bug a teacher described.
 func (g *GH) Report(ctx context.Context, repo, title, body string) (*ghIssue, error) {
 	var i ghIssue
 	if err := g.send(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/%s/issues", g.org, repo),
-		map[string]any{"title": title, "body": body, "labels": []string{"type:bug", "gv-bao-loi"}}, &i); err != nil {
+		map[string]any{"title": title, "body": body, "labels": []string{"type:bug", bugLabel}}, &i); err != nil {
 		return nil, err
 	}
 	return &i, nil

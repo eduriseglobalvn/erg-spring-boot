@@ -145,6 +145,11 @@ func (t *TG) SendDocument(ctx context.Context, chat int64, name string, content 
 	return t.do(req, "sendDocument", nil)
 }
 
+// SendPhoto has Telegram fetch the photo from its link.
+func (t *TG) SendPhoto(ctx context.Context, chat int64, link, caption string) error {
+	return t.call(ctx, "sendPhoto", map[string]any{"chat_id": chat, "photo": link, "caption": caption}, nil)
+}
+
 func (t *TG) AnswerCallback(ctx context.Context, id, text string) {
 	_ = t.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": id, "text": text}, nil)
 }

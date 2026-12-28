@@ -4,6 +4,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportPersonView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
@@ -20,6 +21,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,6 +30,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -216,7 +219,9 @@ public class ChatModerationService {
                 chat.messagesWhere(actor, around.formatted("<", "desc"), at).reversed());
         context.add(report.message());
         context.addAll(chat.messagesWhere(actor, around.formatted(">", "asc"), at));
-        return new ReportDetail(report, context);
+        List<ReportPersonView> people = List.copyOf(
+                people(actor, context.stream().map(MessageView::senderId).toList()).values());
+        return new ReportDetail(report, context, people);
     }
 
     /** Keeps the first resolver. */
@@ -263,8 +268,32 @@ public class ChatModerationService {
         Map<String, MessageView> messages = chat.messagesWhere(actor, " and m.id in (:ids)",
                         Map.of("ids", rows.stream().map(ReportRow::messageId).toList()))
                 .stream().collect(Collectors.toMap(MessageView::id, Function.identity()));
-        return rows.stream().map(row -> new ReportView(row.id(), row.reason(), row.reporterId(), row.createdAt(),
-                row.resolvedBy(), row.resolvedAt(), messages.get(row.messageId()), row.conversationId())).toList();
+        Map<String, ReportPersonView> people = people(actor, rows.stream()
+                .flatMap(row -> Stream.of(row.reporterId(), messages.get(row.messageId()).senderId())).toList());
+        return rows.stream().map(row -> {
+            MessageView message = messages.get(row.messageId());
+            return new ReportView(row.id(), row.reason(), row.reporterId(), row.createdAt(), row.resolvedBy(),
+                    row.resolvedAt(), message, row.conversationId(), people.get(message.senderId()),
+                    people.get(row.reporterId()));
+        }).toList();
+    }
+
+    /** By user id, one query for all of them. A deleted account is left out. */
+    private Map<String, ReportPersonView> people(ChatActor actor, List<String> userIds) {
+        Map<String, ReportPersonView> people = new LinkedHashMap<>();
+        namedJdbc.query("""
+                select u.id, coalesce(u.full_name, '') display_name, k.class_label, k.school_name
+                from users u
+                left join lateral (select c.name class_label, e.name school_name from lms_students s
+                  join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
+                  left join education_units e on e.tenant_id = c.tenant_id and e.id = c.school_id
+                  where s.tenant_id = u.tenant_id and s.auth_user_id = u.id order by s.id limit 1) k on true
+                where u.tenant_id = :tenantId and u.id in (:ids) order by u.id
+                """, params(actor).addValue("ids", Set.copyOf(userIds)), rs -> {
+            people.put(rs.getString("id"), new ReportPersonView(rs.getString("id"), rs.getString("display_name"),
+                    rs.getString("class_label"), rs.getString("school_name")));
+        });
+        return people;
     }
 
     /** Who should hear of a new message in this conversation as a queue item: all listed support staff while none of

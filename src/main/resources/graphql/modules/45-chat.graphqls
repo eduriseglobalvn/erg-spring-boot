@@ -64,9 +64,11 @@ type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, a
 type ChatReaction { emoji: String!, count: Int! }
 type ChatAttachment { id: ID!, url: String, width: Int, height: Int }
 type ChatContact { userId: ID!, displayName: String, role: String!, academicClassId: ID, classLabel: String }
-type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID! }
+type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID!, "Who wrote the message; null once their account is deleted" sender: ChatReportPerson, "Null once their account is deleted" reporter: ChatReportPerson }
+"A student's current class and school; null for everyone else"
+type ChatReportPerson { userId: ID!, displayName: String!, classLabel: String, schoolName: String }
 type ChatSupportStaff { userId: ID!, displayName: String! }
 type ChatSupportMember { userId: ID!, displayName: String!, listed: Boolean! }
 "scope: CLASS, SCHOOL or TENANT; lockedAbove: SCHOOL or TENANT when a wider lock already closes it"
 type ChatPeerLock { scope: String!, scopeId: ID!, name: String!, schoolId: ID, schoolName: String, locked: Boolean!, lockedByName: String, lockedAt: String, lockedAbove: String }
-type ChatReportDetail { report: ChatReport!, context: [ChatMessage!]! }
+type ChatReportDetail { report: ChatReport!, context: [ChatMessage!]!, "Whoever wrote a message of the context" people: [ChatReportPerson!]! }
