@@ -13,6 +13,7 @@ import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportPersonView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
@@ -247,6 +248,31 @@ class ChatModerationServiceIntegrationTest {
         moderation.resolveReport(IT, report.id()); // keeps the first resolver
         assertThat(moderation.reports(T1, true)).isEmpty();
         assertThat(moderation.reports(T1, false)).singleElement().extracting(ReportView::resolvedBy).isEqualTo("t1");
+    }
+
+    @Test
+    void reportNamesTheSenderAndReporterWithClassAndSchool() {
+        reportedDirect();
+        jdbc.update("update lms_students set academic_class_id = '9A2' where auth_user_id = 'a'");
+        ReportPersonView sender = new ReportPersonView("a", "Name a", "Lớp 9A2", "School");
+        ReportPersonView reporter = new ReportPersonView("b", "Name b", "Lớp 9A1", "School");
+
+        ReportView report = moderation.reports(IT, true).getFirst();
+
+        assertThat(report.sender()).isEqualTo(sender);
+        assertThat(report.reporter()).isEqualTo(reporter);
+        // The reporter wrote nothing here.
+        assertThat(moderation.reportDetail(IT, report.id()).people()).containsExactly(sender);
+    }
+
+    @Test
+    void reportOfSomeoneWhoIsNoStudentHasOnlyTheirName() {
+        String conversationId = chat.openDirect(A, "t1").id();
+        String messageId = chat.send(T1, conversationId, "x", List.of(), null, "k").id();
+        chat.report(A, messageId, "lý do");
+
+        assertThat(moderation.reports(IT, true).getFirst().sender())
+                .isEqualTo(new ReportPersonView("t1", "Name t1", null, null));
     }
 
     @Test
