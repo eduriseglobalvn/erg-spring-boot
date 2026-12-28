@@ -3,8 +3,6 @@ package com.erg.ergspringboot.timekeeping.internal.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,13 +35,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -62,7 +57,6 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
  */
 class CompanyTimekeepingIT extends AdminITBase {
 
-    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String ME = "/api/v1/timekeeping/me";
     private static final String ADMIN = "/api/v1/timekeeping/admin";
     private static final LocalDate THU = LocalDate.of(2026, 11, 12);
@@ -592,6 +586,13 @@ class CompanyTimekeepingIT extends AdminITBase {
     }
 
     @Test
+    void remindersDefaultToNineAndNineteen() {
+        // read from the row the database filled in, not from the entity default
+        assertThat(jdbc.queryForMap("select in_remind_after_start_min, out_remind_after_end_min from tk_policies"
+                + " where tenant_id = ? and school_id is null", tenant).values()).containsExactly(60, 120);
+    }
+
+    @Test
     void aSentReminderMustFallInsideThePunchWindowOfEveryShift() {
         at(THU, "09:00");
         // the Saturday shift is 08:00-12:00: IN closes 240 minutes after its start
@@ -662,14 +663,7 @@ class CompanyTimekeepingIT extends AdminITBase {
     // ---- helpers
 
     private void at(LocalDate date, String time) {
-        Instant now = instant(date, time);
-        lenient().when(clock.instant()).thenReturn(now);
-        lenient().when(clock.getZone()).thenReturn(VN);
-        lenient().doAnswer(call -> Clock.fixed(now, call.getArgument(0))).when(clock).withZone(any());
-    }
-
-    private static Instant instant(LocalDate date, String time) {
-        return LocalDateTime.of(date, LocalTime.parse(time)).atZone(VN).toInstant();
+        setClock(clock, instant(date, time));
     }
 
     private String unit(String key, String parent) {

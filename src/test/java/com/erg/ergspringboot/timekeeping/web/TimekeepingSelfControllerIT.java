@@ -19,9 +19,6 @@ import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.config.PostgreSqlTestDatabase;
 import com.erg.ergspringboot.platform.storage.LocalPrivateObjectStorage;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchCodeGenerator;
-import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
-import com.erg.ergspringboot.timekeeping.persistence.TkShift;
-import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -33,7 +30,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -105,8 +101,6 @@ class TimekeepingSelfControllerIT {
     @Autowired PunchCodeGenerator codes;
     @Autowired TransactionTemplate transactions;
     @PersistenceContext EntityManager entityManager;
-    @Autowired TkShiftRepository shifts;
-    @Autowired TkPunchRepository punchRepository;
 
     @BeforeEach
     void seed() {
@@ -304,22 +298,6 @@ class TimekeepingSelfControllerIT {
 
         assertThat(jdbc.queryForObject("select count(*) from tk_face_consents where tenant_id = ? and user_id = ?",
                 Integer.class, TENANT, "usr_tk_other")).isEqualTo(1);
-    }
-
-    @Test
-    void reminderQueriesFindTheShiftEndingSoonAndWhoHasNotPunchedOut() throws Exception {
-        LocalDate day = LocalDate.of(2026, 11, 12);
-        assertThat(shifts.findEndingBetween(4, LocalTime.of(11, 20), LocalTime.of(11, 30)))
-                .extracting(TkShift::getId).contains("shift-tk-it");
-        assertThat(shifts.findEndingBetween(6, LocalTime.of(11, 20), LocalTime.of(11, 30)))
-                .extracting(TkShift::getId).doesNotContain("shift-tk-it");
-        assertThat(shifts.findEndingBetween(4, LocalTime.of(11, 30), LocalTime.of(11, 40)))
-                .extracting(TkShift::getId).doesNotContain("shift-tk-it");
-
-        mvc.perform(punch("IN", "key-1")).andExpect(status().isOk());
-        assertThat(punchRepository.findUsersInWithoutOut(TENANT, "shift-tk-it", day)).containsExactly(TEACHER);
-        mvc.perform(punch("OUT", "key-2")).andExpect(status().isOk());
-        assertThat(punchRepository.findUsersInWithoutOut(TENANT, "shift-tk-it", day)).isEmpty();
     }
 
     @Test

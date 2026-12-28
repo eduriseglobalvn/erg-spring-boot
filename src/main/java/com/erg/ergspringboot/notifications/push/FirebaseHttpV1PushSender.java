@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.notifications.push;
 
+import com.erg.ergspringboot.notifications.NotificationPushOptions;
 import com.erg.ergspringboot.notifications.config.NotificationPushProperties;
 import java.io.IOException;
 import java.net.URI;
@@ -72,6 +73,9 @@ public class FirebaseHttpV1PushSender implements FirebasePushSender {
         if (isBlank(targetValue)) {
             return failure(startedAt, false, false, 0, "TARGET_MISSING", "Firebase target is missing.", null);
         }
+        if (payload.data() != null && NotificationPushOptions.secondsLeft(payload.data()).orElse(1) == 0) {
+            return failure(startedAt, false, false, 0, "PUSH_EXPIRED", "The notification expired before it could be sent.", null);
+        }
         Optional<String> accessToken = accessTokenProvider.accessToken();
         if (accessToken.isEmpty()) {
             return failure(startedAt, true, false, 0, "ACCESS_TOKEN_MISSING", "Firebase access token is unavailable.", null);
@@ -132,12 +136,24 @@ public class FirebaseHttpV1PushSender implements FirebasePushSender {
             message.put("data", payload.data());
         }
         // FCM rejects a non-HTTPS link with 400; relative app paths travel in data.deeplink for the SW instead.
+        Map<String, Object> webpush = new LinkedHashMap<>();
         if (!isBlank(payload.actionUrl()) && payload.actionUrl().startsWith("https://")) {
-            message.put("webpush", Map.of("fcm_options", Map.of("link", payload.actionUrl())));
+            webpush.put("fcm_options", Map.of("link", payload.actionUrl()));
         }
+        Map<String, String> headers = webPushHeaders(payload.data() == null ? Map.of() : payload.data());
+        if (!headers.isEmpty()) webpush.put("headers", headers);
+        if (!webpush.isEmpty()) message.put("webpush", webpush);
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("message", message);
         return request;
+    }
+
+    /** Only what the message asks for ({@link NotificationPushOptions}); FCM's own defaults apply otherwise. */
+    private static Map<String, String> webPushHeaders(Map<String, String> data) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (NotificationPushOptions.highUrgency(data)) headers.put("Urgency", "high");
+        NotificationPushOptions.secondsLeft(data).ifPresent(seconds -> headers.put("TTL", String.valueOf(seconds)));
+        return headers;
     }
 
     private URI sendUri() {

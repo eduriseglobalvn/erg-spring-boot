@@ -62,10 +62,10 @@ public class TkPolicy extends BaseEntity {
     private Integer outClosesAtMin = 1440;
 
     @Column(name = "in_remind_after_start_min", nullable = false)
-    private Integer inRemindAfterStartMin = 30;
+    private Integer inRemindAfterStartMin = 60;
 
     @Column(name = "out_remind_after_end_min", nullable = false)
-    private Integer outRemindAfterEndMin = 90;
+    private Integer outRemindAfterEndMin = 120;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "approval_chains", nullable = false, columnDefinition = "jsonb")

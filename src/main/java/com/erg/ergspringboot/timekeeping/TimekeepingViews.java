@@ -38,7 +38,8 @@ public final class TimekeepingViews {
     /**
      * {@code nextDirection}: null once OUT is done or there is no shift. {@code blockCode}: NO_SHIFT, NOT_OPEN_YET,
      * WINDOW_CLOSED, PERIOD_LOCKED or ALREADY_OUT, with {@code blockReason} to show; both null when punching is open.
-     * {@code inOpensAt} / {@code outClosesAt}: "HH:mm", the end of the day being "24:00".
+     * {@code inOpensAt} / {@code outClosesAt}: "HH:mm", the end of the day being "24:00". {@code reminder}: the punch
+     * that is overdue and should be reminded now, else null.
      */
     public record TodayView(
             LocalDate date,
@@ -60,7 +61,8 @@ public final class TimekeepingViews {
             String blockReason,
             String inOpensAt,
             String outClosesAt,
-            boolean locationRequired) {}
+            boolean locationRequired,
+            PunchDirection reminder) {}
 
     /**
      * {@code alreadyPunched}: an IN for this shift already existed and is returned unchanged.
