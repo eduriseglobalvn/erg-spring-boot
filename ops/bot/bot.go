@@ -42,6 +42,7 @@ type Bot struct {
 	zout   *outbox // nil when there is no Zalo chat to notify
 	gh     *GH     // nil when there is no GitHub token
 	groups *zaloGroups
+	bugs   *bugLog
 
 	mu      sync.Mutex
 	pending map[int64]*Action
@@ -98,7 +99,7 @@ func NewBot(cfg Config) *Bot {
 	b := &Bot{
 		cfg: cfg, tg: NewTG(cfg.Token), docker: Docker{cfg.Project},
 		prom: Prom{cfg.PromURL, httpc}, httpc: httpc, totp: NewTOTP(cfg.TOTPSecret),
-		audit: &Audit{path: cfg.AuditLog}, groups: &zaloGroups{path: cfg.ZaloGroups}, out: newOutbox(), pending: map[int64]*Action{},
+		audit: &Audit{path: cfg.AuditLog}, groups: &zaloGroups{path: cfg.ZaloGroups}, bugs: &bugLog{path: cfg.BugLog}, out: newOutbox(), pending: map[int64]*Action{},
 	}
 	b.readers = map[string]func(context.Context, []string) (Reply, error){
 		"status": b.cmdStatus, "services": b.cmdServices, "service": b.cmdService, "logs": b.cmdLogs,
