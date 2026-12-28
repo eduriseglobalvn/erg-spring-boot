@@ -8,6 +8,7 @@ import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -79,6 +80,40 @@ class FirebaseHttpV1PushSenderTest {
         );
 
         assertThat(body.get()).doesNotContain("\"link\"").contains("x".repeat(240) + "…").doesNotContain("x".repeat(241));
+    }
+
+    @Test
+    void urgencyAndExpiryTravelAsWebPushHeadersAndOnlyWhenAsked() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        server = server(exchange -> {
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange, 200, "{\"name\":\"projects/erg-test/messages/1\"}", null);
+        });
+        FirebaseHttpV1PushSender sender = sender(port());
+
+        sender.sendToRegistrationToken(new FirebasePushPayload("T", "B", "/teacher/timekeeping", null, Map.of(
+                "pushUrgency", "high", "pushExpiresAt", Instant.now().plusSeconds(7200).toString())), "token-1");
+        assertThat(body.get()).contains("\"Urgency\":\"high\"").containsPattern("\"TTL\":\"(719\\d|7200)\"");
+
+        sender.sendToRegistrationToken(new FirebasePushPayload("T", "B", "/x", null, Map.of("portal", "lms")), "token-1");
+        assertThat(body.get()).doesNotContain("headers", "webpush");
+    }
+
+    @Test
+    void anExpiredPushIsNotSentAndKeepsTheDevice() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        server = server(exchange -> {
+            body.set("called");
+            respond(exchange, 200, "{}", null);
+        });
+
+        SendResult result = sender(port()).sendToRegistrationToken(new FirebasePushPayload("T", "B", null, null,
+                Map.of("pushExpiresAt", Instant.now().minusSeconds(1).toString())), "token-1");
+
+        assertThat(body.get()).isNull();
+        assertThat(result.errorCode()).isEqualTo("PUSH_EXPIRED");
+        assertThat(result.retryable()).isFalse();
+        assertThat(result.invalidTarget()).isFalse();
     }
 
     @Test

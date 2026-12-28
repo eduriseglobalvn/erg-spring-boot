@@ -29,6 +29,21 @@ class FlywayUpgradePathIntegrationTest {
                 .load()
                 .migrate();
 
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/postgres")
+                .configuration(FlywayConfig.SESSION_LEVEL_LOCK)
+                .target(MigrationVersion.fromVersion("266"))
+                .load()
+                .migrate();
+        try (var connection = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement()) {
+            statement.executeUpdate("insert into tk_policies (id, tenant_id, effective_from) values ('tkp-old', 't-old', '2026-12-01')");
+            statement.executeUpdate("insert into tk_policies (id, tenant_id, effective_from, in_remind_after_start_min,"
+                    + " out_remind_after_end_min) values ('tkp-own', 't-own', '2026-12-01', 45, 30)");
+        }
+
         Flyway current = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .locations("classpath:db/migration/postgres")
@@ -80,6 +95,12 @@ class FlywayUpgradePathIntegrationTest {
             // V124: role_id matches roles.id.
             assertThat(text(statement, "select character_maximum_length::text from information_schema.columns "
                     + "where table_name = 'user_role_assignments' and column_name = 'role_id'")).isEqualTo("36");
+            // V267: punch reminders still at the old default move to 60 / 120, a company's own numbers stay.
+            statement.executeUpdate("insert into tk_policies (id, tenant_id, effective_from) values ('tkp-new', 't-new', '2026-12-01')");
+            String reminders = "select in_remind_after_start_min || '/' || out_remind_after_end_min from tk_policies where id = ";
+            assertThat(text(statement, reminders + "'tkp-old'")).isEqualTo("60/120");
+            assertThat(text(statement, reminders + "'tkp-own'")).isEqualTo("45/30");
+            assertThat(text(statement, reminders + "'tkp-new'")).isEqualTo("60/120");
         }
     }
 

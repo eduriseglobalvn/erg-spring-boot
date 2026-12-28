@@ -21478,6 +21478,13 @@
             },
             "type": "array"
           },
+          "reminder": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
           "remote": {
             "type": "boolean"
           },
