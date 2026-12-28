@@ -69,7 +69,8 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
   goes out once per group (`BOT_NOTICE_LOG`). A failure is told on Telegram.
 - A change that needs both repositories: put the section and label only on the one released last (the frontend).
 - A teacher writes `@bot báo lỗi <nội dung>`: the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
-  `gv-bao-loi`) and answers its number. Write "Lỗi số N" in the notice of the fix, so the teacher recognises it. Server
+  `gv-bao-loi`), answers its number and sends the words to Telegram. While that repository is public the issue holds only
+  the number, because a report can name a student. Write "Lỗi số N" in the notice of the fix, so the teacher recognises it. Server
   commands do not run in this group, not even for allow-listed people.
 - Both need `BOT_GITHUB_TOKEN`: a fine-grained token on the two repositories with Issues read/write, Pull requests read
   and Contents read.
@@ -148,3 +149,6 @@ Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret valu
   `/opt/erg/ops/docker/.env.production` and the GitHub secret `ZALO_CHAT_ID`; restarted `erg-ops-bot`, service active.
   A test message to the new group was accepted (HTTP 200), so the 422 above does not affect this group so far.
   Undo: copy back the `.bak-zalo-20261225` file next to each env file, restart, and set the GitHub secret back.
+- **2026-12-27, messages per Zalo group.** Built from `dev` (37f1c491), sha256 `180b4d8e…`, installed with `install.sh`,
+  service active. On 28/12 the owner registered the teachers' group with `/dangky lms` and added `BOT_GITHUB_TOKEN` to
+  `bot.env`. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-27`.
