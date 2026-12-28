@@ -11,6 +11,16 @@ extend type Mutation {
   approveSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
   "Academic office only: a student waiting for approval is archived; the login stays disabled."
   rejectSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Teacher of the class or the academic office: reports that a student left. The student stays on the roll until the office decides."
+  requestStudentWithdrawal(input: StudentWithdrawalInput!): OperationalStudentResponse!
+  "Takes a withdrawal report back (teacher) or turns it down (office); the student stays on the roll."
+  cancelStudentWithdrawal(input: StudentWithdrawalInput!): OperationalStudentResponse!
+  "Academic office only: the student leaves the roll (status ARCHIVED) and the student login is turned off. Scores, attendance and XP are kept."
+  deactivateSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Academic office only: a student who left is back on the roll of their class and can sign in again."
+  restoreSchoolStudent(input: DecideSchoolStudentInput!): OperationalStudentResponse!
+  "Moves the students of the source classes into the target class and archives the sources (never deleted). Returns the target class."
+  mergeSchoolClasses(input: MergeSchoolClassesInput!): OperationalClassResponse!
   importSchoolStudents(input: ImportSchoolStudentsInput!): BulkStudentImportResponse!
   enrollSchoolStudent(input: EnrollSchoolStudentInput!): OperationalEnrollmentResponse!
   bulkEnrollSchoolStudents(input: BulkEnrollSchoolStudentsInput!): BulkEnrollmentResponse!
@@ -104,6 +114,8 @@ input UpdateSchoolStudentInput {
 }
 
 input ArchiveSchoolStudentInput { tenantId: String, schoolId: String!, studentId: String!, version: String! }
+input StudentWithdrawalInput { tenantId: String, classId: String!, studentId: String!, reason: String }
+input MergeSchoolClassesInput { tenantId: String, schoolId: String!, targetClassId: String!, sourceClassIds: [String!]! }
 input DecideSchoolStudentInput { tenantId: String, schoolId: String!, studentId: String! }
 input ImportSchoolStudentsInput { tenantId: String, schoolId: String!, idempotencyKey: String, items: [CreateSchoolStudentInput!]! }
 
