@@ -49,11 +49,11 @@ func TestIssueList(t *testing.T) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/issues") && repo == "erg-system":
 			out = fe[q.Get("state")]
-		case strings.HasSuffix(r.URL.Path, "/issues"):
-			if q.Get("labels") != "" {
-				t.Errorf("teachers' reports are only in the first repository: %s", r.URL)
+			if q.Get("state") == "all" { // newest first, as GitHub sorts them
+				out = append(append([]map[string]any{}, fe["closed"][:3]...), fe["open"][0], fe["open"][1], fe["closed"][3], fe["open"][3])
 			}
-			if q.Get("state") == "open" {
+		case strings.HasSuffix(r.URL.Path, "/issues"):
+			if q.Get("state") != "closed" {
 				out = []any{issue(3, "[BUG][Game] kẹt", "2026-12-28T01:00:00Z", "open", "", "", nil)}
 			}
 		case strings.HasSuffix(r.URL.Path, "/commits"):
@@ -80,31 +80,51 @@ func TestIssueList(t *testing.T) {
 		return got
 	}
 
-	want := `📋 LỖI GIÁO VIÊN BÁO, 11:40 28/12/2026
+	want := `📋 DANH SÁCH ISSUE, 11:40 28/12/2026
 
-HÔM NAY: 4
+HÔM NAY: 5
 Số | Ngày | Trạng thái | Nội dung
-#12 | 28/12 | Đã sửa, chờ lên | mới sửa
-#11 | 28/12 | Đã lên trang thật | sửa sáng
-#10 | 28/12 | Không sửa | tin thử
-#9 | 28/12 | Chưa sửa | không chấm công được
+FE#12 | 28/12 | Đã sửa, chờ lên | mới sửa
+FE#11 | 28/12 | Đã lên trang thật | sửa sáng
+FE#10 | 28/12 | Không sửa | tin thử
+BE#3 | 28/12 | Chưa sửa | [BUG][Game] kẹt
+FE#9 | 28/12 | Chưa sửa | không chấm công được
 
 TRONG THÁNG CÒN TỒN (trước hôm nay): 1
 Số | Ngày | Trạng thái | Nội dung
-#8 | 27/12 | Đang làm | điểm < 5 mất
+FE#8 | 27/12 | Đang làm | điểm < 5 mất
 
 Tồn từ các tháng trước: 1. Gõ /issue open để xem hết.`
-	if got := htmlToText(list(false, "teacher")); got != want {
+	if got := htmlToText(list(false)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if got := list(false, "teacher", "OPEN"); !strings.Contains(got, "CÒN TỒN ĐỌNG: 3") || !strings.Contains(got, "#6 | 02/11 | Chờ quyết định | lỗi cũ") || strings.Contains(got, "#12") {
+	if got := list(false, "OPEN"); !strings.Contains(got, "CÒN TỒN ĐỌNG: 4") || !strings.Contains(got, "FE#6 | 02/11 | Chờ quyết định | lỗi cũ") || strings.Contains(got, "#12") {
 		t.Errorf("open: %s", got)
+	}
+	if got := list(false, "today"); !strings.Contains(got, "NGÀY 28/12/2026: 5") || strings.Contains(got, "TRONG THÁNG") {
+		t.Errorf("today: %s", got)
+	}
+	for _, arg := range []string{"yesterday", "27/12", "27/12/2026"} {
+		if got := list(false, arg); !strings.Contains(got, "NGÀY 27/12/2026: 1") || !strings.Contains(got, "FE#8") {
+			t.Errorf("%s: %s", arg, got)
+		}
+	}
+	if got := list(false, "month"); !strings.Contains(got, "THÁNG 12/2026: 7") || !strings.Contains(got, "FE#5 | 26/12 | Đã lên trang thật") || strings.Contains(got, "lỗi cũ") {
+		t.Errorf("month: %s", got)
+	}
+	if got := list(false, "26/12"); !strings.Contains(got, "NGÀY 26/12/2026: 1") || !strings.Contains(got, "FE#5 | 26/12 | Đã lên trang thật") {
+		t.Errorf("a day whose issue is closed since: %s", got)
+	}
+	if got := list(false, "30/12"); !strings.Contains(got, "NGÀY 30/12/2025: 0") {
+		t.Errorf("a day still to come is last year's: %s", got)
+	}
+	for _, args := range [][]string{{"abc"}, {"32/12"}, {"open", "today"}} {
+		if got := list(false, args...); got != issueUsage {
+			t.Errorf("usage for %q: %s", args, got)
+		}
 	}
 	if got := list(true); !strings.Contains(got, "BE#3  | 28/12 | Chưa sửa          | [BUG][Game] kẹt") || !strings.Contains(got, "<pre>") || !strings.Contains(got, "điểm &lt; 5") {
 		t.Errorf("Telegram: %s", got)
-	}
-	if got := list(false, "abc"); got != issueUsage {
-		t.Errorf("usage: %s", got)
 	}
 
 	var said string

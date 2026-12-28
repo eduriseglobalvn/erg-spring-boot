@@ -91,7 +91,7 @@ var commandHelp = [][2]string{
 	{"tasks", "Việc đang mở của một dev: /tasks an"},
 	{"register", "Chọn loại tin cho nhóm Zalo đang gõ lệnh: /register lms"},
 	{"cancel", "Huỷ thao tác đang chờ xác nhận"},
-	{"issue", "Issue hôm nay và trong tháng còn tồn, kèm trạng thái. /issue open: mọi issue còn tồn, /issue teacher: chỉ lỗi giáo viên báo"},
+	{"issue", "Issue hôm nay và trong tháng còn tồn, kèm trạng thái. /issue 27/12: theo ngày, /issue open: mọi issue còn tồn"},
 	{"help", "Danh sách lệnh"},
 }
 

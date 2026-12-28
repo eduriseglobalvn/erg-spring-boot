@@ -75,7 +75,8 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
   A photo with those words as its caption counts too; the photo goes to Telegram, never into a public issue. A photo that mentions the bot and has no
   caption the bot can read is still recorded, and the log says so.
 - `@bot /issue` lists the issues of both repositories: today's, and this month's still open, with the state of each.
-  `/issue open` lists everything still open, `/issue teacher` only the teachers' reports. It works in every chat, for
+  `/issue open` lists everything still open, `/issue today`, `/issue yesterday` and `/issue 27/12`
+  everything created on that day, `/issue month` everything created this month. It works in every chat, for
   everyone, with the same answer. "Đang làm" means the issue has an assignee; "Đã lên trang thật" is worked out like the
   message below.
 - `/bug` works in every group, and the answer about the fix goes to the group that reported it. In a private chat it is for
