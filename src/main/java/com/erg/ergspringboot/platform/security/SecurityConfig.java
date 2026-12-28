@@ -186,6 +186,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/timekeeping/photos/file").permitAll()
                         // Public QR scan page of AMS: the unguessable token is the capability, the answer is minimal.
                         .requestMatchers(HttpMethod.GET, "/api/v1/ams/public/qr/*").permitAll()
+                        // Holiday look of the ERG Practice desktop app: its sign-in screen asks before login; global, read-only data.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/app-themes/current").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/curriculum/**", "/api/curriculum/**")
                         .access((auth, context) -> permissions.requireAny(auth, context, List.of("curriculum.read", "curriculum.manage", "content.resource.read", "content.manage", "lms.resource.read", "*")))
                         .requestMatchers(HttpMethod.GET, "/api/v1/content/**", "/api/content/**")
