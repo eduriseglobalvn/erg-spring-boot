@@ -211,6 +211,30 @@ class LmsAttemptFlowIntegrationTest {
     }
 
     @Test
+    void endingTheAssignmentCollectsARunningAttemptAfterTheGraceWithoutCallingItLate() {
+        seed();
+        OffsetDateTime endedAt = OffsetDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Attempt running = inProgress("att-flow-running");
+        running.setPolicySnapshot(Map.of("deadlineAt", endedAt.plusDays(1).toString(), "kind", "training"));
+        attemptRepository.saveAndFlush(running);
+        entityManager.find(Assignment.class, "asg-flow").setDueAt(endedAt);
+
+        assertThat(expiryRepository.endRunningAttempts(TENANT, "asg-flow", endedAt.toString())).isEqualTo(1);
+        entityManager.flush();
+        entityManager.clear();
+
+        // Inside the grace the student's own screen still hands in everything it holds.
+        assertThat(attempts.closeIfExpired(TENANT, "att-flow-running", endedAt.plusSeconds(5))).isFalse();
+        assertThat(staleIdsForThisTenant(endedAt.plusMinutes(5))).containsExactly("att-flow-running");
+        assertThat(attempts.closeIfExpired(TENANT, "att-flow-running", endedAt.plusMinutes(5))).isTrue();
+        entityManager.flush();
+        Attempt closed = attemptRepository.findByTenantIdAndId(TENANT, "att-flow-running").orElseThrow();
+        assertThat(closed.getStatus()).isNotEqualTo("in_progress");
+        assertThat(closed.isLate()).isFalse();
+        assertThat(closed.getPolicySnapshot()).containsEntry("kind", "training");
+    }
+
+    @Test
     void pagedRosterAppliesClassAndUnitScopeInSql() {
         seed();
         attemptRepository.saveAndFlush(inProgress("att-flow-1"));

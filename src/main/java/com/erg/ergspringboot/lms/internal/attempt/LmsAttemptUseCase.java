@@ -458,10 +458,11 @@ public class LmsAttemptUseCase {
 
     /** Closes an in-progress attempt whose deadline plus grace passed, grading whatever the server holds. */
     private Attempt autoClose(Attempt attempt, Assignment assignment, String tenant, OffsetDateTime now) {
-        Score score = finish(attempt, new LinkedHashMap<>(map(attempt.getAnswers())), tenant, now, true);
+        boolean late = !deadlines.cutShort(attempt, assignment);
+        Score score = finish(attempt, new LinkedHashMap<>(map(attempt.getAnswers())), tenant, now, late);
         Attempt saved = attempts.save(attempt);
         log.info("EXAM_ATTEMPT_AUTO_CLOSED attemptId={} studentId={} score={}", saved.getId(), saved.getStudentId(), score.score());
-        events.record(null, saved.getTenantId(), saved.getId(), saved.getQuizId(), saved.getPackageId(), "attempt_auto_closed", null, null, Map.of("score", score.score(), "late", true), now);
+        events.record(null, saved.getTenantId(), saved.getId(), saved.getQuizId(), saved.getPackageId(), "attempt_auto_closed", null, null, Map.of("score", score.score(), "late", late), now);
         progress.project(saved, assignment, tenant);
         if (homeActivity != null) homeActivity.handedIn(saved);
         liveChanged(saved);
