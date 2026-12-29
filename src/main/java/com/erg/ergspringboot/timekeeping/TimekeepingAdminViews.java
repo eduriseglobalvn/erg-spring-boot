@@ -32,8 +32,11 @@ public final class TimekeepingAdminViews {
 
     public enum TodayPersonStatus { NOT_PUNCHED, PRESENT, BUSINESS, LEAVE, OFF }
 
+    /** Today's published lessons of someone not punched in: one starts in 30 minutes, another time today, or none. */
+    public enum TodayPeriodNote { SOON, TODAY, NONE }
+
     public record TodayPerson(String userId, String name, String schoolId, TodayPersonStatus status,
-            Instant firstIn, Instant lastOut, int lateMinutes) {}
+            Instant firstIn, Instant lastOut, int lateMinutes, boolean canRemind, TodayPeriodNote periodNote) {}
 
     public record TodayDashboard(
             LocalDate date, int total, int present, int late, int lateMinutesTotal, int notPunched,

@@ -13,11 +13,13 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RecentPunch;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemindResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteCount;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayDashboard;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPeriodNote;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchReminderJob;
+import com.erg.ergspringboot.timekeeping.internal.schedule.PunchReminders;
 import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLog;
@@ -30,6 +32,7 @@ import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStep;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStepRepository;
+import com.erg.ergspringboot.timekeeping.persistence.TkShift;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
 import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
 import com.erg.ergspringboot.users.persistence.User;
@@ -40,6 +43,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -81,11 +85,13 @@ public class TodayDashboardService {
     private final NotificationAdminOperations notifications;
     private final AdminSupport support;
     private final TkAuditLogRepository audit;
+    private final PunchReminders reminders;
 
     TodayDashboardService(UserRepository users, WorkContextResolver context, TkPunchRepository punches,
             TkDayRepository days, TkRequestRepository requests, TkRequestStepRepository steps,
             TkSiteRepository sites, CalendarReadPort calendar, NotificationAdminOperations notifications,
-            AdminSupport support, TkAuditLogRepository audit) {
+            AdminSupport support, TkAuditLogRepository audit,
+            PunchReminders reminders) {
         this.users = users;
         this.context = context;
         this.punches = punches;
@@ -97,6 +103,7 @@ public class TodayDashboardService {
         this.notifications = notifications;
         this.support = support;
         this.audit = audit;
+        this.reminders = reminders;
     }
 
     /** {@code schoolId} null = every school with shifts or sites; {@code date} null = today in Vietnam. */
@@ -147,7 +154,21 @@ public class TodayDashboardService {
                 .filter(u -> !presentAt.containsKey(u) && !onLeave.contains(u) && !onBusiness.contains(u)
                         && working.contains(schoolOf.get(u)))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        Set<String> periodSoon = periodSoon(tenantId, notPunched, day, now);
+        boolean isToday = day.equals(support.today());
+        // lesson notes and buttons are about today only; a null read means the calendar failed
+        Set<String> soon = isToday ? teachersStarting(tenantId, notPunched, now, now.plus(PERIOD_SOON)) : null;
+        Set<String> laterToday = soon == null ? null : teachersStarting(tenantId, notPunched,
+                day.atStartOfDay(WorkContextResolver.ZONE).toInstant(),
+                day.plusDays(1).atStartOfDay(WorkContextResolver.ZONE).toInstant());
+        Set<String> periodSoon = soon == null ? Set.of()
+                : notPunched.stream().filter(soon::contains).collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<String, TodayPeriodNote> notes = laterToday == null ? Map.of() : notPunched.stream().collect(
+                Collectors.toMap(u -> u, u -> soon.contains(u) ? TodayPeriodNote.SOON
+                        : laterToday.contains(u) ? TodayPeriodNote.TODAY : TodayPeriodNote.NONE));
+        Set<String> remindable = isToday ? remindableSchools(tenantId,
+                notPunched.stream().map(schoolOf::get).collect(Collectors.toSet()), day, now) : Set.of();
+        Set<String> canRemind = notPunched.stream().filter(u -> remindable.contains(schoolOf.get(u)))
+                .collect(Collectors.toSet());
 
         List<TkRequestStep> waiting = steps.findCurrentWaitingSteps(tenantId, schools);
         Set<String> pending = waiting.stream().map(TkRequestStep::getRequestId).collect(Collectors.toSet());
@@ -190,7 +211,7 @@ public class TodayDashboardService {
                 lateBySchool.getOrDefault(s, 0L).intValue())).toList();
 
         List<TodayPerson> dashboardPeople = people(rosterAndPresentIds, names, schoolOf, presentAt, onBusiness,
-                onLeave, notPunched, counted, late);
+                onLeave, notPunched, counted, late, canRemind, notes);
 
         return new TodayDashboard(day, roster.size(), presentAt.size(), late.size(),
                 late.stream().mapToInt(TkDay::getLateMinutes).sum(), notPunched.size(), periodSoon.size(),
@@ -202,7 +223,7 @@ public class TodayDashboardService {
     /** The dashboard's list: status group first, then full name in Vietnamese order. */
     private static List<TodayPerson> people(Set<String> ids, Map<String, String> names, Map<String, String> schoolOf,
             Map<String, String> presentAt, Set<String> onBusiness, Set<String> onLeave, Set<String> notPunched,
-            List<TkPunch> counted, List<TkDay> late) {
+            List<TkPunch> counted, List<TkDay> late, Set<String> canRemind, Map<String, TodayPeriodNote> notes) {
         Map<String, List<TkPunch>> punchesOf = counted.stream().collect(Collectors.groupingBy(TkPunch::getUserId));
         Map<String, Integer> lateMinutes = late.stream().collect(Collectors.toMap(TkDay::getUserId,
                 TkDay::getLateMinutes, Integer::sum));
@@ -213,7 +234,7 @@ public class TodayDashboardService {
                     personStatus(u, presentAt, onBusiness, onLeave, notPunched),
                     DayAggregationService.firstIn(own).map(TkPunch::getServerTime).orElse(null),
                     DayAggregationService.latestOut(own).map(TkPunch::getServerTime).orElse(null),
-                    lateMinutes.getOrDefault(u, 0));
+                    lateMinutes.getOrDefault(u, 0), canRemind.contains(u), notes.get(u));
         }).sorted(Comparator.comparing(TodayPerson::status)
                 .thenComparing(TodayPerson::name, Comparator.nullsLast(collator))
                 .thenComparing(TodayPerson::userId)).toList();
@@ -255,13 +276,19 @@ public class TodayDashboardService {
                 .filter(p -> p.getDirection() == PunchDirection.IN && p.getStatus() != PunchStatus.REJECTED)
                 .map(TkPunch::getUserId).collect(Collectors.toSet());
         Map<String, String> schoolOf = context.schoolsOf(tenantId, known, day);
-        Set<String> working = schoolsWithShift(tenantId, new HashSet<>(schoolOf.values()), day);
+        // approved leave and business trips only: WFH people still punch, so they can be reminded
+        Set<String> away = requests.findApprovedOn(tenantId, day).stream()
+                .filter(r -> r.getType() == RequestType.LEAVE || r.getType() == RequestType.BUSINESS)
+                .map(TkRequest::getUserId).collect(Collectors.toSet());
+        Set<String> remindable = remindableSchools(tenantId, new HashSet<>(schoolOf.values()), day,
+                support.clock().instant());
         Set<String> alreadySent = remindersOn(tenantId, known, day).stream()
                 .filter(row -> key.equals(row.getDetail().get("key"))).map(TkAuditLog::getTargetId)
                 .collect(Collectors.toSet());
         int sent = 0;
         for (String userId : wanted) {
-            if (!known.contains(userId) || punchedIn.contains(userId) || !working.contains(schoolOf.get(userId))
+            if (!known.contains(userId) || punchedIn.contains(userId) || away.contains(userId)
+                    || !remindable.contains(schoolOf.get(userId))
                     || !scope.allows(schoolOf.get(userId))) {
                 continue;
             }
@@ -289,9 +316,7 @@ public class TodayDashboardService {
     /** Pushed like the automatic reminder: woken at once, and dropped when stale or when IN has closed. */
     private Map<String, String> push(String tenantId, String schoolId, LocalDate day) {
         Instant stale = support.clock().instant().plus(PunchReminderJob.LIFETIME);
-        Instant closes = PunchWindow.of(day, context.shiftFor(tenantId, schoolId, day).orElseThrow(),
-                        context.policyFor(tenantId, schoolId, day))
-                .inCloses().atZone(WorkContextResolver.ZONE).toInstant();
+        Instant closes = inCloses(tenantId, schoolId, day, context.shiftFor(tenantId, schoolId, day).orElseThrow());
         return Map.of(NotificationPushOptions.URGENCY, NotificationPushOptions.URGENCY_HIGH,
                 NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION,
                 NotificationPushOptions.EXPIRES_AT, (closes.isBefore(stale) ? closes : stale).toString());
@@ -316,15 +341,28 @@ public class TodayDashboardService {
         return schools.stream().filter(s -> context.shiftFor(tenantId, s, day).isPresent()).collect(Collectors.toSet());
     }
 
-    /** Only for today: who of {@code notPunched} has a period starting in the next 30 minutes (one calendar read). */
-    private Set<String> periodSoon(String tenantId, Set<String> notPunched, LocalDate day, Instant now) {
-        if (notPunched.isEmpty() || !day.equals(support.today())) return Set.of();
+    /** Schools whose people can still punch in today: a shift, not locked, not a day off, IN not closed. */
+    private Set<String> remindableSchools(String tenantId, Collection<String> schools, LocalDate day, Instant now) {
+        return schools.stream().filter(school -> context.shiftFor(tenantId, school, day)
+                .filter(shift -> !context.isLocked(tenantId, school, day)
+                        && !reminders.dayOff(tenantId, school, day, shift)
+                        && !now.isAfter(inCloses(tenantId, school, day, shift)))
+                .isPresent()).collect(Collectors.toSet());
+    }
+
+    private Instant inCloses(String tenantId, String schoolId, LocalDate day, TkShift shift) {
+        return PunchWindow.of(day, shift, context.policyFor(tenantId, schoolId, day))
+                .inCloses().atZone(WorkContextResolver.ZONE).toInstant();
+    }
+
+    /** One calendar read: who of {@code userIds} has a published period starting in [from, to); null if it failed. */
+    private Set<String> teachersStarting(String tenantId, Set<String> userIds, Instant from, Instant to) {
+        if (userIds.isEmpty()) return Set.of();
         try {
-            Set<String> soon = calendar.teachersWithPeriodStarting(tenantId, notPunched, now, now.plus(PERIOD_SOON));
-            return notPunched.stream().filter(soon::contains).collect(Collectors.toCollection(LinkedHashSet::new));
+            return calendar.teachersWithPeriodStarting(tenantId, userIds, from, to);
         } catch (RuntimeException ex) {
-            log.warn("Period-soon read failed for tenant {}: {}", tenantId, ex.getClass().getSimpleName());
-            return Set.of();
+            log.warn("Period read failed for tenant {}: {}", tenantId, ex.getClass().getSimpleName());
+            return null;
         }
     }
 

@@ -18,12 +18,14 @@ import com.erg.ergspringboot.timekeeping.ReviewDecision;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ActionItem;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.Bucket;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PunchReviewCommand;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPeriodNote;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemindResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayDashboard;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
 import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
@@ -136,6 +138,96 @@ class TodayDashboardServiceIT extends AdminITBase {
                     assertThat(ex.getCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
                 });
         verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void everyoneWithoutAnInCanBeRemindedWithTheirLessonNote() {
+        lessons();
+
+        var today = dashboard.today(T, SCHOOL, TODAY);
+
+        assertThat(person(today, u(128)).periodNote()).isEqualTo(TodayPeriodNote.SOON);
+        assertThat(person(today, u(127)).periodNote()).isEqualTo(TodayPeriodNote.TODAY);
+        assertThat(person(today, u(126)).periodNote()).isEqualTo(TodayPeriodNote.NONE);
+        assertThat(List.of(u(128), u(127), u(126))).allMatch(id -> person(today, id).canRemind());
+        assertThat(person(today, u(3)).canRemind()).isFalse(); // punched in
+        assertThat(person(today, u(3)).periodNote()).isNull();
+        assertThat(press("k1", u(126)).sent()).isEqualTo(1);
+        assertThat(dashboard.today(T, SCHOOL, TODAY.minusDays(1)).people())
+                .allMatch(p -> !p.canRemind() && p.periodNote() == null);
+    }
+
+    @Test
+    void peopleWhoNeedNotPunchCannotBeReminded() {
+        request(T, SCHOOL, u(128), "BUSINESS", null, TODAY, TODAY, "APPROVED");
+
+        var today = dashboard.today(T, SCHOOL, TODAY);
+
+        assertThat(person(today, u(128)).canRemind()).isFalse();
+        assertThat(person(today, u(129)).canRemind()).isFalse(); // on leave
+        var result = dashboard.remind(T, "admin", List.of(u(128), u(129)));
+        assertThat(result.sent()).isZero();
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void aPersonWorkingFromHomeCanBeReminded() {
+        request(T, SCHOOL, u(115), "WFH", null, TODAY, TODAY, "APPROVED");
+
+        assertThat(person(dashboard.today(T, SCHOOL, TODAY), u(115)).canRemind()).isTrue();
+        assertThat(press("k1", u(115)).sent()).isEqualTo(1);
+    }
+
+    @Test
+    void aDayOffHasNobodyToRemind() {
+        jdbc.update("insert into tk_holidays (id, tenant_id, holiday_date, name) values ('hol_today', ?, ?, 'Nghỉ lễ')",
+                T, java.sql.Date.valueOf(TODAY));
+
+        nobodyCanBeReminded();
+    }
+
+    @Test
+    void nobodyIsRemindedOnceInIsClosed() {
+        jdbc.update("update tk_shifts set end_time = '07:45' where id = 'shift_today'"); // IN closes before 08:00
+
+        nobodyCanBeReminded();
+    }
+
+    @Test
+    void aLockedPeriodHasNobodyToRemind() {
+        jdbc.update("insert into tk_period_locks (id, tenant_id, school_id, period, locked_at, locked_by)"
+                + " values ('lock_today', ?, ?, '2026-11', now(), 'admin')", T, SCHOOL);
+
+        nobodyCanBeReminded();
+    }
+
+    @Test
+    void aFailedCalendarReadLeavesNoLessonNote() {
+        when(calendar.teachersWithPeriodStarting(eq(T), anyCollection(), any(), any()))
+                .thenThrow(new IllegalStateException("calendar down"));
+
+        var today = dashboard.today(T, SCHOOL, TODAY);
+
+        assertThat(today.people()).hasSize(130).allMatch(p -> p.periodNote() == null);
+        assertThat(person(today, u(126)).canRemind()).isTrue();
+        assertThat(today.notPunchedWithPeriodSoon()).isZero();
+    }
+
+    /** u(128) starts within 30 minutes, u(127) later today. */
+    private void lessons() {
+        when(calendar.teachersWithPeriodStarting(eq(T), anyCollection(), any(), any())).thenAnswer(call ->
+                Duration.between(call.getArgument(2), call.<Instant>getArgument(3)).toMinutes() == 30
+                        ? Set.of(u(128)) : Set.of(u(128), u(127)));
+    }
+
+    private void nobodyCanBeReminded() {
+        assertThat(dashboard.today(T, SCHOOL, TODAY).people()).noneMatch(TodayPerson::canRemind);
+        assertThat(press("k1", u(115)).sent()).isZero();
+        verifyNoInteractions(notifications);
+    }
+
+    private static TodayPerson person(TodayDashboard today, String userId) {
+        return today.people().stream().filter(p -> p.userId().equals(userId)).findFirst().orElseThrow();
     }
 
     private RemindResult press(String key, String userId) {
