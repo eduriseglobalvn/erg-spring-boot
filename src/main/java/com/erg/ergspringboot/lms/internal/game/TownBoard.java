@@ -10,7 +10,11 @@ final class TownBoard {
 
     private TownBoard() { }
 
+    /** RECESS sends the player to the CANTEEN to sit out a turn, like the jail of the classic game. */
     enum Kind { GATE, CANTEEN, EXPRESS, RECESS, PLOT, BUS, BOX, FEE, STAGE }
+
+    /** Where a player caught at RECESS waits; the squares 6 to 8 after it are landed on most. */
+    static final int DETENTION = 10;
 
     /** {@code group} from 1 for plots, 0 otherwise; {@code price} is the fee on a fee square. */
     record Tile(Kind kind, int group, int price) { }

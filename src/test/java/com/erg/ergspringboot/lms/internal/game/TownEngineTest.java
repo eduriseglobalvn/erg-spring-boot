@@ -310,6 +310,58 @@ class TownEngineTest {
     }
 
     @Test
+    void recessSendsThePlayerToDetentionAndOnlyADoubleLetsThemOut() {
+        Room room = room("u1", "u2");
+        seat(room, "u1").pos = 25;
+        roll(room, "u1", 2, 3);
+        assertThat(seat(room, "u1").pos).isEqualTo(TownBoard.DETENTION);
+        assertThat(seat(room, "u1").detained).isTrue();
+        assertThat(events(room)).contains("detained");
+        toNextRoll(room);
+
+        roll(room, "u2", 1, 2);
+        toNextRoll(room);
+        int cash = seat(room, "u1").cash;
+        roll(room, "u1", 1, 2);
+        assertThat(seat(room, "u1").pos).as("a plain roll keeps them in").isEqualTo(TownBoard.DETENTION);
+        assertThat(seat(room, "u1").cash).as("no salary, nothing asked").isEqualTo(cash);
+        assertThat(events(room)).contains("stayed");
+        assertThat(table(room).order.get(table(room).turn)).isEqualTo("u2");
+        table(room).deadline = now + TownEngine.ROLL_MS;
+
+        roll(room, "u2", 1, 2);
+        toNextRoll(room);
+        roll(room, "u1", 2, 3);
+        assertThat(seat(room, "u1").pos).as("one turn out, then free").isEqualTo(TownBoard.DETENTION + 5);
+    }
+
+    @Test
+    void aDoubleLeavesDetentionAtOnceButGivesNoExtraTurn() {
+        Room room = room("u1", "u2");
+        seat(room, "u1").pos = 25;
+        roll(room, "u1", 2, 3);
+        toNextRoll(room);
+        roll(room, "u2", 1, 2);
+        toNextRoll(room);
+        roll(room, "u1", 3, 3);
+        assertThat(events(room)).contains("freed");
+        assertThat(seat(room, "u1").detained).isFalse();
+        assertThat(seat(room, "u1").pos).isEqualTo(TownBoard.DETENTION + 6);
+        toNextRoll(room);
+        assertThat(table(room).order.get(table(room).turn)).isEqualTo("u2");
+    }
+
+    @Test
+    void detentionLeavesAnOrdinaryVisitToTheCanteenAlone() {
+        Room room = room("u1", "u2");
+        seat(room, "u1").pos = 5;
+        roll(room, "u1", 2, 3);
+        assertThat(seat(room, "u1").pos).isEqualTo(TownBoard.DETENTION);
+        assertThat(seat(room, "u1").detained).isFalse();
+        assertThat(events(room)).contains("canteen");
+    }
+
+    @Test
     void doublesGiveAnotherTurnButNotForEver() {
         Room room = room("u1", "u2");
         for (int extra = 0; extra < 2; extra++) {

@@ -9,13 +9,14 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
 // Tells the teachers' groups what was fixed or changed, and whether it is live. The text is the "## Tin cho giáo viên"
-// section of a merged pull request, and is sent only when the pull request has noticeLabel, which goes on after the owner
-// approved that text. "Live" is read from what runs on this server, so a deploy that failed is never announced.
+// section of a merged pull request. A release (a pull request into main) sends it by itself; any other pull request only
+// with noticeLabel, which goes on after the owner approved that text. "Live" is read from what runs on this server, so a deploy that failed is never announced.
 
 const (
 	noticeLabel   = "bao-giao-vien"
@@ -25,6 +26,9 @@ const (
 	// flooded with old notices, and the log stays short.
 	noticeWindow = 30 * 24 * time.Hour
 )
+
+// Releases merged before this went out by label, erg-system#621 the last, and must not go out by themselves.
+var releasesFrom = time.Date(2026, 12, 29, 15, 2, 0, 0, time.UTC)
 
 var (
 	noticeHeadRe = regexp.MustCompile(`(?im)^##[ \t]+Tin cho giáo viên[ \t]*$`)
@@ -50,13 +54,19 @@ func teacherNote(body string) string {
 }
 
 type noticePull struct {
-	Number   int    `json:"number"`
-	Body     string `json:"body"`
-	Merged   bool   `json:"merged"`
-	MergeSHA string `json:"merge_commit_sha"`
+	Number   int       `json:"number"`
+	Body     string    `json:"body"`
+	MergedAt time.Time `json:"merged_at"` // zero when it was closed without a merge
+	MergeSHA string    `json:"merge_commit_sha"`
+	Base     struct {
+		Ref string `json:"ref"`
+	} `json:"base"`
 }
 
-// NoticePulls lists the merged pull requests with the notice label that were touched since then, oldest first.
+func (p noticePull) release() bool { return p.Base.Ref == "main" }
+
+// NoticePulls lists the merged pull requests that have something to tell: those with the notice label that were touched
+// since then, oldest first, then the releases merged since then that have a text.
 func (g *GH) NoticePulls(ctx context.Context, repo string, since time.Time) ([]noticePull, error) {
 	var issues []struct {
 		Number int       `json:"number"`
@@ -76,7 +86,22 @@ func (g *GH) NoticePulls(ctx context.Context, repo string, since time.Time) ([]n
 		if err := g.send(ctx, http.MethodGet, fmt.Sprintf("%s/pulls/%d", path, i.Number), nil, &p); err != nil {
 			return nil, err
 		}
-		if p.Merged {
+		if !p.MergedAt.IsZero() {
+			pulls = append(pulls, p)
+		}
+	}
+
+	if since.Before(releasesFrom) {
+		since = releasesFrom
+	}
+	var releases []noticePull
+	if err := g.send(ctx, http.MethodGet, path+"/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=50", nil, &releases); err != nil {
+		return nil, err
+	}
+	slices.SortFunc(releases, func(x, y noticePull) int { return x.MergedAt.Compare(y.MergedAt) })
+	for _, p := range releases {
+		labelled := slices.ContainsFunc(pulls, func(l noticePull) bool { return l.Number == p.Number })
+		if !labelled && p.release() && p.MergedAt.After(since) && teacherNote(p.Body) != "" {
 			pulls = append(pulls, p)
 		}
 	}
@@ -153,6 +178,8 @@ func (b *Bot) teacherNotices(ctx context.Context, now time.Time, deployed func(c
 			n := notice{fmt.Sprintf("%s#%d", repo, p.Number), text, noticePending}
 			if live {
 				n.head = noticeLive
+			} else if p.release() { // live within minutes, so it is told once, not twice
+				continue
 			}
 			notices = append(notices, n)
 		}

@@ -24,6 +24,9 @@ public final class AuthResponses {
     ) {
     }
 
+    public record AppCodeResponse(String code) {
+    }
+
     public record TokenResponse(
             String accessToken,
             String refreshToken,

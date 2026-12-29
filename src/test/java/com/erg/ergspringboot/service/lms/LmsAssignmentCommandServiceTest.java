@@ -529,4 +529,27 @@ class LmsAssignmentCommandServiceTest {
                 .isInstanceOf(BadRequestException.class);
         verify(assignmentRepository, never()).save(any(Assignment.class));
     }
+
+    @Test
+    void endNowSetsTheDeadlineToServerTimeAndEndsRunningAttemptsButAPlainDeadlineDoesNot() {
+        Assignment assignment = new Assignment();
+        assignment.setId("assignment-1");
+        assignment.setTenantId("tenant-a");
+        assignment.setAcademicClassId("class-1");
+        when(assignmentRepository.findById("assignment-1")).thenReturn(Optional.of(assignment));
+        var expiry = org.mockito.Mockito.mock(com.erg.ergspringboot.lms.persistence.AttemptExpiryRepository.class);
+        service.setAttemptExpiry(expiry);
+        var tomorrow = java.time.OffsetDateTime.now().plusDays(1);
+
+        service.updateAssignment(admin, "assignment-1",
+                new com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateAssignmentRequest(
+                        null, null, tomorrow, null, null, null, null, null, null, null));
+        org.mockito.Mockito.verifyNoInteractions(expiry);
+
+        service.updateAssignment(admin, "assignment-1",
+                new com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateAssignmentRequest(
+                        null, null, tomorrow, null, null, null, null, null, null, true));
+        assertThat(assignment.getDueAt()).isBeforeOrEqualTo(java.time.OffsetDateTime.now());
+        verify(expiry).endRunningAttempts("tenant-a", "assignment-1", assignment.getDueAt().toString());
+    }
 }

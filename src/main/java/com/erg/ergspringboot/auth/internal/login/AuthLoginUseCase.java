@@ -18,6 +18,7 @@ import com.erg.ergspringboot.auth.internal.credential.PasswordService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -46,6 +47,7 @@ public class AuthLoginUseCase {
     private AuthLoginRateLimiter rateLimiter;
     private LoginPasswordCache passwordCache;
     private AuthDeviceApprovalRepository deviceApprovals;
+    private AppCodeStore appCodes;
 
     /** Compatibility constructor retained for legacy tests and callers wiring without metrics. */
     public AuthLoginUseCase(
@@ -131,6 +133,11 @@ public class AuthLoginUseCase {
     }
 
     @Autowired(required = false)
+    void setAppCodeStore(AppCodeStore appCodes) {
+        this.appCodes = appCodes;
+    }
+
+    @Autowired(required = false)
     void setLoginPasswordCache(LoginPasswordCache passwordCache) {
         this.passwordCache = passwordCache;
     }
@@ -155,9 +162,34 @@ public class AuthLoginUseCase {
         // Argon2 runs before the transaction: a login may queue up to 10 s for a hash thread, and must not hold a
         // pooled connection meanwhile (a 2000-login burst parked up to 29 connections idle in transaction).
         CheckedPassword password = CheckedPassword.check(passwords, passwordCache, found, request.password());
+        return admitted(() -> transaction.execute(status -> loginVerified(identifier, found, portal, password, context,
+                Boolean.TRUE.equals(request.rememberMe()))));
+    }
+
+    /** A code for the desktop app, for the signed-in user of a web page. */
+    public String issueAppCode(String tenantId, String userId) {
+        return transaction.execute(status -> appCodes.issue(tenantId, userId));
+    }
+
+    /** The desktop app's own session for a one-time code; the same device limit as a login with the password. */
+    public AuthResponse loginWithAppCode(String code, AuthClientContext context) {
+        if (!rateLimiter.allowRequest(context).allowed()) {
+            throw new AuthFailure.TooManyAttempts();
+        }
+        // Its own transaction: a code is spent even when the login after it is refused.
+        String userId = transaction.execute(status -> appCodes.redeem(code)).orElseThrow(() -> {
+            rateLimiter.recordFailedLogin(context);
+            return new AuthFailure.InvalidCredentials();
+        });
+        return admitted(() -> transaction.execute(status -> sessionIssuer.issueTokens(
+                users.findForLoginById(userId).filter(found -> "ACTIVE".equalsIgnoreCase(found.getStatus()))
+                        .orElseThrow(AuthFailure.InvalidCredentials::new),
+                context, "erg", DEFAULT_PORTAL, false)));
+    }
+
+    private AuthResponse admitted(Supplier<AuthResponse> login) {
         try {
-            return transaction.execute(status -> loginVerified(identifier, found, portal, password, context,
-                    Boolean.TRUE.equals(request.rememberMe())));
+            return login.get();
         } catch (AuthFailure.DeviceLimitExceeded refused) {
             // The login rolled back; the request for the teacher to approve this device is written on its own.
             try {

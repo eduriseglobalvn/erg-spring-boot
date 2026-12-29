@@ -30,6 +30,8 @@ final class TownTable {
         /** How the player's pet looks, as their client said; only shown, never part of a rule. */
         public String pet = "";
         public int petStage;
+        /** Sent to detention: the next roll moves only on a double. */
+        public boolean detained;
     }
 
     public static class Plot {
@@ -204,6 +206,7 @@ final class TownTable {
             row.put("worth", worth(t, seat));
             row.put("energy", seat.energy);
             row.put("shield", seat.shield);
+            row.put("detained", seat.detained);
             row.put("pet", seat.pet);
             row.put("petStage", seat.petStage);
             row.put("online", online(room, id));

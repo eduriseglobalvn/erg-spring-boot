@@ -14,6 +14,7 @@ import com.erg.ergspringboot.auth.internal.login.AuthLoginUseCase;
 import com.erg.ergspringboot.auth.internal.refresh.AuthRefreshUseCase;
 import com.erg.ergspringboot.auth.internal.security.AuthSecurityQueryUseCase;
 import com.erg.ergspringboot.auth.internal.session.AuthSessionLifecycleUseCase;
+import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.platform.security.TenantContext;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,20 @@ public class AuthOperations {
         // back and was refused the student workspace. Same system scope as refresh; every query is keyed by user.
         try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
             return loginFlow.login(request, context);
+        }
+    }
+
+    /** A one-time code, good for a minute, that signs the desktop app in as this user. */
+    public String issueAppCode(String userId, String tenantId, String sessionId) {
+        if (sessionLifecycle.isPreview(tenantId, sessionId)) {
+            throw new ForbiddenException("a preview session cannot sign in to the desktop app");
+        }
+        return loginFlow.issueAppCode(tenantId, userId);
+    }
+
+    public AuthResponse loginWithAppCode(String code, AuthClientContext context) {
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
+            return loginFlow.loginWithAppCode(code, context);
         }
     }
 
