@@ -3,6 +3,7 @@ package com.erg.ergspringboot.timekeeping.internal.admin;
 import com.erg.ergspringboot.calendar.CalendarReadPort;
 import com.erg.ergspringboot.common.request.notifications.NotificationRequests.AdminSendRequest;
 import com.erg.ergspringboot.notifications.NotificationAdminOperations;
+import com.erg.ergspringboot.notifications.NotificationPushOptions;
 import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
@@ -16,6 +17,8 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
+import com.erg.ergspringboot.timekeeping.internal.punch.PunchReminderJob;
+import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLog;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLogRepository;
@@ -271,7 +274,7 @@ public class TodayDashboardService {
                         "tk-remind:" + userId + ":" + day + ":" + key,
                         "TIMEKEEPING_PUNCH_REMINDER", "timekeeping_day", userId, "Nhắc chấm công",
                         "Bạn chưa chấm công vào hôm nay. Nhớ chấm công.", "/teacher/timekeeping/punch", "normal", "lms",
-                        List.of(userId), null, Map.of()));
+                        List.of(userId), null, push(tenantId, schoolOf.get(userId), day)));
                 // nobody receives it (inbox and push both off): not a reminder, so neither counted nor recorded
                 if (response.recipientCount() + response.outboxCount() == 0) continue;
                 support.audit(tenantId, actorId, "REMIND_PUNCH", REMINDER_TARGET, userId, Map.of("key", key));
@@ -281,6 +284,17 @@ public class TodayDashboardService {
             }
         }
         return new RemindResult(sent, wanted.size() - sent);
+    }
+
+    /** Pushed like the automatic reminder: woken at once, and dropped when stale or when IN has closed. */
+    private Map<String, String> push(String tenantId, String schoolId, LocalDate day) {
+        Instant stale = support.clock().instant().plus(PunchReminderJob.LIFETIME);
+        Instant closes = PunchWindow.of(day, context.shiftFor(tenantId, schoolId, day).orElseThrow(),
+                        context.policyFor(tenantId, schoolId, day))
+                .inCloses().atZone(WorkContextResolver.ZONE).toInstant();
+        return Map.of(NotificationPushOptions.URGENCY, NotificationPushOptions.URGENCY_HIGH,
+                NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION,
+                NotificationPushOptions.EXPIRES_AT, (closes.isBefore(stale) ? closes : stale).toString());
     }
 
     /** The admin presses of {@code day} (Vietnam time) on {@code userIds}, newest first. */

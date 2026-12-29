@@ -44,7 +44,7 @@ public class PunchReminderJob {
 
     static final String JOB_NAME = "timekeeping-punch-reminder";
     /** After this long a reminder is stale: no longer sent, and dropped by the push service. */
-    static final Duration LIFETIME = Duration.ofHours(2);
+    public static final Duration LIFETIME = Duration.ofHours(2);
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
     private static final Logger log = LoggerFactory.getLogger(PunchReminderJob.class);
 

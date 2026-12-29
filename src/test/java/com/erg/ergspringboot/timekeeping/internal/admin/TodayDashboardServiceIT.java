@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.common.request.notifications.NotificationRequests.AdminSendRequest;
 import com.erg.ergspringboot.common.response.notifications.NotificationResponses.AdminSendResponse;
+import com.erg.ergspringboot.notifications.NotificationPushOptions;
 import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.ReviewDecision;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ActionItem;
@@ -26,6 +27,7 @@ import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,6 +105,27 @@ class TodayDashboardServiceIT extends AdminITBase {
         assertThat(result.sent()).isZero();
         assertThat(result.skipped()).isEqualTo(1);
         assertThat(recorded()).isZero();
+    }
+
+    @Test
+    void theReminderIsPushedLikeTheAutomaticOne() {
+        press("k1", u(115)); // 08:00: two hours later is before IN closes at 11:30
+        flush();
+        jdbc.update("update tk_shifts set end_time = '09:00' where id = 'shift_today'");
+        cacheManager.getCache("timekeepingSchoolSetup").clear();
+        entityManager.clear(); // the shift is already loaded in this test's transaction
+        press("k2", u(115)); // IN closes at 09:00, sooner than two hours
+
+        var sends = ArgumentCaptor.forClass(AdminSendRequest.class);
+        verify(notifications, times(2)).send(eq(T), eq("admin"), sends.capture());
+        assertThat(sends.getAllValues()).extracting(AdminSendRequest::data).containsExactly(
+                pushData("2026-11-12T03:00:00Z"), pushData("2026-11-12T02:00:00Z"));
+    }
+
+    private static Map<String, String> pushData(String expiresAt) {
+        return Map.of(NotificationPushOptions.URGENCY, NotificationPushOptions.URGENCY_HIGH,
+                NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION,
+                NotificationPushOptions.EXPIRES_AT, expiresAt);
     }
 
     @Test
