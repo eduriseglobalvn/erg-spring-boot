@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
  * @param progress      the client reports how far the player got, and the best is the score; null when it does not
  * @param modes         ways to play; a mode with {@code sizes} plays in random groups, the first size is the default
  * @param options       choices of the host that only the clients use: name to allowed values, the first is the default
- * @param turns         the groups sit at tables and take turns under {@link TownEngine}; absent in the other games
+ * @param turns         the groups sit at tables and play in rounds under {@link TownEngine}; absent in the other games
  */
 public record GameDefinition(String type, Set<String> questionKinds, Map<String, Integer> rounds, Progress progress,
                              Map<String, Mode> modes, Map<String, List<String>> options, Boolean turns) {

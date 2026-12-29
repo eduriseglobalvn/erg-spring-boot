@@ -10,10 +10,10 @@ final class TownBoard {
 
     private TownBoard() { }
 
-    /** RECESS sends the player to the CANTEEN to sit out a turn, like the jail of the classic game. */
-    enum Kind { GATE, CANTEEN, EXPRESS, RECESS, PLOT, BUS, BOX, FEE, STAGE }
+    /** RECESS sends the player to DETENTION, like the jail of the classic game; who only walks onto it is a visitor. */
+    enum Kind { GATE, DETENTION, EXPRESS, RECESS, PLOT, BUS, BOX, FEE, STAGE }
 
-    /** Where a player caught at RECESS waits; the squares 6 to 8 after it are landed on most. */
+    /** Where a detained player waits; the squares 6 to 8 after it are landed on most. */
     static final int DETENTION = 10;
 
     /** {@code group} from 1 for plots, 0 otherwise; {@code price} is the fee on a fee square. */
@@ -38,7 +38,7 @@ final class TownBoard {
     static final List<Tile> TILES = List.of(
             of(Kind.GATE), plot(1, 100), of(Kind.BOX), plot(1, 100), of(Kind.BUS), plot(1, 120), new Tile(Kind.FEE, 0, 80), plot(2, 140),
             plot(2, 140), plot(2, 160),
-            of(Kind.CANTEEN), plot(3, 180), plot(3, 180), of(Kind.BOX), of(Kind.BUS), plot(3, 200), plot(4, 220), plot(4, 220),
+            of(Kind.DETENTION), plot(3, 180), plot(3, 180), of(Kind.BOX), of(Kind.BUS), plot(3, 200), plot(4, 220), plot(4, 220),
             new Tile(Kind.FEE, 0, 90), plot(4, 240),
             of(Kind.EXPRESS), plot(5, 260), of(Kind.STAGE), plot(5, 260), of(Kind.BUS), plot(5, 280), plot(6, 300), of(Kind.BOX),
             plot(6, 300), plot(6, 320),
@@ -49,6 +49,13 @@ final class TownBoard {
     static final List<Card> CARDS = List.of(
             new Card(100, 0, 0, false), new Card(60, 0, 0, false), new Card(-60, 0, 0, false), new Card(0, 0, 2, false),
             new Card(0, 0, 0, true), new Card(0, 30, 0, false), new Card(0, -20, 0, false), new Card(-40, 0, 1, false));
+
+    /**
+     * Cards kept in hand until their owner plays them, worded by the frontend after {@link #CARDS}. SUMMON sends a player
+     * to detention, PARDON keeps its owner out of it by itself, COLLECT takes a player's rents of this round, SWAP
+     * trades places.
+     */
+    static final List<String> HAND_CARDS = List.of("SUMMON", "PARDON", "COLLECT", "SWAP");
 
     static Tile tile(int index) {
         return TILES.get(index);

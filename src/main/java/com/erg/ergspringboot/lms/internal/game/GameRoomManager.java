@@ -282,6 +282,12 @@ public class GameRoomManager {
                     town.answer(room, player(room, conn), mapper.convertValue(data.path("answer"), Object.class), now));
             case "town.bid" -> town.bid(room, player(room, conn), data.path("amount").asInt(0), now);
             case "town.deal" -> town.deal(room, player(room, conn), data.path("level").asInt(-1), now);
+            case "town.card" -> town.card(room, player(room, conn), data.path("card").asString(""), data.path("to").asString(""), now);
+            case "town.bail" -> town.bail(room, player(room, conn));
+            case "town.sell" -> town.sell(room, player(room, conn), data.path("tile").asInt(-1), now);
+            case "town.offer" -> town.offer(room, player(room, conn), data.path("to").asString(""), tiles(data.path("give")),
+                    tiles(data.path("want")), data.path("cash").asInt(0), now);
+            case "town.reply" -> town.reply(room, player(room, conn), data.path("id").asLong(-1), data.path("yes").asBoolean(false), now);
             case "town.pet" -> town.pet(room, player(room, conn), data.path("species").asString(""), data.path("stage").asInt(0));
             case "host.settings" -> {
                 requireHost(conn);
@@ -571,15 +577,20 @@ public class GameRoomManager {
         for (Conn c : room.connections.values()) room.outbox.add(new Out(c, json));
     }
 
-    /** Every table that changed goes to the players sitting at it. */
+    private static List<Integer> tiles(JsonNode list) {
+        List<Integer> tiles = new ArrayList<>();
+        list.forEach(tile -> tiles.add(tile.asInt(-1)));
+        return tiles;
+    }
+
+    /** Every table that changed goes to the players sitting at it, to each as they may see it. */
     private void sendTables(Room room, long now) {
         for (TownTable.Table table : room.town.values()) {
             if (!table.dirty) continue;
             table.dirty = false;
-            String json = envelope(room, "town", TownTable.view(room, table, now));
             for (String id : table.order) {
                 Conn to = room.connections.get(id);
-                if (to != null) room.outbox.add(new Out(to, json));
+                if (to != null) send(room, to, "town", TownTable.view(room, table, id, now));
             }
         }
     }

@@ -7,6 +7,7 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Screen;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -142,28 +143,61 @@ final class PracticeBot {
     // ---- Phố Tri Thức ---------------------------------------------------------------------------------------
 
     private Wish town(Room room, TownTable.Table t, Player me, long clock) {
-        String at = t.phase + t.turnNo;
-        if (t.phase.equals("QUESTION")) {
-            if (t.ask.marks.containsKey(me.userId) || clock < t.ask.startsAt) return null;
-            return new Wish(at, 3000, 5000, () -> new Say("town.answer", Map.of("answer", answer(room.questions.get(t.ask.question)))));
+        String at = t.phase + t.round;
+        TownTable.Seat seat = t.seats.get(me.userId);
+        if (seat == null) return null;
+        TownTable.Offer offer = t.offers.stream().filter(o -> o.to.equals(seat.id)).findFirst().orElse(null);
+        if (offer != null) return new Wish("offer" + offer.id, 2500, 2000, () -> new Say("town.reply", Map.of("id", offer.id, "yes", worthIt(t, offer))));
+        TownTable.Ask ask = seat.ask;
+        if (ask != null && ask.mark == null && clock >= ask.startsAt && (t.phase.equals("QUESTION") || ask.purpose.equals("JAIL"))) {
+            return new Wish("ask" + t.round + ":" + ask.no, 3000, 5000, () -> new Say("town.answer", Map.of("answer", answer(room.questions.get(ask.question)))));
         }
-        if (t.phase.equals("AUCTION")) return bid(t, t.auction, t.seats.get(me.userId));
-        if (!TownEngine.active(t).id.equals(me.userId)) return null;
         return switch (t.phase) {
-            case "ROLL" -> new Wish(at, 1200, 800, () -> new Say("town.roll", NOTHING));
-            case "ROLLED" -> new Wish(at, 1200, 800, () -> new Say("town.go", Map.of("nudge", 0)));
-            case "FLY" -> new Wish(at, 2500, 1500, () -> new Say("town.fly", Map.of("tile", freePlot(t))));
-            case "DEAL" -> new Wish(at, 2000, 1500, () -> new Say("town.deal",
-                    Map.of("level", t.deal.kind.equals("BUILD") ? t.deal.level + 1 : random.nextInt(4) == 0 ? 1 : 0)));
+            case "ROLL" -> roll(t, seat, at);
+            case "ROLLED" -> seat.set || !seat.rolled ? null : new Wish(at, 800, 800, () -> new Say("town.go", Map.of("nudge", 0)));
+            case "WALK" -> !seat.flying ? null : new Wish(at, 2500, 1500, () -> new Say("town.fly", Map.of("tile", freePlot(t))));
+            case "DEAL" -> deal(t, seat, at);
+            case "AUCTION" -> bid(t, t.auction, seat);
             default -> null;
         };
+    }
+
+    private Wish roll(TownTable.Table t, TownTable.Seat seat, String at) {
+        if (seat.detained) {
+            return seat.detainedRounds < 2 || seat.cash < 2 * TownTable.bail(t, seat) ? null : new Wish("bail" + at, 1000, 800, () -> new Say("town.bail", NOTHING));
+        }
+        if (seat.rolled) return seat.set ? null : new Wish("go" + at, 600, 600, () -> new Say("town.go", Map.of("nudge", 0)));
+        String target = seat.played ? null : TownSquares.richestRival(t, seat);
+        String card = seat.hand.stream().filter(c -> c.equals("SUMMON") || c.equals("COLLECT")).findFirst().orElse(null);
+        if (card != null && target != null && !t.seats.get(target).detained) {
+            return new Wish("card" + at, 900, 600, () -> new Say("town.card", Map.of("card", card, "to", target)));
+        }
+        return new Wish(at, 1000, 1500, () -> new Say("town.roll", NOTHING));
+    }
+
+    private Wish deal(TownTable.Table t, TownTable.Seat seat, String at) {
+        if (!seat.debts.isEmpty()) {
+            return t.plots.entrySet().stream().filter(e -> e.getValue().owner.equals(seat.id)).map(Map.Entry::getKey)
+                    .min(Comparator.comparingInt(tile -> TownBoard.tile(tile).price()))
+                    .map(tile -> new Wish("sell" + at + ":" + TownTable.debt(seat), 1200, 800, () -> new Say("town.sell", Map.of("tile", tile)))).orElse(null);
+        }
+        if (seat.deal == null) return null;
+        return new Wish(at, 1500, 1500, () -> new Say("town.deal",
+                Map.of("level", seat.deal.kind.equals("BUILD") ? seat.deal.level + 1 : random.nextInt(4) == 0 ? 1 : 0)));
+    }
+
+    /** Takes an offer that brings a fifth more than it costs. */
+    private static boolean worthIt(TownTable.Table t, TownTable.Offer offer) {
+        int gets = offer.give.stream().mapToInt(tile -> TownBoard.tile(tile).price()).sum() + offer.cash;
+        int gives = offer.want.stream().mapToInt(tile -> TownBoard.tile(tile).price()).sum();
+        return gets * 5 >= gives * 6;
     }
 
     /** Bids up to the price of the square, never the last money. */
     private Wish bid(TownTable.Table t, TownTable.Auction a, TownTable.Seat seat) {
         int amount = a.bidder == null ? a.bid : a.bid + TownEngine.MIN_RAISE;
         if (seat.id.equals(a.bidder) || amount > TownBoard.tile(a.tile).price() * (8 + no) / 10 || amount > seat.cash - TownEngine.SALARY) return null;
-        return new Wish("bid" + t.turnNo + ":" + a.bid, 1500, 2500, () -> new Say("town.bid", Map.of("amount", amount)));
+        return new Wish("bid" + t.round + ":" + a.bid, 1500, 2500, () -> new Say("town.bid", Map.of("amount", amount)));
     }
 
     private int freePlot(TownTable.Table t) {
