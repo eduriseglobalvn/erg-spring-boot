@@ -9,6 +9,7 @@ import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ActionItem;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.Bucket;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PunchReminder;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RecentPunch;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemindResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteCount;
@@ -191,6 +192,11 @@ public class TodayDashboardService {
         toReview.forEach(p -> nameIds.add(p.getUserId()));
         recent.forEach(p -> nameIds.add(p.getUserId()));
         overdueRequests.forEach(r -> nameIds.add(r.getUserId()));
+        List<TkAuditLog> presses = remindersOn(tenantId, rosterAndPresentIds, day);
+        presses.forEach(row -> {
+            nameIds.add(row.getTargetId());
+            nameIds.add(row.getActorId());
+        });
         Map<String, String> names = support.names(tenantId, nameIds);
         Map<String, String> siteNames = sites.findByTenantIdOrderByNameAsc(tenantId).stream()
                 .collect(Collectors.toMap(TkSite::getId, TkSite::getName, (a, b) -> a));
@@ -217,7 +223,15 @@ public class TodayDashboardService {
                 late.stream().mapToInt(TkDay::getLateMinutes).sum(), notPunched.size(), periodSoon.size(),
                 onLeave.size(), onBusiness.size(), pending.size(), overdue.size(), buckets(counted), actions,
                 recent.stream().map(p -> recent(p, names.get(p.getUserId()), siteNames.get(p.getSiteId()))).toList(),
-                bySite, dashboardPeople);
+                bySite, dashboardPeople, reminders(presses, names, counted));
+    }
+
+    private static List<PunchReminder> reminders(List<TkAuditLog> presses, Map<String, String> names,
+            List<TkPunch> counted) {
+        Map<String, Instant> punchedIn = counted.stream().filter(p -> p.getDirection() == PunchDirection.IN)
+                .collect(Collectors.toMap(TkPunch::getUserId, TkPunch::getServerTime, (first, later) -> first));
+        return presses.stream().map(row -> new PunchReminder(row.getTargetId(), names.get(row.getTargetId()),
+                row.getAt(), names.get(row.getActorId()), punchedIn.get(row.getTargetId()))).toList();
     }
 
     /** The dashboard's list: status group first, then full name in Vietnamese order. */

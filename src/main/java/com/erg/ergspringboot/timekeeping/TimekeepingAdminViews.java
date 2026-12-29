@@ -38,11 +38,14 @@ public final class TimekeepingAdminViews {
     public record TodayPerson(String userId, String name, String schoolId, TodayPersonStatus status,
             Instant firstIn, Instant lastOut, int lateMinutes, boolean canRemind, TodayPeriodNote periodNote) {}
 
+    /** One admin press of the day; {@code punchedInAt} is the person's counted IN, if any. */
+    public record PunchReminder(String userId, String name, Instant at, String remindedBy, Instant punchedInAt) {}
+
     public record TodayDashboard(
             LocalDate date, int total, int present, int late, int lateMinutesTotal, int notPunched,
             int notPunchedWithPeriodSoon, int leave, int business, long pendingRequests, long overdueRequests,
             List<Bucket> inBuckets, List<ActionItem> actionItems, List<RecentPunch> recentPunches,
-            List<SiteCount> bySite, List<TodayPerson> people) {}
+            List<SiteCount> bySite, List<TodayPerson> people, List<PunchReminder> reminders) {}
 
     public record RemindCommand(List<String> userIds) {}
 

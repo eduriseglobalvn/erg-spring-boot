@@ -17,6 +17,7 @@ import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.ReviewDecision;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ActionItem;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.Bucket;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PunchReminder;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PunchReviewCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPeriodNote;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemindResult;
@@ -211,6 +212,53 @@ class TodayDashboardServiceIT extends AdminITBase {
         assertThat(today.people()).hasSize(130).allMatch(p -> p.periodNote() == null);
         assertThat(person(today, u(126)).canRemind()).isTrue();
         assertThat(today.notPunchedWithPeriodSoon()).isZero();
+    }
+
+    @Test
+    void listsTodaysRemindersNewestFirst() {
+        admin("td_admin_a", "Admin A");
+        admin("td_admin_b", "Admin B");
+        dashboard.remind(T, SchoolScope.TENANT, "td_admin_a", List.of(u(115)), "k1");
+        flush();
+        jdbc.update("update tk_audit_log set at = ? where tenant_id = ?", java.sql.Timestamp.from(NOW.minusSeconds(60)), T);
+        entityManager.clear();
+        dashboard.remind(T, SchoolScope.TENANT, "td_admin_b", List.of(u(115)), "k2");
+
+        assertThat(dashboard.today(T, SCHOOL, TODAY).reminders()).containsExactly(
+                new PunchReminder(u(115), "Giáo viên 115", NOW, "Admin B", null),
+                new PunchReminder(u(115), "Giáo viên 115", NOW.minusSeconds(60), "Admin A", null));
+    }
+
+    @Test
+    void aRemindedPersonWhoPunchedInStaysListed() {
+        press("k1", u(115));
+        punch(T, SCHOOL, u(115), "IN", NOW.plusSeconds(120), "VALID");
+
+        assertThat(dashboard.today(T, SCHOOL, TODAY).reminders()).singleElement()
+                .satisfies(r -> assertThat(r.punchedInAt()).isEqualTo(NOW.plusSeconds(120)));
+    }
+
+    @Test
+    void remindersFollowTheViewersSchoolsAndDay() {
+        secondSchool();
+        jdbc.update("insert into tk_audit_log (id, tenant_id, actor_id, action, target_type, target_id, detail, at)"
+                + " values ('log_yesterday', ?, 'admin', 'REMIND_PUNCH', 'PUNCH_REMINDER', ?, '{}', ?)", T, u(116),
+                java.sql.Timestamp.from(instant(TODAY.minusDays(1), "23:59")));
+        press("k1", u(115));
+
+        assertThat(dashboard.today(T, SCHOOL, TODAY).reminders()).extracting(PunchReminder::userId)
+                .containsExactly(u(115));
+        assertThat(dashboard.today(T, new SchoolScope(Set.of("sch_today_b")), null, TODAY).reminders()).isEmpty();
+    }
+
+    @Test
+    void automaticRemindersAreNotListed() {
+        assertThat(dashboard.today(T, SCHOOL, TODAY).reminders()).isEmpty();
+    }
+
+    private void admin(String id, String name) {
+        jdbc.update("insert into users (id, tenant_id, email, full_name, status, created_at, updated_at)"
+                + " values (?, ?, ?, ?, 'active', now(), now())", id, T, id + "@example.test", name);
     }
 
     /** u(128) starts within 30 minutes, u(127) later today. */
