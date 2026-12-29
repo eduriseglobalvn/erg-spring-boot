@@ -261,6 +261,19 @@ public final class TownEngine {
         Seat seat = active(t);
         t.dice = new int[] {1 + random.nextInt(6), 1 + random.nextInt(6)};
         event(t, "rolled", Map.of("by", seat.id, "dice", List.of(t.dice[0], t.dice[1])));
+        if (seat.detained) {
+            seat.detained = false;
+            if (t.dice[0] != t.dice[1]) {
+                event(t, "stayed", Map.of("by", seat.id));
+                nextTurn(room, t, clock);
+                return;
+            }
+            // A double frees the player, but gives no extra turn.
+            t.doubles = 2;
+            event(t, "freed", Map.of("by", seat.id));
+            move(room, t, t.dice[0] + t.dice[1], clock);
+            return;
+        }
         // Only a player who can spend energy gets a moment to think about it.
         if (seat.energy >= 1 && online(room, seat.id)) {
             t.phase = "ROLLED";
@@ -304,6 +317,12 @@ public final class TownEngine {
                 ask(room, t, "BONUS", seat.pos, clock, walkMs);
             }
             case FEE -> ask(room, t, "FEE", seat.pos, clock, walkMs);
+            case RECESS -> {
+                seat.pos = TownBoard.DETENTION;
+                seat.detained = true;
+                event(t, "detained", Map.of("by", seat.id));
+                ask(room, t, "BONUS", seat.pos, clock, walkMs);
+            }
             case STAGE -> ask(room, t, t.seats.size() > 1 ? "DUEL" : "BONUS", seat.pos, clock, walkMs);
             case PLOT, BUS -> {
                 Plot plot = t.plots.get(seat.pos);
