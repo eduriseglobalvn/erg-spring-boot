@@ -221,12 +221,15 @@ public class RequestServiceIT {
     @Test
     void explanationRulesWindowMonthlyLimitAndProposedOut() {
         LocalDate yesterday = LocalDate.of(2026, 11, 11);
-        LocalDate fourDaysAgo = LocalDate.of(2026, 11, 8);
+        LocalDate monthAgo = LocalDate.of(2026, 10, 12); // 31 days, the last one allowed
+        LocalDate tooOld = LocalDate.of(2026, 10, 11);
         missingOut(yesterday);
-        missingOut(fourDaysAgo);
+        missingOut(monthAgo);
+        missingOut(tooOld);
 
-        assertError(() -> submit(explain(fourDaysAgo, LocalTime.of(11, 30))), HttpStatus.UNPROCESSABLE_CONTENT,
-                "Chỉ giải trình trong 3 ngày kể từ ngày thiếu");
+        assertError(() -> submit(explain(tooOld, LocalTime.of(11, 30))), HttpStatus.UNPROCESSABLE_CONTENT,
+                "Chỉ giải trình trong 31 ngày kể từ ngày thiếu");
+        assertThat(submit(explain(monthAgo, LocalTime.of(11, 30))).status()).isEqualTo(RequestStatus.PENDING);
         assertError(() -> submit(explain(LocalDate.of(2026, 11, 10), LocalTime.of(11, 30))),
                 HttpStatus.UNPROCESSABLE_CONTENT, null); // not a missing-punch day
         assertError(() -> requests.create(TENANT, f.teacher, explain(yesterday, null)), HttpStatus.BAD_REQUEST,

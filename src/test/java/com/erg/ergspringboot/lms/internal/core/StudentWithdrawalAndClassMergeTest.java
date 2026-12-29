@@ -36,10 +36,11 @@ class StudentWithdrawalAndClassMergeTest {
     private final StudentRepository students = mock(StudentRepository.class);
     private final StudentEnrollmentRepository enrollments = mock(StudentEnrollmentRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final ClassAssignmentBackfill backfill = mock(ClassAssignmentBackfill.class);
     private final StudentRollService service = new StudentRollService(
             classrooms, students, enrollments, mock(EducationUnitRepository.class),
             mock(UserActivityRepository.class), users,
-            mock(com.erg.ergspringboot.lms.LmsReadCacheInvalidator.class), null);
+            mock(com.erg.ergspringboot.lms.LmsReadCacheInvalidator.class), backfill);
     private final UserAccessContext access =
             new UserAccessContext("teacher-1", "tenant-1", List.of("school-1"), List.of("*"), null, null);
     private final User login = new User();
@@ -130,6 +131,7 @@ class StudentWithdrawalAndClassMergeTest {
         assertThat(back.status()).isEqualTo("ACTIVE");
         assertThat(login.getStatus()).isEqualTo("ACTIVE");
         assertThat(student.getWithdrawalRequestedAt()).isNull();
+        verify(backfill).grantOpenClassAssignments(student); // work given while they were away
     }
 
     @Test

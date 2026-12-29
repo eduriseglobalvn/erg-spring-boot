@@ -57,7 +57,7 @@ type LcmsQuery {
 input SchoolDirectoryInput { tenantId: String, search: String, status: String, schoolType: String, page: Int, size: Int }
 input SchoolOperationsInput { tenantId: String, schoolId: String! }
 """status: studying | at-risk | inactive. size: 1..200, default 20."""
-input SchoolStudentsInput { tenantId: String, schoolId: String!, search: String, grade: String, className: String, "studying, at-risk, pending, withdrawal, inactive or unplaced" status: String, page: Int, size: Int }
+input SchoolStudentsInput { tenantId: String, schoolId: String!, search: String, grade: String, className: String, "studying, at-risk, pending, withdrawal, inactive (suspended), left or unplaced" status: String, page: Int, size: Int }
 
 type SchoolDirectoryWorkspace {
   items: [SchoolDirectoryItem!]!
@@ -116,7 +116,7 @@ type SchoolOperationsPermissions { canCreateSchool: Boolean!, canUpdateSchool: B
 type SchoolAcademicYear { id: String!, startYear: Int!, endYear: Int!, displayName: String!, status: String!, startsOn: String, endsOn: String, version: String! }
 type SchoolGrade { id: String!, academicYearId: String!, gradeCode: String!, label: String!, sortOrder: Int!, status: String!, source: String! }
 type SchoolClass { id: String!, name: String!, grade: String, homeroomTeacher: String, studentCount: Int!, status: String, version: String }
-type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float, username: String, "A teacher reported that the student left and the office has not decided yet" withdrawalRequestedAt: String, withdrawalReason: String, withdrawalRequestedByName: String }
+type SchoolStudent { id: String!, code: String, fullName: String!, birthDate: String, grade: String, className: String, guardianPhone: String, subjectIds: [String!]!, status: String!, averageScore: Float, username: String, classId: String, version: String, "A teacher reported that the student left and the office has not decided yet" withdrawalRequestedAt: String, withdrawalReason: String, withdrawalRequestedByName: String }
 type SchoolSubject { id: String!, name: String!, code: String, studentCount: Int!, teacherCount: Int! }
 
 type QuizQuestionAnalytics {
@@ -2127,3 +2127,164 @@ type LessonReportStats { periods: Int!, teachers: Int!, schools: Int!, onTime: I
 "One teacher at one school"
 type LessonReportRow { teacherId: ID!, teacherName: String!, schoolId: ID!, schoolName: String!, "Phòng đào tạo confirmed the week and it is still locked" approved: Boolean!, cells: [LessonReportCell!]! }
 type LessonReportCell { date: Date!, state: LessonReportState!, periods: Int! }
+
+extend type LmsQuery {
+  "Training figures of the last full weeks (4 to 12, default 12): one unit per school, or per class when schoolId is set"
+  trainingMonitor(schoolId: ID, weeks: Int): TrainingMonitor!
+}
+
+"Counts only, so units can be added up and any rate computed from them. Percents are 0-100"
+type TrainingMonitor {
+  weeks: [TrainingMonitorPeriod!]!
+  "Topics most students worked on, at most 12; each unit's topics follow this order"
+  topics: [String!]!
+  units: [TrainingMonitorUnit!]!
+  "Classes with the lowest mean score in the last week"
+  lowestClasses: [TrainingMonitorClass!]!
+  "Students with two or more warning signs, worst first, at most 200; studentTotal counts them all"
+  students: [TrainingMonitorStudent!]!
+  studentTotal: Int!
+  "Teachers in charge of a class or owing lesson reports of the last 30 days, those who owe most first; at most 500"
+  teachers: [TrainingMonitorTeacher!]!
+  live: TrainingMonitorLive!
+  rules: TrainingMonitorRules!
+}
+
+type TrainingMonitorPeriod {
+  start: Date!
+  end: Date!
+}
+
+type TrainingMonitorUnit {
+  id: ID!
+  name: String!
+  schoolId: ID!
+  district: String
+  schoolType: String
+  classCount: Int!
+  studentCount: Int!
+  classesWithTeacher: Int!
+  weeks: [TrainingMonitorWeek!]!
+  topics: [TrainingMonitorTopicCount!]!
+  tiers: [TrainingMonitorTier!]!
+  now: TrainingMonitorNow!
+}
+
+type TrainingMonitorWeek {
+  "Students with work due this week; done, good and weak are among them"
+  assigned: Int!
+  done: Int!
+  good: Int!
+  weak: Int!
+  "Sum of the students' mean percents and how many students have one"
+  scoreSum: Float!
+  scored: Int!
+  "Student and assignment pairs"
+  tasks: Int!
+  onTime: Int!
+  late: Int!
+  practiceSum: Float!
+  practiceCount: Int!
+  testSum: Float!
+  testCount: Int!
+  "Attendance marks; excused and absent are among them"
+  turns: Int!
+  excused: Int!
+  absent: Int!
+  "Taught periods, and those whose class log was confirmed on time"
+  lessons: Int!
+  lessonsOnTime: Int!
+  "Students with two or more warning signs at the end of the week"
+  watch: Int!
+}
+
+type TrainingMonitorTopicCount {
+  assigned: Int!
+  done: Int!
+  good: Int!
+  weak: Int!
+}
+
+type TrainingMonitorTier {
+  key: String!
+  students: Int!
+}
+
+"left and joined cover the whole window; assignments, classesWithoutWork and unmarkedLessons the last week"
+type TrainingMonitorNow {
+  left: Int!
+  joined: Int!
+  absentOften: Int!
+  idle: Int!
+  lowScore: Int!
+  watch: Int!
+  assignments: Int!
+  classesWithoutWork: Int!
+  unmarkedLessons: Int!
+  openQuestions: Int!
+  classesOnPace: Int!
+  classesSlightlyBehind: Int!
+  classesFarBehind: Int!
+  "Periods behind the plan of the slowest class and subject; null without a confirmed class log"
+  periodsBehind: Int
+}
+
+type TrainingMonitorClass {
+  id: ID!
+  name: String!
+  schoolId: ID!
+  schoolName: String!
+  week: TrainingMonitorWeek!
+}
+
+type TrainingMonitorStudent {
+  id: ID!
+  name: String
+  classId: ID
+  className: String
+  schoolId: ID!
+  schoolName: String
+  absencePercent: Float
+  idleWeeks: Int!
+  averagePercent: Float
+  absentOften: Boolean!
+  idle: Boolean!
+  lowScore: Boolean!
+}
+
+type TrainingMonitorTeacher {
+  id: ID!
+  name: String!
+  missingReports: Int!
+  classCount: Int!
+  studentCount: Int!
+  "Students given work and students who did some, in the last full week"
+  assigned: Int!
+  done: Int!
+  "Sum of the students' average percent in that week, over the scored students"
+  scoreSum: Float!
+  scored: Int!
+}
+
+type TrainingMonitorLive {
+  "Students answering within the last 10 minutes"
+  now: Int!
+  "When the figures were read (ISO, with offset); the whole answer is kept for two minutes"
+  at: String!
+  hours: [TrainingMonitorHour!]!
+}
+
+type TrainingMonitorHour {
+  hour: Int!
+  students: Int!
+}
+
+type TrainingMonitorRules {
+  goodPercent: Int!
+  weakPercent: Int!
+  absencePercent: Int!
+  absenceMinimum: Int!
+  idleWeeks: Int!
+  signs: Int!
+  signWeeks: Int!
+}

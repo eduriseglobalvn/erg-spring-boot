@@ -61,13 +61,15 @@ public final class SchoolOperationsResponses {
     public record SchoolStudent(
             String id, String code, String fullName, String birthDate, String grade, String className,
             String guardianPhone, List<String> subjectIds, String status, Double averageScore, String username,
+            String classId, String version,
             /** A teacher reported that the student left and the office has not decided: when, why and who. */
             String withdrawalRequestedAt, String withdrawalReason, String withdrawalRequestedByName
     ) {
         public SchoolStudent(String id, String code, String fullName, String birthDate, String grade, String className,
-                String guardianPhone, List<String> subjectIds, String status, Double averageScore, String username) {
+                String guardianPhone, List<String> subjectIds, String status, Double averageScore, String username,
+                String classId, String version) {
             this(id, code, fullName, birthDate, grade, className, guardianPhone, subjectIds, status, averageScore, username,
-                    null, null, null);
+                    classId, version, null, null, null);
         }
     }
 

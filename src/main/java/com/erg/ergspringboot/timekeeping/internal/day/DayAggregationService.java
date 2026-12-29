@@ -82,7 +82,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class DayAggregationService {
 
-    static final String SELF_PERMISSION = "timekeeping.self";
+    public static final String SELF_PERMISSION = "timekeeping.self";
     private static final Logger log = LoggerFactory.getLogger(DayAggregationService.class);
     private static final BigDecimal TWO = BigDecimal.valueOf(2);
 
