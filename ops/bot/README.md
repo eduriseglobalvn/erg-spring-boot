@@ -62,12 +62,17 @@ only. Telegram stays required; to drop it later, Telegram code and config are un
 
 ### The teachers' group
 
-- The text is the `## Tin cho giáo viên` section of a pull request, in plain Vietnamese. **The owner approves the text
-  first**, then the pull request gets the label `bao-giao-vien`. Without the label nothing is sent.
-- Every 2 minutes the bot looks at the merged pull requests with that label (`teacher_notice.go`) and compares them with
-  the commits production runs: "🛠 ĐÃ SỬA XONG, CHỜ LÊN TRANG THẬT" once merged, "✅ ĐÃ LÊN TRANG THẬT" once live. Each
-  goes out once per group (`BOT_NOTICE_LOG`). A failure is told on Telegram.
-- A change that needs both repositories: put the section and label only on the one released last (the frontend).
+- The text is the `## Tin cho giáo viên` section of a pull request, in plain Vietnamese.
+- **Every release tells the teachers by itself** (the owner's wish, 29/12/2026): when a pull request into `main` has that
+  section, the bot sends it once, "✅ ĐÃ LÊN TRANG THẬT", after production runs it. No label, no approval. A release without
+  the section sends nothing. So the section holds everything teachers need to know of that release, and is right before
+  the merge: a message that went out cannot be taken back.
+- To tell something outside a release, use a pull request into `dev`: **the owner approves the text first**, then it gets
+  the label `bao-giao-vien`, and the group hears "🛠 ĐÃ SỬA XONG, CHỜ LÊN TRANG THẬT" once merged and "✅ ĐÃ LÊN TRANG
+  THẬT" once live. Do not label it when the release says the same: the group would read it twice.
+- Every 2 minutes the bot looks for these pull requests (`teacher_notice.go`) and compares them with the commits production
+  runs. Each notice goes out once per group (`BOT_NOTICE_LOG`), with or without the label. A failure is told on Telegram.
+- A change that needs both repositories: put the section only on the one released last (the frontend).
 - A teacher writes `@bot /bug <nội dung>` (or `@bot báo lỗi <nội dung>`): the bot opens an issue in the first `BOT_GITHUB_REPOS` repository (label
   `gv-bao-loi`), answers its link and sends a copy to Telegram. The issue holds the words, as the owner chose on 28/12/2026
   although the repository is public; emails, phones and secrets are masked, people mentioned with @ are left out, and who reported it stays in Telegram. Server
@@ -175,3 +180,5 @@ Changes made on `erg@ssh.erg.edu.vn` for this bot. Names only, never secret valu
   service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28b`.
 - **2026-12-28, the ticket's link and words.** Built from `dev` (8fbed2e8), sha256 `38df2fee…`, installed with `install.sh` at
   11:20 (Vietnam time), service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28c`.
+- **2026-12-28, `/issue`.** Built from `dev` (0ebab4fa), sha256 `3daf992c…`, installed with `install.sh` at 11:56 (Vietnam
+  time), service active. Undo: the same `cp` and restart with `erg-ops-bot.prev-2026-12-28d`.
