@@ -24,7 +24,8 @@ class GraphQlModuleAssemblyContractTest {
                 "45-chat.graphqls",
                 "45-school-operations-mutations.graphqls",
                 "50-calendar.graphqls",
-                "55-class-log.graphqls");
+                "55-class-log.graphqls",
+                "56-training-monitor.graphqls");
         String assembled = files.stream()
                 .map(file -> read(MODULES.resolve(file)))
                 .reduce((left, right) -> left + "\n" + right)

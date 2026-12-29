@@ -2738,6 +2738,22 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
+  - coordinate: LmsQuery.trainingMonitor
+    owner: com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorGraphQlController.trainingMonitor
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 25
+    row-budget: 1000000
+    payload-budget-bytes: 2097152
+    selection-scenario: explicit-selection-and-alias
+    latency-budget-ms: 4000
+    cacheability: tenant
+    cache-ttl-seconds: 120
+    cache-scope: tenant-school-scope-input
+    generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm-redis-down
+    fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.lessonLogReview
     owner: com.erg.ergspringboot.lms.internal.classlog.LessonLogGraphQlController.lessonLogReview
     auth: tenant-and-permission
