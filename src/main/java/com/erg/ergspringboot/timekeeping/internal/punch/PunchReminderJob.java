@@ -2,7 +2,6 @@ package com.erg.ergspringboot.timekeeping.internal.punch;
 
 import com.erg.ergspringboot.common.request.notifications.NotificationRequests.AdminSendRequest;
 import com.erg.ergspringboot.notifications.NotificationAdminOperations;
-import com.erg.ergspringboot.notifications.NotificationPushOptions;
 import com.erg.ergspringboot.platform.events.ClusterJobLock;
 import com.erg.ergspringboot.platform.security.TenantContext;
 import com.erg.ergspringboot.timekeeping.PunchDirection;
@@ -18,7 +17,6 @@ import com.erg.ergspringboot.timekeeping.persistence.TkShift;
 import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -36,15 +34,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reminds people of a missing punch at the times of the policy ({@link PunchReminders}): IN some minutes after the
- * shift starts, OUT some minutes after it ends. It keeps trying for {@link #LIFETIME}, so a restart at 9:00 loses
+ * shift starts, OUT some minutes after it ends. It keeps trying for {@link PunchReminders#LIFETIME}, so a restart at 9:00 loses
  * nothing; the outbox key {@code tk-in|tk-out:{userId}:{workDate}} keeps it to one message per person, day and kind.
  */
 @Component
 public class PunchReminderJob {
 
     static final String JOB_NAME = "timekeeping-punch-reminder";
-    /** After this long a reminder is stale: no longer sent, and dropped by the push service. */
-    public static final Duration LIFETIME = Duration.ofHours(2);
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
     private static final Logger log = LoggerFactory.getLogger(PunchReminderJob.class);
 
@@ -132,7 +128,7 @@ public class PunchReminderJob {
             List<TkPunch> own = punchesOf.getOrDefault(userId, List.of());
             PunchReminders.due(shift, context.policyFor(tenantId, schoolId, date),
                             DayAggregationService.firstIn(own).isPresent(), DayAggregationService.latestOut(own).isPresent(), now)
-                    .filter(due -> now.isBefore(due.at().plus(LIFETIME)))
+                    .filter(due -> now.isBefore(due.at().plus(PunchReminders.LIFETIME)))
                     .ifPresent(due -> overdue.add(new Overdue(userId, schoolId, shift, due)));
         }));
         return overdue;
@@ -155,10 +151,8 @@ public class PunchReminderJob {
                     "lms",
                     List.of(m.userId()),
                     null,
-                    Map.of(NotificationPushOptions.URGENCY, NotificationPushOptions.URGENCY_HIGH,
-                            NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION,
-                            NotificationPushOptions.EXPIRES_AT,
-                            m.due().at().plus(LIFETIME).atZone(WorkContextResolver.ZONE).toInstant().toString())));
+                    PunchReminders.push(m.due().at().plus(PunchReminders.LIFETIME).atZone(WorkContextResolver.ZONE)
+                            .toInstant())));
             return true;
         } catch (RuntimeException ex) {
             log.warn("Punch reminder failed for user {}: {}", m.userId(), ex.getClass().getSimpleName());

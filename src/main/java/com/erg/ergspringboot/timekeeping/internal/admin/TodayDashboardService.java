@@ -1,15 +1,11 @@
 package com.erg.ergspringboot.timekeeping.internal.admin;
 
 import com.erg.ergspringboot.calendar.CalendarReadPort;
-import com.erg.ergspringboot.common.request.notifications.NotificationRequests.AdminSendRequest;
-import com.erg.ergspringboot.notifications.NotificationAdminOperations;
-import com.erg.ergspringboot.notifications.NotificationPushOptions;
 import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ActionItem;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.Bucket;
-import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PunchReminder;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RecentPunch;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemindResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteCount;
@@ -19,12 +15,8 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
-import com.erg.ergspringboot.timekeeping.internal.punch.PunchReminderJob;
-import com.erg.ergspringboot.timekeeping.internal.schedule.PunchReminders;
-import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLog;
-import com.erg.ergspringboot.timekeeping.persistence.TkAuditLogRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkDay;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkPunch;
@@ -33,10 +25,8 @@ import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStep;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestStepRepository;
-import com.erg.ergspringboot.timekeeping.persistence.TkShift;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
 import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
-import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import java.text.Collator;
 import java.time.Duration;
@@ -44,7 +34,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -53,13 +42,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A01 "Chấm công hôm nay" for one school or every configured school of the tenant. Everything is read in bulk
@@ -73,9 +59,6 @@ public class TodayDashboardService {
     private static final Duration PERIOD_SOON = Duration.ofMinutes(30);
     private static final Duration OVERDUE_ACTION = Duration.ofHours(24);
     private static final int RECENT = 20;
-    private static final int REMIND_MAX = 200;
-    private static final int REMIND_KEY_MAX = 64;
-    private static final String REMINDER_TARGET = "PUNCH_REMINDER";
 
     private final UserRepository users;
     private final WorkContextResolver context;
@@ -85,17 +68,12 @@ public class TodayDashboardService {
     private final TkRequestStepRepository steps;
     private final TkSiteRepository sites;
     private final CalendarReadPort calendar;
-    private final NotificationAdminOperations notifications;
     private final AdminSupport support;
-    private final TkAuditLogRepository audit;
-    private final PunchReminders reminders;
-    private final TransactionTemplate transaction;
+    private final AdminReminderService reminding;
 
     TodayDashboardService(UserRepository users, WorkContextResolver context, TkPunchRepository punches,
             TkDayRepository days, TkRequestRepository requests, TkRequestStepRepository steps,
-            TkSiteRepository sites, CalendarReadPort calendar, NotificationAdminOperations notifications,
-            AdminSupport support, TkAuditLogRepository audit,
-            PunchReminders reminders, PlatformTransactionManager transactionManager) {
+            TkSiteRepository sites, CalendarReadPort calendar, AdminSupport support, AdminReminderService reminding) {
         this.users = users;
         this.context = context;
         this.punches = punches;
@@ -104,11 +82,8 @@ public class TodayDashboardService {
         this.steps = steps;
         this.sites = sites;
         this.calendar = calendar;
-        this.notifications = notifications;
         this.support = support;
-        this.audit = audit;
-        this.reminders = reminders;
-        this.transaction = new TransactionTemplate(transactionManager);
+        this.reminding = reminding;
     }
 
     /** {@code schoolId} null = every school with shifts or sites; {@code date} null = today in Vietnam. */
@@ -163,15 +138,14 @@ public class TodayDashboardService {
         // lesson notes and buttons are about today only; a null read means the calendar failed
         Set<String> soon = isToday ? teachersStarting(tenantId, notPunched, now, now.plus(PERIOD_SOON)) : null;
         Set<String> laterToday = soon == null ? null : teachersStarting(tenantId, notPunched,
-                day.atStartOfDay(WorkContextResolver.ZONE).toInstant(),
-                day.plusDays(1).atStartOfDay(WorkContextResolver.ZONE).toInstant());
+                WorkContextResolver.startOfDay(day), WorkContextResolver.startOfDay(day.plusDays(1)));
         Set<String> periodSoon = soon == null ? Set.of()
                 : notPunched.stream().filter(soon::contains).collect(Collectors.toCollection(LinkedHashSet::new));
         Map<String, TodayPeriodNote> notes = laterToday == null ? Map.of() : notPunched.stream().collect(
                 Collectors.toMap(u -> u, u -> soon.contains(u) ? TodayPeriodNote.SOON
                         : laterToday.contains(u) ? TodayPeriodNote.TODAY : TodayPeriodNote.NONE));
-        Set<String> remindable = isToday ? remindableSchools(tenantId,
-                notPunched.stream().map(schoolOf::get).collect(Collectors.toSet()), day, now) : Set.of();
+        Set<String> remindable = isToday ? reminding.remindableSchools(tenantId,
+                notPunched.stream().map(schoolOf::get).collect(Collectors.toSet()), day, now).keySet() : Set.of();
         Set<String> canRemind = notPunched.stream().filter(u -> remindable.contains(schoolOf.get(u)))
                 .collect(Collectors.toSet());
 
@@ -196,7 +170,7 @@ public class TodayDashboardService {
         toReview.forEach(p -> nameIds.add(p.getUserId()));
         recent.forEach(p -> nameIds.add(p.getUserId()));
         overdueRequests.forEach(r -> nameIds.add(r.getUserId()));
-        List<TkAuditLog> presses = remindersOn(tenantId, rosterAndPresentIds, day);
+        List<TkAuditLog> presses = reminding.pressesOn(tenantId, rosterAndPresentIds, day);
         presses.forEach(row -> {
             nameIds.add(row.getTargetId());
             nameIds.add(row.getActorId());
@@ -227,15 +201,7 @@ public class TodayDashboardService {
                 late.stream().mapToInt(TkDay::getLateMinutes).sum(), notPunched.size(), periodSoon.size(),
                 onLeave.size(), onBusiness.size(), pending.size(), overdue.size(), buckets(counted), actions,
                 recent.stream().map(p -> recent(p, names.get(p.getUserId()), siteNames.get(p.getSiteId()))).toList(),
-                bySite, dashboardPeople, reminders(presses, names, counted));
-    }
-
-    private static List<PunchReminder> reminders(List<TkAuditLog> presses, Map<String, String> names,
-            List<TkPunch> counted) {
-        Map<String, Instant> punchedIn = counted.stream().filter(p -> p.getDirection() == PunchDirection.IN)
-                .collect(Collectors.toMap(TkPunch::getUserId, TkPunch::getServerTime, (first, later) -> first));
-        return presses.stream().map(row -> new PunchReminder(row.getTargetId(), names.get(row.getTargetId()),
-                row.getAt(), names.get(row.getActorId()), punchedIn.get(row.getTargetId()))).toList();
+                bySite, dashboardPeople, AdminReminderService.rows(presses, names, dashboardPeople));
     }
 
     /** The dashboard's list: status group first, then full name in Vietnamese order. */
@@ -267,90 +233,6 @@ public class TodayDashboardService {
         return TodayPersonStatus.OFF;
     }
 
-    /** "Nhắc chấm công" to tenant users without a counted IN today. Every press is its own send. */
-    public RemindResult remind(String tenantId, String actorId, List<String> userIds) {
-        return remind(tenantId, SchoolScope.TENANT, actorId, userIds, null);
-    }
-
-    /**
-     * A scoped caller can only remind people whose school is in their scope; the others count as skipped.
-     * {@code idempotencyKey} names one press, so its retry is not sent again; null makes this request its own press.
-     */
-    public RemindResult remind(String tenantId, SchoolScope scope, String actorId, List<String> userIds,
-            String idempotencyKey) {
-        if (userIds == null || userIds.isEmpty() || userIds.size() > REMIND_MAX) {
-            throw AdminSupport.bad("INVALID_USERS", "Chọn từ 1 đến 200 nhân sự");
-        }
-        String key = idempotencyKey == null || idempotencyKey.isBlank() ? UUID.randomUUID().toString() : idempotencyKey;
-        if (key.length() > REMIND_KEY_MAX) {
-            throw AdminSupport.bad("INVALID_IDEMPOTENCY_KEY", "Idempotency-Key tối đa " + REMIND_KEY_MAX + " ký tự");
-        }
-        LocalDate day = support.today();
-        Set<String> wanted = new LinkedHashSet<>(userIds);
-        Set<String> known = users.findByTenantIdAndIdIn(tenantId, wanted).stream().map(User::getId)
-                .collect(Collectors.toSet());
-        Set<String> punchedIn = known.isEmpty() ? Set.of() : punches
-                .findByTenantIdAndUserIdInAndWorkDateBetweenOrderByServerTimeAscCodeAsc(tenantId, known, day, day).stream()
-                .filter(p -> p.getDirection() == PunchDirection.IN && p.getStatus() != PunchStatus.REJECTED)
-                .map(TkPunch::getUserId).collect(Collectors.toSet());
-        Map<String, String> schoolOf = context.schoolsOf(tenantId, known, day);
-        // approved leave and business trips only: WFH people still punch, so they can be reminded
-        Set<String> away = requests.findApprovedOn(tenantId, day).stream()
-                .filter(r -> r.getType() == RequestType.LEAVE || r.getType() == RequestType.BUSINESS)
-                .map(TkRequest::getUserId).collect(Collectors.toSet());
-        Set<String> remindable = remindableSchools(tenantId, new HashSet<>(schoolOf.values()), day,
-                support.clock().instant());
-        Set<String> alreadySent = remindersOn(tenantId, known, day).stream()
-                .filter(row -> key.equals(row.getDetail().get("key"))).map(TkAuditLog::getTargetId)
-                .collect(Collectors.toSet());
-        int sent = 0;
-        for (String userId : wanted) {
-            String school = schoolOf.get(userId);
-            if (!known.contains(userId) || !scope.wide() && (school == null || !scope.allows(school))) continue;
-            // the retry of a press that went out answers sent, whatever the person has done since
-            if (alreadySent.contains(userId)) {
-                sent++;
-                continue;
-            }
-            if (punchedIn.contains(userId) || away.contains(userId) || !remindable.contains(school)) continue;
-            try {
-                // the reminder and its history row land together or not at all, so a retry can record both
-                Boolean reminded = transaction.execute(status -> {
-                    var response = notifications.send(tenantId, actorId, new AdminSendRequest(
-                            "tk-remind:" + userId + ":" + day + ":" + key,
-                            "TIMEKEEPING_PUNCH_REMINDER", "timekeeping_day", userId, "Nhắc chấm công",
-                            "Bạn chưa chấm công vào hôm nay. Nhớ chấm công.", "/teacher/timekeeping/punch", "normal", "lms",
-                            List.of(userId), null, push(tenantId, schoolOf.get(userId), day)));
-                    // nobody receives it (inbox and push both off): not a reminder, so neither counted nor recorded
-                    if (response.recipientCount() + response.outboxCount() == 0) return false;
-                    support.audit(tenantId, actorId, "REMIND_PUNCH", REMINDER_TARGET, userId, Map.of("key", key));
-                    return true;
-                });
-                if (Boolean.TRUE.equals(reminded)) sent++;
-            } catch (RuntimeException ex) {
-                log.warn("Punch reminder failed for user {}: {}", userId, ex.getClass().getSimpleName());
-            }
-        }
-        return new RemindResult(sent, wanted.size() - sent);
-    }
-
-    /** Pushed like the automatic reminder: woken at once, and dropped when stale or when IN has closed. */
-    private Map<String, String> push(String tenantId, String schoolId, LocalDate day) {
-        Instant stale = support.clock().instant().plus(PunchReminderJob.LIFETIME);
-        Instant closes = inCloses(tenantId, schoolId, day, context.shiftFor(tenantId, schoolId, day).orElseThrow());
-        return Map.of(NotificationPushOptions.URGENCY, NotificationPushOptions.URGENCY_HIGH,
-                NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION,
-                NotificationPushOptions.EXPIRES_AT, (closes.isBefore(stale) ? closes : stale).toString());
-    }
-
-    /** The admin presses of {@code day} (Vietnam time) on {@code userIds}, newest first. */
-    private List<TkAuditLog> remindersOn(String tenantId, Set<String> userIds, LocalDate day) {
-        if (userIds.isEmpty()) return List.of();
-        return audit.findByTenantIdAndTargetTypeAndTargetIdInAndAtGreaterThanEqualAndAtLessThanOrderByAtDesc(tenantId,
-                REMINDER_TARGET, userIds, day.atStartOfDay(WorkContextResolver.ZONE).toInstant(),
-                day.plusDays(1).atStartOfDay(WorkContextResolver.ZONE).toInstant());
-    }
-
     static RecentPunch recent(TkPunch p, String userName, String siteName) {
         return new RecentPunch(p.getId(), p.getCode(), p.getUserId(), userName, p.getSchoolId(), siteName,
                 p.getServerTime(), p.getDirection(), p.getStatus(), Boolean.TRUE.equals(p.getRemote()),
@@ -362,18 +244,10 @@ public class TodayDashboardService {
         return schools.stream().filter(s -> context.shiftFor(tenantId, s, day).isPresent()).collect(Collectors.toSet());
     }
 
-    /** Schools whose people can still punch in today: a shift, not locked, not a day off, IN not closed. */
-    private Set<String> remindableSchools(String tenantId, Collection<String> schools, LocalDate day, Instant now) {
-        return schools.stream().filter(school -> context.shiftFor(tenantId, school, day)
-                .filter(shift -> !context.isLocked(tenantId, school, day)
-                        && !reminders.dayOff(tenantId, school, day, shift)
-                        && !now.isAfter(inCloses(tenantId, school, day, shift)))
-                .isPresent()).collect(Collectors.toSet());
-    }
-
-    private Instant inCloses(String tenantId, String schoolId, LocalDate day, TkShift shift) {
-        return PunchWindow.of(day, shift, context.policyFor(tenantId, schoolId, day))
-                .inCloses().atZone(WorkContextResolver.ZONE).toInstant();
+    /** {@link AdminReminderService#remind}. */
+    public RemindResult remind(String tenantId, SchoolScope scope, String actorId, List<String> userIds,
+            String idempotencyKey) {
+        return reminding.remind(tenantId, scope, actorId, userIds, idempotencyKey);
     }
 
     /** One calendar read: who of {@code userIds} has a published period starting in [from, to); null if it failed. */

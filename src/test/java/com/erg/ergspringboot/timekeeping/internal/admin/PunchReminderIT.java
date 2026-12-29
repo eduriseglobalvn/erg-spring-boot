@@ -13,6 +13,7 @@ import com.erg.ergspringboot.common.request.notifications.NotificationRequests.A
 import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ShiftCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
+import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.me.SelfViewService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchReminderJob;
 import java.math.BigDecimal;
@@ -154,7 +155,7 @@ class PunchReminderIT extends AdminITBase {
         at(SAT, "09:00");
 
         assertThat(dashboard.today(tenant, root, SAT).people()).isNotEmpty().noneMatch(TodayPerson::canRemind);
-        assertThat(dashboard.remind(tenant, "admin", List.of(teacher)).skipped()).isEqualTo(1);
+        assertThat(dashboard.remind(tenant, SchoolScope.TENANT, "admin", List.of(teacher), null).skipped()).isEqualTo(1);
     }
 
     @Test
