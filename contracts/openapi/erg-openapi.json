@@ -673,6 +673,32 @@
         },
         "type": "object"
       },
+      "ApiResponseAppCodeResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AppCodeResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseAppThemeDetail": {
         "properties": {
           "data": {
@@ -7695,6 +7721,38 @@
           },
           "timestamp": {
             "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppCodeRequest": {
+        "properties": {
+          "code": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "deviceId": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "deviceName": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "deviceId"
+        ],
+        "type": "object"
+      },
+      "AppCodeResponse": {
+        "properties": {
+          "code": {
             "type": "string"
           }
         },
@@ -26487,6 +26545,57 @@
         },
         "tags": [
           "audit-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/app-code": {
+      "post": {
+        "operationId": "appCode",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAppCodeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/app-code/exchange": {
+      "post": {
+        "operationId": "exchangeAppCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAuthResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "tags": [
+          "auth-controller"
         ]
       }
     },
