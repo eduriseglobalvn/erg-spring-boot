@@ -21363,6 +21363,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/TodayPerson"
+            },
+            "type": "array"
+          },
           "present": {
             "format": "int32",
             "type": "integer"
@@ -21376,6 +21382,42 @@
           "total": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TodayPerson": {
+        "properties": {
+          "firstIn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastOut": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lateMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "NOT_PUNCHED",
+              "PRESENT",
+              "BUSINESS",
+              "LEAVE",
+              "OFF"
+            ],
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
           }
         },
         "type": "object"
