@@ -229,8 +229,8 @@ public class TimekeepingOperations {
         return admin.today().today(p.tenantId(), SchoolScope.of(p), schoolId, date);
     }
 
-    public RemindResult remind(ErgPrincipal p, List<String> userIds) {
-        return admin.today().remind(p.tenantId(), SchoolScope.of(p), p.userId(), userIds);
+    public RemindResult remind(ErgPrincipal p, List<String> userIds, String idempotencyKey) {
+        return admin.today().remind(p.tenantId(), SchoolScope.of(p), p.userId(), userIds, idempotencyKey);
     }
 
     public TimekeepingAdminViews.TimesheetAll timesheetAll(ErgPrincipal p, String period, String team, String q) {

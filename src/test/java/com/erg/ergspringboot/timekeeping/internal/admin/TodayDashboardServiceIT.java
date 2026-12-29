@@ -5,13 +5,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.erg.ergspringboot.common.request.notifications.NotificationRequests.AdminSendRequest;
+import com.erg.ergspringboot.common.response.notifications.NotificationResponses.AdminSendResponse;
 import com.erg.ergspringboot.timekeeping.PunchStatus;
 import com.erg.ergspringboot.timekeeping.ReviewDecision;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ActionItem;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.Bucket;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PunchReviewCommand;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.RemindResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayDashboard;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
@@ -19,9 +25,11 @@ import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
@@ -55,6 +63,66 @@ class TodayDashboardServiceIT extends AdminITBase {
         request(T, SCHOOL, u(129), "LEAVE", "ANNUAL", TODAY, TODAY, "APPROVED");
         when(calendar.teachersWithPeriodStarting(eq(T), anyCollection(), any(), any()))
                 .thenReturn(Set.of(u(128), u(127), u(5)));
+        when(notifications.send(any(), any(), any())).thenReturn(new AdminSendResponse("n1", 1, 0));
+    }
+
+    @Test
+    void everyPressSendsAndIsRecorded() {
+        assertThat(press("k1", u(115)).sent()).isEqualTo(1);
+        assertThat(press("k2", u(115)).sent()).isEqualTo(1);
+
+        var sends = ArgumentCaptor.forClass(AdminSendRequest.class);
+        verify(notifications, times(2)).send(eq(T), eq("admin"), sends.capture());
+        assertThat(sends.getAllValues()).extracting(AdminSendRequest::idempotencyKey).doesNotHaveDuplicates();
+        assertThat(recorded()).isEqualTo(2);
+    }
+
+    @Test
+    void theSamePressIsSentOnce() {
+        assertThat(press("k1", u(115)).sent()).isEqualTo(1);
+        assertThat(press("k1", u(115)).sent()).isEqualTo(1);
+
+        verify(notifications, times(1)).send(eq(T), eq("admin"), any());
+        assertThat(recorded()).isEqualTo(1);
+    }
+
+    @Test
+    void withoutAKeyEveryRequestIsItsOwnPress() {
+        press(null, u(115));
+        press(null, u(115));
+
+        verify(notifications, times(2)).send(eq(T), eq("admin"), any());
+    }
+
+    @Test
+    void aReminderNobodyReceivesIsNotCounted() {
+        when(notifications.send(any(), any(), any())).thenReturn(new AdminSendResponse("n1", 0, 0));
+
+        var result = press("k1", u(115));
+
+        assertThat(result.sent()).isZero();
+        assertThat(result.skipped()).isEqualTo(1);
+        assertThat(recorded()).isZero();
+    }
+
+    @Test
+    void aKeyThatIsTooLongIsRefused() {
+        assertThatThrownBy(() -> press("k".repeat(65), u(115))).isInstanceOfSatisfying(TimekeepingException.class,
+                ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getCode()).isEqualTo("INVALID_IDEMPOTENCY_KEY");
+                });
+        verifyNoInteractions(notifications);
+    }
+
+    private RemindResult press(String key, String userId) {
+        return dashboard.remind(T, SchoolScope.TENANT, "admin", List.of(userId), key);
+    }
+
+    private int recorded() {
+        flush();
+        return jdbc.queryForObject("select count(*) from tk_audit_log where tenant_id = ? and action = 'REMIND_PUNCH'",
+                Integer.class, T);
     }
 
     @Test
@@ -165,11 +233,11 @@ class TodayDashboardServiceIT extends AdminITBase {
         jdbc.update("insert into users (id, tenant_id, email, full_name, status, created_at, updated_at)"
                 + " values ('td_other', 'tk-today-other', 'td_other@example.test', 'Khác', 'active', now(), now())");
 
-        var result = dashboard.remind(T, "admin", java.util.List.of(u(115), u(3), "td_other", "nobody"));
+        var result = dashboard.remind(T, "admin", List.of(u(115), u(3), "td_other", "nobody"));
 
         assertThat(result.sent()).isEqualTo(1); // only u(115) has not punched in
         assertThat(result.skipped()).isEqualTo(3);
-        org.mockito.Mockito.verify(notifications).send(eq(T), eq("admin"), any());
+        verify(notifications).send(eq(T), eq("admin"), any());
     }
 
     private void secondSchool() {
@@ -210,7 +278,7 @@ class TodayDashboardServiceIT extends AdminITBase {
         secondSchool();
         var mine = new SchoolScope(Set.of("sch_today_b"));
 
-        var result = dashboard.remind(T, mine, "scoped", java.util.List.of(u(115)));
+        var result = dashboard.remind(T, mine, "scoped", List.of(u(115)), null);
 
         assertThat(result.sent()).isZero(); // u(115) works at the other school
     }
