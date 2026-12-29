@@ -256,10 +256,25 @@ class AdminReminderServiceIT extends TodaySampleITBase {
     @Test
     void remindSkipsPeopleOutsideTheCallersSchools() {
         secondSchool();
+        teacher(T, "td_b1", "sch_today_b", "Giáo viên B1");
         var mine = new SchoolScope(Set.of("sch_today_b"));
 
-        var result = dashboard.remind(T, mine, "scoped", List.of(u(115)), null);
+        var result = dashboard.remind(T, mine, "scoped", List.of(u(115), "td_b1"), null);
 
-        assertThat(result.sent()).isZero(); // u(115) works at the other school
+        assertThat(result.sent()).isEqualTo(1); // td_b1 is theirs, u(115) works at the other school
+        assertThat(result.skipped()).isEqualTo(1);
+    }
+
+    @Test
+    void someoneWhoDoesNotPunchIsNeverReminded() {
+        admin("td_student", "Học sinh"); // active, in the school, without timekeeping.self
+        jdbc.update("insert into user_access_scopes (id, user_id, education_unit_id, role, created_at, updated_at)"
+                + " values ('scope_td_student', 'td_student', ?, 'lms.learner', now(), now())", SCHOOL);
+
+        var result = press("k1", "td_student");
+
+        assertThat(result.sent()).isZero();
+        verifyNoInteractions(notifications);
+        assertThat(recorded()).isZero();
     }
 }

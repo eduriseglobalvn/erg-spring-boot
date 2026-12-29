@@ -18,7 +18,6 @@ import com.erg.ergspringboot.timekeeping.persistence.TkPunch;
 import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
-import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -85,8 +84,9 @@ public class AdminReminderService {
         }
         LocalDate day = support.today();
         Set<String> wanted = new LinkedHashSet<>(userIds);
-        Set<String> known = users.findByTenantIdAndIdIn(tenantId, wanted).stream().map(User::getId)
-                .collect(Collectors.toSet());
+        // only people who punch, as on the today board: nobody else can be told to
+        Set<String> known = users.findActiveUserIdsHoldingPermission(tenantId, AdminSupport.SELF, day).stream()
+                .filter(wanted::contains).collect(Collectors.toSet());
         Set<String> punchedIn = known.isEmpty() ? Set.of() : punches
                 .findByTenantIdAndUserIdInAndWorkDateBetweenOrderByServerTimeAscCodeAsc(tenantId, known, day, day).stream()
                 .filter(p -> p.getDirection() == PunchDirection.IN && p.getStatus() != PunchStatus.REJECTED)
