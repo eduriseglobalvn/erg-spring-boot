@@ -21604,6 +21604,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "endNow": {
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
