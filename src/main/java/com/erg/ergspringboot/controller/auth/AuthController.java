@@ -1,8 +1,10 @@
 package com.erg.ergspringboot.controller.auth;
 
 import com.erg.ergspringboot.common.dto.auth.AuthClientContext;
+import com.erg.ergspringboot.common.request.auth.AuthRequests.AppCodeRequest;
 import com.erg.ergspringboot.common.request.auth.AuthRequests.LoginRequest;
 import com.erg.ergspringboot.common.request.auth.AuthRequests.RefreshRequest;
+import com.erg.ergspringboot.common.response.auth.AuthResponses.AppCodeResponse;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.AuthResponse;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.IpSecurityStatusResponse;
 import com.erg.ergspringboot.common.response.auth.AuthResponses.LoginAttemptResponse;
@@ -66,6 +68,22 @@ public class AuthController {
     ) {
         TokenResponse tokenResponse = auth.refresh(request, clientContext(request, servletRequest));
         return ok(tokenResponse, servletRequest);
+    }
+
+    /** The web page asks for this code just before it opens the ERG Exam app. */
+    @PostMapping("/app-code")
+    public ResponseEntity<ApiResponse<AppCodeResponse>> appCode(HttpServletRequest servletRequest) {
+        String code = auth.issueAppCode(userId(servletRequest), tenantId(servletRequest), sessionId(servletRequest));
+        return ok(new AppCodeResponse(code), servletRequest);
+    }
+
+    @PostMapping("/app-code/exchange")
+    public ResponseEntity<ApiResponse<AuthResponse>> exchangeAppCode(
+            @Valid @RequestBody AppCodeRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        return ok(auth.loginWithAppCode(request.code(), new AuthClientContext(clientIp(servletRequest),
+                servletRequest.getHeader("User-Agent"), request.deviceId(), request.deviceName(), null)), servletRequest);
     }
 
     @PostMapping("/logout")

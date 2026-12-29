@@ -31,7 +31,7 @@ public class OpenApiConfig {
                     "/api/v1/health", "/api/v1/ready", "/api/health", "/api/ready", "/healthz", "/ready",
                     "/v3/api-docs", "/v3/api-docs/**", "/scalar", "/scalar/**"),
             AccessRule.publicFor("POST", "/webhooks/discord", "/webhooks/telegram"),
-            AccessRule.publicFor("POST", "/api/v1/auth/login", "/api/v1/auth/refresh"),
+            AccessRule.publicFor("POST", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/app-code/exchange"),
             AccessRule.publicFor("GET", "/api/v1/auth/login", "/oauth2/**", "/login/oauth2/**"),
             AccessRule.publicFor("PUT", "/api/v1/lcms/media/upload/quiz-media/**"),
             AccessRule.publicFor("GET", "/api/v1/lcms/media/blob/quiz-media/**"),

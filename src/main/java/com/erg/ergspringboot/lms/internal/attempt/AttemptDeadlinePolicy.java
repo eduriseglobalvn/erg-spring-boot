@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,10 +69,19 @@ final class AttemptDeadlinePolicy {
 
     boolean isPastDue(Assignment a, OffsetDateTime now) { return a.getDueAt() != null && now.isAfter(a.getDueAt()); }
 
-    /** A submission after the deadline is still stored (never dropped); it is just flagged late. */
+    /** The deadline in force is the moment the teacher ended the assignment, not one the student missed. */
+    boolean cutShort(Attempt attempt, Assignment assignment) {
+        return Boolean.TRUE.equals(map(attempt.getPolicySnapshot()).get("endedByTeacher"))
+                && Objects.equals(effectiveDeadline(attempt, assignment), snapshotDeadline(attempt));
+    }
+
+    /**
+     * A submission after the deadline is still stored (never dropped); it is just flagged late. An attempt the teacher
+     * cut short is collected right after its new deadline, so it gets the grace first.
+     */
     boolean isLate(Attempt attempt, Assignment assignment, OffsetDateTime submitted) {
         OffsetDateTime deadline = effectiveDeadline(attempt, assignment);
-        return deadline != null && submitted.isAfter(deadline);
+        return deadline != null && submitted.isAfter(cutShort(attempt, assignment) ? deadline.plus(submitGrace) : deadline);
     }
 
     private OffsetDateTime snapshotDeadline(Attempt attempt) {
