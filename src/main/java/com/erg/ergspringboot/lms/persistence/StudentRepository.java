@@ -379,9 +379,39 @@ public interface StudentRepository extends JpaRepository<Student, String> {
             """, nativeQuery = true)
     List<Object[]> scoreSchoolStudents(String tenantId, String schoolId, Collection<String> scoredStates);
 
-    /** Scored states from {@code LmsStatePolicy}: handed in, minus those still awaiting grading. */
     default List<Object[]> scoreSchoolStudents(String tenantId, String schoolId) {
-        return scoreSchoolStudents(tenantId, schoolId, com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates().stream()
-                .filter(state -> !com.erg.ergspringboot.lms.LmsStatePolicy.attemptNeedsReview(state)).toList());
+        return scoreSchoolStudents(tenantId, schoolId, scoredStates());
+    }
+
+    /** [student id, average on the 0–1000 scale] of the given students, by the rule of {@link #scoreSchoolStudents}; no row without a score. */
+    @Query(value = """
+            select counted.student_pk, avg(counted.percent) * 10
+            from (
+                select distinct on (attempt.student_id, attempt.assignment_id) attempt.student_id as student_pk,
+                    coalesce(attempt.percent, attempt.score / nullif(attempt.max_score, 0) * 100) as percent
+                from lms_attempts attempt
+                join lms_assignments assignment
+                    on assignment.tenant_id = attempt.tenant_id and assignment.id = attempt.assignment_id
+                where attempt.tenant_id = :tenantId and attempt.student_id in (:studentIds)
+                  and lower(attempt.status) in (:scoredStates)
+                order by attempt.student_id, attempt.assignment_id,
+                    case when assignment.kind = 'testing' then attempt.submitted_at end desc nulls last,
+                    case when assignment.kind = 'testing' then null
+                        else coalesce(attempt.percent, attempt.score / nullif(attempt.max_score, 0) * 100) end desc nulls last,
+                    attempt.updated_at desc nulls last, attempt.id desc
+            ) counted
+            where counted.percent is not null
+            group by counted.student_pk
+            """, nativeQuery = true)
+    List<Object[]> averageStudentScores(String tenantId, Collection<String> studentIds, Collection<String> scoredStates);
+
+    default List<Object[]> averageStudentScores(String tenantId, Collection<String> studentIds) {
+        return studentIds.isEmpty() ? List.of() : averageStudentScores(tenantId, studentIds, scoredStates());
+    }
+
+    /** Scored states from {@code LmsStatePolicy}: handed in, minus those still awaiting grading. */
+    private static List<String> scoredStates() {
+        return com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates().stream()
+                .filter(state -> !com.erg.ergspringboot.lms.LmsStatePolicy.attemptNeedsReview(state)).toList();
     }
 }
