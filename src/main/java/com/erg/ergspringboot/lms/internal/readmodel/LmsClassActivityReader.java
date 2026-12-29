@@ -55,7 +55,8 @@ public class LmsClassActivityReader {
                                 where anyrow.assignment_id = asg.id and anyrow.student_id = a.student_id))))
                        or (a.assignment_id is null and exists (select 1 from lms_students mine
                                 where mine.tenant_id = a.tenant_id and mine.id = a.student_id and mine.academic_class_id = :c)))
-                  and not exists (select 1 from lms_students p where p.tenant_id = a.tenant_id and p.preview = true
+                  and not exists (select 1 from lms_students p where p.tenant_id = a.tenant_id
+                                and (p.preview = true or upper(coalesce(p.status, '')) = 'INACTIVE')
                                 and (p.id = a.student_id or p.auth_user_id = a.student_id))
             )
             select h.*,
@@ -81,7 +82,8 @@ public class LmsClassActivityReader {
                       and lp.kind <> 'SEASON_RESET') as season_xp,
                    (select w.coins from student_wallet w where w.tenant_id = s.tenant_id and w.student_id = s.id) as coins
             from lms_students s
-            where s.tenant_id = :t and s.preview = false and (s.academic_class_id = :c %s)
+            where s.tenant_id = :t and s.preview = false and upper(coalesce(s.status, '')) <> 'INACTIVE'
+              and (s.academic_class_id = :c %s)
             order by s.full_name, s.id
             limit %d
             """;

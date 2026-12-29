@@ -195,6 +195,7 @@ public interface ClassroomRepository extends JpaRepository<Classroom, String> {
                             where student.tenantId = :tenantId
                               and student.academicClassId = classroom.id
                               and student.preview = false
+                              and upper(coalesce(student.status, '')) <> 'INACTIVE'
                         ),
                         (
                             select count(assignment.id)
@@ -240,6 +241,7 @@ public interface ClassroomRepository extends JpaRepository<Classroom, String> {
                     where student.tenantId = :tenantId
                       and student.academicClassId = classroom.id
                       and student.preview = false
+                      and upper(coalesce(student.status, '')) <> 'INACTIVE'
                 ),
                 (
                     select count(assignment.id)

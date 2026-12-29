@@ -65,7 +65,7 @@ class PeriodLockServiceIT extends AdminITBase {
         day(T, f.school(), f.teacher(), LocalDate.of(2026, 10, 30), "FULL", "1.0", 0, null); // provisional row
         jdbc.update("update tk_days set in_punch_id = ? where tenant_id = ?", in, T);
 
-        locks.lock(T, "admin", f.school(), "2026-10");
+        locks.lock(T, SchoolScope.TENANT, "admin", f.school(), "2026-10", true); // still in its explanation window
         flush();
 
         assertThat(jdbc.queryForMap("select status, missing from tk_days where tenant_id = ? and user_id = ?"
@@ -87,7 +87,7 @@ class PeriodLockServiceIT extends AdminITBase {
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
-    /** Today is 12/11 and the window is 3 days, so October needs a long window to still be open. */
+    /** Today is 12/11: a 20-day window keeps 30/10 open until 19/11. */
     @Test
     void aMissingPunchStillInItsExplanationWindowHoldsTheLockUnlessForced() {
         punch(T, f.school(), f.teacher(), "IN", Instant.parse("2026-10-30T00:25:00Z"), "VALID");

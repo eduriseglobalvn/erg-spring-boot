@@ -20,7 +20,7 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
     /**
      * An attempt counts for the class its student received the assignment in (a group assignment spans classes, BUG-033);
      * a student without a recipient row (legacy class assignment) counts for the assignment's class. The class's hidden
-     * test student (Student.preview) never counts.
+     * test student (Student.preview) and suspended students never count.
      */
     String IN_RECIPIENT_CLASS = """
               and (assignment.academicClassId = :academicClassId or assignment.id in (
@@ -32,7 +32,8 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
                    or (assignment.academicClassId = :academicClassId and not exists (select 1 from AssignmentRecipient anyRow
                       where anyRow.assignmentId = assignment.id and anyRow.studentId = attempt.studentId)))
               and not exists (select 1 from Student previewStudent
-                  where previewStudent.tenantId = attempt.tenantId and previewStudent.preview = true
+                  where previewStudent.tenantId = attempt.tenantId
+                    and (previewStudent.preview = true or upper(coalesce(previewStudent.status, '')) = 'INACTIVE')
                     and (previewStudent.id = attempt.studentId or previewStudent.authUserId = attempt.studentId))
             """;
 

@@ -29,18 +29,22 @@ final class AssignmentRecipientResolver {
         this.studentGroupMemberRepository = studentGroupMemberRepository;
     }
 
+    /** Suspended students and those who left get no new work; coming back grants the class's open assignments (ClassAssignmentBackfill). */
     List<Student> resolveRecipients(String tenantId, String mode, String classId, String groupId, List<String> studentIds) {
+        return candidates(tenantId, mode, classId, groupId, studentIds).stream()
+                .filter(student -> !StudentLoginSuspension.INACTIVE.equalsIgnoreCase(student.getStatus())
+                        && !"ARCHIVED".equalsIgnoreCase(student.getStatus()))
+                .toList();
+    }
+
+    private List<Student> candidates(String tenantId, String mode, String classId, String groupId, List<String> studentIds) {
         return switch (mode) {
             case MODE_CLASS -> {
                 String resolvedClass = blankToNull(classId);
                 if (resolvedClass == null) {
                     throw new BadRequestException("classId is required for class recipient mode");
                 }
-                // A student who left the school (taken off the roll) gets no new class work.
-                yield studentRepository.findByTenantIdAndAcademicClassIdOrderByFullNameAsc(tenantId, resolvedClass).stream()
-                        .filter(student -> !"ARCHIVED".equalsIgnoreCase(student.getStatus())
-                                && !"INACTIVE".equalsIgnoreCase(student.getStatus()))
-                        .toList();
+                yield studentRepository.findByTenantIdAndAcademicClassIdOrderByFullNameAsc(tenantId, resolvedClass);
             }
             case MODE_GROUP -> {
                 String resolvedGroup = blankToNull(groupId);

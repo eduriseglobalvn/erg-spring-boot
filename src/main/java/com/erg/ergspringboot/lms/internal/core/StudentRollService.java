@@ -107,6 +107,7 @@ public class StudentRollService {
         student.setStatus("ACTIVE");
         clearWithdrawal(student);
         setStudentLoginStatus(student.getAuthUserId(), "ACTIVE");
+        if (assignmentBackfill != null) assignmentBackfill.grantOpenClassAssignments(student); // work given while they were away
         return saved(student, access, "LMS_STUDENT_RESTORED");
     }
 
