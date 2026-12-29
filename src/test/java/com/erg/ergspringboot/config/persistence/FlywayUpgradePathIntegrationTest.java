@@ -101,6 +101,9 @@ class FlywayUpgradePathIntegrationTest {
             assertThat(text(statement, reminders + "'tkp-old'")).isEqualTo("60/120");
             assertThat(text(statement, reminders + "'tkp-own'")).isEqualTo("45/30");
             assertThat(text(statement, reminders + "'tkp-new'")).isEqualTo("60/120");
+            // V268: one month to explain a missing punch, for policies saved before it and for new ones.
+            assertThat(text(statement, "select string_agg(distinct explanation_window_days::text, ',') from tk_policies"))
+                    .isEqualTo("31");
         }
     }
 

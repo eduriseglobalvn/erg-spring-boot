@@ -43,7 +43,7 @@ public class TkPolicy extends BaseEntity {
     private Integer explanationsPerMonth = 3;
 
     @Column(name = "explanation_window_days", nullable = false)
-    private Integer explanationWindowDays = 3;
+    private Integer explanationWindowDays = 31;
 
     @Column(name = "annual_leave_days", nullable = false)
     private Integer annualLeaveDays = 12;
