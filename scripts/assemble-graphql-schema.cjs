@@ -17,6 +17,7 @@ const MODULES = [
   ["45-school-operations-mutations.graphqls", "school operations command mutations"],
   ["50-calendar.graphqls", "calendar bounded context"],
   ["55-class-log.graphqls", "electronic class log and lesson reports"],
+  ["56-training-monitor.graphqls", "training figures across schools"],
 ];
 
 function readModules() {
