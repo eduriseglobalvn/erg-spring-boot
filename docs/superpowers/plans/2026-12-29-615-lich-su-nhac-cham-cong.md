@@ -59,9 +59,10 @@
   - `theSamePressIsSentOnce`: hai lần cùng key `k1`; cả hai trả `sent() == 1`; `send` gọi 1 lần; 1 dòng audit.
   - `withoutAKeyEveryRequestIsItsOwnPress`: key `null` hai lần; `send` gọi 2 lần.
   - `aReminderNobodyReceivesIsNotCounted`: `send` trả `(id, 0, 0)`; `sent() == 0`, `skipped() == 1`, không có dòng audit.
+  - `theReminderIsPushedLikeTheAutomaticOne`: `data` có đủ ba khoá trên, đúng giá trị; bấm gần giờ đóng thì hết hạn đúng giờ đóng.
   - `aKeyThatIsTooLongIsRefused`: key 65 ký tự, lỗi 400 `INVALID_IDEMPOTENCY_KEY`, không gửi.
 - [ ] **Step 2: Chạy, phải đỏ.** `./mvnw verify -Dit.test=TodayDashboardServiceIT -Dtest=NoUnit -Dsurefire.failIfNoSpecifiedTests=false`
-- [ ] **Step 3: Sửa `remind`.** Key trống thì sinh UUID, dài hơn 64 thì `AdminSupport.bad(...)`. Khoá gửi là `"tk-remind:" + userId + ":" + day + ":" + key`. Đọc một lần các dòng audit hôm nay của những người cần nhắc: dòng nào có `detail.key` trùng thì tính là đã gửi, không gửi lại. Đã gửi nghĩa là `recipientCount + outboxCount > 0`; chỉ khi đó mới `support.audit(...)`. Controller và facade truyền header xuống. Thông báo gửi đi giữ nguyên chữ và link.
+- [ ] **Step 3: Sửa `remind`.** Key trống thì sinh UUID, dài hơn 64 thì `AdminSupport.bad(...)`. Khoá gửi là `"tk-remind:" + userId + ":" + day + ":" + key`. Đọc một lần các dòng audit hôm nay của những người cần nhắc: dòng nào có `detail.key` trùng thì tính là đã gửi, không gửi lại. Đã gửi nghĩa là `recipientCount + outboxCount > 0`; chỉ khi đó mới `support.audit(...)`. Controller và facade truyền header xuống. Thông báo giữ nguyên chữ và link, nhưng thêm `data` như nhắc tự động của ticket 584 (`PunchReminderJob.send`): `URGENCY = URGENCY_HIGH`, `OPEN = OPEN_ACTION`, `EXPIRES_AT` = 2 giờ sau lúc bấm hoặc giờ đóng chấm vào, lấy mốc sớm hơn. Hiện lệnh nhắc tay gửi `Map.of()`, nên điện thoại đang ngủ có thể nhận trễ và bấm vào mở hộp thư.
 - [ ] **Step 4: Chạy lại, phải xanh**, gồm cả hai test `remind...` cũ.
 - [ ] **Step 5: Commit** `feat(timekeeping): every admin reminder is sent and recorded (erg-system#615)`
 
@@ -78,12 +79,13 @@
 - [ ] **Step 1: Viết test đỏ.** Đồng hồ test cố định 08:00 ngày 12/11/2026, ca 07:30–11:30. Mock `teachersWithPeriodStarting` theo khoảng giờ: 30 phút tới trả `u(128)`, cả ngày trả `u(128), u(127)`.
   - `everyoneWithoutAnInCanBeRemindedWithTheirLessonNote`: `u(128)` SOON, `u(127)` TODAY, `u(126)` NONE; cả ba `canRemind == true`; `remind` cho `u(126)` có `sent() == 1`.
   - `peopleWhoNeedNotPunchCannotBeReminded`: người nghỉ phép và công tác có `canRemind == false`, `remind` bỏ qua cả hai.
+  - `aPersonWorkingFromHomeCanBeReminded`: đơn WFH đã duyệt, chưa chấm vào; `canRemind == true`, `remind` có `sent() == 1`.
   - `aDayOffHasNobodyToRemind`: có ngày lễ hôm nay thì mọi người `canRemind == false`, `remind` trả `sent() == 0`.
   - `nobodyIsRemindedOnceInIsClosed`: sau giờ đóng chấm vào thì `canRemind == false` và `remind` bỏ qua. Dùng `setClock` trong một lớp IT riêng, theo mẫu ghi ở `AdminITBase`.
   - `aLockedPeriodHasNobodyToRemind`: kỳ đã chốt thì như trên.
   - `aFailedCalendarReadLeavesNoLessonNote`: mock ném lỗi; `periodNote == null`, `canRemind == true`, trang vẫn trả đủ.
 - [ ] **Step 2: Chạy, phải đỏ** (lệnh như Task 1).
-- [ ] **Step 3: Cài đặt.** Một hàm dùng chung cho `today` và `remind`: `Set<String> remindableSchools(String tenantId, Collection<String> schools, LocalDate day, Instant now)` gồm trường có ca, chưa chốt kỳ (`context.isLocked`), không phải ngày nghỉ (`PunchReminders.dayOff`) và `now` chưa qua `PunchWindow.inCloses()`. Chỉ tính cho trường đang có người chưa chấm, vì `dayOff` đọc DB theo từng trường. `remind` loại thêm người có đơn đã duyệt theo `PunchReminders.excuses`. Ghi chú tiết: thêm một lần gọi `teachersWithPeriodStarting` cho cả ngày, không gọi theo từng người. Danh sách "Cần xử lý ngay" giữ nguyên điều kiện.
+- [ ] **Step 3: Cài đặt.** Một hàm dùng chung cho `today` và `remind`: `Set<String> remindableSchools(String tenantId, Collection<String> schools, LocalDate day, Instant now)` gồm trường có ca, chưa chốt kỳ (`context.isLocked`), không phải ngày nghỉ (`PunchReminders.dayOff`) và `now` chưa qua `PunchWindow.inCloses()`. Chỉ tính cho trường đang có người chưa chấm, vì `dayOff` đọc DB theo từng trường. `remind` loại thêm người có đơn LEAVE hoặc BUSINESS đã duyệt, đúng luật 8 của spec. Không dùng `PunchReminders.excuses`, vì hàm đó loại cả WFH mà người WFH vẫn phải chấm từ xa. Ghi chú tiết: thêm một lần gọi `teachersWithPeriodStarting` cho cả ngày, không gọi theo từng người. Danh sách "Cần xử lý ngay" giữ nguyên điều kiện.
 - [ ] **Step 4: Chạy lại, phải xanh.**
 - [ ] **Step 5: Commit** `feat(timekeeping): anyone who has not punched in can be reminded (erg-system#615)`
 
@@ -173,4 +175,11 @@
 | Nhân viên chấm vào | Rời danh sách "Chưa chấm", còn trong "Đã nhắc hôm nay" kèm giờ chấm |
 | Đang gửi cho A | Nút của B vẫn bấm được |
 
-- [ ] **Step 3:** review ở session mới bằng `/code-review`, mỗi repo một session. Sửa xong mới xin chủ dự án push và mở PR vào `dev`, BE trước, FE sau.
+- [ ] **Step 3 (link public cho chủ dự án tự test trên điện thoại):**
+  - BE dùng một database local riêng, chỉ có tài khoản test. Không đưa database local đang dùng ra Internet.
+  - BE bật đẩy thông báo qua biến môi trường của tiến trình: `NOTIFICATIONS__PUSH__ENABLED=true`, `NOTIFICATIONS__PUSH__PROVIDER=webpush`, cặp khoá VAPID sinh riêng cho lần test, `SUBJECT` là địa chỉ link public. Khoá không ghi vào repo hay tin nhắn.
+  - FE chạy bản build thật (cần service worker và manifest để cài app), giao diện và API chung một địa chỉ, mở bằng `cloudflared tunnel --url`. Giữ nguyên một tunnel suốt lần test: đổi địa chỉ là phải cài lại app.
+  - Tự kiểm trước khi đưa link: đăng nhập được, manifest và service worker tải được qua HTTPS, đăng ký nhận thông báo thành công, `notification_outbox` có dòng gửi thành công.
+  - Chủ dự án thử: cài app, bật thông báo, khoá màn hình, admin bấm Nhắc 2 lần. Phải thấy 2 thông báo trên màn hình khoá, bấm vào mở trang Chấm công.
+  - Test xong tắt tunnel và database riêng.
+- [ ] **Step 4:** review ở session mới bằng `/code-review`, mỗi repo một session. Sửa xong mới xin chủ dự án push và mở PR vào `dev`, BE trước, FE sau.

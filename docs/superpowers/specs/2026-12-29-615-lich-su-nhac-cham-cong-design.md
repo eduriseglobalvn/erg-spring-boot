@@ -31,6 +31,7 @@ Admin bấm "Nhắc" thì biết ngay mình hoặc admin khác đã nhắc ngư�
 ## Luật
 1. **Không giới hạn** số lần nhắc hay khoảng cách giữa hai lần. Admin tự quyết (chủ dự án chốt 29/12/2026).
 2. Mỗi lần bấm gửi một thông báo mới thật sự tới nhân viên.
+   Thông báo hiện trên màn hình điện thoại **kể cả khi khoá máy hoặc không mở ERG**, gửi ưu tiên cao như nhắc tự động của ticket 584, bấm vào mở trang Chấm công, quá 2 giờ thì bỏ (chủ dự án yêu cầu 29/12/2026).
 3. Bấm đúp hoặc mạng gửi lại cùng một lần bấm thì chỉ tính một lần.
 4. Chưa nhắc: nút "Nhắc". Đã nhắc: nút "Nhắc lại", kèm số lần và thời gian. Dưới 1 phút ghi "vừa xong".
 5. Chỉ khóa nút của người đang được gửi.
@@ -68,6 +69,7 @@ Admin bấm "Nhắc" thì biết ngay mình hoặc admin khác đã nhắc ngư�
 ## Điều kiện và giới hạn
 - PR BE erg-spring-boot#366 và FE erg-system#612 đang mở, sửa cùng màn hình và cùng API. Làm sau khi hai PR đó vào `dev`, hoặc cắt nhánh từ chúng.
 - Merge và deploy BE trước, FE sau.
+- Thông báo ngoài màn hình cần nhân viên bật thông báo một lần; iPhone phải cài app vào màn hình chính. Người chỉ có vai trò AMS chưa có chỗ bật, giống giới hạn đã ghi ở ticket 584.
 - Các lần nhắc trước khi có bản này không hiện trong lịch sử.
 
 ## Kiểm tra
