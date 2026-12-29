@@ -177,6 +177,22 @@
 
 - [ ] **Step 3 (link public cho chủ dự án tự test trên điện thoại):**
   - BE dùng một database local riêng, chỉ có tài khoản test. Không đưa database local đang dùng ra Internet.
+  - **Dữ liệu phải có sẵn trước khi đưa link** (tên giả, 2 cơ sở, khoảng 15 nhân viên), tạo bằng một script chạy lại được để đưa về trạng thái đầu của ngày hôm đó:
+
+    | Người | Trạng thái | Admin phải thấy |
+    |---|---|---|
+    | 2 admin | Đăng nhập được | Lịch sử ghi đúng tên từng admin |
+    | Ít nhất 3 người | Chưa chấm, có tiết trong 30 phút tới | Nút Nhắc, "Có tiết trong 30 phút tới" |
+    | Ít nhất 2 người | Chưa chấm, có tiết muộn hơn | Nút Nhắc, "Hôm nay có tiết" |
+    | Ít nhất 2 người, trong đó tài khoản để cài app | Chưa chấm, không có tiết | Nút Nhắc, "Hôm nay không có tiết" |
+    | 1 người WFH | Chưa chấm | Nút Nhắc |
+    | 1 nghỉ phép, 1 công tác | Đơn đã duyệt | Không có nút |
+    | 1 đúng giờ, 1 đi muộn | Đã chấm vào | Không có nút, thấy số phút muộn |
+    | 1 người | Đã được 2 admin nhắc, cách nhau vài phút | "Đã nhắc 2 lần", có trong lịch sử |
+    | 1 người | Được nhắc rồi đã chấm vào | Còn trong lịch sử, kèm giờ chấm |
+
+  - Ca của database test kéo dài tới 23:30, mọi ngày trong tuần, để chủ dự án test buổi tối hay cuối tuần vẫn có nút Nhắc. Chỉ đổi dữ liệu test, không đổi code.
+  - Một lệnh ngắn dời giờ tiết về "trong 30 phút tới", vì dữ liệu này tự hết hạn. Chạy lại ngay trước khi đưa link.
   - BE bật đẩy thông báo qua biến môi trường của tiến trình: `NOTIFICATIONS__PUSH__ENABLED=true`, `NOTIFICATIONS__PUSH__PROVIDER=webpush`, cặp khoá VAPID sinh riêng cho lần test, `SUBJECT` là địa chỉ link public. Khoá không ghi vào repo hay tin nhắn.
   - FE chạy bản build thật (cần service worker và manifest để cài app), giao diện và API chung một địa chỉ, mở bằng `cloudflared tunnel --url`. Giữ nguyên một tunnel suốt lần test: đổi địa chỉ là phải cài lại app.
   - Tự kiểm trước khi đưa link: đăng nhập được, manifest và service worker tải được qua HTTPS, đăng ký nhận thông báo thành công, `notification_outbox` có dòng gửi thành công.
