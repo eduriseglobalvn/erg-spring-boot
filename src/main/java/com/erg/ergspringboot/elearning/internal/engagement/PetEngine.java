@@ -29,10 +29,14 @@ import java.util.Set;
  */
 final class PetEngine {
 
-    /** Degrees an egg needs, by rarity (owner 26/12/2026: +1 a piece of work, no longer +1 a correct answer): C Thường, B Hiếm, A Sử thi, S Huyền thoại. */
-    private static final Map<String, Integer> NEED = Map.of("C", 30, "B", 45, "A", 60, "S", 100);
+    /**
+     * Degrees an egg needs, by rarity (owner 26/12/2026: +1 a piece of work, no longer +1 a correct answer):
+     * C Thường, B Hiếm, A Sử thi, S Huyền thoại.
+     * Lowered on 30/12/2026 from 30, 45, 60 and 100: at up to 4 degrees a day a legendary took 25 days.
+     */
+    private static final Map<String, Integer> NEED = Map.of("C", 20, "B", 30, "A", 40, "S", 60);
     /** The first egg has no rarity: it needs a common egg's degrees and ends in a free pick among {@link #STARTER}. */
-    static final int STARTER_NEED = 30;
+    static final int STARTER_NEED = 20;
     /** Eggs a student holds at once, the current unhatched one included. */
     static final int EGG_SLOTS = 3;
     /**
@@ -71,7 +75,7 @@ final class PetEngine {
     private static final int ODDS_B = 2800;
     private static final int ODDS_A = 1000;
     private static final int ODDS_S = 200;
-    /** The weekly egg is a B egg whose element changes each Monday, in this order. */
+    /** The weekly egg is a B egg whose element changes each Monday, in this order; off sale since 30/12/2026, clients still read its element. */
     private static final List<String> WEEKLY = List.of("lua", "nuoc", "gio", "dat");
     private static final LocalDate WEEKLY_FROM = LocalDate.of(2026, 1, 5);
     static final Duration EARLY_WITHIN = Duration.ofHours(24);
@@ -192,6 +196,15 @@ final class PetEngine {
     /** Degrees an egg of {@code rarity} needs; null is the first egg. */
     static int need(String rarity) {
         return rarity == null ? STARTER_NEED : NEED.get(rarity);
+    }
+
+    /**
+     * What a climbing egg shows (owner 30/12/2026): it starts common and, at the degrees a tier hatches at, hatches or climbs to the
+     * next. The rarity it holds stays on the server, so no screen can tell it early.
+     */
+    static String shownRarity(String rarity, int warmth) {
+        for (String tier : List.of("C", "B", "A")) if (tier.equals(rarity) || warmth < NEED.get(tier)) return tier;
+        return "S";
     }
 
     /** 1 to 6. */

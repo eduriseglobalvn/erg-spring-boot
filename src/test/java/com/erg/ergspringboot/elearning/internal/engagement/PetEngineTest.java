@@ -38,7 +38,7 @@ class PetEngineTest {
 
     @Test
     void everyHandInWarmsTheEggOneDegreeAndMissedTakesNothingBack() {
-        Result result = PetEngine.run(egg(26), List.of(
+        Result result = PetEngine.run(egg(16), List.of(
                 Event.submit("a1", at(1), 6.5, false, false, 6),
                 Event.submit("a2", at(2), 9.0, false, true, 9),
                 Event.submit("a3", at(3), 8.0, false, false, 8),
@@ -46,7 +46,7 @@ class PetEngineTest {
                 Event.missed("a5", at(5))), Set.of());
         assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1, 1, 1, 0);
         assertThat(result.rows()).extracting(Row::seedsDelta).containsExactly(1, 3, 2, 0, 0);
-        assertThat(result.state().warmth()).isEqualTo(30);
+        assertThat(result.state().warmth()).isEqualTo(20);
         assertThat(result.state().hatchedAt()).isEqualTo(at(4));
         assertThat(result.state().streak()).isEqualTo(1);
         assertThat(PetEngine.run(PetEngine.fresh(), List.of(Event.missed("m", at(1)), Event.submit("zero", at(2), 0, false, false, 0)), Set.of()).rows())
@@ -117,7 +117,7 @@ class PetEngineTest {
 
     @Test
     void selfStudyWarmsTheEggAndGrowsAHatchedPetUpToTheDailyCapWithoutCheeringIt() {
-        Result result = PetEngine.run(egg(28), List.of(Event.practice("t1", at(0), 12), Event.practice("t2", at(1), 25)), Set.of());
+        Result result = PetEngine.run(egg(18), List.of(Event.practice("t1", at(0), 12), Event.practice("t2", at(1), 25)), Set.of());
         assertThat(result.rows()).extracting(Row::warmthDelta).containsExactly(1, 1);
         assertThat(result.state()).extracting(State::hatchedAt, State::streak, State::seeds).containsExactly(at(1), 0, 0);
 
@@ -146,10 +146,22 @@ class PetEngineTest {
 
     @Test
     void aRarerEggNeedsMoreAnswers() {
-        assertThat(java.util.Arrays.asList(null, "C", "B", "A", "S")).extracting(PetEngine::need).containsExactly(30, 30, 45, 60, 100);
+        assertThat(java.util.Arrays.asList(null, "C", "B", "A", "S")).extracting(PetEngine::need).containsExactly(20, 20, 30, 40, 60);
         java.util.function.IntFunction<State> rare = warmth -> new State(warmth, PetEngine.need("B"), null, 0, 0, false, 100, 0, null);
-        assertThat(PetEngine.run(rare.apply(43), List.of(Event.practice("t", at(0), 9)), Set.of()).state().hatched()).isFalse();
-        assertThat(PetEngine.run(rare.apply(44), List.of(Event.practice("t", at(0), 9)), Set.of()).state().hatched()).isTrue();
+        assertThat(PetEngine.run(rare.apply(28), List.of(Event.practice("t", at(0), 9)), Set.of()).state().hatched()).isFalse();
+        assertThat(PetEngine.run(rare.apply(29), List.of(Event.practice("t", at(0), 9)), Set.of()).state().hatched()).isTrue();
+    }
+
+    @Test
+    void aClimbingEggShowsOnlyTheStepItIsOnUntilTheRarityItHolds() {
+        assertThat(java.util.stream.IntStream.of(0, 19, 20, 29, 30, 39, 40, 60).mapToObj(w -> PetEngine.shownRarity("S", w)))
+                .containsExactly("C", "C", "B", "B", "A", "A", "S", "S");
+        // It stops at its own rarity, where it hatches.
+        assertThat(PetEngine.shownRarity("C", 20)).isEqualTo("C");
+        assertThat(PetEngine.shownRarity("B", 30)).isEqualTo("B");
+        assertThat(PetEngine.shownRarity("A", 40)).isEqualTo("A");
+        // Before the first step every egg looks the same.
+        assertThat(List.of("C", "B", "A", "S")).allMatch(rarity -> PetEngine.shownRarity(rarity, 19).equals("C"));
     }
 
     @Test
