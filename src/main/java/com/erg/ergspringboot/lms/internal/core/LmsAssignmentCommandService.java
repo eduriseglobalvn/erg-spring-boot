@@ -25,6 +25,7 @@ import com.erg.ergspringboot.platform.sync.LmsSyncOperationService;
 import com.erg.ergspringboot.lms.persistence.AssignmentRecipientRepository;
 import com.erg.ergspringboot.lms.persistence.AssignmentRepository;
 import com.erg.ergspringboot.lms.internal.attempt.AttemptRealtimeChannel;
+import com.erg.ergspringboot.lms.persistence.AttemptExpiryRepository;
 import com.erg.ergspringboot.lms.persistence.AttemptRepository;
 import com.erg.ergspringboot.lms.persistence.AssignmentResourceRepository;
 import com.erg.ergspringboot.lms.persistence.StudentGroup;
@@ -34,6 +35,7 @@ import com.erg.ergspringboot.lms.persistence.StudentRepository;
 import com.erg.ergspringboot.lcms.persistence.quiz.version.QuizVersionRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -76,6 +78,7 @@ public class LmsAssignmentCommandService {
     private final ApplicationEventPublisher events;
     private AssignmentRecipientLogins recipientLogins;
     private AttemptRepository attemptRepository;
+    private AttemptExpiryRepository attemptExpiry;
     private StudentGroupRepository studentGroupRepository;
     private AttemptRealtimeChannel attemptDeadlines;
     private AssignmentReassignNaming naming;
@@ -126,6 +129,12 @@ public class LmsAssignmentCommandService {
     @Autowired(required = false)
     public void setAttemptRepository(AttemptRepository attemptRepository) {
         this.attemptRepository = attemptRepository;
+    }
+
+    /** Optional: ends running attempts with their assignment; absent in slim test contexts. */
+    @Autowired(required = false)
+    public void setAttemptExpiry(AttemptExpiryRepository attemptExpiry) {
+        this.attemptExpiry = attemptExpiry;
     }
 
     @Autowired(required = false)
@@ -289,9 +298,12 @@ public class LmsAssignmentCommandService {
         if (request == null) {
             return;
         }
-        if (request.startAt() != null || request.dueAt() != null) {
+        boolean endNow = Boolean.TRUE.equals(request.endNow());
+        // Whole milliseconds: the column rounds finer ones, and the attempts must carry exactly this moment.
+        OffsetDateTime dueAt = endNow ? OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS) : request.dueAt();
+        if (request.startAt() != null || dueAt != null) {
             ensureWindow(request.startAt() != null ? request.startAt() : assignment.getStartAt(),
-                    request.dueAt() != null ? request.dueAt() : assignment.getDueAt());
+                    dueAt != null ? dueAt : assignment.getDueAt());
         }
         if (request.title() != null) {
             assignment.setTitle(blankToNull(request.title()));
@@ -299,8 +311,8 @@ public class LmsAssignmentCommandService {
         if (request.startAt() != null) {
             assignment.setStartAt(request.startAt());
         }
-        if (request.dueAt() != null) {
-            assignment.setDueAt(request.dueAt());
+        if (dueAt != null) {
+            assignment.setDueAt(dueAt);
         }
         if (request.attemptLimit() != null) {
             assignment.setAttemptLimit(request.attemptLimit());
@@ -321,8 +333,12 @@ public class LmsAssignmentCommandService {
             assignment.setStatus(LmsStatePolicy.assignmentState(request.status()));
         }
         assignmentRepository.save(assignment);
+        if (endNow && attemptExpiry != null) {
+            // Students online hand in themselves on the pushed deadline; the expiry sweep collects the rest.
+            attemptExpiry.endRunningAttempts(tenantId, assignmentId, dueAt.toString());
+        }
         evictAssignmentReads(tenantId, recipientLogins(tenantId, assignmentId));
-        if (attemptDeadlines != null && (request.dueAt() != null || request.maxDurationMinutes() != null)) {
+        if (attemptDeadlines != null && (dueAt != null || request.maxDurationMinutes() != null)) {
             attemptDeadlines.timingChanged(tenantId, assignment);
         }
     }

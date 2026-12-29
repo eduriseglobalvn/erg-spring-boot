@@ -103,4 +103,21 @@ class AttemptDeadlinePolicyTest {
 
         assertThat(new AttemptDeadlinePolicy(Duration.ZERO).effectiveDeadline(attempt, assignment)).isEqualTo(DUE.plusMinutes(20));
     }
+
+    @Test
+    void attemptCutShortByTheTeacherIsLateOnlyAfterTheGraceAndNotOnceReopened() {
+        Assignment assignment = new Assignment();
+        assignment.setDueAt(DUE);
+        Attempt attempt = new Attempt();
+        attempt.setPolicySnapshot(Map.of("deadlineAt", DUE.toString(), "endedByTeacher", true));
+        var policy = new AttemptDeadlinePolicy(Duration.ofSeconds(90));
+
+        assertThat(policy.isExpired(attempt, assignment, DUE.plusSeconds(91))).isTrue();
+        assertThat(policy.isLate(attempt, assignment, DUE.plusSeconds(5))).isFalse();
+        assertThat(policy.isLate(attempt, assignment, DUE.plusSeconds(91))).isTrue();
+
+        assignment.setDueAt(DUE.plusDays(1));
+        assertThat(policy.cutShort(attempt, assignment)).isFalse();
+        assertThat(policy.isLate(attempt, assignment, DUE.plusDays(1).plusSeconds(5))).isTrue();
+    }
 }

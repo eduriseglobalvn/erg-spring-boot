@@ -96,7 +96,9 @@ public final class AssignmentRequests {
             String status,
             Boolean offlineAllowed,
             /** "training" or "testing"; absent keeps the current kind. */
-            String kind
+            String kind,
+            /** true ends the assignment now (server time, dueAt is ignored) and collects the running attempts. */
+            Boolean endNow
     ) {
         public UpdateAssignmentRequest(
                 String title,
@@ -108,7 +110,7 @@ public final class AssignmentRequests {
                 String status,
                 Boolean offlineAllowed
         ) {
-            this(title, startAt, dueAt, attemptLimit, maxDurationMinutes, teacherNote, status, offlineAllowed, null);
+            this(title, startAt, dueAt, attemptLimit, maxDurationMinutes, teacherNote, status, offlineAllowed, null, null);
         }
 
         public UpdateAssignmentRequest(
