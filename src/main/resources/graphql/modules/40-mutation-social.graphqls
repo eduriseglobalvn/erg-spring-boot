@@ -59,7 +59,7 @@ type Mutation {
   choosePet(species: String, name: String, tenantId: String): StudentPet!
   "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
   feedPet(tenantId: String): StudentPet!
-  "offer: egg_random (150 coins; C 60%, B 28%, A 10%, S 2%), egg_c (100 coins), egg_b (400 coins), egg_a (3 gems) or egg_week (400 coins); rejected with 3 eggs held or without the price"
+  "offer: egg_random (400 coins; C 60%, B 28%, A 10%, S 2%, climbing as it warms), egg_c (250 coins), egg_b (900 coins) or egg_a (5 gems); rejected with 3 eggs held or without the price"
   buyPetEgg(offer: String!, tenantId: String): PetEgg!
   "Makes this egg the one that fills; rejected while the companion is still an egg"
   incubatePetEgg(eggId: ID!, tenantId: String): StudentPet!

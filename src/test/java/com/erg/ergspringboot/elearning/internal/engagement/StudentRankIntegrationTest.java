@@ -483,7 +483,7 @@ class StudentRankIntegrationTest {
         // day), then x4 and m5 MISSED (nothing on an egg).
         StudentPetResponse egg = pets.myPet(TENANT, "usr-s-b");
         assertThat(egg).extracting(StudentPetResponse::warmth, StudentPetResponse::hatched, StudentPetResponse::seeds, StudentPetResponse::streak,
-                StudentPetResponse::hatchWarmth, StudentPetResponse::firstPick).containsExactly(3, false, 6, 1, 30, true);
+                StudentPetResponse::hatchWarmth, StudentPetResponse::firstPick).containsExactly(3, false, 6, 1, 20, true);
         assertThat(egg.recent()).hasSize(5);
         assertThat(egg.streakDays()).hasSize(1);
 
@@ -554,20 +554,21 @@ class StudentRankIntegrationTest {
     void boughtEggsFillTheSlotsHatchIntoARestingPetAndAStarvedPetSleepsUntilAHandIn() {
         pets.myPet(TENANT, "usr-s-b"); // an unhatched first egg takes one of the three slots
         wallets.myWallet(TENANT, "usr-s-b");
-        jdbc.update("update student_wallet set coins = 700, gems = 3 where tenant_id = ? and student_id = 's-b'", TENANT);
+        jdbc.update("update student_wallet set coins = 1300, gems = 5 where tenant_id = ? and student_id = 's-b'", TENANT);
         assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_s")).hasMessageContaining("Unknown");
         PetEggResponse epic = wallets.buyEgg(TENANT, "usr-s-b", "egg_a");
-        assertThat(epic).extracting(PetEggResponse::rarity, PetEggResponse::need, PetEggResponse::warmth).containsExactly("A", 60, 0);
+        assertThat(epic).extracting(PetEggResponse::rarity, PetEggResponse::need, PetEggResponse::warmth, PetEggResponse::element, PetEggResponse::climbs)
+                .containsExactly("A", 40, 0, null, false);
         assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_a")).hasMessageContaining("Not enough");
         assertThatThrownBy(() -> pets.incubateEgg(TENANT, "usr-s-b", epic.id())).hasMessageContaining("first");
-        StudentPetResponse shelf = pets.myPet(TENANT, "usr-s-b");
-        PetEggResponse weekly = wallets.buyEgg(TENANT, "usr-s-b", "egg_week");
-        assertThat(weekly).extracting(PetEggResponse::element, PetEggResponse::rarity).containsExactly(shelf.weeklyEggElement(), "B");
-        assertThat(wallets.myWallet(TENANT, "usr-s-b")).extracting(StudentWalletResponse::coins, StudentWalletResponse::gems).containsExactly(300, 0);
+        assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_week")).hasMessageContaining("Unknown");
+        PetEggResponse rare = wallets.buyEgg(TENANT, "usr-s-b", "egg_b");
+        assertThat(rare).extracting(PetEggResponse::element, PetEggResponse::rarity).containsExactly(null, "B");
+        assertThat(wallets.myWallet(TENANT, "usr-s-b")).extracting(StudentWalletResponse::coins, StudentWalletResponse::gems).containsExactly(400, 0);
 
         // The companion hatched: the degrees now go to the incubating egg, whichever the student picked last.
         jdbc.update("update student_pet set hatched_at = now(), species = 'sutu', name = 'Na', growth = 300 where tenant_id = ? and student_id = 's-b'", TENANT);
-        pets.incubateEgg(TENANT, "usr-s-b", weekly.id());
+        pets.incubateEgg(TENANT, "usr-s-b", rare.id());
         pets.incubateEgg(TENANT, "usr-s-b", epic.id());
         assertThatThrownBy(() -> pets.incubateEgg(TENANT, "usr-s-a", epic.id())).hasMessageMatching(".*(first|not found).*");
         assignment("w9", NOW.plusDays(2));
@@ -583,7 +584,7 @@ class StudentRankIntegrationTest {
         assertThat(opened.eggs()).hasSize(1);
         assertThat(opened.restingPet()).extracting("name", "growth", "stage").containsExactly("Bơ", 0, 1);
         assertThat(PetEngine.TIERS.get("A")).contains(opened.restingPet().species());
-        assertThatThrownBy(() -> pets.openEgg(TENANT, "usr-s-b", weekly.id(), null)).hasMessageContaining("places");
+        assertThatThrownBy(() -> pets.openEgg(TENANT, "usr-s-b", rare.id(), null)).hasMessageContaining("places");
 
         StudentPetResponse swapped = pets.swap(TENANT, "usr-s-b");
         assertThat(swapped).extracting(StudentPetResponse::name, StudentPetResponse::growth).containsExactly("Bơ", 0);
@@ -620,7 +621,7 @@ class StudentRankIntegrationTest {
         for (String id : List.of("gift-1", "gift-2")) {
             jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (?, ?, 's-b', 'gio', 'C', 60)", id, TENANT);
         }
-        jdbc.update("update student_pet set warmth = 29, streak_day = ? where tenant_id = ? and student_id = 's-b'",
+        jdbc.update("update student_pet set warmth = 19, streak_day = ? where tenant_id = ? and student_id = 's-b'",
                 NOW.toLocalDate().minusDays(10), TENANT);
         assignment("w11", NOW.plusDays(2));
         attempt("s-b", "w11", 8, NOW.minusMinutes(5));
@@ -654,8 +655,8 @@ class StudentRankIntegrationTest {
         String legend = "select legend_event_id from student_pet_egg where id = ?";
         assertThat(jdbc.queryForObject(legend, String.class, random.id())).isEqualTo("legend-3");
         assertThat(jdbc.queryForObject(legend, String.class, common.id())).isNull();
-        // The common egg costs less than the random one (erg-system#331): 900 - 150 - 100.
-        assertThat(jdbc.queryForObject("select coins from student_wallet where tenant_id = ? and student_id = 's-b'", Integer.class, TENANT)).isEqualTo(650);
+        // The common egg costs less than the random one (erg-system#331): 900 - 400 - 250.
+        assertThat(jdbc.queryForObject("select coins from student_wallet where tenant_id = ? and student_id = 's-b'", Integer.class, TENANT)).isEqualTo(250);
 
         // An event without a kind is an XP one, as before.
         assertThat(settings.saveEvent(TENANT, "admin", "xp", "XP x2", null, from, to, 2.0, null, null).kind()).isEqualTo("XP");
@@ -689,9 +690,31 @@ class StudentRankIntegrationTest {
         PetEggResponse bought = wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
         String inside = jdbc.queryForObject("select species from student_pet_egg where id = ?", String.class, bought.id());
         assertThat(PetEngine.TIERS.get("C")).contains(inside);
-        assertThat(bought.element()).isEqualTo(PetEngine.ELEMENTS.get(inside));
+        assertThat(bought.element()).isNull();
         jdbc.update("update student_pet_egg set warmth = need where id = ?", bought.id());
         assertThat(pets.openEgg(TENANT, "usr-s-b", bought.id(), null).restingPet().species()).isEqualTo(inside);
+    }
+
+    @Test
+    void aRandomEggClimbsAsItWarmsAndNeverTellsWhatItHolds() {
+        pets.myPet(TENANT, "usr-s-b");
+        wallets.myWallet(TENANT, "usr-s-b");
+        jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
+        PetEggResponse bought = wallets.buyEgg(TENANT, "usr-s-b", "egg_random");
+        assertThat(bought).extracting(PetEggResponse::rarity, PetEggResponse::need, PetEggResponse::element, PetEggResponse::climbs)
+                .containsExactly("C", 20, null, true);
+
+        // Whatever it rolled, make it a legendary one at 25 degrees: it shows the second step and is not ready.
+        jdbc.update("update student_pet_egg set rarity = 'S', element = 'lua', species = 'phuonghoang', need = 60, warmth = 25 where id = ?", bought.id());
+        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).singleElement().extracting(PetEggResponse::rarity, PetEggResponse::need, PetEggResponse::warmth)
+                .containsExactly("B", 30, 25);
+        assertThatThrownBy(() -> pets.openEgg(TENANT, "usr-s-b", bought.id(), null)).hasMessageContaining("not ready");
+        // The bank pours to the need it really has, past the steps shown.
+        jdbc.update("update student_pet set hatched_at = now(), species = 'sutu', answer_bank = 50 where tenant_id = ? and student_id = 's-b'", TENANT);
+        wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
+        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).extracting(PetEggResponse::rarity, PetEggResponse::warmth, PetEggResponse::need)
+                .containsExactlyInAnyOrder(tuple("S", 60, 60), tuple("C", 15, 20));
+        assertThat(pets.openEgg(TENANT, "usr-s-b", bought.id(), null).restingPet().species()).isEqualTo("phuonghoang");
     }
 
     @Test

@@ -45,14 +45,14 @@ final class WalletEngine {
             "sweater", new Item("body", 120, 0), "cape", new Item("body", 200, 0));
 
     /**
-     * An egg on sale: its rarity (null: rolled), and its price. Legendary eggs only come out of the random one.
-     * The common egg went from 150 to 100 coins on 27/12/2026 (erg-system#331): it must cost less than the random one.
+     * An egg on sale: its rarity (null: rolled), and its price. Legendary eggs only come out of the random one. The common egg must cost
+     * less than the random one (erg-system#331). Owner 30/12/2026: every price went up, a day of work earns up to {@link #DAILY_CAP} and
+     * an egg takes over a week to hatch; the weekly egg is off sale, its element told the one species inside.
      */
     record EggOffer(String rarity, int coins, int gems) { }
 
-    static final String WEEKLY_EGG = "egg_week";
-    static final Map<String, EggOffer> EGGS = Map.of("egg_random", new EggOffer(null, 150, 0), "egg_c", new EggOffer("C", 100, 0),
-            "egg_b", new EggOffer("B", 400, 0), "egg_a", new EggOffer("A", 0, 3), WEEKLY_EGG, new EggOffer("B", 400, 0));
+    static final Map<String, EggOffer> EGGS = Map.of("egg_random", new EggOffer(null, 400, 0), "egg_c", new EggOffer("C", 250, 0),
+            "egg_b", new EggOffer("B", 900, 0), "egg_a", new EggOffer("A", 0, 5));
 
     private WalletEngine() {
     }
