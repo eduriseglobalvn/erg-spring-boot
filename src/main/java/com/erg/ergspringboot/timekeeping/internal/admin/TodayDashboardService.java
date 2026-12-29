@@ -58,6 +58,8 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A01 "Chấm công hôm nay" for one school or every configured school of the tenant. Everything is read in bulk
@@ -87,12 +89,13 @@ public class TodayDashboardService {
     private final AdminSupport support;
     private final TkAuditLogRepository audit;
     private final PunchReminders reminders;
+    private final TransactionTemplate transaction;
 
     TodayDashboardService(UserRepository users, WorkContextResolver context, TkPunchRepository punches,
             TkDayRepository days, TkRequestRepository requests, TkRequestStepRepository steps,
             TkSiteRepository sites, CalendarReadPort calendar, NotificationAdminOperations notifications,
             AdminSupport support, TkAuditLogRepository audit,
-            PunchReminders reminders) {
+            PunchReminders reminders, PlatformTransactionManager transactionManager) {
         this.users = users;
         this.context = context;
         this.punches = punches;
@@ -105,6 +108,7 @@ public class TodayDashboardService {
         this.support = support;
         this.audit = audit;
         this.reminders = reminders;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /** {@code schoolId} null = every school with shifts or sites; {@code date} null = today in Vietnam. */
@@ -301,25 +305,28 @@ public class TodayDashboardService {
                 .collect(Collectors.toSet());
         int sent = 0;
         for (String userId : wanted) {
-            if (!known.contains(userId) || punchedIn.contains(userId) || away.contains(userId)
-                    || !remindable.contains(schoolOf.get(userId))
-                    || !scope.allows(schoolOf.get(userId))) {
-                continue;
-            }
+            String school = schoolOf.get(userId);
+            if (!known.contains(userId) || !scope.wide() && (school == null || !scope.allows(school))) continue;
+            // the retry of a press that went out answers sent, whatever the person has done since
             if (alreadySent.contains(userId)) {
                 sent++;
                 continue;
             }
+            if (punchedIn.contains(userId) || away.contains(userId) || !remindable.contains(school)) continue;
             try {
-                var response = notifications.send(tenantId, actorId, new AdminSendRequest(
-                        "tk-remind:" + userId + ":" + day + ":" + key,
-                        "TIMEKEEPING_PUNCH_REMINDER", "timekeeping_day", userId, "Nhắc chấm công",
-                        "Bạn chưa chấm công vào hôm nay. Nhớ chấm công.", "/teacher/timekeeping/punch", "normal", "lms",
-                        List.of(userId), null, push(tenantId, schoolOf.get(userId), day)));
-                // nobody receives it (inbox and push both off): not a reminder, so neither counted nor recorded
-                if (response.recipientCount() + response.outboxCount() == 0) continue;
-                support.audit(tenantId, actorId, "REMIND_PUNCH", REMINDER_TARGET, userId, Map.of("key", key));
-                sent++;
+                // the reminder and its history row land together or not at all, so a retry can record both
+                Boolean reminded = transaction.execute(status -> {
+                    var response = notifications.send(tenantId, actorId, new AdminSendRequest(
+                            "tk-remind:" + userId + ":" + day + ":" + key,
+                            "TIMEKEEPING_PUNCH_REMINDER", "timekeeping_day", userId, "Nhắc chấm công",
+                            "Bạn chưa chấm công vào hôm nay. Nhớ chấm công.", "/teacher/timekeeping/punch", "normal", "lms",
+                            List.of(userId), null, push(tenantId, schoolOf.get(userId), day)));
+                    // nobody receives it (inbox and push both off): not a reminder, so neither counted nor recorded
+                    if (response.recipientCount() + response.outboxCount() == 0) return false;
+                    support.audit(tenantId, actorId, "REMIND_PUNCH", REMINDER_TARGET, userId, Map.of("key", key));
+                    return true;
+                });
+                if (Boolean.TRUE.equals(reminded)) sent++;
             } catch (RuntimeException ex) {
                 log.warn("Punch reminder failed for user {}: {}", userId, ex.getClass().getSimpleName());
             }

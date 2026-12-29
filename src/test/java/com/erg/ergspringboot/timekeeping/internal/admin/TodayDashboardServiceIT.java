@@ -92,6 +92,15 @@ class TodayDashboardServiceIT extends AdminITBase {
     }
 
     @Test
+    void aRetryAnswersSentEvenIfThePersonPunchedInSince() {
+        press("k1", u(115));
+        punch(T, SCHOOL, u(115), "IN", NOW.plusSeconds(60), "VALID");
+
+        assertThat(press("k1", u(115)).sent()).isEqualTo(1);
+        verify(notifications, times(1)).send(eq(T), eq("admin"), any());
+    }
+
+    @Test
     void withoutAKeyEveryRequestIsItsOwnPress() {
         press(null, u(115));
         press(null, u(115));

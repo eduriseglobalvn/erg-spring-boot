@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import com.erg.ergspringboot.common.request.notifications.NotificationRequests.AdminSendRequest;
 import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ShiftCommand;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.internal.me.SelfViewService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchReminderJob;
 import java.math.BigDecimal;
@@ -36,6 +37,7 @@ class PunchReminderIT extends AdminITBase {
     @Autowired SiteShiftConfigService siteShifts;
     @Autowired SelfViewService self;
     @Autowired PunchReminderJob job;
+    @Autowired TodayDashboardService dashboard;
     @MockitoBean Clock clock;
 
     private String tenant;
@@ -143,6 +145,16 @@ class PunchReminderIT extends AdminITBase {
         at(THU, "09:00");
         assertThat(sent()).as("holiday").isEmpty();
         assertThat(reminder()).isNull();
+    }
+
+    @Test
+    void theAdminCannotRemindAnyoneOnASaturdayOff() {
+        jdbc.update("insert into tk_saturday_modes (id, tenant_id, work_date, mode) values (?, ?, ?, 'PAID_OFF')",
+                UUID.randomUUID().toString(), tenant, java.sql.Date.valueOf(SAT));
+        at(SAT, "09:00");
+
+        assertThat(dashboard.today(tenant, root, SAT).people()).isNotEmpty().noneMatch(TodayPerson::canRemind);
+        assertThat(dashboard.remind(tenant, "admin", List.of(teacher)).skipped()).isEqualTo(1);
     }
 
     @Test
