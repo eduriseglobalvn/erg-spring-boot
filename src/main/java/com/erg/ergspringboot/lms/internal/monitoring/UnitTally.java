@@ -44,6 +44,10 @@ final class UnitTally {
         for (int w = 0; w < shown; w++) weeks.add(new Week());
     }
 
+    int students() {
+        return students;
+    }
+
     /** {@code lead}: weeks read before the first shown one. A student who left inside the window only counts as left. */
     void student(Roll student, StudentSigns s, int lead, String tier, LocalDate from, LocalDate to) {
         if (student.left()) {

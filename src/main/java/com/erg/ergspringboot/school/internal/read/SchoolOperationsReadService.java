@@ -183,8 +183,11 @@ public class SchoolOperationsReadService {
         Map<String, String> requesterNames = requesterIds.isEmpty() ? Map.of()
                 : users.findByTenantIdAndIds(tenantId, requesterIds).stream()
                         .collect(Collectors.toMap(UserAccountProjection::id, UserAccountProjection::displayName, (a, b) -> a));
+        Map<String, Double> averages = studentRepository.averageStudentScores(tenantId,
+                        result.getContent().stream().map(Student::getId).toList()).stream()
+                .collect(Collectors.toMap(row -> (String) row[0], row -> ((Number) row[1]).doubleValue()));
         return new SchoolStudentPage(
-                result.getContent().stream().map(student -> studentResponse(student, classroomById, subjectIdsByClass, requesterNames)).toList(),
+                result.getContent().stream().map(student -> studentResponse(student, classroomById, subjectIdsByClass, requesterNames, averages)).toList(),
                 safePage, safeSize, result.getTotalElements(), result.getTotalPages(), result.hasNext(), result.hasPrevious(), stats, null);
     }
 
@@ -260,7 +263,7 @@ public class SchoolOperationsReadService {
     }
 
     private SchoolStudent studentResponse(Student student, Map<String, Classroom> classroomById,
-            Map<String, List<String>> subjectIdsByClass, Map<String, String> requesterNames) {
+            Map<String, List<String>> subjectIdsByClass, Map<String, String> requesterNames, Map<String, Double> averages) {
         Classroom classroom = classroomById.get(student.getAcademicClassId());
         List<String> subjectIds = student.getAcademicClassId() == null ? List.of()
                 : subjectIdsByClass.getOrDefault(student.getAcademicClassId(), List.of());
@@ -268,7 +271,7 @@ public class SchoolOperationsReadService {
                 student.getBirthday() == null ? null : student.getBirthday().toLocalDate().toString(),
                 classroom == null ? null : classroom.getGrade(), classroom == null ? null : classroom.getName(),
                 student.getParentPhone(), subjectIds, student.getStatus(),
-                student.getMetrics() == null ? null : student.getMetrics().getAverageScore(),
+                averages.get(student.getId()),
                 // Only a student with a login account has a username worth handing out.
                 student.getAuthUserId() == null ? null : student.getUsername(), student.getAcademicClassId(),
                 student.getRecordVersion() == null ? "0" : student.getRecordVersion().toString(),

@@ -40,7 +40,8 @@ public final class TrainingMonitorDtos {
                           Double absencePercent, int idleWeeks, Double averagePercent,
                           boolean absentOften, boolean idle, boolean lowScore) {}
 
-    public record MonitorTeacher(String id, String name, int missingReports, int classCount, int assigned, int done) {}
+    public record MonitorTeacher(String id, String name, int missingReports, int classCount, int studentCount, int assigned, int done,
+                                 double scoreSum, int scored) {}
 
     public record MonitorHour(int hour, int students) {}
 

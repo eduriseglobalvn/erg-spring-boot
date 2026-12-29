@@ -2144,7 +2144,7 @@ type TrainingMonitor {
   "Students with two or more warning signs, worst first, at most 200; studentTotal counts them all"
   students: [TrainingMonitorStudent!]!
   studentTotal: Int!
-  "Teachers who owe lesson reports of the last 30 days, at most 20"
+  "Teachers in charge of a class or owing lesson reports of the last 30 days, those who owe most first; at most 500"
   teachers: [TrainingMonitorTeacher!]!
   live: TrainingMonitorLive!
   rules: TrainingMonitorRules!
@@ -2257,8 +2257,13 @@ type TrainingMonitorTeacher {
   name: String!
   missingReports: Int!
   classCount: Int!
+  studentCount: Int!
+  "Students given work and students who did some, in the last full week"
   assigned: Int!
   done: Int!
+  "Sum of the students' average percent in that week, over the scored students"
+  scoreSum: Float!
+  scored: Int!
 }
 
 type TrainingMonitorLive {

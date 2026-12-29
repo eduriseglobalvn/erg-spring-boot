@@ -170,6 +170,10 @@ class SchoolStudentQueriesPostgresTest {
         assertThat(((Number) score[0]).longValue()).isEqualTo(2);
         assertThat(((Number) score[1]).doubleValue()).isEqualTo(700.0); // (90 + 50 + 70) / 3 × 10
 
+        assertThat(students.averageStudentScores("qt", List.of("qs-1", "qs-2", "qs-3")))
+                .extracting(row -> row[0], row -> ((Number) row[1]).doubleValue())
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("qs-1", 700.0), org.assertj.core.groups.Tuple.tuple("qs-2", 700.0));
+
         Object[] none = students.scoreSchoolStudents("qt", "no-such-school", SCORED).getFirst();
         assertThat(((Number) none[0]).longValue()).isZero();
         assertThat(none[1]).isNull();

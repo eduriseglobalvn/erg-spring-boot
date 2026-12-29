@@ -11,6 +11,7 @@ import com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorDtos.Monitor
 import com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorDtos.MonitorRules;
 import com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorDtos.MonitorStudent;
 import com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorDtos.MonitorTeacher;
+import com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorDtos.MonitorWeek;
 import com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorDtos.MonitorUnit;
 import com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorDtos.TrainingMonitor;
 import com.erg.ergspringboot.lms.internal.monitoring.TrainingMonitorReader.Due;
@@ -38,6 +39,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -56,7 +58,7 @@ class TrainingMonitorUseCase {
     private static final int MIN_WEEKS = 4;
     private static final int MAX_TOPICS = 12;
     private static final int MAX_STUDENTS = 200;
-    private static final int MAX_TEACHERS = 20;
+    private static final int MAX_TEACHERS = 500;
     private static final int LOWEST_CLASSES = 8;
     private static final int REPORT_DAYS = 30;
     /** The GraphQL request gives up after five seconds; this stops the query on the database as well. */
@@ -241,21 +243,27 @@ class TrainingMonitorUseCase {
         }).toList();
     }
 
-    /** Teachers who still owe lesson reports of the last 30 days, the same count the "Nhắc" button uses. */
+    /** Teachers in charge of a class or owing lesson reports of the last 30 days (the count the "Nhắc" button uses), those who owe most first. */
     private List<MonitorTeacher> teachers(Scope scope, Collection<String> schoolIds, LocalDate today, Map<String, UnitTally> byClass) {
         Map<String, Integer> owed = reports.unconfirmedByTeacher(scope.tenantId(), today.minusDays(REPORT_DAYS), today.minusDays(1), schoolIds);
-        if (owed.isEmpty()) return List.of();
-        List<Map.Entry<String, Integer>> most = owed.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(MAX_TEACHERS).toList();
-        Map<String, String> names = users.findByTenantIdAndIds(scope.tenantId(), most.stream().map(Map.Entry::getKey).toList()).stream()
+        Map<String, List<UnitTally>> inCharge = new HashMap<>();
+        reader.classesByTeacher(scope).forEach((teacher, classIds) -> {
+            List<UnitTally> own = classIds.stream().map(byClass::get).filter(Objects::nonNull).toList();
+            if (!own.isEmpty()) inCharge.put(teacher, own);
+        });
+        Set<String> ids = new HashSet<>(owed.keySet());
+        ids.addAll(inCharge.keySet());
+        if (ids.isEmpty()) return List.of();
+        Map<String, String> names = users.findByTenantIdAndIds(scope.tenantId(), List.copyOf(ids)).stream()
                 .collect(Collectors.toMap(UserAccountProjection::id, UserAccountProjection::fullName, (a, b) -> a));
-        Map<String, Set<String>> inCharge = reader.classesByTeacher(scope);
-        return most.stream().map(entry -> {
-            List<UnitTally> own = inCharge.getOrDefault(entry.getKey(), Set.of()).stream()
-                    .map(byClass::get).filter(java.util.Objects::nonNull).toList();
-            return new MonitorTeacher(entry.getKey(), names.getOrDefault(entry.getKey(), ""), entry.getValue(), own.size(),
-                    own.stream().mapToInt(t -> t.lastWeek().assigned()).sum(), own.stream().mapToInt(t -> t.lastWeek().done()).sum());
-        }).toList();
+        return ids.stream().map(id -> {
+            List<UnitTally> own = inCharge.getOrDefault(id, List.of());
+            List<MonitorWeek> weeks = own.stream().map(UnitTally::lastWeek).toList();
+            return new MonitorTeacher(id, names.getOrDefault(id, ""), owed.getOrDefault(id, 0), own.size(),
+                    own.stream().mapToInt(UnitTally::students).sum(), weeks.stream().mapToInt(MonitorWeek::assigned).sum(),
+                    weeks.stream().mapToInt(MonitorWeek::done).sum(), weeks.stream().mapToDouble(MonitorWeek::scoreSum).sum(),
+                    weeks.stream().mapToInt(MonitorWeek::scored).sum());
+        }).sorted(Comparator.comparingInt(MonitorTeacher::missingReports).reversed().thenComparing(MonitorTeacher::name)).limit(MAX_TEACHERS).toList();
     }
 
     /** Students working right now, and students at work in each hour of today up to now. */
