@@ -242,8 +242,8 @@ public class RequestServiceIT {
         assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).remaining()).isEqualTo(2);
 
         for (int day = 2; day <= 3; day++) {
-            jdbc.update("insert into tk_requests (id, tenant_id, school_id, code, user_id, type, work_date, status)"
-                    + " values (?, ?, ?, ?, ?, 'EXPLANATION', ?, 'APPROVED')", UUID.randomUUID().toString(), TENANT,
+            jdbc.update("insert into tk_requests (id, tenant_id, school_id, code, user_id, type, work_date, status, explanation_reason)"
+                    + " values (?, ?, ?, ?, ?, 'EXPLANATION', ?, 'APPROVED', 'FORGOT')", UUID.randomUUID().toString(), TENANT,
                     f.school, "DT-X-" + day, f.teacher, LocalDate.of(2026, 11, day));
         }
         missingOut(LocalDate.of(2026, 11, 9));
@@ -269,6 +269,36 @@ public class RequestServiceIT {
         assertThat(jdbc.queryForMap("select status, missing, late_minutes from tk_days where tenant_id = ? and user_id = ?"
                 + " and work_date = ?", TENANT, f.teacher, yesterday))
                 .containsEntry("status", "FULL").containsEntry("missing", null).containsEntry("late_minutes", 0);
+    }
+
+    @Test // erg-system#583
+    void aLateArrivalAndAnEarlyLeaveAreExplainedInWordsAndApprovalTakesNothingOff() {
+        LocalDate yesterday = LocalDate.of(2026, 11, 11);
+        assertError(() -> requests.create(TENANT, f.teacher, late(yesterday, " ")), HttpStatus.BAD_REQUEST, null);
+        assertError(() -> submit(late(LocalDate.of(2026, 11, 10), "Kẹt xe")), HttpStatus.UNPROCESSABLE_CONTENT,
+                "Ngày này không đi muộn hay về sớm");
+
+        punch("IN", "2026-11-11T01:10:00Z");
+        punch("OUT", "2026-11-11T03:30:00Z");
+
+        RequestView sent = submit(late(yesterday, "Kẹt xe, về sớm đưa học sinh đi thi"));
+        assertThat(sent.explanationReason()).isNull();
+        assertThat(sent.proposedIn()).isEqualTo(LocalTime.of(8, 10));
+        assertThat(sent.proposedOut()).isEqualTo(LocalTime.of(10, 30));
+        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).remaining()).isEqualTo(3);
+        assertError(() -> submit(late(yesterday, "Gửi lại")), HttpStatus.CONFLICT, "Bạn đã gửi giải trình cho ngày này");
+
+        entityManager.flush();
+        Map<String, Object> before = day(yesterday);
+        assertThat(before.get("status")).isEqualTo("LATE_EARLY");
+        assertThat((Integer) before.get("deduct_minutes")).isPositive();
+        approvals.approveStep(TENANT, sent.id(), principal(f.lead), false, null);
+        entityManager.flush();
+        Map<String, Object> after = day(yesterday);
+        assertThat(after.get("status")).isEqualTo("LATE_EARLY");
+        assertThat(after.get("deduct_minutes")).isEqualTo(0);
+        assertThat(after.get("late_minutes")).isEqualTo(before.get("late_minutes"));
+        assertThat(after.get("early_minutes")).isEqualTo(before.get("early_minutes"));
     }
 
     @Test
@@ -613,6 +643,15 @@ public class RequestServiceIT {
 
     static RequestCommand leave(LeaveKind kind, LocalDate from, LocalDate to, DayPart part) {
         return new RequestCommand(RequestType.LEAVE, kind, from, to, part, null, null, null, "Việc gia đình", null);
+    }
+
+    private Map<String, Object> day(LocalDate date) {
+        return jdbc.queryForMap("select status, late_minutes, early_minutes, deduct_minutes from tk_days"
+                + " where tenant_id = ? and user_id = ? and work_date = ?", TENANT, f.teacher, date);
+    }
+
+    private static RequestCommand late(LocalDate date, String note) {
+        return new RequestCommand(RequestType.EXPLANATION, null, null, null, null, date, null, null, note, null);
     }
 
     private static RequestCommand explainIn(LocalDate date, LocalTime in) {

@@ -223,6 +223,7 @@ class DayAggregationServiceTest {
         explanation.setFromDate(null);
         explanation.setToDate(null);
         explanation.setWorkDate(DAY);
+        explanation.setExplanationReason(com.erg.ergspringboot.timekeeping.ExplanationReason.FORGOT);
         explanation.setProposedOut(LocalTime.of(11, 30));
         approved(explanation);
 
@@ -231,6 +232,47 @@ class DayAggregationServiceTest {
         assertThat(day.getStatus()).isEqualTo(DayStatus.FULL);
         assertThat(day.getWorkUnits()).isEqualByComparingTo("1.0");
         assertThat(day.getMissing()).isNull();
+    }
+
+    @Test // erg-system#583
+    void anApprovedLateExplanationClearsOnlyTheSideItCovers() {
+        punched(punch(PunchDirection.IN, "2026-11-12T01:10:00Z"), punch(PunchDirection.OUT, "2026-11-12T03:30:00Z"));
+        TkDay before = recompute();
+        assertThat(before.getStatus()).isEqualTo(DayStatus.LATE_EARLY);
+        int late = before.getLateMinutes();
+        int early = before.getEarlyMinutes();
+        assertThat(late).isPositive();
+        assertThat(early).isPositive();
+        int both = before.getDeductMinutes();
+
+        TkRequest explanation = request(RequestType.EXPLANATION);
+        explanation.setFromDate(null);
+        explanation.setToDate(null);
+        explanation.setWorkDate(DAY);
+        explanation.setProposedIn(LocalTime.of(8, 10));
+        approved(explanation);
+        TkDay lateExplained = recompute();
+        assertThat(lateExplained.getDeductMinutes()).isPositive().isLessThan(both);
+        assertThat(lateExplained.getLateMinutes()).isEqualTo(late);
+
+        explanation.setProposedOut(LocalTime.of(10, 30));
+        TkDay bothExplained = recompute();
+        assertThat(bothExplained.getDeductMinutes()).isZero();
+        assertThat(bothExplained.getEarlyMinutes()).isEqualTo(early);
+    }
+
+    @Test
+    void aLateExplanationNeverStandsInForAMissingPunch() {
+        punched(punch(PunchDirection.IN, "2026-11-12T01:10:00Z"));
+        TkRequest explanation = request(RequestType.EXPLANATION);
+        explanation.setFromDate(null);
+        explanation.setToDate(null);
+        explanation.setWorkDate(DAY);
+        explanation.setProposedIn(LocalTime.of(8, 10));
+        explanation.setProposedOut(LocalTime.of(10, 30));
+        approved(explanation);
+
+        assertThat(recompute().getMissing()).isEqualTo(Missing.OUT);
     }
 
     @Test
@@ -463,8 +505,8 @@ class DayAggregationServiceTest {
     private TkDay recompute() {
         service(NEXT_MORNING).recompute(T, U, DAY);
         ArgumentCaptor<TkDay> saved = ArgumentCaptor.forClass(TkDay.class);
-        verify(days).save(saved.capture());
-        TkDay day = saved.getValue();
+        verify(days, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+        TkDay day = saved.getValue(); // the newest, when a test recomputes twice
         assertThat(day.getTenantId()).isEqualTo(T);
         assertThat(day.getUserId()).isEqualTo(U);
         assertThat(day.getWorkDate()).isEqualTo(DAY);

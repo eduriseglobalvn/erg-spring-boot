@@ -71,7 +71,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * SICK; approved BUSINESS → BUSINESS with the shift units; approved AM/PM leave → HALF with half the shift units
  * (half leave + half work, whether or not the person punched); otherwise the punches through
  * {@link WorkUnitCalculator}, where an approved EXPLANATION's {@code proposed_in} / {@code proposed_out} stands in for a
- * missing IN / OUT.
+ * missing IN / OUT, and an approved late / early explanation clears the minutes taken off.
  * A closed day without punch or request is ABSENT_UNPAID; an open one gets no row. Only APPROVED requests count.
  *
  * <p>Locked period: {@link #recompute(String, String, LocalDate)} and {@link #closeDay} skip (and log) a day whose
@@ -492,7 +492,7 @@ public class DayAggregationService {
         } else {
             Instant outTime = out.map(TkPunch::getServerTime).orElse(null);
             Instant inTime = in.map(TkPunch::getServerTime).orElse(null);
-            TkRequest explanation = first(approved, RequestType.EXPLANATION);
+            TkRequest explanation = first(approved.stream().filter(r -> !r.explainsTiming()).toList(), RequestType.EXPLANATION);
             if (inTime == null && explanation != null && explanation.getProposedIn() != null) {
                 inTime = date.atTime(explanation.getProposedIn()).atZone(WorkContextResolver.ZONE).toInstant();
             }
@@ -511,6 +511,7 @@ public class DayAggregationService {
                 day.setLateMinutes(result.lateMinutes());
                 day.setEarlyMinutes(result.earlyMinutes());
                 day.setDeductMinutes(result.deductMinutes());
+                excuse(day, approved, school.policy());
                 day.setMissing(result.missing());
             }
         }
@@ -520,6 +521,16 @@ public class DayAggregationService {
                 .filter(p -> p.schoolId() == null || p.schoolId().equals(school.schoolId()))
                 .mapToInt(p -> p.periodCount()).sum()));
         return Optional.of(day);
+    }
+
+    /** An approved late / early explanation takes nothing off for the side it covers; the minutes stay on the sheet. */
+    private static void excuse(TkDay day, List<TkRequest> approved, TkPolicy policy) {
+        List<TkRequest> timing = approved.stream().filter(TkRequest::explainsTiming).toList();
+        if (timing.isEmpty()) return;
+        boolean late = timing.stream().anyMatch(r -> r.getProposedIn() != null);
+        boolean early = timing.stream().anyMatch(r -> r.getProposedOut() != null);
+        day.setDeductMinutes(WorkUnitCalculator.deduct(late ? 0 : day.getLateMinutes(),
+                early ? 0 : day.getEarlyMinutes(), policy.getLateBlockMin()));
     }
 
     private static void set(TkDay day, DayStatus status, BigDecimal units) {
