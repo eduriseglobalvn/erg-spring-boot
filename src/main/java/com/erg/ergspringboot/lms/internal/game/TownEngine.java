@@ -3,9 +3,6 @@ package com.erg.ergspringboot.lms.internal.game;
 import static com.erg.ergspringboot.lms.internal.game.TownTable.event;
 import static com.erg.ergspringboot.lms.internal.game.TownTable.online;
 import static com.erg.ergspringboot.lms.internal.game.TownTable.own;
-import static com.erg.ergspringboot.lms.internal.game.TownTable.pay;
-import static com.erg.ergspringboot.lms.internal.game.TownTable.rent;
-import static com.erg.ergspringboot.lms.internal.game.TownTable.upgradeCost;
 import static com.erg.ergspringboot.lms.internal.game.TownTable.worth;
 
 import com.erg.ergspringboot.lms.internal.game.GameEngine.GameException;
@@ -15,27 +12,21 @@ import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Question;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
-import com.erg.ergspringboot.lms.internal.game.TownBoard.Card;
-import com.erg.ergspringboot.lms.internal.game.TownBoard.Kind;
-import com.erg.ergspringboot.lms.internal.game.TownBoard.Tile;
 import com.erg.ergspringboot.lms.internal.game.TownTable.Ask;
 import com.erg.ergspringboot.lms.internal.game.TownTable.Auction;
-import com.erg.ergspringboot.lms.internal.game.TownTable.Plot;
 import com.erg.ergspringboot.lms.internal.game.TownTable.Seat;
 import com.erg.ergspringboot.lms.internal.game.TownTable.Table;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.random.RandomGenerator;
 
 /**
- * Rules of the TOWN game (Phố Tri Thức): the players of a group sit at one table and take turns. A turn is a roll,
- * a walk, and one question the whole table answers; what the player whose turn it is answered decides the square
- * (buy and build, rent, fee, duel), and a right answer charges anybody's energy. The server decides everything; clients only
- * show a table and send what their player chose.
+ * Rules of the TOWN game (Phố Tri Thức): the players of a group sit at one table and play in rounds, all at the same
+ * time. A round is a throw, a walk, one question for each player about the square they came to, the result, and the
+ * choices it gave. Players who meet on a square get the same question, and the fastest right answer wins there. The
+ * server decides everything; clients only show a table and send what their player chose.
  *
  * <p>No I/O. Times inside a table are on the game clock ({@code now - room.clockZero}), which stands still while
  * the room is paused, so no deadline needs moving. The caller holds the room lock.
@@ -48,25 +39,35 @@ public final class TownEngine {
     static final int DUEL = 100;
     static final int OWNER_BONUS = 30;
     static final int ORAL_FINE = 30;
-    /** Paid at the start of a turn to a player who owns less than this: nobody is ever out of the game. */
-    static final int RELIEF = 100;
     static final int MAX_ENERGY = 3;
     static final int SHIELD_COST = 2;
     static final int MAX_LEVEL = 3;
     static final int MIN_RAISE = 10;
-    static final long ROLL_MS = 10_000;
-    /** A player who is not connected rolls at once, so the table does not wait for an empty chair. */
-    static final long AWAY_MS = 1_500;
-    static final long ROLLED_MS = 5_000;
-    static final long FLY_MS = 8_000;
-    static final long ANSWER_MS = 20_000;
+    static final int MAX_HAND = 2;
+    /** So many wrong answers in a row send a player to detention: guessing at random does not pay. */
+    static final int WRONGS_TO_DETENTION = 6;
+    /** Right answers in a row that open detention, and the questions a detained player gets in a round. */
+    static final int FREE_STREAK = 3;
+    static final int BAIL_PERCENT = 20;
+    /** Nobody stays longer than this many rounds. */
+    static final int DETENTION_ROUNDS = 5;
+    static final long ROLL_MS = 5_000;
+    static final long ROLLED_MS = 4_000;
+    static final long WALK_MS = 3_000;
+    static final long FLY_MS = 6_000;
+    static final long ANSWER_MS = 15_000;
     static final long RESULT_MS = 4_000;
-    static final long AUCTION_MS = 10_000;
-    static final long BID_EXTENDS_MS = 4_000;
-    /** However the bids go, an auction is over after this long: the others wait for their turn. */
-    static final long AUCTION_MAX_MS = 30_000;
+    static final long DEAL_MS = 5_000;
+    /** Choosing what to sell takes longer than choosing what to build. */
+    static final long DEBT_MS = 10_000;
+    static final long AUCTION_MS = 8_000;
+    static final long BID_EXTENDS_MS = 3_000;
+    /** However the bids go, an auction is over after this long. */
+    static final long AUCTION_MAX_MS = 16_000;
     static final long BELL_EVERY_MS = 180_000;
     static final long BELL_LASTS_MS = 50_000;
+    /** The last part of a game, when every rent is doubled. */
+    static final long RUSH_MS = 180_000;
     /** GOLD: salary and bonus doubled. MARKET: upgrades at half price. ORAL: a wrong answer costs a fine. */
     static final List<String> BELLS = List.of("GOLD", "MARKET", "ORAL");
 
@@ -92,14 +93,20 @@ public final class TownEngine {
         long clock = now - room.clockZero;
         seat(room, clock);
         String bell = bell(clock);
+        boolean rush = room.endsAt > 0 && room.endsAt - now <= RUSH_MS;
         for (Table table : room.town.values()) {
             if (!bell.equals(table.bell)) {
                 table.bell = bell;
                 if (!bell.isEmpty()) event(table, "bell", Map.of("kind", bell));
                 touch(room, table);
             }
-            // A few steps at most per tick: an empty chair rolls and walks in one go.
-            for (int step = 0; step < 4 && clock >= table.deadline; step++) {
+            if (rush != table.rush) {
+                table.rush = rush;
+                if (rush) event(table, "rush", Map.of());
+                touch(room, table);
+            }
+            if (table.offers.removeIf(offer -> clock >= offer.until)) touch(room, table);
+            if (clock >= table.deadline) {
                 advance(room, table, clock);
                 touch(room, table);
             }
@@ -129,91 +136,144 @@ public final class TownEngine {
 
     private void advance(Room room, Table t, long clock) {
         switch (t.phase) {
-            case "ROLL" -> roll(room, t, clock);
-            case "ROLLED" -> move(room, t, t.dice[0] + t.dice[1], clock);
-            case "FLY" -> ask(room, t, "BONUS", active(t).pos, clock, 0);
+            case "ROLL" -> closeRoll(room, t, clock);
+            case "ROLLED" -> walk(t, clock);
+            case "WALK" -> ask(room, t, clock);
             case "QUESTION" -> resolve(room, t, clock);
             case "RESULT" -> afterResult(room, t, clock);
-            case "DEAL" -> {
-                TownDeals.close(t, active(t), TownDeals.DEFAULT);
-                afterDeal(room, t, clock);
-            }
-            case "AUCTION" -> closeAuction(room, t, clock);
-            default -> nextTurn(room, t, clock);
+            case "DEAL" -> closeDeals(t, clock);
+            case "AUCTION" -> closeAuction(t, clock);
+            default -> nextRound(t, clock);
         }
     }
 
     // ---- what a player sends -------------------------------------------------------------------------------
 
     public void roll(Room room, Player player, long now) {
-        Table t = myTurn(room, player, "ROLL");
-        roll(room, t, now - room.clockZero);
-        touch(room, t);
+        Table t = during(room, player, "ROLL");
+        Seat seat = t.seats.get(player.userId);
+        if (seat.detained || seat.rolled) throw new GameException("NOT_YOUR_TURN", "No throw now");
+        roll(t, seat);
+        rolled(room, t, now - room.clockZero);
     }
 
     /** Energy buys one more throw of the dice. */
     public void reroll(Room room, Player player, long now) {
-        Table t = myTurn(room, player, "ROLLED");
-        Seat seat = active(t);
-        if (t.rerolled || seat.energy < 1) throw new GameException("NO_ENERGY", "No second throw left");
+        Table t = during(room, player, "ROLL", "ROLLED");
+        Seat seat = t.seats.get(player.userId);
+        if (!seat.rolled || seat.set) throw new GameException("NOT_YOUR_TURN", "No throw to change");
+        if (seat.rerolled || seat.energy < 1) throw new GameException("NO_ENERGY", "No second throw left");
         seat.energy--;
-        t.rerolled = true;
-        roll(room, t, now - room.clockZero);
-        touch(room, t);
+        seat.rerolled = true;
+        roll(t, seat);
+        rolled(room, t, now - room.clockZero);
     }
 
-    /** Walks the thrown number; energy moves the piece up to three squares further or less. */
+    /** Lets the throw stand; energy moves the piece up to three squares further or less. */
     public void go(Room room, Player player, int nudge, long now) {
-        Table t = myTurn(room, player, "ROLLED");
-        Seat seat = active(t);
+        Table t = during(room, player, "ROLL", "ROLLED");
+        Seat seat = t.seats.get(player.userId);
+        if (!seat.rolled || seat.set) throw new GameException("NOT_YOUR_TURN", "No throw to change");
         if (nudge < -3 || nudge > 3) throw new GameException("BAD_MOVE", "Three squares at most");
         if (nudge != 0) {
             if (seat.energy < 1) throw new GameException("NO_ENERGY", "Not enough energy");
             seat.energy--;
         }
-        move(room, t, Math.max(1, t.dice[0] + t.dice[1] + nudge), now - room.clockZero);
-        touch(room, t);
+        seat.nudge = nudge;
+        seat.set = true;
+        rolled(room, t, now - room.clockZero);
     }
 
     /** Before walking: energy for a shield that pays the next rent. */
     public void shield(Room room, Player player) {
-        Table t = table(room, player);
-        Seat seat = active(t);
-        boolean mine = seat.id.equals(player.userId) && (t.phase.equals("ROLL") || t.phase.equals("ROLLED"));
-        if (!mine) throw new GameException("NOT_YOUR_TURN", "Not your turn");
+        Table t = during(room, player, "ROLL", "ROLLED");
+        Seat seat = t.seats.get(player.userId);
         if (seat.shield || seat.energy < SHIELD_COST) throw new GameException("NO_ENERGY", "Not enough energy");
         seat.energy -= SHIELD_COST;
         seat.shield = true;
         touch(room, t);
     }
 
-    /** From the express bus: to any other square, which then counts as landed on. */
-    public void fly(Room room, Player player, int tile, long now) {
-        Table t = myTurn(room, player, "FLY");
-        if (tile < 0 || tile >= TownBoard.SIZE || tile == TownBoard.EXPRESS) throw new GameException("BAD_MOVE", "No such square");
-        Seat seat = active(t);
-        seat.pos = tile;
-        event(t, "flew", Map.of("by", seat.id, "to", tile));
-        land(room, t, now - room.clockZero, 900);
+    /** Plays a card from the hand, before the own throw: one a round, and none in detention. A pardon plays itself. */
+    public void card(Room room, Player player, String card, String target, long now) {
+        Table t = during(room, player, "ROLL");
+        Seat seat = t.seats.get(player.userId);
+        Seat other = t.seats.get(target);
+        if (seat.detained || seat.rolled || seat.played || !seat.hand.contains(card) || card.equals("PARDON")) {
+            throw new GameException("NO_CARD", "This card cannot be played now");
+        }
+        if (other == null || other == seat || other.detained) throw new GameException("BAD_TARGET", "Not against this player");
+        seat.hand.remove(card);
+        seat.played = true;
+        event(t, "played", Map.of("by", seat.id, "to", other.id, "card", card));
+        switch (card) {
+            case "SUMMON" -> TownSquares.detain(t, other, "SUMMON");
+            case "COLLECT" -> other.collector = seat.id;
+            default -> {
+                int pos = seat.pos;
+                seat.pos = other.pos;
+                other.pos = pos;
+            }
+        }
+        rolled(room, t, now - room.clockZero);
+    }
+
+    /** Out of detention for a part of everything the player has, and into this round's throw. */
+    public void bail(Room room, Player player) {
+        Table t = during(room, player, "ROLL");
+        Seat seat = t.seats.get(player.userId);
+        int bail = TownTable.bail(t, seat);
+        if (!seat.detained) throw new GameException("NOT_YOUR_TURN", "Not in detention");
+        if (seat.cash < bail) throw new GameException("NO_MONEY", "Not enough money");
+        seat.cash -= bail;
+        event(t, "bail", Map.of("by", seat.id, "amount", bail));
+        TownSquares.free(t, seat, "PAID");
+        // Who paid in the last moment still gets to throw: this is decided when the time is up.
         touch(room, t);
     }
 
-    /** Grades the answer to the table's question; returns what the player is told about it. */
+    /** From the express bus: to any other square, which then counts as landed on. */
+    public void fly(Room room, Player player, int tile, long now) {
+        Table t = during(room, player, "WALK");
+        Seat seat = t.seats.get(player.userId);
+        if (!seat.flying) throw new GameException("NOT_YOUR_TURN", "Not on the bus");
+        if (tile < 0 || tile >= TownBoard.SIZE || tile == TownBoard.EXPRESS) throw new GameException("BAD_MOVE", "No such square");
+        long clock = now - room.clockZero;
+        seat.flying = false;
+        seat.pos = tile;
+        event(t, "flew", Map.of("by", seat.id, "to", tile));
+        TownSquares.land(t, seat, random);
+        if (seat.detained) jailAsk(room, t, seat, 1, clock);
+        if (t.seats.values().stream().noneMatch(s -> s.flying)) t.deadline = Math.min(t.deadline, clock + 900);
+        touch(room, t);
+    }
+
+    /** Grades the answer to the player's question; returns what the player is told about it. */
     public Map<String, Object> answer(Room room, Player player, Object raw, long now) {
         Table t = table(room, player);
         long clock = now - room.clockZero;
-        if (room.status != Status.RUNNING || !t.phase.equals("QUESTION") || t.ask.marks.containsKey(player.userId)) {
+        Seat seat = t.seats.get(player.userId);
+        Ask ask = seat.ask;
+        boolean open = t.phase.equals("QUESTION") || t.phase.equals("WALK") && ask != null && ask.purpose.equals("JAIL");
+        if (room.status != Status.RUNNING || !open || ask == null || ask.mark != null) {
             throw new GameException("NOT_CURRENT_QUESTION", "No question to answer now");
         }
-        Question q = room.questions.get(t.ask.question);
+        Question q = room.questions.get(ask.question);
         boolean correct = Boolean.TRUE.equals(grader.grade(q.kind, raw, q.answerKey, q.points).correct());
-        record(room, player, t.ask.question, q, correct, clock - t.ask.startsAt);
-        t.ask.marks.put(player.userId, correct);
-        Seat seat = t.seats.get(player.userId);
-        if (correct) seat.energy = Math.min(MAX_ENERGY, seat.energy + 1);
+        record(room, player, ask.question, q, correct, clock - ask.startsAt);
+        ask.mark = correct;
+        ask.answeredAt = clock;
+        if (ask.purpose.equals("JAIL")) {
+            seat.freeStreak = correct ? seat.freeStreak + 1 : 0;
+            if (seat.freeStreak >= FREE_STREAK) TownSquares.free(t, seat, "ANSWERS");
+            else if (ask.no < FREE_STREAK) jailAsk(room, t, seat, ask.no + 1, clock);
+        } else {
+            if (correct) seat.energy = Math.min(MAX_ENERGY, seat.energy + 1);
+            seat.wrongs = correct ? 0 : seat.wrongs + 1;
+        }
         // Nobody waits for a chair that is empty.
-        boolean all = t.seats.keySet().stream().allMatch(id -> t.ask.marks.containsKey(id) || !online(room, id));
-        if (all) resolve(room, t, clock);
+        boolean all = t.seats.values().stream().allMatch(s -> s.ask == null || s.ask.mark != null || !online(room, s.id));
+        if (all && t.phase.equals("QUESTION")) resolve(room, t, clock);
         touch(room, t);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("questionId", q.id);
@@ -239,9 +299,35 @@ public final class TownEngine {
 
     /** The player's choice on the square they stand on: what to build (0 for nothing), or 1 to take a rival's square over. */
     public void deal(Room room, Player player, int level, long now) {
-        Table t = myTurn(room, player, "DEAL");
-        TownDeals.close(t, active(t), level);
-        afterDeal(room, t, now - room.clockZero);
+        Table t = during(room, player, "DEAL");
+        Seat seat = t.seats.get(player.userId);
+        if (seat.deal == null) throw new GameException("NOT_YOUR_TURN", "Nothing to choose");
+        TownDeals.close(t, seat, level);
+        dealt(room, t, now - room.clockZero);
+    }
+
+    /** A player in debt sells a level of one of their squares, or the square. */
+    public void sell(Room room, Player player, int tile, long now) {
+        Table t = during(room, player, "RESULT", "DEAL");
+        Seat seat = t.seats.get(player.userId);
+        TownTable.Plot plot = t.plots.get(tile);
+        if (seat.debts.isEmpty() || plot == null || !plot.owner.equals(seat.id)) throw new GameException("BAD_SALE", "Nothing to sell here");
+        TownTable.sell(t, seat, tile);
+        dealt(room, t, now - room.clockZero);
+    }
+
+    public void offer(Room room, Player player, String to, List<Integer> give, List<Integer> want, int cash, long now) {
+        Table t = table(room, player);
+        if (room.status != Status.RUNNING) throw new GameException("NO_OFFER", "No offer possible now");
+        TownDeals.propose(t, t.seats.get(player.userId), to, give, want, cash, now - room.clockZero);
+        touch(room, t);
+    }
+
+    public void reply(Room room, Player player, long offer, boolean yes, long now) {
+        Table t = table(room, player);
+        if (room.status != Status.RUNNING) throw new GameException("NO_OFFER", "The offer is gone");
+        touch(room, t);
+        TownDeals.reply(t, t.seats.get(player.userId), offer, yes, now - room.clockZero);
         touch(room, t);
     }
 
@@ -255,208 +341,147 @@ public final class TownEngine {
         touch(room, t);
     }
 
-    // ---- a turn --------------------------------------------------------------------------------------------
+    // ---- a round -------------------------------------------------------------------------------------------
 
-    private void roll(Room room, Table t, long clock) {
-        Seat seat = active(t);
-        t.dice = new int[] {1 + random.nextInt(6), 1 + random.nextInt(6)};
-        event(t, "rolled", Map.of("by", seat.id, "dice", List.of(t.dice[0], t.dice[1])));
-        if (seat.detained) {
-            seat.detained = false;
-            if (t.dice[0] != t.dice[1]) {
-                event(t, "stayed", Map.of("by", seat.id));
-                nextTurn(room, t, clock);
-                return;
-            }
-            // A double frees the player, but gives no extra turn.
-            t.doubles = 2;
-            event(t, "freed", Map.of("by", seat.id));
-            move(room, t, t.dice[0] + t.dice[1], clock);
-            return;
-        }
-        // Only a player who can spend energy gets a moment to think about it.
-        if (seat.energy >= 1 && online(room, seat.id)) {
+    private void roll(Table t, Seat seat) {
+        seat.dice = new int[] {1 + random.nextInt(6), 1 + random.nextInt(6)};
+        seat.rolled = true;
+        // Only a player who can spend energy has something left to decide.
+        seat.set = seat.energy < 1;
+        event(t, "rolled", Map.of("by", seat.id, "dice", List.of(seat.dice[0], seat.dice[1])));
+    }
+
+    /** Somebody threw, chose or was sent away: the table goes on as soon as it waits for nobody. */
+    private void rolled(Room room, Table t, long clock) {
+        boolean waiting = t.seats.values().stream().filter(s -> online(room, s.id))
+                .anyMatch(s -> s.detained ? t.phase.equals("ROLL") && s.cash >= TownTable.bail(t, s) : !s.rolled);
+        if (!waiting) closeRoll(room, t, clock);
+        touch(room, t);
+    }
+
+    /** Throws for who did not, then leaves a moment to who may still change their throw. */
+    private void closeRoll(Room room, Table t, long clock) {
+        for (Seat seat : t.seats.values()) if (!seat.detained && !seat.rolled) roll(t, seat);
+        boolean thinking = t.seats.values().stream().anyMatch(s -> !s.detained && !s.set && online(room, s.id));
+        if (!thinking) {
+            walk(t, clock);
+        } else if (!t.phase.equals("ROLLED")) {
             t.phase = "ROLLED";
             t.deadline = clock + ROLLED_MS;
-        } else {
-            move(room, t, t.dice[0] + t.dice[1], clock);
         }
     }
 
-    private void move(Room room, Table t, int steps, long clock) {
-        Seat seat = active(t);
-        int from = seat.pos;
-        seat.pos = (from + steps) % TownBoard.SIZE;
-        event(t, "moved", Map.of("by", seat.id, "from", from, "to", seat.pos));
-        if (from + steps >= TownBoard.SIZE) salary(t, seat);
-        land(room, t, clock, Math.min(3_000, 600 + steps * 190L));
-    }
-
-    private void salary(Table t, Seat seat) {
-        int amount = SALARY * (t.bell.equals("GOLD") ? 2 : 1);
-        seat.cash += amount;
-        event(t, "salary", Map.of("by", seat.id, "amount", amount));
-    }
-
-    /** The piece arrives: every square ends in a question for the table, the express bus first lets the player choose. */
-    private void land(Room room, Table t, long clock, long walkMs) {
-        Seat seat = active(t);
-        Tile at = TownBoard.tile(seat.pos);
-        switch (at.kind()) {
-            case EXPRESS -> {
-                t.phase = "FLY";
-                t.deadline = clock + walkMs + FLY_MS;
-            }
-            case BOX -> {
-                card(t, seat);
-                ask(room, t, "BONUS", seat.pos, clock, walkMs);
-            }
-            case CANTEEN -> {
-                seat.energy = MAX_ENERGY;
-                event(t, "canteen", Map.of("by", seat.id));
-                ask(room, t, "BONUS", seat.pos, clock, walkMs);
-            }
-            case FEE -> ask(room, t, "FEE", seat.pos, clock, walkMs);
-            case RECESS -> {
-                seat.pos = TownBoard.DETENTION;
-                seat.detained = true;
-                event(t, "detained", Map.of("by", seat.id));
-                ask(room, t, "BONUS", seat.pos, clock, walkMs);
-            }
-            case STAGE -> ask(room, t, t.seats.size() > 1 ? "DUEL" : "BONUS", seat.pos, clock, walkMs);
-            case PLOT, BUS -> {
-                Plot plot = t.plots.get(seat.pos);
-                String purpose = plot == null ? "BUY" : !plot.owner.equals(seat.id) ? "RENT"
-                        : at.kind() == Kind.PLOT && plot.level < MAX_LEVEL ? "UPGRADE" : "BONUS";
-                ask(room, t, purpose, seat.pos, clock, walkMs);
-            }
-            default -> ask(room, t, "BONUS", seat.pos, clock, walkMs);
+    /** Everybody walks at once. */
+    private void walk(Table t, long clock) {
+        t.phase = "WALK";
+        t.deadline = clock + WALK_MS;
+        for (Seat seat : t.seats.values()) {
+            if (seat.detained) continue;
+            seat.set = true;
+            int steps = Math.max(1, seat.dice[0] + seat.dice[1] + seat.nudge);
+            int from = seat.pos;
+            seat.pos = (from + steps) % TownBoard.SIZE;
+            event(t, "moved", Map.of("by", seat.id, "from", from, "to", seat.pos));
+            if (from + steps >= TownBoard.SIZE) TownSquares.salary(t, seat);
+            TownSquares.land(t, seat, random);
+            if (seat.flying) t.deadline = clock + WALK_MS + FLY_MS;
         }
     }
 
-    private void card(Table t, Seat seat) {
-        int index = random.nextInt(TownBoard.CARDS.size());
-        Card card = TownBoard.CARDS.get(index);
-        event(t, "card", Map.of("by", seat.id, "card", index));
-        if (card.cash() > 0) seat.cash += card.cash();
-        if (card.cash() < 0) pay(t, seat, null, -card.cash());
-        for (Seat other : t.seats.values()) {
-            if (other == seat || card.fromEach() == 0) continue;
-            if (card.fromEach() > 0) pay(t, other, seat, card.fromEach());
-            else pay(t, seat, other, -card.fromEach());
-        }
-        seat.energy = Math.min(MAX_ENERGY, seat.energy + card.energy());
-        if (card.toGate()) {
-            seat.pos = 0;
-            salary(t, seat);
+    /** One question each; players on the same square get the same one. */
+    private void ask(Room room, Table t, long clock) {
+        t.phase = "QUESTION";
+        t.deadline = clock + ANSWER_MS;
+        Map<Integer, Integer> asked = new LinkedHashMap<>();
+        for (Seat seat : t.seats.values()) {
+            seat.flying = false;
+            if (seat.detained) {
+                if (seat.ask == null) jailAsk(room, t, seat, 1, clock);
+                seat.ask.deadline = t.deadline;
+                continue;
+            }
+            // Let out by three right answers while the others walked.
+            if (seat.ask != null) continue;
+            int question = asked.computeIfAbsent(seat.pos, tile -> draw(room, t));
+            Ask ask = newAsk(question, TownSquares.purpose(t, seat), seat.pos, clock);
+            ask.deadline = t.deadline;
+            t.seats.values().stream().filter(s -> s != seat && !s.detained && s.pos == seat.pos && !free(s)).forEach(s -> ask.with.add(s.id));
+            // Who meets somebody on the stage duels with them.
+            if (ask.purpose.equals("DUEL")) {
+                if (ask.with.isEmpty()) ask.rival = TownSquares.richestRival(t, seat);
+                else ask.purpose = "BONUS";
+            }
+            seat.ask = ask;
         }
     }
 
-    private void ask(Room room, Table t, String purpose, int tile, long clock, long walkMs) {
+    /** Whether the player answered their way out of detention in this very round, and so stands on no square of it. */
+    private static boolean free(Seat seat) {
+        return seat.ask != null && seat.ask.purpose.equals("JAIL");
+    }
+
+    private void jailAsk(Room room, Table t, Seat seat, int no, long clock) {
+        Ask ask = newAsk(draw(room, t), "JAIL", TownBoard.DETENTION, clock);
+        ask.no = no;
+        ask.deadline = t.phase.equals("QUESTION") ? t.deadline : t.deadline + ANSWER_MS;
+        seat.ask = ask;
+    }
+
+    private static Ask newAsk(int question, String purpose, int tile, long clock) {
+        Ask ask = new Ask();
+        ask.question = question;
+        ask.purpose = purpose;
+        ask.tile = tile;
+        ask.startsAt = clock;
+        return ask;
+    }
+
+    private int draw(Room room, Table t) {
         if (t.queue.isEmpty()) {
             for (int i = 0; i < room.questions.size(); i++) t.queue.add(i);
             Collections.shuffle(t.queue, random);
         }
-        Ask ask = new Ask();
-        ask.question = t.queue.remove(0);
-        ask.purpose = purpose;
-        ask.tile = tile;
-        ask.startsAt = clock + walkMs;
-        ask.deadline = ask.startsAt + ANSWER_MS;
-        if (purpose.equals("DUEL")) {
-            Seat me = active(t);
-            ask.rival = t.seats.values().stream().filter(s -> s != me).max(Comparator.comparingInt(s -> worth(t, s))).map(s -> s.id).orElse(null);
-        }
-        t.ask = ask;
-        t.phase = "QUESTION";
-        t.deadline = ask.deadline;
+        return t.queue.removeFirst();
     }
 
-    /** Everybody answered or the time is up: the answer of the player whose turn it is decides the square. */
+    /** Everybody answered or the time is up. */
     private void resolve(Room room, Table t, long clock) {
-        Seat seat = active(t);
-        Ask ask = t.ask;
-        boolean right = right(ask, seat.id);
-        Tile at = TownBoard.tile(ask.tile);
-        switch (ask.purpose) {
-            case "BUY" -> {
-                if (!right || seat.cash < at.price()) {
-                    t.unsold = ask.tile;
-                    event(t, "nobuy", Map.of("by", seat.id, "tile", ask.tile));
-                }
-            }
-            case "RENT" -> {
-                Seat owner = t.seats.get(t.plots.get(ask.tile).owner);
-                if (seat.shield) {
-                    seat.shield = false;
-                    event(t, "shielded", Map.of("by", seat.id, "tile", ask.tile));
-                } else {
-                    // A right answer takes a little off: more for a question that is harder to answer.
-                    String kind = room.questions.get(ask.question).kind;
-                    int off = !right ? 0 : "single_choice".equals(kind) || "true_false".equals(kind) ? 5 : 10;
-                    int paid = pay(t, seat, owner, rent(t, ask.tile) * (100 - off) / 100);
-                    event(t, "rent", Map.of("by", seat.id, "to", owner.id, "tile", ask.tile, "amount", paid, "off", off));
-                }
-                if (right(ask, owner.id)) {
-                    owner.cash += OWNER_BONUS;
-                    event(t, "ownerBonus", Map.of("by", owner.id, "amount", OWNER_BONUS));
-                }
-            }
-            case "FEE" -> {
-                if (right) event(t, "feeFree", Map.of("by", seat.id));
-                else event(t, "fee", Map.of("by", seat.id, "amount", pay(t, seat, null, at.price())));
-            }
-            case "DUEL" -> {
-                Seat rival = t.seats.get(ask.rival);
-                boolean rivalRight = right(ask, rival.id);
-                Seat winner = right == rivalRight ? null : right ? seat : rival;
-                int amount = winner == null ? 0 : pay(t, winner == seat ? rival : seat, winner, DUEL);
-                event(t, "duel", Map.of("by", seat.id, "rival", rival.id, "winner", winner == null ? "" : winner.id, "amount", amount));
-            }
-            default -> {
-                if (right) {
-                    int amount = BONUS * (t.bell.equals("GOLD") ? 2 : 1);
-                    seat.cash += amount;
-                    event(t, "bonus", Map.of("by", seat.id, "amount", amount));
-                }
-            }
-        }
-        if (t.bell.equals("ORAL")) {
-            List<String> fined = new ArrayList<>();
-            for (Seat each : t.seats.values()) {
-                if (!Boolean.FALSE.equals(ask.marks.get(each.id)) || each.cash == 0) continue;
-                each.cash -= Math.min(each.cash, ORAL_FINE);
-                fined.add(each.id);
-            }
-            if (!fined.isEmpty()) event(t, "oral", Map.of("ids", fined, "amount", ORAL_FINE));
-        }
-        t.deal = TownDeals.offer(t, seat, ask, right);
+        TownSquares.resolve(room, t);
         t.phase = "RESULT";
         t.deadline = clock + RESULT_MS;
     }
 
-    /** The result was shown: the player whose turn it is may now have a choice to make on the square. */
+    /** The result was shown: who has a choice to make or something to sell gets a moment for it. */
     private void afterResult(Room room, Table t, long clock) {
-        t.ask = null;
-        if (t.deal == null) {
-            afterDeal(room, t, clock);
-            return;
-        }
+        t.seats.values().forEach(seat -> seat.ask = null);
         t.phase = "DEAL";
-        t.deadline = clock + (online(room, active(t).id) ? TownDeals.DEAL_MS : 0);
+        t.deadline = clock + (t.seats.values().stream().allMatch(s -> s.debts.isEmpty()) ? DEAL_MS : DEBT_MS);
+        dealt(room, t, clock);
     }
 
-    private void afterDeal(Room room, Table t, long clock) {
-        int tile = t.unsold;
-        t.unsold = -1;
-        t.deal = null;
-        if (tile < 0 || t.seats.size() < 2) {
-            nextTurn(room, t, clock);
+    /** Goes on once nobody who is here has anything left to choose. */
+    private void dealt(Room room, Table t, long clock) {
+        if (t.phase.equals("DEAL") && t.seats.values().stream().noneMatch(s -> online(room, s.id) && (s.deal != null || !s.debts.isEmpty()))) {
+            closeDeals(t, clock);
+        }
+        touch(room, t);
+    }
+
+    private void closeDeals(Table t, long clock) {
+        for (Seat seat : t.seats.values()) if (seat.deal != null) TownDeals.close(t, seat, TownDeals.DEFAULT);
+        for (Seat seat : t.seats.values()) TownTable.sellOut(t, seat);
+        nextAuction(t, clock);
+    }
+
+    private void nextAuction(Table t, long clock) {
+        t.auction = null;
+        if (t.forAuction.isEmpty()) {
+            nextRound(t, clock);
             return;
         }
         Auction auction = new Auction();
-        auction.tile = tile;
-        auction.bid = TownBoard.tile(tile).price() / 2;
+        auction.tile = t.forAuction.removeFirst();
+        auction.bid = TownBoard.tile(auction.tile).price() / 2;
         auction.deadline = clock + AUCTION_MS;
         auction.latest = clock + AUCTION_MAX_MS;
         t.auction = auction;
@@ -464,49 +489,42 @@ public final class TownEngine {
         t.deadline = auction.deadline;
     }
 
-    private void closeAuction(Room room, Table t, long clock) {
+    private void closeAuction(Table t, long clock) {
         Auction a = t.auction;
-        Seat winner = a.bidder == null ? null : t.seats.get(a.bidder);
+        Seat winner = a == null || a.bidder == null ? null : t.seats.get(a.bidder);
         if (winner != null && winner.cash >= a.bid) {
             winner.cash -= a.bid;
             own(t, a.tile, winner);
             event(t, "auctioned", Map.of("by", winner.id, "tile", a.tile, "price", a.bid));
-        } else {
+            TownDeals.whole(t, winner, a.tile);
+        } else if (a != null) {
             event(t, "unsold", Map.of("tile", a.tile));
         }
-        nextTurn(room, t, clock);
+        nextAuction(t, clock);
     }
 
-    private void nextTurn(Room room, Table t, long clock) {
-        boolean again = t.dice[0] == t.dice[1] && t.dice[0] > 0 && t.doubles < 2;
-        if (again) {
-            t.doubles++;
-        } else {
-            t.doubles = 0;
-            t.turn = (t.turn + 1) % t.order.size();
-        }
-        t.turnNo++;
-        t.rerolled = false;
-        t.ask = null;
-        t.auction = null;
-        Seat seat = active(t);
-        if (worth(t, seat) < RELIEF) {
-            seat.cash += RELIEF;
-            event(t, "relief", Map.of("by", seat.id, "amount", RELIEF));
-        }
+    private void nextRound(Table t, long clock) {
+        t.round++;
         t.phase = "ROLL";
-        t.deadline = clock + (online(room, seat.id) ? ROLL_MS : AWAY_MS);
+        t.deadline = clock + ROLL_MS;
+        t.auction = null;
+        for (Seat seat : t.seats.values()) {
+            seat.dice = new int[] {0, 0};
+            seat.rolled = false;
+            seat.rerolled = false;
+            seat.set = false;
+            seat.nudge = 0;
+            seat.played = false;
+            seat.offered = false;
+            seat.flying = false;
+            seat.collector = null;
+            seat.ask = null;
+            seat.deal = null;
+            if (seat.detained && ++seat.detainedRounds > DETENTION_ROUNDS) TownSquares.free(t, seat, "TIME");
+        }
     }
 
     // ---- helpers -------------------------------------------------------------------------------------------
-
-    static Seat active(Table t) {
-        return t.seats.get(t.order.get(t.turn));
-    }
-
-    private static boolean right(Ask ask, String id) {
-        return Boolean.TRUE.equals(ask.marks.get(id));
-    }
 
     private static Table table(Room room, Player player) {
         Table t = room.town.get(player.team);
@@ -514,11 +532,9 @@ public final class TownEngine {
         return t;
     }
 
-    private static Table myTurn(Room room, Player player, String phase) {
+    private static Table during(Room room, Player player, String... phases) {
         Table t = table(room, player);
-        if (room.status != Status.RUNNING || !t.phase.equals(phase) || !active(t).id.equals(player.userId)) {
-            throw new GameException("NOT_YOUR_TURN", "Not your turn");
-        }
+        if (room.status != Status.RUNNING || !List.of(phases).contains(t.phase)) throw new GameException("NOT_YOUR_TURN", "Not now");
         return t;
     }
 
