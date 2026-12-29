@@ -87,8 +87,8 @@ class LmsRuntimeControllerContractTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                // Drafts stay client-side until submit (legacy compatibility endpoint).
-                .andExpect(jsonPath("$.data.saved").value(false))
+                // A practice answer is kept once its solution has been shown (erg-system#547); a test's draft stays client-side.
+                .andExpect(jsonPath("$.data.saved").value(true))
                 .andExpect(jsonPath("$.data.questionId").value("que_math_g6_001"));
 
         mockMvc.perform(post("/api/v1/lms/attempts/{attemptId}/sync", attemptId)

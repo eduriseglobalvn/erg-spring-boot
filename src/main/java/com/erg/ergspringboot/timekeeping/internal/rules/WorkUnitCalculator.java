@@ -45,7 +45,7 @@ public final class WorkUnitCalculator {
 
         int late = beyondTolerance(minutesBetween(d.shiftStart(), local(d.in(), d)), d);
         int early = d.out() == null ? 0 : beyondTolerance(minutesBetween(local(d.out(), d), d.shiftEnd()), d);
-        int deduct = blocks(late, d) + blocks(early, d);
+        int deduct = deduct(late, early, d.blockMin());
         DayStatus status = late > 0 || early > 0 ? DayStatus.LATE_EARLY : DayStatus.FULL;
         return new DayResult(status, d.shiftUnits(), late, early, deduct, null);
     }
@@ -62,8 +62,13 @@ public final class WorkUnitCalculator {
         return minutes > d.toleranceMin() ? minutes : 0;
     }
 
-    private static int blocks(int minutes, DayInput d) {
-        int block = Math.max(1, d.blockMin());
+    /** Minutes taken off for this late and early time, each rounded up to a multiple of {@code blockMin}. */
+    public static int deduct(int late, int early, int blockMin) {
+        return blocks(late, blockMin) + blocks(early, blockMin);
+    }
+
+    private static int blocks(int minutes, int blockMin) {
+        int block = Math.max(1, blockMin);
         return (minutes + block - 1) / block * block;
     }
 }

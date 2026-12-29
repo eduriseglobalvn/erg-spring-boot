@@ -289,6 +289,7 @@ lms.schedule.read_self
 lms.schedule.update
 lms.student.read
 lms.student_group.create
+lms.student_group.delete
 lms.student_group.read
 lms.student_group.update
 lms.unit.read

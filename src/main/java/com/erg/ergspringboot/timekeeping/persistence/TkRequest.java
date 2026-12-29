@@ -91,4 +91,9 @@ public class TkRequest extends BaseEntity {
     /** Name of the uploaded leave form; its bytes ({@code form_file}) are not mapped, so lists never load them. */
     @Column(name = "form_file_name")
     private String formFileName;
+
+    /** An explanation of a late arrival or early leave; one of a missing punch always has a reason code. */
+    public boolean explainsTiming() {
+        return type == RequestType.EXPLANATION && explanationReason == null;
+    }
 }
