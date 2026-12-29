@@ -46,6 +46,8 @@ public class ApprovalChainResolver {
     public static final String ESCALATION = "ESCALATION";
     static final String SCHOOL_ROLE = "SCHOOL_ROLE:";
     static final String VICE_PRINCIPAL = SCHOOL_ROLE + "VICE_PRINCIPAL";
+    private static final String ADMIN_PORTAL = "admin.workspace.access";
+    private static final String WILDCARD = "*";
     private static final String PDT_ROLE = "pdt_operator";
     private static final String TEACHER_ACCOUNT = "TEACHER";
     private static final String HEAD = "trưởng";
@@ -121,30 +123,38 @@ public class ApprovalChainResolver {
     /**
      * Who an explanation may be sent to, the suggested person first: the direct manager, then the head(s) of Phòng đào tạo
      * (a job title with "Trưởng"), or everybody of Phòng đào tạo when no title says who leads it. All hold
-     * {@code timekeeping.approve}; a teacher's account and the requester are never offered. With nobody left: the people
-     * the school's own chain would ask, teachers left out.
+     * {@code timekeeping.approve} or every permission; a teacher's account, the requester and a manager who cannot open the admin portal, where
+     * requests are approved, are never offered. With nobody left: the people the school's own chain would ask, teachers left out.
      */
     public List<ApproverRef> explanationApprovers(String tenantId, String schoolId, String requesterId) {
         LocalDate today = LocalDate.now(clock.withZone(WorkContextResolver.ZONE));
         Holders holders = new Holders(tenantId, schoolId, today);
-        List<String> manager = notTeachers(tenantId, without(
-                holders.canApprove(candidates(tenantId, schoolId, requesterId, MANAGER), requesterId), requesterId));
+        List<String> manager = notTeachers(tenantId,
+                without(candidates(tenantId, schoolId, requesterId, MANAGER), requesterId));
+        if (!manager.isEmpty()) {
+            Set<String> everything = Set.copyOf(users.findActiveUserIdsHoldingPermission(tenantId, WILDCARD, today));
+            Set<String> portal = Set.copyOf(users.findActiveUserIdsHoldingPermission(tenantId, ADMIN_PORTAL, today));
+            List<String> able = holders.canApprove(manager, requesterId);
+            manager = manager.stream()
+                    .filter(id -> everything.contains(id) || (portal.contains(id) && able.contains(id))).toList();
+        }
+        List<String> direct = manager;
         List<String> pdt = without(holders.canApprove(users.findActiveUserIdsHoldingRole(tenantId, PDT_ROLE), requesterId),
-                requesterId).stream().filter(id -> !manager.contains(id)).toList();
+                requesterId).stream().filter(id -> !direct.contains(id)).toList();
         Map<String, String> jobs = pdt.isEmpty() ? Map.of() : profiles.findByTenantIdAndUserIdIn(tenantId, pdt).stream()
                 .filter(p -> p.getJobTitle() != null && !p.getJobTitle().isBlank())
                 .collect(Collectors.toMap(EmployeeProfile::getUserId, p -> p.getJobTitle().trim(), (a, b) -> a));
         List<String> heads = pdt.stream()
                 .filter(id -> jobs.getOrDefault(id, "").toLowerCase(Locale.ROOT).startsWith(HEAD)).toList();
         List<String> offered = heads.isEmpty() ? pdt : heads;
-        if (manager.isEmpty() && offered.isEmpty()) {
+        if (direct.isEmpty() && offered.isEmpty()) {
             List<ApproverRef> chain = refs(tenantId, resolve(tenantId, schoolId, requesterId, RequestType.EXPLANATION, BigDecimal.ZERO));
             List<String> kept = notTeachers(tenantId, chain.stream().map(ApproverRef::userId).distinct().toList());
             return chain.stream().filter(ref -> kept.contains(ref.userId())).toList();
         }
-        Map<String, String> names = names(tenantId, Stream.concat(manager.stream(), offered.stream()).toList());
+        Map<String, String> names = names(tenantId, Stream.concat(direct.stream(), offered.stream()).toList());
         return Stream.concat(
-                manager.stream().map(id -> new ApproverRef(1, MANAGER, id, names.get(id), title(MANAGER))),
+                direct.stream().map(id -> new ApproverRef(1, MANAGER, id, names.get(id), title(MANAGER))),
                 offered.stream().map(id -> new ApproverRef(1, PDT, id, names.get(id), jobs.getOrDefault(id, title(PDT)))))
                 .toList();
     }

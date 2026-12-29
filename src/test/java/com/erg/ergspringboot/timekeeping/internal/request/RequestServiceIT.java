@@ -315,6 +315,15 @@ public class RequestServiceIT {
             jdbc.update("insert into employee_profiles (id, tenant_id, user_id, employee_code, job_title) values (?, ?, ?, ?, ?)",
                     "ep_" + id, TENANT, id, "E" + id, id.equals("rq_head") ? "Trưởng phòng đào tạo" : "Chuyên viên");
         }
+        // The manager cannot open the admin portal yet, so nothing sent to them could be approved.
+        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
+                .extracting(ApproverRef::userId).containsExactly("rq_head");
+        jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'system.super_admin'", f.lead);
+        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
+                .extracting(ApproverRef::userId).containsExactly(f.lead, "rq_head");
+        jdbc.update("delete from user_roles where user_id = ? and role_id <> 'role_tk_test_approver'", f.lead);
+        jdbc.update("insert into user_permissions (id, user_id, permission, grant_type, created_at)"
+                + " values ('rq_portal', ?, 'admin.workspace.access', 'GRANT', now())", f.lead);
         assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
                 .extracting(ApproverRef::userId, ApproverRef::title)
                 .containsExactly(tuple(f.lead, "Quản lý trực tiếp"), tuple("rq_head", "Trưởng phòng đào tạo"));
