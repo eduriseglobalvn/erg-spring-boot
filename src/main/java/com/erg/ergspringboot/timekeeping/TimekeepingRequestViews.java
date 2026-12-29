@@ -73,7 +73,10 @@ public final class TimekeepingRequestViews {
             BigDecimal days, BigDecimal balanceBefore, BigDecimal balanceAfter, List<PeriodView> affectedPeriods,
             List<ApproverRef> approvers) {}
 
-    /** {@code attemptedIn}: the first tap on "Chấm vào" of the day that never reached the server, if the device reported one. */
+    /**
+     * {@code attemptedIn}: the first tap on "Chấm vào" of the day that never reached the server, if the device reported one.
+     * {@code approvers}: who the requester may send the explanation to, the suggested person first; never a teacher.
+     */
     public record ExplanationContext(LocalTime suggestedOut, int remaining, List<EvidenceView> evidence,
-            LocalTime attemptedIn) {}
+            LocalTime attemptedIn, List<ApproverRef> approvers) {}
 }

@@ -2,6 +2,7 @@ package com.erg.ergspringboot.timekeeping.internal.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -26,6 +27,7 @@ import com.erg.ergspringboot.timekeeping.LeaveKind;
 import com.erg.ergspringboot.timekeeping.RequestStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.StepStatus;
+import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.ApproverRef;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestStepView;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestView;
@@ -299,6 +301,36 @@ public class RequestServiceIT {
         assertThat(after.get("deduct_minutes")).isEqualTo(0);
         assertThat(after.get("late_minutes")).isEqualTo(before.get("late_minutes"));
         assertThat(after.get("early_minutes")).isEqualTo(before.get("early_minutes"));
+    }
+
+    @Test
+    void anExplanationGoesToThePersonTheTeacherPickedAndNeverToATeacher() {
+        LocalDate yesterday = LocalDate.of(2026, 11, 11);
+        punch("IN", "2026-11-11T01:10:00Z");
+        punch("OUT", "2026-11-11T04:30:00Z");
+        for (String id : List.of("rq_head", "rq_staff")) {
+            jdbc.update("insert into users (id, tenant_id, email, full_name, status, created_at, updated_at)"
+                    + " values (?, ?, ?, ?, 'active', now(), now())", id, TENANT, id + "@example.test", "Tên " + id);
+            jdbc.update("insert into user_roles (user_id, role_id) values (?, 'role_pdt_operator')", id);
+            jdbc.update("insert into employee_profiles (id, tenant_id, user_id, employee_code, job_title) values (?, ?, ?, ?, ?)",
+                    "ep_" + id, TENANT, id, "E" + id, id.equals("rq_head") ? "Trưởng phòng đào tạo" : "Chuyên viên");
+        }
+        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
+                .extracting(ApproverRef::userId, ApproverRef::title)
+                .containsExactly(tuple(f.lead, "Quản lý trực tiếp"), tuple("rq_head", "Trưởng phòng đào tạo"));
+
+        jdbc.update("update users set account_type = 'TEACHER' where id = ?", f.lead);
+        entityManager.clear();
+        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
+                .extracting(ApproverRef::userId).containsExactly("rq_head");
+
+        String id = requests.create(TENANT, f.teacher, late(yesterday, "Kẹt xe")).id();
+        assertError(() -> requests.submit(TENANT, f.teacher, id, null, f.lead), HttpStatus.UNPROCESSABLE_CONTENT,
+                "Người duyệt này không còn nhận giải trình, hãy chọn người khác");
+        RequestView sent = requests.submit(TENANT, f.teacher, id, null, "rq_head");
+        assertThat(sent.steps()).extracting(RequestStepView::approverId).containsExactly("rq_head");
+        approvals.approveStep(TENANT, sent.id(), principal("rq_head"), false, null);
+        assertThat(requests.get(TENANT, f.teacher, sent.id()).status()).isEqualTo(RequestStatus.APPROVED);
     }
 
     @Test

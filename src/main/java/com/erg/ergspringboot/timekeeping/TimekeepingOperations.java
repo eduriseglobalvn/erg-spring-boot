@@ -185,9 +185,12 @@ public class TimekeepingOperations {
         return requests.form(principal.tenantId(), principal.userId(), id);
     }
 
-    /** {@code replacesId}: the caller's pending request this draft takes the place of, or null. */
-    public RequestView submitRequest(ErgPrincipal principal, String id, String replacesId) {
-        return requests.submit(principal.tenantId(), principal.userId(), id, replacesId);
+    /**
+     * {@code replacesId}: the caller's pending request this draft takes the place of, or null. {@code approverId}: who the
+     * caller sends an explanation to, or null for the school's own chain.
+     */
+    public RequestView submitRequest(ErgPrincipal principal, String id, String replacesId, String approverId) {
+        return requests.submit(principal.tenantId(), principal.userId(), id, replacesId, approverId);
     }
 
     public RequestView cancelRequest(ErgPrincipal principal, String id) {
