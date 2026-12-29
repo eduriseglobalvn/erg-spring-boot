@@ -673,6 +673,32 @@
         },
         "type": "object"
       },
+      "ApiResponseAppCodeResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AppCodeResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseAppThemeDetail": {
         "properties": {
           "data": {
@@ -4186,6 +4212,35 @@
         },
         "type": "object"
       },
+      "ApiResponseListPracticeDraftSummary": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftSummary"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListPracticeExam": {
         "properties": {
           "data": {
@@ -5571,6 +5626,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/PracticeAssignment"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponsePracticeDraft": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PracticeDraft"
           },
           "errors": {},
           "message": {
@@ -7640,6 +7721,38 @@
           },
           "timestamp": {
             "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppCodeRequest": {
+        "properties": {
+          "code": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "deviceId": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          },
+          "deviceName": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "deviceId"
+        ],
+        "type": "object"
+      },
+      "AppCodeResponse": {
+        "properties": {
+          "code": {
             "type": "string"
           }
         },
@@ -11782,6 +11895,28 @@
             "type": "integer"
           },
           "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CreatePracticeDraftRequest": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "course": {
+            "type": "string"
+          },
+          "minutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "passScore": {
             "format": "int32",
             "type": "integer"
           },
@@ -16873,6 +17008,292 @@
         },
         "type": "object"
       },
+      "PracticeDraft": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "classNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contentVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "course": {
+            "type": "string"
+          },
+          "examId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "minutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "passScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "projectCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftProject"
+            },
+            "type": "array"
+          },
+          "publishedAt": {
+            "type": "string"
+          },
+          "publishedCurrent": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "trial": {
+            "$ref": "#/components/schemas/PracticeDraftTrial"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeDraftCheck": {
+        "properties": {
+          "hint": {
+            "type": "string"
+          },
+          "menu": {
+            "type": "boolean"
+          },
+          "noKeys": {
+            "type": "boolean"
+          },
+          "op": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftStep"
+            },
+            "type": "array"
+          },
+          "value": {}
+        },
+        "type": "object"
+      },
+      "PracticeDraftFile": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeDraftProject": {
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/PracticeDraftFile"
+          },
+          "extras": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftFile"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "starter": {
+            "$ref": "#/components/schemas/PracticeDraftFile"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftSuggestion"
+            },
+            "type": "array"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftTask"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeDraftStep": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeDraftSuggestion": {
+        "properties": {
+          "before": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "value": {}
+        },
+        "type": "object"
+      },
+      "PracticeDraftSummary": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "classNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "course": {
+            "type": "string"
+          },
+          "examId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "minutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "passScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "projectCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "publishedAt": {
+            "type": "string"
+          },
+          "publishedCurrent": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "taskCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeDraftTask": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftCheck"
+            },
+            "type": "array"
+          },
+          "help": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeDraftTrial": {
+        "properties": {
+          "appVersion": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeTrialProject"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "PracticeExam": {
         "properties": {
           "app": {
@@ -17007,6 +17428,78 @@
             "type": "integer"
           },
           "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeTrialProject": {
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeTrialTask"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeTrialProjectResult": {
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftSuggestion"
+            },
+            "type": "array"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeTrialTask"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeTrialRequest": {
+        "properties": {
+          "appVersion": {
+            "type": "string"
+          },
+          "contentVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeTrialProjectResult"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PracticeTrialTask": {
+        "properties": {
+          "answerPasses": {
+            "type": "boolean"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "starterPasses": {
+            "type": "boolean"
+          },
+          "taskId": {
             "type": "string"
           }
         },
@@ -18946,6 +19439,52 @@
       "SaveDraftResponse": {
         "properties": {
           "docVersion": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SavePracticeDraftProject": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PracticeDraftTask"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SavePracticeDraftRequest": {
+        "properties": {
+          "course": {
+            "type": "string"
+          },
+          "minutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "passScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/SavePracticeDraftProject"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
             "format": "int64",
             "type": "integer"
           }
@@ -26058,6 +26597,57 @@
         },
         "tags": [
           "audit-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/app-code": {
+      "post": {
+        "operationId": "appCode",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAppCodeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/app-code/exchange": {
+      "post": {
+        "operationId": "exchangeAppCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAuthResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [],
+        "tags": [
+          "auth-controller"
         ]
       }
     },
@@ -33734,6 +34324,391 @@
         },
         "tags": [
           "lms-practice-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/drafts": {
+      "get": {
+        "operationId": "listPracticeDrafts",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPracticeDraftSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createPracticeDraft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePracticeDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/drafts/{id}": {
+      "delete": {
+        "operationId": "deletePracticeDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      },
+      "get": {
+        "operationId": "getPracticeDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      },
+      "put": {
+        "operationId": "savePracticeDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePracticeDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/drafts/{id}/files/{fileId}": {
+      "delete": {
+        "operationId": "deletePracticeDraftFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      },
+      "get": {
+        "operationId": "practiceDraftFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/drafts/{id}/package": {
+      "get": {
+        "operationId": "practiceDraftPackage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/drafts/{id}/projects/{projectId}/files/{kind}": {
+      "put": {
+        "operationId": "putPracticeDraftFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "byte",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/drafts/{id}/publish": {
+      "post": {
+        "operationId": "publishPracticeDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/practice/drafts/{id}/trial": {
+      "post": {
+        "operationId": "storePracticeDraftTrial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PracticeTrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePracticeDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "practice-draft-controller"
         ]
       }
     },

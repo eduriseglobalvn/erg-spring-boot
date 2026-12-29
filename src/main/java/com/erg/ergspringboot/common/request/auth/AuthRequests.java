@@ -19,6 +19,13 @@ public final class AuthRequests {
     ) {
     }
 
+    public record AppCodeRequest(
+            @NotBlank @Size(max = 128) String code,
+            @NotBlank @Size(max = 128) String deviceId,
+            @Size(max = 128) String deviceName
+    ) {
+    }
+
     public record RefreshRequest(
             @NotBlank String refreshToken,
             String deviceId

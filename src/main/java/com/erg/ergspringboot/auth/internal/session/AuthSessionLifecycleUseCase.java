@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthSessionLifecycleUseCase {
 
     private static final String DEFAULT_TENANT = "erg";
+    static final String PREVIEW_DEVICE = "staff-preview:";
 
     private final AuthSessionRepository sessions;
     private final RealtimeHub realtime;
@@ -53,6 +54,13 @@ public class AuthSessionLifecycleUseCase {
         revokeSessions(others, now(), "logout_others");
         realtime.closeSessionsAfterCommit(others.stream().map(AuthSession::getSessionId).toList());
         return others.size();
+    }
+
+    /** A staff member looking at the student portal as the class's test student. */
+    @Transactional(readOnly = true)
+    public boolean isPreview(String tenantId, String sessionId) {
+        return sessions.findBySessionIdAndTenantId(sessionId, tenantId)
+                .map(AuthSession::getDeviceId).filter(device -> device.startsWith(PREVIEW_DEVICE)).isPresent();
     }
 
     private List<AuthSession> activeAccountSessions(String userId, String tenantId) {

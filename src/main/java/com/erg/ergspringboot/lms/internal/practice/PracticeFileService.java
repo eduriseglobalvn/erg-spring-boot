@@ -39,7 +39,7 @@ public class PracticeFileService {
 
     /** nginx takes at most 32 MB. */
     static final int MAX_PACKAGE = 25 << 20;
-    static final int MAX_WORK = 10 << 20;
+    static final int MAX_WORK = MAX_PACKAGE;
     private static final Pattern EXAM_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,99}");
     private static final Logger log = LoggerFactory.getLogger(PracticeFileService.class);
 

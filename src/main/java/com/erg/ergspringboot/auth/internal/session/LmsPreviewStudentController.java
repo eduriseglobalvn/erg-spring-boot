@@ -44,7 +44,7 @@ public class LmsPreviewStudentController {
         String studentUserId = operations.previewStudentLogin(access, classId, reset);
         AuthResponse data = auth.previewSession(studentUserId, new AuthClientContext(
                 clientIps.resolve(request), request.getHeader("User-Agent"),
-                "staff-preview:" + access.userId(), "Xem như học sinh", null));
+                AuthSessionLifecycleUseCase.PREVIEW_DEVICE + access.userId(), "Xem như học sinh", null));
         return ApiResponse.success(200, "Preview student session", data, request.getRequestURI(),
                 RequestCorrelation.current(request));
     }
