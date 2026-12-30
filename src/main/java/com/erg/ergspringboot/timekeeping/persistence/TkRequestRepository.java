@@ -72,13 +72,14 @@ public interface TkRequestRepository extends JpaRepository<TkRequest, String> {
     List<TkRequest> findApprovedOnForUser(@Param("tenantId") String tenantId, @Param("userId") String userId,
             @Param("date") LocalDate date);
 
-    /** Explanations that use up the monthly allowance: pending or approved, for a day in the range. */
+    /** Explanations that use up the monthly allowance: pending or approved, for a missing punch of a day in the range. */
     @Query("""
             select count(r) from TkRequest r
             where r.tenantId = :tenantId and r.userId = :userId
               and r.type = com.erg.ergspringboot.timekeeping.RequestType.EXPLANATION
               and r.status in (com.erg.ergspringboot.timekeeping.RequestStatus.PENDING,
                                com.erg.ergspringboot.timekeeping.RequestStatus.APPROVED)
+              and r.explanationReason is not null
               and r.workDate between :from and :to
             """)
     long countActiveExplanations(@Param("tenantId") String tenantId, @Param("userId") String userId,
@@ -160,7 +161,7 @@ public interface TkRequestRepository extends JpaRepository<TkRequest, String> {
             select count(r) from TkRequest r
             where r.tenantId = :tenantId and r.userId = :userId
               and r.type = com.erg.ergspringboot.timekeeping.RequestType.EXPLANATION and r.status = com.erg.ergspringboot.timekeeping.RequestStatus.APPROVED
-              and r.workDate between :from and :to
+              and r.explanationReason is not null and r.workDate between :from and :to
             """)
     long countApprovedExplanations(@Param("tenantId") String tenantId, @Param("userId") String userId,
             @Param("from") LocalDate from, @Param("to") LocalDate to);

@@ -263,6 +263,27 @@ class LmsAttemptRulesTest {
         assertThat(afterRemove.answers()).containsOnlyKeys("question-2");
     }
 
+    @Test // erg-system#547
+    void aCheckedPracticeAnswerIsKeptAndNeitherDraftNorHandInChangesIt() {
+        Attempt attempt = attempt();
+        attempt.setMode("training");
+        when(fixture.attempts.findByTenantIdAndId("erg", "attempt-1")).thenReturn(Optional.of(attempt));
+        when(fixture.assignments.findByTenantIdAndId("erg", "assignment-1")).thenReturn(Optional.of(assignment()));
+        when(fixture.attempts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        SaveAnswerRequest wrong = new SaveAnswerRequest("A", Map.of(), OffsetDateTime.now(ZoneOffset.UTC));
+
+        assertThat(service.saveAnswer("attempt-1", "question-1", wrong, access()).saved()).isTrue();
+        service.saveAnswer("attempt-1", "question-1", new SaveAnswerRequest("B", Map.of(), null), access());
+        Map<String, Object> changed = new java.util.HashMap<>(Map.of("question-2", "C"));
+        changed.put("question-1", null);
+        var response = service.saveDraft("attempt-1", new AttemptDraftRequest(changed, "hash-1", "1", null, Map.of()), access());
+
+        assertThat(response.answers().get("question-1").answer()).isEqualTo("A");
+        assertThat(response.answers().get("question-1").clientResult()).containsEntry("checked", true);
+        assertThat(response.answers().get("question-2").answer()).isEqualTo("C");
+        assertThat(response.answers().get("question-2").clientResult()).isEmpty();
+    }
+
     @Test
     void draftForAnotherPackageIsRejected() {
         when(fixture.attempts.findByTenantIdAndId("erg", "attempt-1")).thenReturn(Optional.of(attempt()));

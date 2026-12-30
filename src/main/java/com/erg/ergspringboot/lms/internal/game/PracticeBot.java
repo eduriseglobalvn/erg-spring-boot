@@ -150,7 +150,8 @@ final class PracticeBot {
         if (offer != null) return new Wish("offer" + offer.id, 2500, 2000, () -> new Say("town.reply", Map.of("id", offer.id, "yes", worthIt(t, offer))));
         TownTable.Ask ask = seat.ask;
         if (ask != null && ask.mark == null && clock >= ask.startsAt && (t.phase.equals("QUESTION") || ask.purpose.equals("JAIL"))) {
-            return new Wish("ask" + t.round + ":" + ask.no, 3000, 5000, () -> new Say("town.answer", Map.of("answer", answer(room.questions.get(ask.question)))));
+            return new Wish("ask" + t.round + ":" + ask.no, 3000, 5000,
+                    () -> new Say("town.answer", Map.of("answer", answer(room.questions.get(ask.question)))));
         }
         return switch (t.phase) {
             case "ROLL" -> roll(t, seat, at);
@@ -164,7 +165,8 @@ final class PracticeBot {
 
     private Wish roll(TownTable.Table t, TownTable.Seat seat, String at) {
         if (seat.detained) {
-            return seat.detainedRounds < 2 || seat.cash < 2 * TownTable.bail(t, seat) ? null : new Wish("bail" + at, 1000, 800, () -> new Say("town.bail", NOTHING));
+            return seat.detainedRounds < 2 || seat.cash < 2 * TownTable.bail(t, seat) ? null
+                    : new Wish("bail" + at, 1000, 800, () -> new Say("town.bail", NOTHING));
         }
         if (seat.rolled) return seat.set ? null : new Wish("go" + at, 600, 600, () -> new Say("town.go", Map.of("nudge", 0)));
         String target = seat.played ? null : TownSquares.richestRival(t, seat);
