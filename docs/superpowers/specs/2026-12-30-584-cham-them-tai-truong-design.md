@@ -263,6 +263,8 @@ khác thì tiết cũ coi như huỷ, admin thấy `missing: true` để gán l�
 ## 6. Nhắc
 Một job mới `SchoolPunchReminderJob` (`PunchReminderJob` giữ nguyên, không đổi một dòng hành vi): cùng cron 5 phút,
 `ClusterJobLock` riêng `timekeeping-school-punch-reminder`, chỉ người đang hoạt động có `timekeeping.self` và có lượt gán.
+Job không đọc lịch dạy khi hôm nay không tiết nào đã gán bắt đầu (theo giờ lưu lúc gán) trong vòng 2 giờ 30 tới: 30 phút
+mở giờ vào, cộng 2 giờ chừa cho tiết bị đổi giờ trong cùng ô. Tiết dời sớm hơn thế thì lời nhắc vào đến trễ.
 
 | | Nhắc vào | Nhắc ra |
 |---|---|---|
