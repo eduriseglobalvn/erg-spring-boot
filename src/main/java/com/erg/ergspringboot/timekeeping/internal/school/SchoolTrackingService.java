@@ -2,11 +2,11 @@ package com.erg.ergspringboot.timekeeping.internal.school;
 
 import static com.erg.ergspringboot.timekeeping.PunchDirection.IN;
 import static com.erg.ergspringboot.timekeeping.PunchDirection.OUT;
+
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolInState;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolOutState;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchRow;
-import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.schedule.TeacherPeriodReader;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
@@ -15,14 +15,11 @@ import com.erg.ergspringboot.timekeeping.persistence.TkSchoolAssignmentRepositor
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunch;
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunchRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import java.text.Collator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -30,7 +27,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /** The admin's daily tracking of the punches at the school: other callers and rights than the punch itself. */
@@ -46,19 +42,17 @@ public class SchoolTrackingService {
     private final TeacherPeriodReader timetable;
     private final WorkContextResolver context;
     private final UserRepository users;
-    private final EducationUnitRepository units;
     private final Clock clock;
 
     SchoolTrackingService(TkSchoolAssignmentRepository assignments, TkSchoolPunchRepository punches,
             SchoolDays schoolDays, TeacherPeriodReader timetable, WorkContextResolver context, UserRepository users,
-            EducationUnitRepository units, Clock clock) {
+            Clock clock) {
         this.assignments = assignments;
         this.punches = punches;
         this.schoolDays = schoolDays;
         this.timetable = timetable;
         this.context = context;
         this.users = users;
-        this.units = units;
         this.clock = clock;
     }
 
@@ -84,7 +78,7 @@ public class SchoolTrackingService {
         Map<String, String> people = users
                 .findByTenantIdAndIdInAnyStatus(tenantId, keys.stream().map(Key::userId).collect(Collectors.toSet()))
                 .stream().collect(Collectors.toMap(u -> u.getId(), u -> u.getFullName(), (a, b) -> a));
-        Map<String, String> schools = schoolNames(tenantId);
+        Map<String, String> schools = context.schoolNames(tenantId);
         Collator vietnamese = Collator.getInstance(Locale.forLanguageTag("vi"));
         return keys.stream().map(k -> row(k, date, byKey.get(k), done, people.get(k.userId()),
                         schools.get(k.schoolId()), context.activeSites(tenantId, k.schoolId()).isEmpty(), now))
@@ -132,12 +126,6 @@ public class SchoolTrackingService {
 
     private List<TeachingPeriod> published(String tenantId, LocalDate date, String schoolId) {
         return timetable.published(tenantId, date, date, schoolId, null)
-                .orElseThrow(() -> new TimekeepingException(HttpStatus.SERVICE_UNAVAILABLE, "SCHEDULE_UNAVAILABLE",
-                        "Không đọc được lịch dạy, thử lại sau"));
-    }
-
-    private Map<String, String> schoolNames(String tenantId) {
-        return units.findByTenantIdOrderByNameAsc(tenantId).stream()
-                .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (a, b) -> a, LinkedHashMap::new));
+                .orElseThrow(TeacherPeriodReader::scheduleUnavailable);
     }
 }

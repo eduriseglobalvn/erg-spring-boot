@@ -25,7 +25,6 @@ import org.springframework.stereotype.Service;
 public class SchoolPunchOperations {
 
     private final SchoolAssignmentService assignments;
-
     private final SchoolPunchService punches;
     private final SchoolTrackingService tracking;
 

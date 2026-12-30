@@ -1,5 +1,7 @@
 package com.erg.ergspringboot.timekeeping.internal.schedule;
 
+import org.springframework.http.HttpStatus;
+import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.calendar.CalendarReadPort;
 import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort;
@@ -80,5 +82,10 @@ public class TeacherPeriodReader {
         java.time.Instant from = day.atStartOfDay(WorkContextResolver.ZONE).toInstant();
         java.time.Instant to = day.plusDays(1).atStartOfDay(WorkContextResolver.ZONE).toInstant();
         return list.stream().filter(p -> p.start().isBefore(to) && p.end().isAfter(from)).toList();
+    }
+    /** For callers that must not treat an unreadable timetable as an empty one. */
+    public static TimekeepingException scheduleUnavailable() {
+        return new TimekeepingException(HttpStatus.SERVICE_UNAVAILABLE, "SCHEDULE_UNAVAILABLE",
+                "Không đọc được lịch dạy, thử lại sau");
     }
 }

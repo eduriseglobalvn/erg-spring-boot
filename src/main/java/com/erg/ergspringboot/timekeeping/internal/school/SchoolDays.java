@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.timekeeping.internal.school;
 
+import com.erg.ergspringboot.timekeeping.internal.request.AffectedPeriodsService;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
 import com.erg.ergspringboot.timekeeping.DayPart;
 import com.erg.ergspringboot.timekeeping.PunchDirection;
@@ -11,7 +12,6 @@ import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolAssignment;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -77,7 +77,6 @@ class SchoolDays {
     }
 
     private static boolean covers(DayPart part, TeachingPeriod p) {
-        boolean morning = p.start().atZone(WorkContextResolver.ZONE).toLocalTime().isBefore(LocalTime.NOON);
-        return part == DayPart.FULL || (part == DayPart.AM) == morning;
+        return part == DayPart.FULL || (part == DayPart.AM) == AffectedPeriodsService.morning(p.start());
     }
 }

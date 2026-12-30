@@ -3,6 +3,7 @@ package com.erg.ergspringboot.timekeeping.internal.school;
 import static com.erg.ergspringboot.timekeeping.PunchDirection.IN;
 import static com.erg.ergspringboot.timekeeping.PunchDirection.OUT;
 
+import com.erg.ergspringboot.timekeeping.internal.punch.PunchService;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
 import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.PunchStatus;
@@ -12,7 +13,6 @@ import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchOutMark;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchResult;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchToday;
 import com.erg.ergspringboot.timekeeping.TimekeepingException;
-import com.erg.ergspringboot.timekeeping.TimekeepingViews.SiteView;
 import com.erg.ergspringboot.timekeeping.internal.rules.PunchCheck;
 import com.erg.ergspringboot.timekeeping.internal.rules.PunchInput;
 import com.erg.ergspringboot.timekeeping.internal.rules.PunchValidator;
@@ -53,7 +53,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class SchoolPunchService {
 
-    private static final int MAX_KEY_LENGTH = 100;
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     private final TkSchoolAssignmentRepository assignments;
@@ -92,7 +91,7 @@ public class SchoolPunchService {
         List<TeachingPeriod> periods = timetable.published(tenantId, date, date, null, userId).orElse(List.of());
         List<SchoolDay> days = schoolDays.on(tenantId, date, own, periods);
         List<TkSchoolPunch> done = punches.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date);
-        Map<String, String> names = schoolNames(tenantId);
+        Map<String, String> names = context.schoolNames(tenantId);
         return days.stream().sorted(Comparator.comparing(SchoolDay::start))
                 .map(day -> today(tenantId, day, done, names, now))
                 .filter(Objects::nonNull).toList();
@@ -129,8 +128,7 @@ public class SchoolPunchService {
         PunchDirection reminder = locked || sites.isEmpty() ? null
                 : day.due(in.isPresent(), out.isPresent(), now).orElse(null);
         return new SchoolPunchToday(schoolId, names.get(schoolId),
-                sites.stream().map(s -> new SiteView(s.getId(), s.getName(), s.getLat().doubleValue(),
-                        s.getLng().doubleValue(), s.getRadiusM())).toList(),
+                sites.stream().map(WorkContextResolver::siteView).toList(),
                 day.start(), day.end(), day.opens(IN), day.closes(IN), day.opens(OUT), day.closes(OUT),
                 in.map(p -> new SchoolPunchMark(p.getServerTime(), p.getLateMinutes())).orElse(null),
                 out.map(p -> new SchoolPunchOutMark(p.getServerTime())).orElse(null), next, code, reason,
@@ -140,15 +138,11 @@ public class SchoolPunchService {
     /** Records one punch at the server clock. The same key, or a second punch of that side, gives the stored one. */
     public SchoolPunchResult punch(String tenantId, String userId, String key, SchoolPunchCommand cmd) {
         requireValid(key, cmd);
-        Optional<TkSchoolPunch> replay = punches.findByTenantIdAndUserIdAndIdempotencyKey(tenantId, userId, key);
-        if (replay.isPresent()) return result(replay.get(), false);
-
         Instant now = clock.instant();
         LocalDate date = LocalDate.ofInstant(now, WorkContextResolver.ZONE);
         String schoolId = cmd.schoolId();
-        Optional<TkSchoolPunch> stored = find(punches.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date),
-                schoolId, cmd.direction());
-        if (stored.isPresent()) return result(stored.get(), true);
+        Optional<SchoolPunchResult> stored = stored(tenantId, userId, key, date, schoolId, cmd.direction());
+        if (stored.isPresent()) return stored.get();
         List<TkSchoolAssignment> own = live(tenantId, userId, date).stream()
                 .filter(a -> a.getSchoolId().equals(schoolId)).toList();
         SchoolDay day = own.isEmpty() ? null
@@ -183,12 +177,19 @@ public class SchoolPunchService {
         return write.execute(status -> {
             // per person, not per school: a key is unique per person
             requests.advisoryLock("tk-school-punch:" + tenantId + ":" + userId);
-            Optional<TkSchoolPunch> sent = punches.findByTenantIdAndUserIdAndIdempotencyKey(tenantId, userId, key);
-            if (sent.isPresent()) return result(sent.get(), false);
-            Optional<TkSchoolPunch> raced = find(
-                    punches.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date), schoolId, cmd.direction());
-            return raced.isPresent() ? result(raced.get(), true) : result(punches.saveAndFlush(punch), false);
+            return stored(tenantId, userId, key, date, schoolId, cmd.direction())
+                    .orElseGet(() -> result(punches.saveAndFlush(punch), false));
         });
+    }
+
+    /** The punch this key stored, else that side's punch of the day. */
+    private Optional<SchoolPunchResult> stored(String tenantId, String userId, String key, LocalDate date,
+            String schoolId, PunchDirection direction) {
+        Optional<SchoolPunchResult> replay = punches
+                .findByTenantIdAndUserIdAndIdempotencyKey(tenantId, userId, key).map(p -> result(p, false));
+        if (replay.isPresent()) return replay;
+        return find(punches.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date), schoolId, direction)
+                .map(p -> result(p, true));
     }
 
     private record Placed(TkSite site, int distanceM) {}
@@ -246,13 +247,7 @@ public class SchoolPunchService {
 
     private List<TeachingPeriod> published(String tenantId, LocalDate date, String schoolId, String userId) {
         return timetable.published(tenantId, date, date, schoolId, userId)
-                .orElseThrow(() -> new TimekeepingException(HttpStatus.SERVICE_UNAVAILABLE, "SCHEDULE_UNAVAILABLE",
-                        "Không đọc được lịch dạy, thử lại sau"));
-    }
-
-    private Map<String, String> schoolNames(String tenantId) {
-        return units.findByTenantIdOrderByNameAsc(tenantId).stream()
-                .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (a, b) -> a, LinkedHashMap::new));
+                .orElseThrow(TeacherPeriodReader::scheduleUnavailable);
     }
 
     static Optional<TkSchoolPunch> find(List<TkSchoolPunch> done, String schoolId, PunchDirection direction) {
@@ -260,10 +255,7 @@ public class SchoolPunchService {
     }
 
     private static void requireValid(String key, SchoolPunchCommand cmd) {
-        if (key == null || key.isBlank() || key.length() > MAX_KEY_LENGTH) {
-            throw new TimekeepingException(HttpStatus.BAD_REQUEST, "IDEMPOTENCY_KEY_REQUIRED",
-                    "Thiếu hoặc sai header Idempotency-Key");
-        }
+        PunchService.requireKey(key);
         if (cmd == null || cmd.schoolId() == null || cmd.direction() == null
                 || cmd.lat() != null && !(Double.isFinite(cmd.lat()) && Math.abs(cmd.lat()) <= 90)
                 || cmd.lng() != null && !(Double.isFinite(cmd.lng()) && Math.abs(cmd.lng()) <= 180)

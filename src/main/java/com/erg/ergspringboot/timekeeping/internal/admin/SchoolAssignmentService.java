@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.timekeeping.internal.admin;
 
+import com.erg.ergspringboot.timekeeping.internal.schedule.TeacherPeriodReader;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolAssignment;
@@ -253,8 +254,7 @@ public class SchoolAssignmentService {
             return timetable.periods(tenantId, from, to, TeachingPeriodReadPort.PUBLISHED, school, userId);
         } catch (RuntimeException ex) {
             log.warn("Timetable read failed for school {}: {}", school, ex.getClass().getSimpleName());
-            throw new TimekeepingException(HttpStatus.SERVICE_UNAVAILABLE, "SCHEDULE_UNAVAILABLE",
-                    "Không đọc được lịch dạy, thử lại sau");
+            throw TeacherPeriodReader.scheduleUnavailable();
         }
     }
 
@@ -348,7 +348,7 @@ public class SchoolAssignmentService {
                 .add(later(a.getStartsOn(), today)));
         Map<String, List<TeachingPeriod>> periods = new HashMap<>();
         starts.forEach((school, days) -> {
-            List<TeachingPeriod> read = periods.computeIfAbsent(school, s -> new ArrayList<>());
+            List<TeachingPeriod> read = new ArrayList<>();
             LocalDate from = days.first();
             LocalDate to = from.plusDays(WINDOW_DAYS - 1);
             for (LocalDate day : days) {
@@ -359,6 +359,7 @@ public class SchoolAssignmentService {
                 to = day.plusDays(WINDOW_DAYS - 1);
             }
             read.addAll(published(tenantId, school, null, from, to));
+            periods.put(school, read);
         });
         return periods;
     }
@@ -367,7 +368,7 @@ public class SchoolAssignmentService {
         return a.getStoppedAt() == null && !a.getEndsOn().isBefore(today);
     }
 
-    private LocalDate later(LocalDate a, LocalDate b) {
+    private static LocalDate later(LocalDate a, LocalDate b) {
         return a.isAfter(b) ? a : b;
     }
 

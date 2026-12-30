@@ -1,9 +1,9 @@
 package com.erg.ergspringboot.timekeeping.internal.school;
 
+import com.erg.ergspringboot.timekeeping.internal.request.AffectedPeriodsService;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolAssignment.Slot;
-import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
@@ -56,6 +56,6 @@ public final class SlotTimetable {
     }
 
     private static String half(ZonedDateTime start) {
-        return start.toLocalTime().isBefore(LocalTime.NOON) ? "AM" : "PM";
+        return AffectedPeriodsService.morning(start.toInstant()) ? "AM" : "PM";
     }
 }

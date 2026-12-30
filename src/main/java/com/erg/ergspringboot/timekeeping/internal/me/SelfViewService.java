@@ -13,7 +13,6 @@ import com.erg.ergspringboot.timekeeping.TimekeepingViews.MonthDayView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.MonthView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PeriodView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.ShiftView;
-import com.erg.ergspringboot.timekeeping.TimekeepingViews.SiteView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.TodayView;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.request.LeaveBalanceService;
@@ -96,7 +95,8 @@ public class SelfViewService {
         if (school.isEmpty()) {
             return new TodayView(date, now, null, List.of(), false, false, consented, true, MAX_ACCURACY_M,
                     null, null, periods, null, false, null, "NO_SHIFT",
-                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false, null, schoolPunches.today(tenantId, userId));
+                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false, null,
+                    schoolPunches.today(tenantId, userId));
         }
         String schoolId = school.get();
         TkShift shift = context.shiftFor(tenantId, schoolId, date).orElse(null);
@@ -110,7 +110,7 @@ public class SelfViewService {
         Next next = next(window, LocalDateTime.ofInstant(now, WorkContextResolver.ZONE), in.isPresent(), out.isPresent(),
                 locked);
         return new TodayView(date, now, shift(shift),
-                context.activeSites(tenantId, schoolId).stream().map(SelfViewService::site).toList(),
+                context.activeSites(tenantId, schoolId).stream().map(WorkContextResolver::siteView).toList(),
                 false, policy.getAllowOutside(), consented, true, MAX_ACCURACY_M,
                 in.map(p -> PunchService.view(p, siteNames.get(p.getSiteId()))).orElse(null),
                 out.map(p -> PunchService.view(p, siteNames.get(p.getSiteId()))).orElse(null),
@@ -238,9 +238,5 @@ public class SelfViewService {
 
     private static ShiftView shift(TkShift s) {
         return s == null ? null : new ShiftView(s.getId(), s.getName(), s.getStartTime(), s.getEndTime(), s.getWorkUnits());
-    }
-
-    private static SiteView site(TkSite s) {
-        return new SiteView(s.getId(), s.getName(), s.getLat().doubleValue(), s.getLng().doubleValue(), s.getRadiusM());
     }
 }

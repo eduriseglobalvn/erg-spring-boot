@@ -189,7 +189,7 @@ public class PunchService {
                 p.getDistanceM(), p.getMethod(), Boolean.TRUE.equals(p.getRemote()), p.getReason());
     }
 
-    private static String requireKey(String key) {
+    public static String requireKey(String key) {
         if (key == null || key.isBlank() || key.length() > MAX_KEY_LENGTH) {
             throw new TimekeepingException(HttpStatus.BAD_REQUEST, "IDEMPOTENCY_KEY_REQUIRED",
                     "Thiếu hoặc sai header Idempotency-Key");

@@ -15,8 +15,6 @@ import com.erg.ergspringboot.timekeeping.persistence.TkSchoolAssignmentRepositor
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunch;
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunchRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -48,14 +46,13 @@ public class SchoolPunchReminderJob {
     private final TeacherPeriodReader timetable;
     private final WorkContextResolver context;
     private final UserRepository users;
-    private final EducationUnitRepository units;
     private final NotificationAdminOperations notifications;
     private final ClusterJobLock jobLock;
     private final Clock clock;
 
     SchoolPunchReminderJob(TkSchoolAssignmentRepository assignments, TkSchoolPunchRepository punches,
             SchoolDays schoolDays, TeacherPeriodReader timetable, WorkContextResolver context, UserRepository users,
-            EducationUnitRepository units, NotificationAdminOperations notifications, ClusterJobLock jobLock,
+            NotificationAdminOperations notifications, ClusterJobLock jobLock,
             Clock clock) {
         this.assignments = assignments;
         this.punches = punches;
@@ -63,7 +60,6 @@ public class SchoolPunchReminderJob {
         this.timetable = timetable;
         this.context = context;
         this.users = users;
-        this.units = units;
         this.notifications = notifications;
         this.jobLock = jobLock;
         this.clock = clock;
@@ -103,8 +99,7 @@ public class SchoolPunchReminderJob {
         if (running.stream().noneMatch(a -> mayBeOpen(a, date, now))) return 0;
         List<TeachingPeriod> periods = timetable.published(tenantId, date, date, null, null).orElse(List.of());
         List<TkSchoolPunch> done = punches.findByTenantIdAndWorkDate(tenantId, date);
-        Map<String, String> schools = units.findByTenantIdOrderByNameAsc(tenantId).stream()
-                .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (a, b) -> a));
+        Map<String, String> schools = context.schoolNames(tenantId);
         int sent = 0;
         for (SchoolDay day : schoolDays.on(tenantId, date, running, periods)) {
             String userId = day.assignment().getUserId();

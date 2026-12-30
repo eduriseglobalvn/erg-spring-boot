@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.timekeeping.persistence;
 
+import jakarta.persistence.AttributeOverride;
 import com.erg.ergspringboot.model.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,7 +21,7 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor
 @Entity
 @Table(name = "tk_school_assignments")
-@jakarta.persistence.AttributeOverride(name = "createdAt", column = @Column(name = "created_at", nullable = false))
+@AttributeOverride(name = "createdAt", column = @Column(name = "created_at", nullable = false))
 public class TkSchoolAssignment extends BaseEntity {
 
     /**

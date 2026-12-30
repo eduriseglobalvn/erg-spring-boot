@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.timekeeping.internal.request;
 
+import java.time.Instant;
 import com.erg.ergspringboot.calendar.CalendarReadPort;
 import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.timekeeping.DayPart;
@@ -29,10 +30,11 @@ public class AffectedPeriodsService {
     }
 
     public static List<TeacherPeriod> inPart(List<TeacherPeriod> periods, DayPart part) {
-        return periods.stream().filter(p -> part == DayPart.FULL || (part == DayPart.AM) == morning(p)).toList();
+        return periods.stream().filter(p -> part == DayPart.FULL || (part == DayPart.AM) == morning(p.start())).toList();
     }
 
-    private static boolean morning(TeacherPeriod period) {
-        return period.start().atZone(WorkContextResolver.ZONE).toLocalTime().isBefore(NOON);
+    /** The one half-day split: leave parts and school slots must agree on it. */
+    public static boolean morning(Instant start) {
+        return start.atZone(WorkContextResolver.ZONE).toLocalTime().isBefore(NOON);
     }
 }
