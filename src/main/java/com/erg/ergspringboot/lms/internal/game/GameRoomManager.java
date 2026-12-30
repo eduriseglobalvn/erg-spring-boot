@@ -60,6 +60,7 @@ public class GameRoomManager {
     // Not ThreadLocalRandom.current(): the groups are moved by the ticker thread, not the one that builds this bean.
     private final SeaEngine sea = new SeaEngine(new java.util.Random());
     private final TownEngine town;
+    private final TownMessages townMessages;
     private final GameBalance balance;
     private final ObjectMapper mapper;
     private final GameSnapshotStore store;
@@ -82,6 +83,7 @@ public class GameRoomManager {
         this.engine = new GameEngine(balance, grading::grade, ThreadLocalRandom.current());
         // Not ThreadLocalRandom.current(): the tables are moved by the ticker thread, not the one that builds this bean.
         this.town = new TownEngine(grading::grade, new java.util.Random());
+        this.townMessages = new TownMessages(town, mapper);
         this.mapper = mapper;
         this.store = store;
         this.writer = writer;
@@ -273,16 +275,6 @@ public class GameRoomManager {
                     if (to != null) send(room, to, "team", Map.of("from", from.userId, "data", data));
                 }
             }
-            case "town.roll" -> town.roll(room, player(room, conn), now);
-            case "town.reroll" -> town.reroll(room, player(room, conn), now);
-            case "town.go" -> town.go(room, player(room, conn), data.path("nudge").asInt(0), now);
-            case "town.shield" -> town.shield(room, player(room, conn));
-            case "town.fly" -> town.fly(room, player(room, conn), data.path("tile").asInt(-1), now);
-            case "town.answer" -> send(room, conn, "town.answered",
-                    town.answer(room, player(room, conn), mapper.convertValue(data.path("answer"), Object.class), now));
-            case "town.bid" -> town.bid(room, player(room, conn), data.path("amount").asInt(0), now);
-            case "town.deal" -> town.deal(room, player(room, conn), data.path("level").asInt(-1), now);
-            case "town.pet" -> town.pet(room, player(room, conn), data.path("species").asString(""), data.path("stage").asInt(0));
             case "host.settings" -> {
                 requireHost(conn);
                 Map<String, String> options = new LinkedHashMap<>();
@@ -366,7 +358,11 @@ public class GameRoomManager {
                 Map<String, Object> table = pop.view(room, player(room, conn));
                 if (table != null) send(room, conn, "pop", table);
             }
-            default -> throw new GameException("UNKNOWN_TYPE", "Unknown message type");
+            default -> {
+                if (!type.startsWith("town.")) throw new GameException("UNKNOWN_TYPE", "Unknown message type");
+                Map<String, Object> answered = townMessages.handle(room, player(room, conn), type, data, now);
+                if (answered != null) send(room, conn, "town.answered", answered);
+            }
         }
     }
 
@@ -571,15 +567,14 @@ public class GameRoomManager {
         for (Conn c : room.connections.values()) room.outbox.add(new Out(c, json));
     }
 
-    /** Every table that changed goes to the players sitting at it. */
+    /** Every table that changed goes to the players sitting at it, to each as they may see it. */
     private void sendTables(Room room, long now) {
         for (TownTable.Table table : room.town.values()) {
             if (!table.dirty) continue;
             table.dirty = false;
-            String json = envelope(room, "town", TownTable.view(room, table, now));
             for (String id : table.order) {
                 Conn to = room.connections.get(id);
-                if (to != null) room.outbox.add(new Out(to, json));
+                if (to != null) send(room, to, "town", TownTable.view(room, table, id, now));
             }
         }
     }

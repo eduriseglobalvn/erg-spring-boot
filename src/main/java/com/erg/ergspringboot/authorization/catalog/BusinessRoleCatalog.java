@@ -43,7 +43,7 @@ public final class BusinessRoleCatalog {
             "lms.report.read", "lms.resource.create", "lms.resource.read", "lms.resource.share",
             "lms.resource.update", "lms.schedule.create", "lms.schedule.read", "lms.schedule.read_self",
             "lms.schedule.update", "lms.student.read", "lms.student_group.create",
-            "lms.student_group.read", "lms.student_group.update", "lms.unit.read", "timekeeping.self");
+            "lms.student_group.read", "lms.student_group.update", "lms.student_group.delete", "lms.unit.read", "timekeeping.self");
 
     private static final Set<String> STUDENT_PERMISSIONS = Set.of(
             "student.workspace.access", "account.self.password.change",

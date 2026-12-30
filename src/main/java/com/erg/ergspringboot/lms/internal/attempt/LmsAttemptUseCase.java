@@ -220,6 +220,7 @@ public class LmsAttemptUseCase {
         Map<String, AttemptAnswer> answers = new LinkedHashMap<>(map(attempt.getAnswers()));
         request.answers().forEach((questionId, value) -> {
             if (questionId == null || questionId.isBlank() || questionId.matches(".*[.$].*")) throw new BadRequestException("invalid question id");
+            if (checked(answers.get(questionId))) return;
             if (value == null) answers.remove(questionId); else answers.put(questionId, answer(questionId, value, Map.of(), now));
         });
         attempt.setAnswers(answers);
@@ -229,13 +230,44 @@ public class LmsAttemptUseCase {
         return AttemptResponses.of(saved);
     }
 
-    /** Legacy compatibility endpoint. Answers are accepted only in the final submit payload. */
-    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    /**
+     * Practice: the learner checked this question and saw whether it was right, so the answer is final. It is kept on the
+     * open attempt marked {@code checked}; drafts and the hand-in no longer change it, also from another browser (#547).
+     * A test never shows a result early, so there the call is only acknowledged.
+     */
     public AnswerResultResponse saveAnswer(String id, String questionId, SaveAnswerRequest request, UserAccessContext access) {
+        if (submitTx == null) return saveAnswerOnce(id, questionId, request, access);
+        try {
+            return submitTx.execute(status -> saveAnswerOnce(id, questionId, request, access));
+        } catch (ObjectOptimisticLockingFailureException raced) { // the draft autosave runs at the same moment
+            return submitTx.execute(status -> saveAnswerOnce(id, questionId, request, access));
+        }
+    }
+
+    private AnswerResultResponse saveAnswerOnce(String id, String questionId, SaveAnswerRequest request, UserAccessContext access) {
         if (questionId.contains(".") || questionId.contains("$")) throw new BadRequestException("invalid question id");
         Attempt attempt = mutable(id, access, false).attempt();
         editable(attempt);
-        return new AnswerResultResponse(id, questionId, false);
+        if (!Assignment.KIND_TRAINING.equals(attempt.getMode()) || request == null || request.answer() == null
+                || !policy.isOwner(attempt, access)) {
+            return new AnswerResultResponse(id, questionId, false);
+        }
+        Map<String, AttemptAnswer> answers = new LinkedHashMap<>(map(attempt.getAnswers()));
+        if (!checked(answers.get(questionId))) {
+            if (answers.size() >= MAX_DRAFT_ANSWERS && !answers.containsKey(questionId)) throw new BadRequestException("too many answers in draft");
+            OffsetDateTime now = now();
+            answers.put(questionId, answer(questionId, request.answer(), CHECKED, now));
+            attempt.setAnswers(answers);
+            attempt.setLastActiveAt(now);
+            liveChanged(attempts.save(attempt));
+        }
+        return new AnswerResultResponse(id, questionId, true);
+    }
+
+    private static final Map<String, Object> CHECKED = Map.of("checked", true);
+
+    private static boolean checked(AttemptAnswer answer) {
+        return answer != null && answer.getClientResult() != null && Boolean.TRUE.equals(answer.getClientResult().get("checked"));
     }
 
     /** Legacy compatibility endpoint. Offline state remains client-side until final submit. */
@@ -287,7 +319,7 @@ public class LmsAttemptUseCase {
             throw new ConflictException("attempt submission is already in progress");
         }
         Map<String, AttemptAnswer> answers = new LinkedHashMap<>(map(attempt.getAnswers()));
-        if (request != null && request.answers() != null) request.answers().forEach((qid, answer) -> answers.put(qid, answer(qid, answer, Map.of(), now())));
+        if (request != null && request.answers() != null) request.answers().forEach((qid, answer) -> { if (!checked(answers.get(qid))) answers.put(qid, answer(qid, answer, Map.of(), now())); });
         // submittedAt is accepted for wire compatibility only; expiry and audit authority are server time.
         OffsetDateTime submitted = now();
         // Past deadline + grace the payload answers are still graded and stored as a late hand-in, never dropped.

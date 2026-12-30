@@ -15,7 +15,8 @@ public final class TimekeepingRequestViews {
     /**
      * A draft's fields. LEAVE/WFH/BUSINESS use {@code fromDate..toDate} (+ {@code part} for a single-day leave);
      * EXPLANATION uses {@code workDate}, {@code explanationReason} and the time that is
-     * missing, {@code proposedIn} or {@code proposedOut}. There is no {@code days}:
+     * missing, {@code proposedIn} or {@code proposedOut}; without a reason and times it explains a late arrival or
+     * early leave, needs a {@code note}, and the server fills in the punched times at submit. There is no {@code days}:
      * the server counts it.
      */
     public record RequestCommand(

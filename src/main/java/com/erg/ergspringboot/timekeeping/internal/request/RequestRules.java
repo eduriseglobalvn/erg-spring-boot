@@ -80,7 +80,14 @@ class RequestRules {
         r.setDays(null);
         if (c.type() == RequestType.EXPLANATION) {
             if (c.workDate() == null) throw bad("INVALID_DATE", "Chọn ngày giải trình");
-            if (c.explanationReason() == null) throw bad("INVALID_REASON", "Chọn lý do thiếu");
+            if (c.explanationReason() == null) {
+                // a late arrival or early leave: the note is the reason, the server fills in the punched times at submit
+                if (note == null || c.proposedIn() != null || c.proposedOut() != null) {
+                    throw bad("INVALID_REASON", "Chọn lý do thiếu chấm công, hoặc ghi lý do đi muộn, về sớm");
+                }
+                r.setWorkDate(c.workDate());
+                return;
+            }
             boolean needsTime = c.explanationReason() == ExplanationReason.FORGOT || c.explanationReason() == ExplanationReason.DEVICE;
             if (needsTime && c.proposedOut() == null && c.proposedIn() == null) {
                 throw bad("PROPOSED_OUT_REQUIRED", "Chọn giờ vào hoặc giờ ra đề nghị");
@@ -142,8 +149,9 @@ class RequestRules {
         for (YearMonth m = YearMonth.from(from); !m.isAfter(YearMonth.from(to)); m = m.plusMonths(1)) {
             context.requireOpen(r.getTenantId(), r.getSchoolId(), m.atDay(1));
         }
-        if (requests.findActiveTouching(r.getTenantId(), r.getUserId(), r.getId(), from, to).stream()
-                .anyMatch(other -> overlaps(r, other))) {
+        List<TkRequest> others = requests.findActiveTouching(r.getTenantId(), r.getUserId(), r.getId(), from, to);
+        if (r.explainsTiming()) claimTiming(r, others);
+        if (others.stream().anyMatch(other -> overlaps(r, other))) {
             throw new TimekeepingException(HttpStatus.CONFLICT, "REQUEST_OVERLAP", "Đã có đơn khác trùng thời gian này");
         }
         if (explanation) {
@@ -168,10 +176,32 @@ class RequestRules {
         }
     }
 
+    /**
+     * A late / early explanation covers what the day shows now and nobody explained yet: {@code proposedIn} holds the
+     * late arrival, {@code proposedOut} the early leave. An early leave after this one was sent needs its own.
+     */
+    private void claimTiming(TkRequest r, List<TkRequest> others) {
+        LocalDate date = r.getWorkDate();
+        TkDay day = days.findByTenantIdAndUserIdAndWorkDate(r.getTenantId(), r.getUserId(), date)
+                .filter(d -> d.getStatus() == DayStatus.LATE_EARLY)
+                .orElseThrow(() -> unprocessable("NOT_LATE_EARLY", "Ngày này không đi muộn hay về sớm"));
+        TkShift shift = context.shiftFor(r.getTenantId(), r.getSchoolId(), date)
+                .orElseThrow(() -> unprocessable("NO_SHIFT", "Ngày này không có ca làm việc"));
+        List<TkRequest> timing = others.stream().filter(o -> o.explainsTiming() && date.equals(o.getWorkDate())).toList();
+        boolean late = day.getLateMinutes() > 0 && timing.stream().allMatch(o -> o.getProposedIn() == null);
+        boolean early = day.getEarlyMinutes() > 0 && timing.stream().allMatch(o -> o.getProposedOut() == null);
+        if (!late && !early) {
+            throw new TimekeepingException(HttpStatus.CONFLICT, "REQUEST_OVERLAP", "Bạn đã gửi giải trình cho ngày này");
+        }
+        r.setProposedIn(late ? shift.getStartTime().plusMinutes(day.getLateMinutes()) : null);
+        r.setProposedOut(early ? shift.getEndTime().minusMinutes(day.getEarlyMinutes()) : null);
+    }
+
     /** Explanations only clash with explanations of the same day; ranges with ranges, except AM vs PM of one day. */
     static boolean overlaps(TkRequest r, TkRequest other) {
         boolean explanation = r.getType() == RequestType.EXPLANATION;
         if (explanation != (other.getType() == RequestType.EXPLANATION)) return false;
+        if (r.explainsTiming() || other.explainsTiming()) return false; // claimTiming settles these
         if (explanation) return Objects.equals(r.getWorkDate(), other.getWorkDate());
         boolean halves = r.getPart() != DayPart.FULL && other.getPart() != DayPart.FULL;
         return !(halves && r.getFromDate().equals(other.getFromDate()) && r.getPart() != other.getPart());
@@ -210,8 +240,10 @@ class RequestRules {
         LocalDate today = LocalDate.now(clock.withZone(WorkContextResolver.ZONE));
         if (ChronoUnit.DAYS.between(date, today) > policy.getExplanationWindowDays()) {
             throw unprocessable("EXPLANATION_WINDOW",
-                    "Chỉ giải trình trong " + policy.getExplanationWindowDays() + " ngày kể từ ngày thiếu");
+                    "Chỉ giải trình trong " + policy.getExplanationWindowDays() + (r.explainsTiming() ? " ngày trở lại" : " ngày kể từ ngày thiếu"));
         }
+        // changes no công, only the minutes taken off: it uses up none of the month's explanations
+        if (r.explainsTiming()) return;
         TkDay day = days.findByTenantIdAndUserIdAndWorkDate(r.getTenantId(), r.getUserId(), date)
                 .filter(d -> d.getStatus() == DayStatus.MISSING_PUNCH)
                 .orElseThrow(() -> unprocessable("NOT_MISSING_PUNCH", "Ngày này không thiếu chấm công"));

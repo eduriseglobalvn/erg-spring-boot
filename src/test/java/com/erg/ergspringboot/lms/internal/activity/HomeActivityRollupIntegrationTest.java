@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.erg.ergspringboot.config.persistence.FlywayConfig;
 import com.erg.ergspringboot.lms.internal.activity.HomeActivityResponses.HomeActivityDay;
 import com.erg.ergspringboot.lms.internal.activity.HomeActivityResponses.HomeActivityResponse;
+import com.erg.ergspringboot.lms.internal.activity.HomeActivityResponses.HomeActivitySoFar;
 import com.erg.ergspringboot.lms.internal.activity.HomeActivityRollup.Delta;
 import com.erg.ergspringboot.platform.events.ClusterJobLock;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import java.sql.DriverManager;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -124,6 +126,49 @@ class HomeActivityRollupIntegrationTest {
         // The rebuild recounts from the attempts and lands on the same numbers.
         jdbc.getJdbcTemplate().query("select erg_rebuild_lms_activity(current_date - 7, current_date + 1)", row -> { });
         assertThat(reader.read(access(List.of("*"), List.of("*")), 30, null)).isEqualTo(admin);
+
+        // Homework due at 23:59:59 that the sweep collects after midnight counts on the day it was due...
+        LocalDate due = TODAY.minusDays(1);
+        attempt("swept", TENANT, "asg-c", "stu-c1", "class-c", "submitted", 40.0, TODAY, "00:04");
+        late("swept", null, due + "T23:59:59+07:00", false);
+        // ...while a student's own late hand-in, and a deadline nobody can read, keep the real time.
+        attempt("own-late", TENANT, "asg-b", "stu-b1", "class-b", "submitted", 50.0, TODAY, "00:05");
+        late("own-late", "key-1", due + "T23:59:59+07:00", false);
+        attempt("bad-deadline", TENANT, "asg-b", "stu-b1", "class-b", "submitted", 50.0, TODAY, "00:06");
+        late("bad-deadline", null, "not a time", false);
+        // A test the teacher ended just before midnight is not late, but it is collected by the sweep too.
+        attempt("ended", TENANT, "asg-c", "stu-c1", "class-c", "submitted", 60.0, TODAY, "00:02");
+        late("ended", null, due + "T16:58:00Z", true);
+        assertThat(rollup.apply(List.of("swept", "own-late", "bad-deadline", "ended"), List.of()))
+                .extracting(delta -> delta.classId() + " " + delta.day() + " " + delta.hour() + "h " + delta.submissions())
+                .containsExactlyInAnyOrder("class-c " + due + " 23h 2", "class-b " + TODAY + " 0h 2");
+        assertThat(daily(due, "class-c", "training")).containsExactly(2, 100.0, 2);
+
+        // The same weekday last week, up to this time of day: 07:30 takes all of 6h and half of 7h.
+        LocalDate lastWeek = TODAY.minusDays(7);
+        attempt("week-1", TENANT, "asg-a-train", "stu-a1", "class-a", "graded", 80.0, lastWeek, "06:50");
+        attempt("week-2", TENANT, "asg-a-train", "stu-a2", "class-a", "graded", 80.0, lastWeek, "07:10");
+        attempt("week-3", TENANT, "asg-a-train", "stu-a2", "class-a", "graded", 80.0, lastWeek, "07:50");
+        attempt("week-4", TENANT, "asg-b", "stu-b1", "class-b", "graded", 80.0, lastWeek, "15:00");
+        rollup.apply(List.of("week-1", "week-2", "week-3", "week-4"), List.of());
+        Clock morning = Clock.fixed(TODAY.atTime(7, 30).atZone(HomeActivityReader.ZONE).toInstant(), HomeActivityReader.ZONE);
+        HomeActivityReader early = new HomeActivityReader(jdbc, morning);
+        HomeActivityResponse counted = early.read(access(List.of("*"), List.of("*")), 14, null);
+        assertThat(counted.lastWeekSoFar()).isEqualTo(new HomeActivitySoFar(2, 2)); // 1 + 2 * 0.5; 1 + 0.5 rounded up
+        assertThat(counted.days().get(6).activeStudents()).isEqualTo(3);
+
+        jdbc.getJdbcTemplate().query("select erg_rebuild_lms_activity(current_date - 8, current_date + 1)", row -> { });
+        assertThat(early.read(access(List.of("*"), List.of("*")), 14, null)).isEqualTo(counted);
+    }
+
+    /** Marks a stored attempt as late (or ended by the teacher) with the deadline frozen at its start. */
+    private void late(String id, String submitKey, String deadline, boolean endedByTeacher) {
+        jdbc.update("""
+                update lms_attempts set late = not :ended, submit_idempotency_key = :key,
+                    policy_snapshot = jsonb_build_object('deadlineAt', cast(:deadline as text), 'endedByTeacher', :ended)
+                where id = :id
+                """, new MapSqlParameterSource("id", id).addValue("key", submitKey).addValue("deadline", deadline)
+                .addValue("ended", endedByTeacher));
     }
 
     private void seedSchools() {
