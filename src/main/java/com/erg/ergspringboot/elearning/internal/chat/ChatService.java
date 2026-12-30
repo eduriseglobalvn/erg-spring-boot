@@ -457,7 +457,8 @@ public class ChatService {
                 """, byId, this::mapMessage)
                 .stream().collect(Collectors.toMap(MessageView::conversationId, Function.identity()));
         Map<String, Integer> unread = new HashMap<>();
-        namedJdbc.query("select m.conversation_id, count(*) " + UNREAD + " and p.conversation_id in (:ids) group by m.conversation_id", byId, rs -> { unread.put(rs.getString(1), rs.getInt(2)); });
+        namedJdbc.query("select m.conversation_id, count(*) " + UNREAD + " and p.conversation_id in (:ids) group by m.conversation_id", byId,
+                rs -> { unread.put(rs.getString(1), rs.getInt(2)); });
         Set<String> writable = rows.stream().noneMatch(row -> DIRECT.equals(row.kind())) ? Set.of()
                 : policy.contacts(actor.tenantId(), actor.userId()).stream().map(ChatContact::userId)
                         .collect(Collectors.toSet());
