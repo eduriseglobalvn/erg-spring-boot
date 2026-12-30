@@ -178,15 +178,17 @@ public interface TkRequestRepository extends JpaRepository<TkRequest, String> {
             @Param("userId") String userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     /**
-     * Approval inbox. {@code mine}: the user waits on the current step; {@code done}: the user acted on a step;
+     * Approval inbox. {@code mine}: pending, and the user waits on the current step or {@code decidesAny} request but
+     * their own; {@code done}: the user acted on a step;
      * neither: every submitted request. A false {@code *Filtered} flag disables that filter (its value is ignored).
      */
     @Query("""
             select r from TkRequest r
             where r.tenantId = :tenantId and r.status <> com.erg.ergspringboot.timekeeping.RequestStatus.DRAFT
-              and (:mine = false or (r.status = com.erg.ergspringboot.timekeeping.RequestStatus.PENDING and exists (
+              and (:mine = false or (r.status = com.erg.ergspringboot.timekeeping.RequestStatus.PENDING
+                  and ((:decidesAny = true and r.userId <> :userId) or exists (
                     select s.id from TkRequestStep s where s.tenantId = r.tenantId and s.requestId = r.id
-                      and s.stepNo = r.currentStep and s.status = com.erg.ergspringboot.timekeeping.StepStatus.WAITING and s.approverId = :userId)))
+                      and s.stepNo = r.currentStep and s.status = com.erg.ergspringboot.timekeeping.StepStatus.WAITING and s.approverId = :userId))))
               and (:done = false or exists (
                     select s.id from TkRequestStep s where s.tenantId = r.tenantId and s.requestId = r.id
                       and s.actedBy = :userId))
@@ -198,7 +200,7 @@ public interface TkRequestRepository extends JpaRepository<TkRequest, String> {
                       and s.dueAt >= :dueFrom and s.dueAt < :dueTo)))
             """)
     Page<TkRequest> findInbox(@Param("tenantId") String tenantId, @Param("userId") String userId,
-            @Param("mine") boolean mine, @Param("done") boolean done,
+            @Param("mine") boolean mine, @Param("decidesAny") boolean decidesAny, @Param("done") boolean done,
             @Param("typeFiltered") boolean typeFiltered, @Param("type") com.erg.ergspringboot.timekeeping.RequestType type,
             @Param("schoolFiltered") boolean schoolFiltered, @Param("schoolId") String schoolId,
             @Param("dueFiltered") boolean dueFiltered, @Param("dueFrom") Instant dueFrom, @Param("dueTo") Instant dueTo,

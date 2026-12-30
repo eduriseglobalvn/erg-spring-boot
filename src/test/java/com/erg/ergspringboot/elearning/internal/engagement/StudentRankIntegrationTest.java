@@ -720,6 +720,21 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theTetEggIsSoldOnlyOnItsDaysAndSaysWhereItCameFrom() {
+        pets.myPet(TENANT, "usr-s-b");
+        wallets.myWallet(TENANT, "usr-s-b");
+        jdbc.update("update student_wallet set coins = 1000 where tenant_id = ? and student_id = 's-b'", TENANT);
+        assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_tet")).hasMessageContaining("not on sale");
+        assertThat(jdbc.queryForObject("select coins from student_wallet where tenant_id = ? and student_id = 's-b'", Integer.class, TENANT)).isEqualTo(1000);
+
+        Clock firstDay = Clock.fixed(PetEngine.TET_FROM.atStartOfDay(LeaderboardXp.ZONE).toInstant(), LeaderboardXp.ZONE);
+        PetEggResponse egg = new StudentPetService(null, jdbc, firstDay).addEgg(TENANT, "s-b", true, null);
+        assertThat(egg).extracting(PetEggResponse::rarity, PetEggResponse::climbs, PetEggResponse::tet).containsExactly("C", true, true);
+        assertThat(PetEngine.TET_SPECIES).contains(jdbc.queryForObject("select species from student_pet_egg where id = ?", String.class, egg.id()));
+        assertThat(wallets.buyEgg(TENANT, "usr-s-b", "egg_random").tet()).isFalse();
+    }
+
+    @Test
     void aFullShelfTakesNoEggAndSelfStudyWarmsTheFirstOne() {
         practiceQuiz();
         practice("s-b", 1, 9, NOW.minusHours(6));

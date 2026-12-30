@@ -144,7 +144,7 @@ public class StudentWalletService {
         append(tenantId, studentId);
         MapSqlParameterSource key = key(tenantId, studentId);
         requireFunds(key, egg.coins(), egg.gems());
-        PetEggResponse bought = pets.addEgg(tenantId, studentId, egg.rarity());
+        PetEggResponse bought = pets.addEgg(tenantId, studentId, WalletEngine.TET_EGG.equals(offer), egg.rarity());
         spend(key, offer, egg.coins(), egg.gems());
         return bought;
     }

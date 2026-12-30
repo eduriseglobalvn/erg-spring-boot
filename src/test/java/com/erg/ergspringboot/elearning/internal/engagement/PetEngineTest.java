@@ -168,13 +168,13 @@ class PetEngineTest {
     void theRandomEggIsSixtyTwentyEightTenTwoAndHatchesASpeciesOfItsElementAndRarity() {
         assertThat(PetEngine.SPECIES).hasSize(32);
         assertThat(PetEngine.TIERS.get("A")).containsAll(PetEngine.STARTER);
-        assertThat(PetEngine.ELEMENTS.keySet()).isEqualTo(PetEngine.SPECIES);
+        assertThat(PetEngine.ELEMENTS.keySet()).containsAll(PetEngine.SPECIES).containsAll(PetEngine.TET_SPECIES).hasSize(37);
         Map<String, Integer> counts = new java.util.HashMap<>();
         Set<String> hatched = new HashSet<>();
         Random random = new Random(42);
         int n = 100_000;
         for (int i = 0; i < n; i++) {
-            PetEngine.Egg egg = PetEngine.randomEgg(1, Map.of(), random);
+            PetEngine.Egg egg = PetEngine.randomEgg(PetEngine.TIERS, 1, Map.of(), random);
             String species = PetEngine.hatch(egg, random);
             assertThat(PetEngine.TIERS.get(egg.rarity())).contains(species);
             assertThat(PetEngine.ELEMENTS.get(species)).isEqualTo(egg.element());
@@ -186,6 +186,20 @@ class PetEngineTest {
         assertThat(counts.get("B") / (double) n).isCloseTo(0.28, org.assertj.core.data.Offset.offset(0.01));
         assertThat(counts.get("A") / (double) n).isCloseTo(0.10, org.assertj.core.data.Offset.offset(0.01));
         assertThat(counts.get("S") / (double) n).isCloseTo(0.02, org.assertj.core.data.Offset.offset(0.005));
+    }
+
+    @Test
+    void theTetEggHoldsOnlyTheTetSpeciesAndIsSoldOnItsDays() {
+        Random random = new Random(42);
+        Set<String> drawn = new HashSet<>();
+        for (int i = 0; i < 5_000; i++) {
+            PetEngine.Egg egg = PetEngine.randomEgg(PetEngine.TET, 1, Map.of(), random);
+            assertThat(PetEngine.TET.get(egg.rarity())).contains(egg.species());
+            drawn.add(egg.species());
+        }
+        assertThat(drawn).isEqualTo(PetEngine.TET_SPECIES).doesNotContainAnyElementsOf(PetEngine.SPECIES);
+        assertThat(List.of("2027-01-17", "2027-01-18", "2027-02-14", "2027-02-15")).extracting(LocalDate::parse)
+                .extracting(PetEngine::tetOnSale).containsExactly(false, true, true, false);
     }
 
     @Test
@@ -216,7 +230,7 @@ class PetEngineTest {
         PetEngine.TIERS.forEach((rarity, tier) -> tier.forEach(species -> {
             int drawn = 0;
             for (int i = 0; i < n; i++) {
-                if (PetEngine.hatch(PetEngine.egg(rarity, Map.of(species, 3.0), random), random).equals(species)) drawn++;
+                if (PetEngine.hatch(PetEngine.egg(PetEngine.TIERS, rarity, Map.of(species, 3.0), random), random).equals(species)) drawn++;
             }
             // 3 shares against 1 for each other species.
             assertThat(drawn / (double) n).as(species).isCloseTo(3.0 / (tier.size() + 2), org.assertj.core.data.Offset.offset(0.015));

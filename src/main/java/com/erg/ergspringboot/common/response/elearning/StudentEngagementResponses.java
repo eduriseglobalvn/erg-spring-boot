@@ -299,7 +299,8 @@ public final class StudentEngagementResponses {
     }
 
     /** warmth: degrees so far, of need; at need it can be opened. */
-    public record PetEggResponse(String id, String element, String rarity, int warmth, int need, boolean incubating, boolean climbs) {
+    public record PetEggResponse(String id, String element, String rarity, int warmth, int need, boolean incubating, boolean climbs,
+                                 boolean tet) {
     }
 
     public record RestingPetResponse(String species, String name, int growth, int stage) {
