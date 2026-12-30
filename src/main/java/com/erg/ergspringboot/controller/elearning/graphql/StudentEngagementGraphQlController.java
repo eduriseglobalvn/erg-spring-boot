@@ -468,9 +468,23 @@ public class StudentEngagementGraphQlController {
 
     @MutationMapping
     @ElearningDashboardRead
-    public StudentPetResponse releaseRestingPet(@Argument String tenantId) {
+    public StudentPetResponse raisePet(@Argument String petId, @Argument String tenantId) {
         ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
-        return tiers.releaseRestingPet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId());
+        return tiers.raisePet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), petId);
+    }
+
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentPetResponse showPet(@Argument String petId, @Argument boolean shown, @Argument String tenantId) {
+        ErgPrincipal principal = requirePrincipal("elearning.dashboard.read");
+        return tiers.showPet(accessSupport.verifiedTenantId(principal, tenantId), principal.userId(), petId, shown);
+    }
+
+    /** Older clients only: a PET is never let go any more (owner 30/12/2026), so this answers with the PETs as they are. */
+    @MutationMapping
+    @ElearningDashboardRead
+    public StudentPetResponse releaseRestingPet(@Argument String tenantId) {
+        return myPet(tenantId);
     }
 
     @SchemaMapping(typeName = "ElearningQuery", field = "myTheme")

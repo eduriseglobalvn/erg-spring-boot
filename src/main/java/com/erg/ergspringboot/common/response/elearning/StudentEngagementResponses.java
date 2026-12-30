@@ -288,6 +288,7 @@ public final class StudentEngagementResponses {
      * streak: hand-in days in a row now (0 once broken); streakDays: local days (yyyy-MM-dd) with a hand-in in the last 7;
      * hungryDays: days in a row ended at 0% fullness (3 = the PET leaves); leftPet: the PET that left last, if any.
      * eggElement, eggRarity: the companion's egg, null on the first one; eggs: the bought ones; weekly*: the shop's egg of the week.
+     * shown: the companion is on screen; kept: the other PETs, oldest first; restingPet: the first of them, for older clients.
      */
     public record StudentPetResponse(int warmth, boolean hatched, String hatchedAt, String species, String name, int growth, int stage,
                                      int stageFrom, Integer nextStageAt, int bonusPct, int seeds, int fullness, boolean sad,
@@ -295,7 +296,11 @@ public final class StudentEngagementResponses {
                                      int hungryDays, PetLeftResponse leftPet, int hatchWarmth, boolean firstPick, boolean paused,
                                      String eggElement, String eggRarity, List<PetEggResponse> eggs, RestingPetResponse restingPet,
                                      String weeklyEggElement, int weeklyEggDaysLeft, int answerBank,
-                                     List<String> collected) {
+                                     List<String> collected, boolean shown, List<KeptPetResponse> kept) {
+    }
+
+    /** A hatched PET that is not the companion. */
+    public record KeptPetResponse(String id, String species, String name, int growth, int stage, boolean shown) {
     }
 
     /** warmth: degrees so far, of need; at need it can be opened. */

@@ -553,8 +553,8 @@ class StudentRankIntegrationTest {
     }
 
     @Test
-    void boughtEggsFillTheSlotsHatchIntoARestingPetAndAStarvedPetSleepsUntilAHandIn() {
-        pets.myPet(TENANT, "usr-s-b"); // an unhatched first egg takes one of the three slots
+    void boughtEggsFillTheSlotsEveryHatchedPetIsKeptAndAStarvedPetSleepsUntilAHandIn() {
+        pets.myPet(TENANT, "usr-s-b"); // an unhatched first egg takes one of the five slots
         wallets.myWallet(TENANT, "usr-s-b");
         jdbc.update("update student_wallet set coins = 1300, gems = 5 where tenant_id = ? and student_id = 's-b'", TENANT);
         assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_s")).hasMessageContaining("Unknown");
@@ -586,7 +586,31 @@ class StudentRankIntegrationTest {
         assertThat(opened.eggs()).hasSize(1);
         assertThat(opened.restingPet()).extracting("name", "growth", "stage").containsExactly("Bơ", 0, 1);
         assertThat(PetEngine.TIERS.get("A")).contains(opened.restingPet().species());
-        assertThatThrownBy(() -> pets.openEgg(TENANT, "usr-s-b", rare.id(), null)).hasMessageContaining("places");
+        // Shown beside the companion, under its egg's id; the next one finds two on screen and stays hidden.
+        assertThat(opened.shown()).isTrue();
+        assertThat(opened.kept()).extracting("id", "shown").containsExactly(tuple(epic.id(), true));
+        StudentPetResponse third = pets.openEgg(TENANT, "usr-s-b", rare.id(), "Mun");
+        assertThat(third.eggs()).isEmpty();
+        assertThat(third.kept()).extracting("id", "shown").containsExactlyInAnyOrder(tuple(epic.id(), true), tuple(rare.id(), false));
+        assertThatThrownBy(() -> pets.show(TENANT, "usr-s-b", rare.id(), true)).hasMessageContaining("already shown");
+        assertThatThrownBy(() -> pets.show(TENANT, "usr-s-a", rare.id(), true)).hasMessageContaining("not found");
+        assertThatThrownBy(() -> pets.raisePet(TENANT, "usr-s-a", rare.id())).hasMessageMatching(".*(first|not found).*");
+        assertThat(pets.show(TENANT, "usr-s-b", null, false).shown()).isFalse();
+        assertThat(pets.show(TENANT, "usr-s-b", rare.id(), true).kept()).extracting("shown").containsOnly(true);
+        assertThat(pets.show(TENANT, "usr-s-b", rare.id(), true).kept()).hasSize(2); // a repeat changes nothing
+        assertThatThrownBy(() -> pets.show(TENANT, "usr-s-b", null, true)).hasMessageContaining("already shown");
+        // Raising a hidden PET shows it; the shown companion before it steps off when two are on screen.
+        pets.show(TENANT, "usr-s-b", rare.id(), false);
+        pets.show(TENANT, "usr-s-b", null, true);
+        StudentPetResponse raised = pets.raisePet(TENANT, "usr-s-b", rare.id());
+        assertThat(raised).extracting(StudentPetResponse::name, StudentPetResponse::shown).containsExactly("Mun", true);
+        assertThat(raised.kept()).extracting("name", "shown").containsExactlyInAnyOrder(tuple("Bơ", true), tuple("Na", false));
+        String na = raised.kept().stream().filter(k -> "Na".equals(k.name())).findFirst().orElseThrow().id();
+        assertThat(pets.raisePet(TENANT, "usr-s-b", na)).extracting(StudentPetResponse::name, StudentPetResponse::growth)
+                .containsExactly("Na", opened.growth());
+        jdbc.update("delete from student_pet_kept where tenant_id = ? and name = 'Mun'", TENANT);
+        jdbc.update("delete from student_pet_species where tenant_id = ? and student_id = 's-b' and species <> ?", TENANT,
+                opened.restingPet().species());
 
         StudentPetResponse swapped = pets.swap(TENANT, "usr-s-b");
         assertThat(swapped).extracting(StudentPetResponse::name, StudentPetResponse::growth).containsExactly("Bơ", 0);
@@ -606,21 +630,16 @@ class StudentRankIntegrationTest {
         StudentPetResponse awake = pets.myPet(TENANT, "usr-s-b");
         assertThat(awake).extracting(StudentPetResponse::name, StudentPetResponse::hungryDays, StudentPetResponse::fullness)
                 .containsExactly("Bơ", 0, PetEngine.WAKE_FULLNESS);
-        assertThat(awake.eggs()).hasSize(2);
+        assertThat(awake.eggs()).hasSize(1);
         assertThat(awake.recent()).extracting("kind").contains("GIFT");
-        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).hasSize(2); // once
-
-        // The collection keeps a hatched species after its PET is released.
+        assertThat(pets.myPet(TENANT, "usr-s-b").eggs()).hasSize(1); // once
         assertThat(awake.collected()).containsExactly(awake.species());
-        assertThat(pets.release(TENANT, "usr-s-b")).extracting(StudentPetResponse::restingPet, StudentPetResponse::collected)
-                .containsExactly(null, awake.collected());
-        assertThatThrownBy(() -> pets.release(TENANT, "usr-s-b")).hasMessageContaining("no resting");
     }
 
     @Test
     void theComebackHandInThatHatchesTheFirstEggFreesItsSlotForTheGift() {
         pets.myPet(TENANT, "usr-s-b");
-        for (String id : List.of("gift-1", "gift-2")) {
+        for (String id : List.of("gift-1", "gift-2", "gift-3", "gift-4")) {
             jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need) values (?, ?, 's-b', 'gio', 'C', 60)", id, TENANT);
         }
         jdbc.update("update student_pet set warmth = 19, streak_day = ? where tenant_id = ? and student_id = 's-b'",
@@ -632,7 +651,7 @@ class StudentRankIntegrationTest {
         StudentPetResponse back = pets.myPet(TENANT, "usr-s-b");
         assertThat(back.hatched()).isTrue();
         assertThat(back.recent()).extracting("kind").contains("GIFT");
-        assertThat(back.eggs()).hasSize(3);
+        assertThat(back.eggs()).hasSize(5);
     }
 
     @Test
@@ -686,7 +705,7 @@ class StudentRankIntegrationTest {
         jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, warmth) values ('full', ?, 's-b', 'lua', 'S', 100, 100)", TENANT);
         assertThat(pets.openEgg(TENANT, "usr-s-b", "full", null).restingPet().species()).isIn("cuuvi", "phuonghoang"); // stored before V255
 
-        pets.release(TENANT, "usr-s-b");
+        jdbc.update("delete from student_pet_kept where tenant_id = ?", TENANT);
         wallets.myWallet(TENANT, "usr-s-b");
         jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
         PetEggResponse bought = wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
@@ -742,9 +761,9 @@ class StudentRankIntegrationTest {
         entityManager.flush();
         assertThat(pets.myPet(TENANT, "usr-s-b").warmth()).isEqualTo(3 + 1);
         wallets.myWallet(TENANT, "usr-s-b");
-        jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
+        jdbc.update("update student_wallet set coins = 1650 where tenant_id = ? and student_id = 's-b'", TENANT);
         wallets.buyEgg(TENANT, "usr-s-b", "egg_random");
-        wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
+        for (int i = 0; i < 3; i++) wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
         assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_c")).hasMessageContaining("full");
     }
 

@@ -59,16 +59,20 @@ type Mutation {
   choosePet(species: String, name: String, tenantId: String): StudentPet!
   "Spends one seed: +25 fullness, +2 growth; rejected when full or without seeds"
   feedPet(tenantId: String): StudentPet!
-  "offer: egg_random (400 coins; C 60%, B 28%, A 10%, S 2%, climbing as it warms), egg_c (250 coins), egg_b (900 coins), egg_a (5 gems) or egg_tet (600 coins, 18/01 to 14/02/2027: the odds of egg_random among the 5 Tet species); rejected with 3 eggs held or without the price"
+  "offer: egg_random (400 coins; C 60%, B 28%, A 10%, S 2%, climbing as it warms), egg_c (250 coins), egg_b (900 coins), egg_a (5 gems) or egg_tet (600 coins, 18/01 to 14/02/2027: the odds of egg_random among the 5 Tet species); rejected with 5 eggs held or without the price"
   buyPetEgg(offer: String!, tenantId: String): PetEgg!
   "Makes this egg the one that fills; rejected while the companion is still an egg"
   incubatePetEgg(eggId: ID!, tenantId: String): StudentPet!
-  "Hatches a full egg into restingPet; rejected while a PET rests there"
+  "Hatches a full egg into kept, where the PET has the egg's id; it is shown while fewer than 2 are"
   openPetEgg(eggId: ID!, name: String, tenantId: String): StudentPet!
-  "The companion and the resting PET change places"
-  swapPets(tenantId: String): StudentPet!
-  "Lets the resting PET go for good"
-  releaseRestingPet(tenantId: String): StudentPet!
+  "Makes this kept PET the companion and shows it; the companion before it goes to kept, hidden if 2 are shown already"
+  raisePet(petId: ID!, tenantId: String): StudentPet!
+  "Shows or hides a PET, petId null for the companion; rejected when 2 are shown already"
+  showPet(petId: ID, shown: Boolean!, tenantId: String): StudentPet!
+  "The companion and the oldest kept PET change places"
+  swapPets(tenantId: String): StudentPet! @deprecated(reason: "Use raisePet.")
+  "Changes nothing: a PET is never let go"
+  releaseRestingPet(tenantId: String): StudentPet! @deprecated(reason: "Every PET is kept now.")
   "Buys a wearable (StudentWallet.owned keys, once each) or food (10 coins, +25 fullness on the hatched PET); rejected without the coins or gems"
   buyPetItem(item: String!, tenantId: String): StudentWallet!
   "Sets the whole outfit: owned wearables, at most one per slot; an empty list undresses"
