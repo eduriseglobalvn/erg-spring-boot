@@ -22,12 +22,12 @@ final class RankFacts {
                        and not exists (select 1 from engagement_pause p where p.tenant_id = asg.tenant_id and p.scope = 'RANK'
                        and asg.due_at >= p.starts_at and (p.ends_at is null or asg.due_at < p.ends_at))) as late,
                    asg.max_duration_minutes, coalesce(asg.start_at, asg.created_at) as opened_at,
-                   (select count(*) filter (where ans.correct) from attempt_answers ans
-                    where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as correct_count,
-                   (select count(*) from attempt_answers ans where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) as answer_count,
+                   tally.correct_count, tally.answer_count,
                    asg.quiz_id
             from lms_attempts a
             join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
+            left join lateral (select count(*) filter (where ans.correct) as correct_count, count(*) as answer_count from attempt_answers ans
+                               where ans.tenant_id = a.tenant_id and ans.attempt_id = a.id) tally on true
             where a.tenant_id = :tenantId
               and (cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))
               and a.submitted_at >= cast(:from as timestamptz) and a.submitted_at < cast(:to as timestamptz)
@@ -95,9 +95,7 @@ final class RankFacts {
                    h.max_score, h.percent, h.total_questions, (h.late and h.due_at is not null and h.at > h.due_at
                        and not exists (select 1 from engagement_pause p where p.tenant_id = h.tenant_id and p.scope = 'RANK'
                        and h.due_at >= p.starts_at and (p.ends_at is null or h.due_at < p.ends_at))) as late, h.max_duration_minutes,
-                   (select count(*) filter (where ans.correct) from attempt_answers ans
-                    where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as correct_count,
-                   (select count(*) from attempt_answers ans where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) as answer_count
+                   tally.correct_count, tally.answer_count
             from (
                 select a.tenant_id, a.student_id, a.assignment_id, a.id, a.submitted_at as at, a.started_at, a.score, a.max_score,
                        a.percent, a.total_questions, a.late, asg.due_at, asg.max_duration_minutes, lower(a.status) as status, asg.quiz_id,
@@ -126,6 +124,8 @@ final class RankFacts {
                                     and lower(e.status) in (:states) and coalesce(e.submitted_count, 0) > 0)
                 window w as (partition by a.student_id, a.assignment_id order by a.submitted_at, a.id)
             ) h
+            left join lateral (select count(*) filter (where ans.correct) as correct_count, count(*) as answer_count from attempt_answers ans
+                               where ans.tenant_id = h.tenant_id and ans.attempt_id = h.id) tally on true
             -- the redo waits for the first hand-in's grade: its SUBMIT must be in the ledger first, or the retry lands out of order
             where h.n > 1 and (h.ratio > h.best_before or h.at >= cast(:rulesStart as timestamptz)) and h.status not in ('needs_review', 'review_required')
               and h.first_status not in ('needs_review', 'review_required')
@@ -151,9 +151,7 @@ final class RankFacts {
         return """
             select p.tenant_id, p.student_id, p.id as assignment_id, p.at, p.started_at, p.total_questions, p.n > 1 as retry, p.quiz_id, p.part, p.percent,
                    p.run, (p.n = 1 or p.percent > p.best_before) as better, coalesce(p.best_before, 0) / 100.0 as best_before,
-                   (select count(*) filter (where ans.correct) from attempt_answers ans
-                    where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as correct_count,
-                   (select count(*) from attempt_answers ans where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) as answer_count
+                   tally.correct_count, tally.answer_count
             from (
                 select a.tenant_id, a.student_id, a.id, a.submitted_at as at, a.started_at, a.total_questions, lower(a.status) as status,
                        a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0) as part,
@@ -172,6 +170,8 @@ final class RankFacts {
                 window w as (partition by a.student_id, a.quiz_id, coalesce(cast(a.policy_snapshot ->> 'part' as integer), 0)%s
                              order by a.submitted_at, a.id)
             ) p
+            left join lateral (select count(*) filter (where ans.correct) as correct_count, count(*) as answer_count from attempt_answers ans
+                               where ans.tenant_id = p.tenant_id and ans.attempt_id = p.id) tally on true
             where p.status not in ('needs_review', 'review_required')
               and p.at >= greatest(cast(:from as timestamptz), cast(:rankStart as timestamptz))
               and (p.n = 1 or p.percent > p.best_before or p.at >= cast(:rulesStart as timestamptz))
