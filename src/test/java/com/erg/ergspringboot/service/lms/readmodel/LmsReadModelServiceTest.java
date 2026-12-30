@@ -440,13 +440,13 @@ class LmsReadModelServiceTest {
         );
         PageRequest clampedPage = PageRequest.of(
                 2,
-                50
+                200
         );
         PageRequest clampedAssignmentPage = PageRequest.of(1, 50);
         when(classroomRepository.findClassWorkspace("erg", "class-1", "school-1"))
                 .thenReturn(Optional.of(classProjection));
         when(studentRepository.findClassRoster("erg", "class-1", "active", clampedPage))
-                .thenReturn(new PageImpl<>(java.util.List.of(studentProjection), clampedPage, 101));
+                .thenReturn(new PageImpl<>(java.util.List.of(studentProjection), clampedPage, 401));
         when(assignmentRepository.findClassAssignmentCards("erg", "class-1", "active", clampedAssignmentPage))
                 .thenReturn(new PageImpl<>(java.util.List.of(assignmentProjection), clampedAssignmentPage, 51));
         when(assignmentResourceRepository.findResourceProjectionsByAssignmentIds("erg", List.of("assignment-1")))
@@ -468,8 +468,8 @@ class LmsReadModelServiceTest {
         assertThat(response.classInfo().id()).isEqualTo("class-1");
         assertThat(response.classInfo().studentCount()).isEqualTo(48);
         assertThat(response.classInfo().assignmentCount()).isEqualTo(12);
-        assertThat(response.students().size()).isEqualTo(50);
-        assertThat(response.students().totalItems()).isEqualTo(101);
+        assertThat(response.students().size()).isEqualTo(200);
+        assertThat(response.students().totalItems()).isEqualTo(401);
         assertThat(response.students().items()).hasSize(1);
         assertThat(response.students().items().getFirst().fullName()).isEqualTo("Nguyen Van A");
         assertThat(response.assignments().size()).isEqualTo(50);
@@ -728,7 +728,7 @@ class LmsReadModelServiceTest {
                 null
         );
         when(assignmentRepository.findTeacherAssignmentCards("erg", "teacher-1", "active", clampedPage))
-                .thenReturn(new PageImpl<>(List.of(assignment), clampedPage, 101));
+                .thenReturn(new PageImpl<>(List.of(assignment), clampedPage, 401));
         when(assignmentResourceRepository.findResourceProjectionsByAssignmentIds("erg", List.of("assignment-1")))
                 .thenReturn(List.of(new AssignmentResourceProjection("assignment-1", "quiz-1", "version-1", "v1", 0)));
         when(assignmentRepository.summarizeTeacherHomeworkWorkspace("erg", "teacher-1"))

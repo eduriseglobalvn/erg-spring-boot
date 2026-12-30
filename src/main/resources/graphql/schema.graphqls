@@ -10,6 +10,8 @@ type LmsQuery {
   status: String!
   learningResourceLibrary(input: LearningResourceLibraryInput): LearningResourceLibrary!
   classWorkspace(input: ClassWorkspaceInput!): ClassWorkspace!
+  """Every student of up to 100 classes the caller may read, in one request. includeProgress adds each student's newest attempt and scores."""
+  classRosters(classIds: [ID!]!, includeProgress: Boolean = false): [ClassRoster!]!
   teacherHomeworkWorkspace(input: TeacherHomeworkWorkspaceInput): TeacherHomeworkWorkspace!
   assignmentProgressWorkspace(input: AssignmentProgressWorkspaceInput!): AssignmentProgressWorkspace!
   studentGroups(input: StudentGroupsInput): StudentGroupWorkspace!
@@ -639,6 +641,14 @@ type StudentRosterPage {
   totalPages: Int!
   hasNext: Boolean!
   hasPrevious: Boolean!
+}
+
+type ClassRoster {
+  id: ID!
+  schoolId: String
+  name: String
+  grade: String
+  students: [StudentRosterItem!]!
 }
 
 type StudentRosterItem {
