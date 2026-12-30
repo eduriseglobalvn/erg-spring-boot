@@ -87,7 +87,8 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
         assertThat(statistics.getPrepareStatementCount())
                 .as("classWorkspace should use a bounded set of projection/page/aggregate SQL statements")
                 // 9th: one aggregate of each student's latest hand-in per assignment (ClassStudentScoreRepository).
-                .isLessThanOrEqualTo(9);
+                // 10th and 11th: the class's assignment ids, read before each of the two score aggregates.
+                .isLessThanOrEqualTo(11);
         assertThat(statistics.getEntityLoadCount())
                 .as("projection read should not materialize entity graphs")
                 .isZero();
