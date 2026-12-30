@@ -13,6 +13,7 @@ import com.erg.ergspringboot.lms.LmsStudentIdentityLookup;
 import com.erg.ergspringboot.lms.LmsStudentIdentityLookup.StudentIdentity;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -32,8 +33,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The student's coins and gems (V234, {@link WalletEngine}). Like the rank and PET ledgers the wallet ledger is final: each read
- * appends the hand-ins not written yet, from the rank's own facts ({@link RankFacts#FACTS} for first hand-ins,
+ * The student's coins and gems (V234, {@link WalletEngine}). Like the rank and PET ledgers the wallet ledger is final: a read
+ * appends the hand-ins not written yet (none when {@link StudentFactStamps} saw no change),
+ * from the rank's own facts ({@link RankFacts#FACTS} for first hand-ins,
  * {@link RankFacts#REDOS} for improving redos, {@link RankFacts#WALLET_PRACTICES} for self-study), so coins never
  * disagree with the rank. Buying locks the wallet row.
  */
@@ -48,13 +50,15 @@ public class StudentWalletService {
     private final LmsStudentIdentityLookup identities;
     private final StudentPetService pets;
     private final NamedParameterJdbcTemplate jdbc;
+    private final StudentFactStamps stamps;
     // Coins count from the rank start (owner 13/12/2026: backfill the school year; was 12/12/2026).
     private Instant coinStart = RankEngine.RANK_START;
 
-    public StudentWalletService(LmsStudentIdentityLookup identities, StudentPetService pets, JdbcTemplate jdbc) {
+    public StudentWalletService(LmsStudentIdentityLookup identities, StudentPetService pets, JdbcTemplate jdbc, Clock clock) {
         this.identities = identities;
         this.pets = pets;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.stamps = new StudentFactStamps(this.jdbc, clock);
     }
 
     /** Tests only. */
@@ -70,7 +74,7 @@ public class StudentWalletService {
     @Transactional
     public StudentWalletResponse myWallet(String tenantId, String userId) {
         String studentId = requireStudent(tenantId, userId);
-        append(tenantId, studentId);
+        refresh(tenantId, studentId);
         return read(tenantId, studentId);
     }
 
@@ -78,14 +82,24 @@ public class StudentWalletService {
     @Transactional
     public List<WalletEventResponse> myWalletHistory(String tenantId, String userId) {
         String studentId = requireStudent(tenantId, userId);
-        append(tenantId, studentId);
+        refresh(tenantId, studentId);
         return events(tenantId, studentId, HISTORY);
     }
 
     /** The job's hook: one student's wallet brought up to date without them opening it, so teachers see the real balance. */
     @Transactional
     public void sync(String tenantId, String studentId) {
-        append(tenantId, studentId);
+        Season season = Season.at(Instant.now());
+        String stamp = stamps.now(tenantId, studentId, season.key());
+        // The rank recompute before it has just brought the PET up to date. Only here: a purchase needs the PET row locked first.
+        pets.refresh(tenantId, studentId, season);
+        appendWallet(tenantId, studentId, season, stamp);
+    }
+
+    /** {@link #append} for a read: skipped, without the row locks, while the student has nothing new since the last one. */
+    private void refresh(String tenantId, String studentId) {
+        Season season = Season.at(Instant.now());
+        if (!stamps.upToDate(tenantId, studentId, stamps.now(tenantId, studentId, season.key()))) append(tenantId, studentId);
     }
 
     /** Every student of the tenant (self-study-only students included, whom the rank facts miss). */
@@ -130,7 +144,7 @@ public class StudentWalletService {
         append(tenantId, studentId);
         MapSqlParameterSource key = key(tenantId, studentId);
         requireFunds(key, egg.coins(), egg.gems());
-        PetEggResponse bought = pets.addEgg(tenantId, studentId, egg.rarity());
+        PetEggResponse bought = pets.addEgg(tenantId, studentId, WalletEngine.TET_EGG.equals(offer), egg.rarity());
         spend(key, offer, egg.coins(), egg.gems());
         return bought;
     }
@@ -178,7 +192,13 @@ public class StudentWalletService {
     /** Appends the season's hand-ins, self-study and streak rewards not in the ledger yet; serialized by the row lock. */
     void append(String tenantId, String studentId) {
         Season season = Season.at(Instant.now());
+        String stamp = stamps.now(tenantId, studentId, season.key());
         pets.append(tenantId, studentId, season);
+        appendWallet(tenantId, studentId, season, stamp);
+    }
+
+    private void appendWallet(String tenantId, String studentId, Season season, String stamp) {
+        stamps.written(tenantId, studentId, stamp);
         MapSqlParameterSource key = key(tenantId, studentId);
         jdbc.update("insert into student_wallet (tenant_id, student_id) values (:t, :s) on conflict do nothing", key);
         jdbc.query("select 1 " + ROW + " for update", key, ResultSet::next);
@@ -206,9 +226,10 @@ public class StudentWalletService {
 
         MapSqlParameterSource params = StudentRankService.factParams(tenantId, studentId, OffsetDateTime.ofInstant(from, LeaderboardXp.ZONE),
                 season.end().toOffsetDateTime());
-        List<Earned> events = new ArrayList<>(jdbc.query(RankFacts.FACTS, params, (rs, n) -> earned(rs, null)));
-        events.addAll(jdbc.query(RankFacts.REDOS, params, (rs, n) -> rs.getBoolean("improved") ? earned(rs, rs.getString("attempt_id")) : null));
-        events.addAll(jdbc.query(RankFacts.WALLET_PRACTICES, params, (rs, n) -> rs.getBoolean("better") ? practice(rs) : null));
+        List<Earned> events = new ArrayList<>(jdbc.query(RankFacts.of(RankFacts.FACTS, studentId), params, (rs, n) -> earned(rs, null)));
+        events.addAll(jdbc.query(RankFacts.of(RankFacts.REDOS, studentId), params,
+                (rs, n) -> rs.getBoolean("improved") ? earned(rs, rs.getString("attempt_id")) : null));
+        events.addAll(jdbc.query(RankFacts.of(RankFacts.WALLET_PRACTICES, studentId), params, (rs, n) -> rs.getBoolean("better") ? practice(rs) : null));
         events.removeIf(e -> e == null || e.at().isBefore(from));
         events.sort(Comparator.comparing(Earned::at).thenComparing(Earned::kind));
         List<String> assignmentIds = events.stream().map(Earned::assignmentId).filter(Objects::nonNull).distinct().toList();

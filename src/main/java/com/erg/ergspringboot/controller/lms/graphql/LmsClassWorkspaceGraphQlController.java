@@ -70,7 +70,7 @@ public class LmsClassWorkspaceGraphQlController {
             String schoolId,
             String studentStatus,
             @jakarta.validation.constraints.Min(0) Integer page,
-            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) Integer size,
+            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(200) Integer size,
             String assignmentStatus,
             @jakarta.validation.constraints.Min(0) Integer assignmentPage,
             @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) Integer assignmentSize

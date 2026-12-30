@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.timekeeping.internal.schedule;
 
+import com.erg.ergspringboot.notifications.NotificationPushOptions;
 import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.SaturdayMode;
@@ -7,8 +8,11 @@ import com.erg.ergspringboot.timekeeping.persistence.TkHolidayRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +23,8 @@ public class PunchReminders {
     /** {@code at}: the moment the reminder became due. */
     public record Due(PunchDirection direction, LocalDateTime at) {}
 
+    /** After this long a reminder is stale: no longer sent, and dropped by the push service. */
+    public static final Duration LIFETIME = Duration.ofHours(2);
     private static final int BEFORE_CLOSE_MIN = 30;
 
     private final TkHolidayRepository holidays;
@@ -47,6 +53,13 @@ public class PunchReminders {
         }
         if (now.isBefore(at) || now.isAfter(closes)) return Optional.empty();
         return Optional.of(new Due(in ? PunchDirection.OUT : PunchDirection.IN, at));
+    }
+
+    /** How every missing-punch reminder is pushed: woken at once, opens the app, dropped after {@code expiresAt}. */
+    public static Map<String, String> push(Instant expiresAt) {
+        return Map.of(NotificationPushOptions.URGENCY, NotificationPushOptions.URGENCY_HIGH,
+                NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION,
+                NotificationPushOptions.EXPIRES_AT, expiresAt.toString());
     }
 
     /** An approved request that frees its day from punching: leave or a business trip, not an explanation. */

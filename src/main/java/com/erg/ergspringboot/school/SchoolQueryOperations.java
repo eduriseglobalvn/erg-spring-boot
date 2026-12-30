@@ -2,10 +2,12 @@ package com.erg.ergspringboot.school;
 
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolDirectoryWorkspace;
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolOperationsWorkspace;
+import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolOverview;
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolStudentPage;
 import com.erg.ergspringboot.platform.security.ErgAuthProperties;
 import com.erg.ergspringboot.school.internal.read.SchoolOperationsReadService;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +27,11 @@ public class SchoolQueryOperations {
             String search, String status, String schoolType, Integer page, Integer size
     ) {
         return reads.directory(tenantId, schoolIds, allScope, search, status, schoolType, page, size);
+    }
+
+    /** Class list and student counts of every school in scope, in one read. */
+    public List<SchoolOverview> overviews(String tenantId, Collection<String> schoolIds, boolean allScope) {
+        return reads.overviews(tenantId, schoolIds, allScope);
     }
 
     public SchoolOperationsWorkspace operations(

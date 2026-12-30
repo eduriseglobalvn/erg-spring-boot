@@ -17804,6 +17804,28 @@
         },
         "type": "object"
       },
+      "PunchReminder": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "punchedInAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "remindedBy": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PunchResult": {
         "properties": {
           "alreadyPunched": {
@@ -21934,6 +21956,12 @@
             },
             "type": "array"
           },
+          "reminders": {
+            "items": {
+              "$ref": "#/components/schemas/PunchReminder"
+            },
+            "type": "array"
+          },
           "total": {
             "format": "int32",
             "type": "integer"
@@ -21943,6 +21971,9 @@
       },
       "TodayPerson": {
         "properties": {
+          "canRemind": {
+            "type": "boolean"
+          },
           "firstIn": {
             "format": "date-time",
             "type": "string"
@@ -21956,6 +21987,14 @@
             "type": "integer"
           },
           "name": {
+            "type": "string"
+          },
+          "periodNote": {
+            "enum": [
+              "SOON",
+              "TODAY",
+              "NONE"
+            ],
             "type": "string"
           },
           "schoolId": {
@@ -37429,6 +37468,16 @@
     "/api/v1/timekeeping/admin/remind": {
       "post": {
         "operationId": "remind_1",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

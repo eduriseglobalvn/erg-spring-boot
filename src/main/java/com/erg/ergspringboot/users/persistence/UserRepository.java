@@ -337,25 +337,28 @@ public interface UserRepository extends JpaRepository<User, String> {
      * assignment or an unexpired grant override, and have no unexpired deny/revoke override for it. Mirrors
      * EffectivePermissionResolver for one permission (a deny wins); the {@code *} wildcard is not expanded.
      * Users whose employee profile says they had left before {@code date} or join after it are excluded; users
-     * without a profile are kept.
+     * without a profile are kept. The holders are collected first (IN ... UNION): a per-user EXISTS scanned user_roles once for
+     * every user of the tenant.
      */
     @Query(value = """
             select u.id from users u
             where u.tenant_id = :tenantId and upper(u.status) = 'ACTIVE'
-              and (exists (select 1 from user_roles ur
+              and u.id in (select ur.user_id from user_roles ur
                            join role_permissions rp on rp.role_id = ur.role_id
                            join permissions p on p.id = rp.permission_id
-                           where ur.user_id = u.id and lower(p.name) = lower(:permission))
-                or exists (select 1 from user_role_assignments a
+                           where lower(p.name) = lower(:permission)
+                           union
+                           select a.user_id from user_role_assignments a
                            join role_permissions rp on rp.role_id = a.role_id
                            join permissions p on p.id = rp.permission_id
-                           where a.user_id = u.id and a.tenant_id = u.tenant_id and a.revoked_at is null
+                           where a.tenant_id = :tenantId and a.revoked_at is null
                              and (a.expires_at is null or a.expires_at > now())
-                             and lower(p.name) = lower(:permission))
-                or exists (select 1 from user_permissions o
-                           where o.user_id = u.id and lower(trim(o.permission)) = lower(:permission)
+                             and lower(p.name) = lower(:permission)
+                           union
+                           select o.user_id from user_permissions o
+                           where lower(trim(o.permission)) = lower(:permission)
                              and (o.expires_at is null or o.expires_at > now())
-                             and lower(trim(coalesce(o.grant_type, ''))) in ('', 'grant', 'allow')))
+                             and lower(trim(coalesce(o.grant_type, ''))) in ('', 'grant', 'allow'))
               and not exists (select 1 from user_permissions o
                               where o.user_id = u.id and lower(trim(o.permission)) = lower(:permission)
                                 and (o.expires_at is null or o.expires_at > now())
@@ -368,16 +371,21 @@ public interface UserRepository extends JpaRepository<User, String> {
     List<String> findActiveUserIdsHoldingPermission(@Param("tenantId") String tenantId,
             @Param("permission") String permission, @Param("date") java.time.LocalDate date);
 
-    /** Ids of ACTIVE users of the tenant holding the role named {@code roleName} directly or by an active assignment. */
+    /**
+     * Ids of ACTIVE users of the tenant holding the role named {@code roleName} directly or by an active assignment. The holders are
+     * collected first (IN ... UNION): the per-user EXISTS form scanned user_roles and roles once for every user of the tenant
+     * (production, 30/12/2026: 10,906 blocks and 30 ms a call).
+     */
     @Query(value = """
             select u.id from users u
             where u.tenant_id = :tenantId and upper(u.status) = 'ACTIVE'
-              and (exists (select 1 from user_roles ur join roles r on r.id = ur.role_id
-                           where ur.user_id = u.id and lower(r.name) = lower(:roleName))
-                or exists (select 1 from user_role_assignments a join roles r on r.id = a.role_id
-                           where a.user_id = u.id and a.tenant_id = u.tenant_id and a.revoked_at is null
+              and u.id in (select ur.user_id from user_roles ur join roles r on r.id = ur.role_id
+                           where lower(r.name) = lower(:roleName)
+                           union
+                           select a.user_id from user_role_assignments a join roles r on r.id = a.role_id
+                           where a.tenant_id = :tenantId and a.revoked_at is null
                              and (a.expires_at is null or a.expires_at > now())
-                             and lower(r.name) = lower(:roleName)))
+                             and lower(r.name) = lower(:roleName))
             order by u.id
             """, nativeQuery = true)
     List<String> findActiveUserIdsHoldingRole(@Param("tenantId") String tenantId, @Param("roleName") String roleName);

@@ -116,6 +116,14 @@ type StudentRosterPage {
   hasPrevious: Boolean!
 }
 
+type ClassRoster {
+  id: ID!
+  schoolId: String
+  name: String
+  grade: String
+  students: [StudentRosterItem!]!
+}
+
 type StudentRosterItem {
   id: String!
   schoolId: String

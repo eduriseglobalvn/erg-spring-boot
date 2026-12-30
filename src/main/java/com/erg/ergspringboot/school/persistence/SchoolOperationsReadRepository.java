@@ -3,6 +3,7 @@ package com.erg.ergspringboot.school.persistence;
 import com.erg.ergspringboot.school.persistence.SchoolOperationalProfile;
 import com.erg.ergspringboot.school.persistence.projection.SchoolDirectoryRowProjection;
 import java.util.Collection;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -71,4 +72,16 @@ public interface SchoolOperationsReadRepository extends JpaRepository<SchoolOper
             String schoolType,
             Pageable pageable
     );
+
+    /** [school id, students, students in a class that has a subject] per school, preview students left out. */
+    @Query(value = """
+            SELECT student.school_id, count(*),
+                   count(*) FILTER (WHERE (student.school_id, student.academic_class_id) IN (
+                       SELECT allocation.school_id, allocation.academic_class_id
+                       FROM curriculum_class_subject_allocations allocation WHERE allocation.tenant_id = :tenantId))
+            FROM lms_students student
+            WHERE student.tenant_id = :tenantId AND student.school_id IN (:schoolIds) AND NOT student.preview
+            GROUP BY student.school_id
+            """, nativeQuery = true)
+    List<Object[]> countStudentsBySchool(String tenantId, Collection<String> schoolIds);
 }

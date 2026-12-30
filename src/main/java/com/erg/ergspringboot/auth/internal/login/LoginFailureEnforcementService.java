@@ -14,6 +14,7 @@ import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
 import com.erg.ergspringboot.users.persistence.auth.SecurityEventRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import com.erg.ergspringboot.utils.IdGenerator;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -22,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import com.erg.ergspringboot.platform.security.ErgAuthProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LoginFailureEnforcementService {
 
+    private static final Logger log = LoggerFactory.getLogger(LoginFailureEnforcementService.class);
     private static final String DEFAULT_TENANT = "erg";
     private static final List<String> FAILED_RESULTS = List.of("FAILED", "FAILURE");
     static final String INVALID_CREDENTIALS = "invalid_credentials";
@@ -46,6 +50,7 @@ public class LoginFailureEnforcementService {
     private final AuthLoginAttemptRepository attemptRepository;
     private SecurityEventRepository securityEventRepository;
     private AuditOperations audit;
+    private MeterRegistry meters;
 
     @Autowired
     public LoginFailureEnforcementService(
@@ -96,6 +101,11 @@ public class LoginFailureEnforcementService {
     @Autowired(required = false)
     void setAuditOperations(AuditOperations audit) {
         this.audit = audit;
+    }
+
+    @Autowired(required = false)
+    void setMeterRegistry(MeterRegistry meters) {
+        this.meters = meters;
     }
 
     /**
@@ -159,6 +169,9 @@ public class LoginFailureEnforcementService {
         attempt.setCreatedAt(now);
         attemptRepository.save(attempt);
         auditLogin(attempt.getUserId(), tenantId, context, portal, false, reason);
+        // Account id and a fixed reason only: no email, password or token. An unknown account has no id.
+        log.warn("AUTH_LOGIN_FAILED user={} portal={} reason={}", attempt.getUserId(), portal, reason);
+        if (meters != null) meters.counter("erg.auth.login.failed", "reason", reason == null ? "none" : reason).increment();
 
         if (!enforceThreshold || user == null) {
             return;

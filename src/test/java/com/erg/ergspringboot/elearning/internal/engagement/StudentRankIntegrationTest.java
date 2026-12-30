@@ -91,12 +91,14 @@ class StudentRankIntegrationTest {
     private int attempts;
 
     @AfterEach
-    void resetCoinStart() {
+    void resetServices() {
+        reader.keepBoards(true);
         wallets.coinStart(RankEngine.RANK_START); // the service is a singleton: a test failing midway must not move the start for the rest
     }
 
     @BeforeEach
     void seed() {
+        reader.keepBoards(false); // ranks change between two reads of a test
         EducationUnit school = new EducationUnit();
         school.setId("school-rank"); school.setTenantId(TENANT); school.setName("Rank School"); school.setType("school");
         entityManager.persist(school);
@@ -718,6 +720,21 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theTetEggIsSoldOnlyOnItsDaysAndSaysWhereItCameFrom() {
+        pets.myPet(TENANT, "usr-s-b");
+        wallets.myWallet(TENANT, "usr-s-b");
+        jdbc.update("update student_wallet set coins = 1000 where tenant_id = ? and student_id = 's-b'", TENANT);
+        assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_tet")).hasMessageContaining("not on sale");
+        assertThat(jdbc.queryForObject("select coins from student_wallet where tenant_id = ? and student_id = 's-b'", Integer.class, TENANT)).isEqualTo(1000);
+
+        Clock firstDay = Clock.fixed(PetEngine.TET_FROM.atStartOfDay(LeaderboardXp.ZONE).toInstant(), LeaderboardXp.ZONE);
+        PetEggResponse egg = new StudentPetService(null, jdbc, firstDay).addEgg(TENANT, "s-b", true, null);
+        assertThat(egg).extracting(PetEggResponse::rarity, PetEggResponse::climbs, PetEggResponse::tet).containsExactly("C", true, true);
+        assertThat(PetEngine.TET_SPECIES).contains(jdbc.queryForObject("select species from student_pet_egg where id = ?", String.class, egg.id()));
+        assertThat(wallets.buyEgg(TENANT, "usr-s-b", "egg_random").tet()).isFalse();
+    }
+
+    @Test
     void aFullShelfTakesNoEggAndSelfStudyWarmsTheFirstOne() {
         practiceQuiz();
         practice("s-b", 1, 9, NOW.minusHours(6));
@@ -1070,6 +1087,27 @@ class StudentRankIntegrationTest {
         attempt.setStartedAt(submittedAt.minus(Duration.ofMinutes(20))); attempt.setSubmittedAt(submittedAt); attempt.setUpdatedAt(submittedAt);
         entityManager.persist(attempt);
         return attempt.getId();
+    }
+
+    /** erg-system#645: classmates share one ranked board; hiding or a test student never leaks into it. */
+    @Test
+    void theGradeSharesOneBoardUntilSomeoneHides() {
+        reader.keepBoards(true);
+        for (String id : List.of("s-a", "s-b", "s-h")) ranks.recompute(TENANT, id, NOW.toInstant());
+        Integer rank = reader.myRank(TENANT, "usr-s-b").gradeRank();
+        jdbc.update("update student_rank set lp = lp + 90, tier_key = 'ct', division = null where tenant_id = ? and student_id = 's-b'", TENANT);
+        assertThat(reader.myRank(TENANT, "usr-s-b").gradeRank()).as("the kept board").isEqualTo(rank);
+        assertThat(reader.myRank(TENANT, "usr-s-b").tierKey()).as("the own tier is always live").isEqualTo("ct");
+
+        jdbc.update("update lms_students set leaderboard_hidden = true where tenant_id = ? and id = 's-b'", TENANT);
+        reader.evictBoards(TENANT);
+        assertThat(reader.myRank(TENANT, "usr-s-b").gradeRank()).isEqualTo(1);
+        assertThat(reader.gradeRankBoard(TENANT, "usr-s-a", 50, "GRADE")).extracting(RankBoardEntryResponse::studentId).doesNotContain("s-b");
+
+        jdbc.update("update lms_students set preview = true where tenant_id = ? and id = 's-b'", TENANT);
+        reader.evictBoards(TENANT);
+        assertThat(reader.myRank(TENANT, "usr-s-b").gradeRank()).as("a test student sees itself").isEqualTo(1);
+        assertThat(reader.myRank(TENANT, "usr-s-a").gradeRank()).as("and never on the shared board").isEqualTo(1);
     }
 
     @Test

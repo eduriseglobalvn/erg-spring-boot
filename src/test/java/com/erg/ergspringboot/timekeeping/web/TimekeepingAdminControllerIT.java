@@ -1,17 +1,25 @@
 package com.erg.ergspringboot.timekeeping.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.erg.ergspringboot.common.request.notifications.NotificationRequests.AdminSendRequest;
+import com.erg.ergspringboot.common.response.notifications.NotificationResponses.AdminSendResponse;
 import com.erg.ergspringboot.timekeeping.internal.admin.AdminITBase;
 import com.erg.ergspringboot.timekeeping.internal.request.RequestServiceIT.Fixture;
 import com.jayway.jsonpath.JsonPath;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,6 +49,20 @@ class TimekeepingAdminControllerIT extends AdminITBase {
         mvc.perform(as(get(APPROVALS).param("box", "ALL"), f.lead(), "timekeeping.approve"))
                 .andExpect(status().isForbidden());
         mvc.perform(as(get(ADMIN + "/sites"), f.lead(), "timekeeping.approve")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void theIdempotencyKeyHeaderNamesThePress() throws Exception {
+        when(notifications.send(any(), any(), any())).thenReturn(new AdminSendResponse("n1", 1, 0));
+
+        mvc.perform(as(post(ADMIN + "/remind").header("Idempotency-Key", "press-7")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userIds\":[\"%s\"]}".formatted(f.vp())),
+                "admin", "timekeeping.manage"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.sent").value(1));
+
+        var sent = ArgumentCaptor.forClass(AdminSendRequest.class);
+        verify(notifications).send(eq(T), eq("admin"), sent.capture());
+        assertThat(sent.getValue().idempotencyKey()).endsWith(":press-7");
     }
 
     @Test

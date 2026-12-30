@@ -34,6 +34,16 @@ class LoginFailureEnforcementServiceTest {
     @Mock private AuthLoginAttemptRepository attemptRepository;
 
     @Test
+    @ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void aWrongPasswordLeavesALogLineWithTheReasonAndNoEmail(org.springframework.boot.test.system.CapturedOutput output) {
+        User user = user();
+        new LoginFailureEnforcementService(userRepository, sessionRepository, attemptRepository).recordFailure(
+                user, "teacher@example.com", null, "lms", "invalid_credentials", false);
+        assertThat(output).contains("AUTH_LOGIN_FAILED user=" + user.getId() + " portal=lms reason=invalid_credentials")
+                .doesNotContain("teacher@example.com");
+    }
+
+    @Test
     void invalidCredentialsNeverLockVictimAccountFromAttackerControlledFailures() throws Exception {
         User user = user();
         AuthSession session = session();

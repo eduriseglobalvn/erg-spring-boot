@@ -84,6 +84,31 @@ public class SchoolOperationsReadService {
                 safePage, safeSize, result.getTotalElements(), result.getTotalPages(), result.hasNext(), result.hasPrevious());
     }
 
+    /** Every school of the caller's scope in a fixed number of statements, however many schools there are. */
+    @Transactional(readOnly = true)
+    public List<SchoolOverview> overviews(String tenantId, Collection<String> schoolIds, boolean allScope) {
+        List<String> ids = profileRepository.findByTenantIdOrderBySchoolIdAsc(tenantId).stream()
+                .map(SchoolOperationalProfile::getSchoolId)
+                .filter(id -> allScope || (schoolIds != null && schoolIds.contains(id))).toList();
+        if (ids.isEmpty()) return List.of();
+        List<Classroom> classrooms = classroomRepository.findByTenantIdAndSchoolIdInOrderByNameAsc(tenantId, ids).stream()
+                .filter(classroom -> !"archived".equalsIgnoreCase(classroom.getStatus())).toList();
+        Map<String, String> teachers = teacherNamesByClass(tenantId, classrooms);
+        Map<String, List<SchoolOverviewClass>> classes = classrooms.stream().collect(Collectors.groupingBy(Classroom::getSchoolId,
+                Collectors.mapping(c -> new SchoolOverviewClass(c.getId(), c.getName(), c.getGrade(), teachers.get(c.getId())),
+                        Collectors.toList())));
+        Map<String, List<String>> grades = gradeRepository.currentGradeCodes(tenantId, ids).stream().collect(Collectors.groupingBy(
+                row -> (String) row[0], Collectors.mapping(row -> (String) row[1], Collectors.toList())));
+        Map<String, Object[]> students = readRepository.countStudentsBySchool(tenantId, ids).stream()
+                .collect(Collectors.toMap(row -> (String) row[0], Function.identity()));
+        Object[] none = {null, 0L, 0L};
+        return ids.stream().map(id -> {
+            Object[] counts = students.getOrDefault(id, none);
+            return new SchoolOverview(id, value((Number) counts[1]), value((Number) counts[2]),
+                    grades.getOrDefault(id, List.of()), classes.getOrDefault(id, List.of()));
+        }).toList();
+    }
+
     @Transactional(readOnly = true)
     public SchoolOperationsWorkspace operations(String tenantId, String schoolId,
             boolean canCreate, boolean canUpdate, boolean canArchive, boolean canManageClasses) {

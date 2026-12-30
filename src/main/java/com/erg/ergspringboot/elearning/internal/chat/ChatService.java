@@ -93,6 +93,7 @@ public class ChatService {
             left join chat_messages r on r.tenant_id = p.tenant_id and r.id = p.last_read_message_id
             where p.tenant_id = :tenantId and p.user_id = :userId
               and (r.id is null or (m.created_at, m.id) > (r.created_at, r.id))
+              and m.created_at >= coalesce(r.created_at, '-infinity') -- the same bound, as the index can seek to it
             """;
 
     private final JdbcTemplate jdbc;
@@ -448,14 +449,16 @@ public class ChatService {
                     .add(new ParticipantView(rs.getString("user_id"), rs.getString("display_name"), rs.getString("role"),
                             rs.getString("last_read_message_id"), rs.getString("class_label"), rs.getString("school_name")));
         });
-        Map<String, MessageView> last = namedJdbc.query("select distinct on (x.conversation_id) x.* from ("
-                + MESSAGE_SELECT + " and m.conversation_id in (:ids)) x"
-                + " order by x.conversation_id, x.created_at desc, x.id desc", byId, this::mapMessage)
+        // The newest id of each conversation first, then only those messages with their pictures and reactions.
+        Map<String, MessageView> last = namedJdbc.query(MESSAGE_SELECT + """
+                 and m.id in (select newest.id from chat_conversations c cross join lateral (select n.id from chat_messages n
+                   where n.tenant_id = c.tenant_id and n.conversation_id = c.id order by n.created_at desc, n.id desc limit 1) newest
+                   where c.tenant_id = :tenantId and c.id in (:ids))
+                """, byId, this::mapMessage)
                 .stream().collect(Collectors.toMap(MessageView::conversationId, Function.identity()));
         Map<String, Integer> unread = new HashMap<>();
-        namedJdbc.query("select m.conversation_id, count(*) " + UNREAD
-                + " and p.conversation_id in (:ids) group by m.conversation_id",
-                byId, rs -> { unread.put(rs.getString(1), rs.getInt(2)); });
+        namedJdbc.query("select m.conversation_id, count(*) " + UNREAD + " and p.conversation_id in (:ids) group by m.conversation_id", byId,
+                rs -> { unread.put(rs.getString(1), rs.getInt(2)); });
         Set<String> writable = rows.stream().noneMatch(row -> DIRECT.equals(row.kind())) ? Set.of()
                 : policy.contacts(actor.tenantId(), actor.userId()).stream().map(ChatContact::userId)
                         .collect(Collectors.toSet());
@@ -467,8 +470,7 @@ public class ChatService {
             String titleUser = direct ? otherUserId(actor, people.stream().map(ParticipantView::userId).toList())
                     : row.createdBy();
             boolean named = GROUP.equals(row.kind()) || ROOM.equals(row.kind());
-            String title = named ? Objects.toString(row.title(), "")
-                    : !direct && actor.userId().equals(row.createdBy()) ? "Hỗ trợ IT"
+            String title = named ? Objects.toString(row.title(), "") : !direct && actor.userId().equals(row.createdBy()) ? "Hỗ trợ IT"
                     : people.stream().filter(p -> p.userId().equals(titleUser)).map(ParticipantView::displayName)
                             .findFirst().orElse("");
             return new ConversationView(row.id(), row.kind(), title, people, last.get(row.id()),

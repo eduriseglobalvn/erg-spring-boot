@@ -172,12 +172,12 @@ public class StudentRankService {
         OffsetDateTime from = season.countedFrom().toOffsetDateTime();
         OffsetDateTime to = season.end().toOffsetDateTime();
         Set<String> paid = new HashSet<>();
-        jdbc.query(RankFacts.REDOS, factParams(tenantId, studentId, from, to), rs -> {
+        jdbc.query(RankFacts.of(RankFacts.REDOS, studentId), factParams(tenantId, studentId, from, to), rs -> {
             if (rs.getBoolean("better")) paid.add(rs.getString("attempt_id"));
         });
         List<RankSeasons.Pause> pauses = seasons.pauses(tenantId, RankSeasons.RANK);
         List<Event> owed = new ArrayList<>();
-        jdbc.query(RankFacts.REDOS, factParams(tenantId, studentId, from, to)
+        jdbc.query(RankFacts.of(RankFacts.REDOS, studentId), factParams(tenantId, studentId, from, to)
                 .addValue("redoDailyStart", OffsetDateTime.ofInstant(REDO_BACKFILL_FROM, LeaderboardXp.ZONE))
                 .addValue("rulesStart", OffsetDateTime.ofInstant(REDO_BACKFILL_FROM, LeaderboardXp.ZONE)), rs -> {
             Event event = event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better"));
@@ -289,21 +289,21 @@ public class StudentRankService {
         Instant from = season.countedFrom().toInstant().isAfter(now.minus(java.time.Duration.ofDays(days)))
                 ? season.countedFrom().toInstant() : now.minus(java.time.Duration.ofDays(days));
         return jdbc.queryForList("""
-                select distinct f.student_id from (""" + RankFacts.FACTS + """
+                select distinct f.student_id from (""" + RankFacts.of(RankFacts.FACTS, null) + """
                 ) f
                 where """ + notPaused("f") + """
                   and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = f.tenant_id and c.student_id = f.student_id and c.season_key = :k
                                     and c.assignment_id = f.assignment_id and c.kind in (f.kind, 'SUBMIT'))
                 union
-                select r.student_id from (""" + RankFacts.REDOS + """
+                select r.student_id from (""" + RankFacts.of(RankFacts.ofRecentStudents(RankFacts.REDOS), null) + """
                 ) r
                 where """ + notPaused("r") + """
                   and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = r.tenant_id and c.student_id = r.student_id and c.season_key = :k
                                     and c.assignment_id = r.assignment_id and c.kind = 'REDO' and c.attempt_id = r.attempt_id)
                 union
-                select x.student_id from (""" + RankFacts.PRACTICES + """
+                select x.student_id from (""" + RankFacts.of(RankFacts.ofRecentStudents(RankFacts.PRACTICES), null) + """
                 ) x
                 where """ + notPaused("x") + """
                   and not exists (select 1 from student_rank_lp_change c
@@ -327,10 +327,10 @@ public class StudentRankService {
     /** Every student of the tenant with a fact in {@code season} or a ranked row in the previous one: the replay set. */
     List<String> studentsOf(String tenantId, Season season) {
         return jdbc.queryForList("""
-                select distinct f.student_id from (""" + RankFacts.FACTS + """
+                select distinct f.student_id from (""" + RankFacts.of(RankFacts.FACTS, null) + """
                 ) f
                 union
-                select x.student_id from (""" + RankFacts.PRACTICES + """
+                select x.student_id from (""" + RankFacts.of(RankFacts.PRACTICES, null) + """
                 ) x
                 union
                 select student_id from student_rank where tenant_id = :tenantId and season_key = :prev and tier_key is not null
@@ -399,11 +399,11 @@ public class StudentRankService {
         MapSqlParameterSource params = factParams(tenantId, studentId, season.countedFrom().toOffsetDateTime(), season.end().toOffsetDateTime());
         // The quiz and best-before ratio of each event, to price it by its topic (#269) once the quizzes are known.
         Map<Event, Object[]> topics = new java.util.IdentityHashMap<>();
-        List<Event> events = new ArrayList<>(jdbc.query(RankFacts.FACTS, params, (rs, n) ->
+        List<Event> events = new ArrayList<>(jdbc.query(RankFacts.of(RankFacts.FACTS, studentId), params, (rs, n) ->
                 tag(topics, rs, event(rs).withBonus(bonus.getOrDefault(rs.getString("assignment_id"), 0)), 0)));
-        events.addAll(jdbc.query(RankFacts.REDOS, params, (rs, n) -> tag(topics, rs,
+        events.addAll(jdbc.query(RankFacts.of(RankFacts.REDOS, studentId), params, (rs, n) -> tag(topics, rs,
                 event(rs).asRetry(rs.getString("attempt_id"), rs.getInt("run"), rs.getBoolean("better")), rs.getDouble("paid_before"))));
-        events.addAll(jdbc.query(RankFacts.PRACTICES, params, (rs, n) -> {
+        events.addAll(jdbc.query(RankFacts.of(RankFacts.PRACTICES, studentId), params, (rs, n) -> {
             work.put(rs.getString("assignment_id"), rs.getString("quiz_id") + "|" + rs.getInt("part"));
             return tag(topics, rs, practiceEvent(rs), rs.getDouble("best_before"));
         }));

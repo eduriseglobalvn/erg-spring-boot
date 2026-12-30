@@ -68,9 +68,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A03 approval inbox. A request is visible to someone who is (or was) one of its approvers, or to a
- * timekeeping.manage holder; anyone else gets 404 for its id. Acting: a current-step approver acts for themselves;
- * a manage holder who is not acts on behalf (ApprovalService records and audits it). Bulk approve takes each
+ * A03 approval inbox. A request is visible to someone who is (or was) one of its approvers, or who may decide any
+ * request ({@link ApprovalService#decidesAny}); anyone else gets 404 for its id. Acting: a current-step approver acts
+ * for themselves; someone who may decide any and is not one acts on behalf (ApprovalService records and audits it). Bulk approve takes each
  * request in its own transaction, so one refusal or lock conflict never undoes the others.
  */
 @Service
@@ -127,7 +127,7 @@ public class ApprovalInboxService {
         Instant dueTo = due == DueFilter.SOON ? now.plus(SOON) : now;
         int pageSize = Math.max(1, Math.min(size, 100));
         Page<TkRequest> found = requests.findInbox(me.tenantId(), me.userId(), tab == ApprovalBox.MINE,
-                tab == ApprovalBox.DONE, type != null, type == null ? RequestType.LEAVE : type, schoolId != null,
+                decidesAny(me), tab == ApprovalBox.DONE, type != null, type == null ? RequestType.LEAVE : type, schoolId != null,
                 schoolId, due != null, dueFrom, dueTo,
                 PageRequest.of(Math.max(0, page), pageSize, Sort.by(Sort.Direction.DESC, "submittedAt", "id")));
         return new ApprovalPage(items(me.tenantId(), found.getContent(), now), found.getNumber(), pageSize,
@@ -162,6 +162,7 @@ public class ApprovalInboxService {
         List<TkRequestStep> all = steps.findByTenantIdAndRequestIdOrderByStepNoAscApproverIdAsc(tenantId, r.getId());
         boolean approver = currentApprover(r, all, me.userId());
         boolean manager = manages(me);
+        boolean decides = decidesAny(me);
         boolean open = r.getStatus() == RequestStatus.PENDING && !me.userId().equals(r.getUserId());
         YearMonth month = YearMonth.from(from);
         MonthContext context = new MonthContext(
@@ -169,7 +170,7 @@ public class ApprovalInboxService {
                         0, month.atDay(1), month.atEndOfMonth()),
                 (int) requests.countApprovedExplanations(tenantId, r.getUserId(), month.atDay(1), month.atEndOfMonth()));
         return new ApprovalDetail(items(tenantId, List.of(r), support.clock().instant()).get(0), affected, context,
-                teammatesOnLeave(r, from, to), open && (approver || manager), open && !approver && manager,
+                teammatesOnLeave(r, from, to), open && (approver || decides), open && !approver && decides,
                 workedDates(r), r.getStatus() == RequestStatus.APPROVED && manager && !me.userId().equals(r.getUserId()));
     }
 
@@ -256,7 +257,7 @@ public class ApprovalInboxService {
                 .orElseThrow(() -> AdminSupport.notFound("Không tìm thấy đơn"));
         boolean involved = steps.existsByTenantIdAndRequestIdAndApproverId(tenantId, requestId, me.userId())
                 || steps.existsByTenantIdAndRequestIdAndActedBy(tenantId, requestId, me.userId());
-        if (!involved && !manages(me)) throw AdminSupport.notFound("Không tìm thấy đơn");
+        if (!involved && !decidesAny(me)) throw AdminSupport.notFound("Không tìm thấy đơn");
         return r;
     }
 
@@ -269,6 +270,10 @@ public class ApprovalInboxService {
     private static boolean currentApprover(TkRequest r, List<TkRequestStep> all, String userId) {
         return all.stream().anyMatch(s -> Objects.equals(s.getStepNo(), r.getCurrentStep())
                 && s.getStatus() == StepStatus.WAITING && userId.equals(s.getApproverId()));
+    }
+
+    private boolean decidesAny(ErgPrincipal me) {
+        return ApprovalService.decidesAny(policy, me);
     }
 
     private boolean manages(ErgPrincipal me) {

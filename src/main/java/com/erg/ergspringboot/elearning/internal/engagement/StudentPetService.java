@@ -87,6 +87,7 @@ public class StudentPetService {
     private final RankSeasons seasons;
     private final Clock clock;
     private final PetEggs eggs;
+    private final StudentFactStamps stamps;
 
     public StudentPetService(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, Clock clock) {
         this.identities = identities;
@@ -94,6 +95,7 @@ public class StudentPetService {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.seasons = new RankSeasons(jdbc);
         this.eggs = new PetEggs(this.jdbc, seasons, clock);
+        this.stamps = new StudentFactStamps(this.jdbc, clock);
     }
 
     private record Stored(State state, LocalDate hungerDay, int hungryDays, String species, String name) { }
@@ -105,6 +107,18 @@ public class StudentPetService {
      */
     @Transactional
     public void append(String tenantId, String studentId, Season season) {
+        append(tenantId, studentId, season, stamps.now(tenantId, studentId, season.key()));
+    }
+
+    /** {@link #append} for a read: skipped, without the row lock, while the student has nothing new since the last one. */
+    @Transactional
+    public void refresh(String tenantId, String studentId, Season season) {
+        String stamp = stamps.now(tenantId, studentId, season.key());
+        if (!stamps.upToDate(tenantId, studentId, stamp)) append(tenantId, studentId, season, stamp);
+    }
+
+    private void append(String tenantId, String studentId, Season season, String stamp) {
+        stamps.written(tenantId, studentId, stamp);
         MapSqlParameterSource key = key(tenantId, studentId);
         jdbc.update("insert into student_pet (tenant_id, student_id) values (:t, :s) on conflict do nothing", key);
         Stored stored = jdbc.query("select * " + ROW + " for update", key, rs -> {
@@ -119,9 +133,9 @@ public class StudentPetService {
                 + "where tenant_id = :t and student_id = :s and assignment_id is not null", key, (rs, n) -> rs.getString(1)));
         MapSqlParameterSource facts = StudentRankService.factParams(tenantId, studentId, season.start().toOffsetDateTime(),
                 season.end().toOffsetDateTime());
-        List<Event> all = new ArrayList<>(jdbc.query(RankFacts.FACTS, facts, (rs, n) -> event(rs)));
+        List<Event> all = new ArrayList<>(jdbc.query(RankFacts.of(RankFacts.FACTS, studentId), facts, (rs, n) -> event(rs)));
         // Self-study warms the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
-        List<PetEngine.PracticeRun> runs = jdbc.query(RankFacts.WALLET_PRACTICES, facts, (rs, n) -> new PetEngine.PracticeRun(
+        List<PetEngine.PracticeRun> runs = jdbc.query(RankFacts.of(RankFacts.WALLET_PRACTICES, studentId), facts, (rs, n) -> new PetEngine.PracticeRun(
                 rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
                 practiceCorrect(rs), rs.getLong("answer_count") == 0,
                 wasted(StudentRankService.practiceEvent(rs))));
@@ -224,7 +238,7 @@ public class StudentPetService {
                 .addValue("from", season.start().toOffsetDateTime()), Integer.class);
         int held = (hatched ? 0 : 1) + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (given >= PetEngine.COMEBACKS_PER_SEASON || held >= PetEngine.EGG_SLOTS) return false;
-        eggs.add(key, null);
+        eggs.add(key, PetEngine.TIERS, null);
         pour(key, 0);
         return true;
     }
@@ -276,7 +290,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse myPet(String tenantId, String userId) {
         String studentId = requireStudent(tenantId, userId);
-        append(tenantId, studentId, Season.at(clock.instant()));
+        refresh(tenantId, studentId, Season.at(clock.instant()));
         return read(tenantId, studentId);
     }
 
@@ -320,14 +334,18 @@ public class StudentPetService {
         return trimmed;
     }
 
-    /** A bought egg into a free slot; it starts with the banked answers. {@code rarity} null rolls it. The wallet calls it after its append. */
-    PetEggResponse addEgg(String tenantId, String studentId, String rarity) {
+    /**
+     * A bought egg into a free slot; it starts with the banked answers. {@code rarity} null rolls it; {@code tet}: the Tết egg.
+     * The wallet calls it after its append.
+     */
+    PetEggResponse addEgg(String tenantId, String studentId, boolean tet, String rarity) {
+        if (tet && !PetEngine.tetOnSale(PetEngine.day(clock.instant()))) throw new ConflictException("The Tet egg is not on sale.");
         MapSqlParameterSource key = key(tenantId, studentId);
         if (seasons.pausedNow(tenantId, RankSeasons.PET)) throw new ConflictException("The PET is paused.");
         int held = jdbc.queryForObject("select count(*) " + ROW + " and hatched_at is null", key, Integer.class)
                 + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (held >= PetEngine.EGG_SLOTS) throw new ConflictException("The egg slots are full.");
-        String id = eggs.add(key, rarity);
+        String id = eggs.add(key, tet ? PetEngine.TET : PetEngine.TIERS, rarity);
         pour(key, 0);
         return jdbc.query("select * " + EGG + " and id = :id", new MapSqlParameterSource(key.getValues()).addValue("id", id), rs -> {
             rs.next();

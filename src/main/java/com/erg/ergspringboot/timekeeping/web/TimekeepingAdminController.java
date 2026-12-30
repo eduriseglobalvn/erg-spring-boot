@@ -45,6 +45,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -79,8 +80,10 @@ public class TimekeepingAdminController {
 
     @PostMapping("/remind")
     @TimekeepingManage
-    public ApiResponse<RemindResult> remind(@RequestBody RemindCommand command, HttpServletRequest request) {
-        return ok("Reminders sent", timekeeping.remind(principal(), command == null ? null : command.userIds()), request);
+    public ApiResponse<RemindResult> remind(@RequestBody RemindCommand command,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey, HttpServletRequest request) {
+        return ok("Reminders sent", timekeeping.remind(principal(), command == null ? null : command.userIds(),
+                idempotencyKey), request);
     }
 
     @GetMapping("/timesheet")

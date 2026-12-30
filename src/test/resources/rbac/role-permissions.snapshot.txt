@@ -56,6 +56,7 @@ profile.self
 rbac.assignment.read
 rbac.permission.read
 rbac.role.read
+timekeeping.approve
 timekeeping.read
 users.activity.read
 users.read

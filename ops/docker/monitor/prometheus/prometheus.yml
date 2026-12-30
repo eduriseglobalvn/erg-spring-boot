@@ -51,8 +51,9 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
+  # Its per-table statistics query takes about 150 ms: at 15 s the monitoring queries were 21% of all SQL time.
   - job_name: "postgres-exporter"
-    scrape_interval: 15s
+    scrape_interval: 60s
     static_configs:
       - targets: ["postgres-exporter:9187"]
 

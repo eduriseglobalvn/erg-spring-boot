@@ -1100,7 +1100,7 @@
             "type": "prometheus",
             "uid": "Prometheus"
           },
-          "expr": "sum(rate(pg_stat_database_xact_commit{datname=\"erg\"}[1m]))",
+          "expr": "sum(rate(pg_stat_database_xact_commit{datname=\"erg\"}[5m]))",
           "legendFormat": "commit",
           "refId": "A"
         },
@@ -1109,7 +1109,7 @@
             "type": "prometheus",
             "uid": "Prometheus"
           },
-          "expr": "sum(rate(pg_stat_database_xact_rollback{datname=\"erg\"}[1m]))",
+          "expr": "sum(rate(pg_stat_database_xact_rollback{datname=\"erg\"}[5m]))",
           "legendFormat": "rollback",
           "refId": "B"
         }

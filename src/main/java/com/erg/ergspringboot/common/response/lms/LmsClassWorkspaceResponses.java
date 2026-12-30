@@ -49,6 +49,16 @@ public final class LmsClassWorkspaceResponses {
     ) {
     }
 
+    /** A class with every student on its list, for the screens that pick students across classes. */
+    public record ClassRosterResponse(
+            String id,
+            String schoolId,
+            String name,
+            String grade,
+            List<StudentRosterItemResponse> students
+    ) {
+    }
+
     public record StudentRosterItemResponse(
             String id,
             String schoolId,

@@ -207,6 +207,48 @@ class LmsClassWorkspaceQueryCountIntegrationTest {
     @Autowired
     private com.erg.ergspringboot.lms.persistence.StudentRepository students;
 
+    @Autowired
+    private com.erg.ergspringboot.lms.persistence.ClassRosterRepository rosters;
+
+    /** #641: one statement for the students of several classes, with the same rows as each class's own workspace. */
+    @Test
+    void classRostersReadsSeveralClassesInOneStatementAndMatchesTheWorkspace() {
+        String tenantId = "tenant-qc";
+        seedClassWorkspace(tenantId, "class-ra", 62, 3); // the last one is inactive
+        Classroom classB = new Classroom();
+        classB.setId("class-rb"); classB.setTenantId(tenantId); classB.setSchoolId("school-qc"); classB.setName("Roster 10A2");
+        classB.setGrade("10"); classB.setAcademicYear("2026"); classB.setStatus("active");
+        entityManager.persist(classB);
+        for (int index = 1; index <= 2; index++) {
+            Student student = new Student();
+            student.setId("student-rb-" + index); student.setTenantId(tenantId); student.setSchoolId("school-qc");
+            student.setAcademicClassId("class-rb"); student.setStudentCode("SRB" + index); student.setFullName("Student B" + index);
+            student.setUsername("studentrb" + index); student.setStatus("active"); student.setPreview(index == 2);
+            entityManager.persist(student);
+        }
+        entityManager.flush();
+        entityManager.clear();
+        installTenantGuc(tenantId);
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        java.util.List<com.erg.ergspringboot.lms.persistence.projection.StudentRosterProjection> plain =
+                rosters.findRosters(tenantId, java.util.List.of("class-ra", "class-rb"), false);
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+        assertThat(plain).filteredOn(row -> "class-ra".equals(row.academicClassId())).hasSize(61);
+        assertThat(plain).filteredOn(row -> "class-rb".equals(row.academicClassId())).hasSize(1); // not the test student
+        assertThat(plain).allMatch(row -> row.currentAttemptStatus() == null);
+
+        java.util.List<com.erg.ergspringboot.lms.persistence.projection.StudentRosterProjection> progress =
+                rosters.findRosters(tenantId, java.util.List.of("class-ra"), true);
+        ClassWorkspaceResponse workspace = service.classWorkspace(tenantId, "class-ra", "school-qc", "active", 0, 200, null, 0, 5, true, true);
+        assertThat(workspace.students().items()).hasSize(61); // was cut at 50
+        assertThat(progress).extracting(row -> row.id() + row.currentAssignmentTitle() + row.currentAttemptStatus())
+                .containsExactlyElementsOf(workspace.students().items().stream()
+                        .map(row -> row.id() + row.currentAssignmentTitle() + row.currentAttemptStatus()).toList());
+        assertThat(progress).anyMatch(row -> row.currentAttemptStatus() != null);
+    }
+
     private void seedClassWorkspace(String tenantId, String classId, int studentCount, int assignmentCount) {
         OffsetDateTime now = OffsetDateTime.now();
         EducationUnit school = new EducationUnit();

@@ -55,8 +55,11 @@ class BusinessRoleCatalogTest {
     }
 
     @Test
-    void directorAndOperationsHaveNoSuaPermission() {
-        assertThat(has(role("role_director"), PermissionKind.SUA)).isFalse();
+    void operationsOnlyReadAndTheDirectorOnlyAddsApprovingRequests() {
+        assertThat(BusinessRoleCatalog.all()).filteredOn(r -> r.id().equals("role_director")).singleElement()
+                .satisfies(r -> assertThat(PermissionCatalog.all()).filteredOn(d -> d.kind() == PermissionKind.SUA
+                        && r.permissions().contains(d.name())).extracting(PermissionCatalog.PermissionDef::name)
+                        .containsExactly("timekeeping.approve"));
         assertThat(has(role("role_operations"), PermissionKind.SUA)).isFalse();
         assertThat(has(role("role_director"), PermissionKind.XEM)).isTrue();
     }

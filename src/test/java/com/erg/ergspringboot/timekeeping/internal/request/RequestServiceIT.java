@@ -303,12 +303,12 @@ public class RequestServiceIT {
     }
 
     @Test
-    void anExplanationWaitsForEveryAdminAndTheFirstOneDecides() {
+    void everyRequestWaitsForPhongDaoTaoAndAboveAndTheFirstOneDecides() {
         LocalDate yesterday = LocalDate.of(2026, 11, 11);
         punch("IN", "2026-11-11T01:10:00Z");
         punch("OUT", "2026-11-11T04:30:00Z");
         Map<String, String> roles = Map.of("rq_boss", "system.super_admin", "rq_pdt", "pdt_operator",
-                "rq_viewer", "director", "rq_tpdt", "pdt_operator");
+                "rq_director", "director", "rq_tpdt", "pdt_operator", "rq_ops", "operations");
         roles.forEach((id, role) -> {
             jdbc.update("insert into users (id, tenant_id, email, full_name, status, account_type, created_at, updated_at)"
                     + " values (?, ?, ?, ?, 'active', ?, now(), now())", id, TENANT, id + "@example.test", "Tên " + id,
@@ -318,9 +318,16 @@ public class RequestServiceIT {
 
         RequestView sent = submit(late(yesterday, "Kẹt xe"));
         assertThat(sent.steps()).extracting(RequestStepView::approverId, RequestStepView::resolver)
-                .containsExactlyInAnyOrder(tuple("rq_boss", "ADMIN"), tuple("rq_pdt", "ADMIN"));
+                .containsExactlyInAnyOrder(tuple("rq_boss", "ADMIN"), tuple("rq_pdt", "ADMIN"),
+                        tuple("rq_director", "ADMIN"), tuple("rq_tpdt", "ADMIN"));
         approvals.approveStep(TENANT, sent.id(), principal("rq_pdt"), false, null);
         assertThat(requests.get(TENANT, f.teacher, sent.id()).status()).isEqualTo(RequestStatus.APPROVED);
+
+        // every other type goes the same way: two days of leave no longer need two approvals
+        RequestView twoDays = submit(leave(LeaveKind.SICK, MON, TUE, DayPart.FULL));
+        assertThat(twoDays.steps()).hasSize(4).allMatch(s -> s.stepNo() == 1);
+        approvals.approveStep(TENANT, twoDays.id(), principal("rq_director"), false, null);
+        assertThat(requests.get(TENANT, f.teacher, twoDays.id()).status()).isEqualTo(RequestStatus.APPROVED);
     }
 
     @Test

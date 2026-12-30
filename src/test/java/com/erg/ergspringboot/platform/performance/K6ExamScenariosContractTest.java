@@ -49,6 +49,20 @@ class K6ExamScenariosContractTest {
     }
 
     @Test
+    void studentHomeAndTeacherAssignCoverTheReadsThatFilledTheConnections() throws Exception {
+        String home = Files.readString(Path.of("load/k6/erg-student-home.js"));
+        String assign = Files.readString(Path.of("load/k6/erg-teacher-assign.js"));
+        String season = Files.readString(Path.of("load/fixtures/seed-season-history.sql"));
+
+        assertThat(home)
+                .contains("studentDashboard(input: $input)", "myRank(tenantId: $tenantId)", "myPet(tenantId: $tenantId)",
+                        "myWallet(tenantId: $tenantId)", "studentClassLeaderboard(input: $input)", "/submit`")
+                .contains("graphql_errors: ['rate<0.01']", "'http_req_failed{name:submit}': ['rate<0.001']");
+        assertThat(assign).contains("classRosters(classIds: $classIds, includeProgress: $includeProgress)", "'http_req_duration{name:rosters}': ['p(95)<800']");
+        assertThat(season).contains("season-practice-").doesNotContain("DROP ", "TRUNCATE ");
+    }
+
+    @Test
     void fixtureCanRunTheExamAndTeacherScenarios() throws Exception {
         String sql = Files.readString(Path.of("load/fixtures/seed-postgres-scale.sql")).toLowerCase();
 
@@ -72,6 +86,9 @@ class K6ExamScenariosContractTest {
                 "\"/api/v1/lms/attempts/{attemptId}/draft\"",
                 "\"/api/v1/lms/attempts/{attemptId}/submit\"");
         assertThat(graphQl).contains(
+                "myRank(tenantId: String)", "myPet(tenantId: String)", "myWallet(tenantId: String)",
+                "studentClassLeaderboard(input: StudentClassLeaderboardInput, viewerOnly: Boolean = false)",
+                "classRosters(classIds: [ID!]!, includeProgress: Boolean = false): [ClassRoster!]!",
                 "assignmentProgressWorkspace(input: AssignmentProgressWorkspaceInput!): AssignmentProgressWorkspace!");
     }
 }

@@ -156,14 +156,18 @@ public class StudentTierService {
         Map<String, Object> params = Map.of("tenantId", tenantId, "studentIds", ids,
                 "states", LmsStatePolicy.completedAttemptStates().stream().toList(),
                 "since", yearStart.atStartOfDay(LeaderboardXp.ZONE).toOffsetDateTime(), "until", until.toOffsetDateTime());
-        jdbc.query(ClassLeaderboardService.HAND_INS + " and submitted_at < :until", params, rs -> {
+        jdbc.query("select * from (" + ClassLeaderboardService.HAND_INS + ") first_hand_in where submitted_at < :until", params, rs -> {
             String id = rs.getString("student_id");
             OffsetDateTime at = rs.getObject("submitted_at", OffsetDateTime.class);
             counts.merge(id, 1, Integer::sum);
             last.merge(id, at.toInstant(), (a, b) -> a.isAfter(b) ? a : b);
         });
-        jdbc.query(ClassLeaderboardService.LEDGER_XP + " and at < :until", params,
-                rs -> { xp.merge(rs.getString("student_id"), rs.getInt("delta"), Integer::sum); });
+        // SEASON_RESET rows carry no XP.
+        jdbc.query("""
+                select student_id, sum(delta) as xp from student_rank_lp_change
+                where tenant_id = :tenantId and student_id in (:studentIds) and at >= :since and at < :until and kind <> 'SEASON_RESET'
+                group by student_id
+                """, params, rs -> { xp.put(rs.getString("student_id"), rs.getInt("xp")); });
         Map<String, Candidate> result = new HashMap<>();
         for (String id : ids) {
             result.put(id, new Candidate(id, Math.max(0, xp.getOrDefault(id, 0)), counts.getOrDefault(id, 0), last.get(id)));

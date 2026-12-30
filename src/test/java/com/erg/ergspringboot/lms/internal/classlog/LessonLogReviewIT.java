@@ -63,8 +63,12 @@ class LessonLogReviewIT extends TeachingScheduleITBase {
         });
         assertThat(reviews.approve(tenant, head, binh, school, LAST_MONDAY).events()).as("a second click").hasSize(1);
 
-        // the admin reads one school, or one teacher at every school within the scope
-        assertThat(codeOf(() -> reviews.review(tenant, LAST_MONDAY, null, null, null))).isNotBlank();
+        // the admin reads every school, one school, or one teacher at every school, always within the scope
+        assertThat(reviews.review(tenant, LAST_MONDAY, null, null, null)).extracting(r -> r.approval().schoolName())
+                .containsExactly("THCS Nguyen Du", "THCS Tran Phu");
+        assertThat(reviews.review(tenant, LAST_MONDAY, null, null, List.of(elsewhere))).extracting(r -> r.approval().schoolId())
+                .containsExactly(elsewhere);
+        assertThat(reviews.review(tenant, LAST_MONDAY, null, null, List.of())).isEmpty();
         assertThat(reviews.review(tenant, LAST_MONDAY, null, binh, null)).extracting(r -> r.approval().schoolName() + ":" + r.approval().locked())
                 .containsExactly("THCS Nguyen Du:true", "THCS Tran Phu:false");
         assertThat(reviews.review(tenant, LAST_MONDAY, null, binh, List.of(elsewhere))).singleElement()
