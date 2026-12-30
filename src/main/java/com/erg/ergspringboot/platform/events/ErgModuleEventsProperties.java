@@ -105,8 +105,8 @@ public class ErgModuleEventsProperties {
         @Min(1)
         private int maxSize = 16;
         @Min(0)
-        @Max(1024)
-        private int queueCapacity = 256;
+        @Max(16384)
+        private int queueCapacity = 4096;
 
         public int getCoreSize() { return coreSize; }
         public void setCoreSize(int coreSize) { this.coreSize = coreSize; }
@@ -119,7 +119,7 @@ public class ErgModuleEventsProperties {
         public boolean isPoolBoundsValid() { return maxSize >= coreSize; }
 
         void validate() {
-            if (coreSize < 1 || maxSize < coreSize || queueCapacity < 0 || queueCapacity > 1024) {
+            if (coreSize < 1 || maxSize < coreSize || queueCapacity < 0 || queueCapacity > 16384) {
                 throw new IllegalArgumentException("Invalid module-event-io executor bounds");
             }
         }
