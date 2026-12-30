@@ -55,6 +55,13 @@ public final class SchoolOperationsResponses {
         }
     }
 
+    /** What the admin home and the audience picker need of a school; {@code assignedStudentCount}: in a class that has a subject. */
+    public record SchoolOverview(String id, long studentCount, long assignedStudentCount, List<String> grades,
+            List<SchoolOverviewClass> classes) {}
+
+    /** {@code homeroomTeacher}: as in {@link SchoolClass}. */
+    public record SchoolOverviewClass(String id, String name, String grade, String homeroomTeacher) {}
+
     public record SchoolClass(String id, String name, String grade, String homeroomTeacher, long studentCount, String status,
             String version) {}
 

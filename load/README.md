@@ -87,6 +87,21 @@ Fixture notes:
 - S5 teachers: seed teacher n is homeroom teacher (`role_lms_homeroom_teacher`, class scope) of class n, but
   only classes whose tenant matches the teacher's are seeded that way (30 classes); VUs cycle over them.
 
+## School-day scenarios (S6, S7)
+
+The exam scripts above do not touch PET, wallet, rank or the leaderboard, which are most of the server's work on an
+ordinary day (erg-system#660). Load `load/fixtures/seed-season-history.sql` after `seed-postgres-scale.sql`: it spreads
+the hand-ins over a season and adds 60 self-practice runs per student. Without it these reads look free.
+
+| Script | What one VU does | Main variables (defaults) |
+|---|---|---|
+| `erg-student-home.js` (S6) | Opens the home screen (dashboard, rank, PET, wallet and leaderboard together) `VISITS` times and hands in one assignment in the middle. | `VUS` (200), `VISITS` (5), `THINK_S` (20), `HAND_IN` (true), `ASSIGNMENT_SLOT` (03), `STUDENT_OFFSET` (0), `RUN_ID` |
+| `erg-teacher-assign.js` (S7) | Loads the rosters of `CLASSES` classes at once, as "Giao bài" does. `ROSTER=workspace` replays the old one-request-per-class burst; `ASSIGN=true` also creates one assignment per class. | `VUS` (10), `CLASSES` (25), `DURATION` (2m), `PAUSE_S` (10) |
+
+Run S7 while S6 is running: the question is whether students notice staff assigning work. For a before/after
+comparison use the same database state: each run of S6 uses one of the three attempts per slot, so change
+`ASSIGNMENT_SLOT`, `STUDENT_OFFSET` or reseed between runs.
+
 Known blockers found on 2026-11-13 with a local smoke run (main `615a4af`), to fix before measuring:
 
 - `GET /api/v1/lms/quizzes/{quizId}/package` answers 500 "Cannot encode cache quizRuntimePackage" as soon as

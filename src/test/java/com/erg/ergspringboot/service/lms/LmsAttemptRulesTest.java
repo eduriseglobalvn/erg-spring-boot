@@ -251,6 +251,10 @@ class LmsAttemptRulesTest {
         when(fixture.attempts.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.saveDraft("attempt-1", new AttemptDraftRequest(Map.of("question-1", "A"), "hash-1", "1", null, Map.of()), access());
+        // erg-system#647: the same answer again (a checked question, a resend) is not written a second time.
+        org.mockito.Mockito.clearInvocations(fixture.attempts);
+        service.saveDraft("attempt-1", new AttemptDraftRequest(Map.of("question-1", "A"), "hash-1", "1", null, Map.of()), access());
+        verify(fixture.attempts, never()).save(any());
         var both = service.saveDraft("attempt-1", new AttemptDraftRequest(Map.of("question-2", "B"), "hash-1", "1", null, Map.of()), access());
 
         assertThat(both.answers()).containsOnlyKeys("question-1", "question-2");

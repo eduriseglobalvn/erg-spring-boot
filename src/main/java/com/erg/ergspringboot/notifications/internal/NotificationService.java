@@ -89,7 +89,7 @@ public class NotificationService {
         return toItems(tenantId, rows.subList(0, 1)).getFirst();
     }
 
-    /** Polled by every open tab: per user and portal for 15 s; read/archive writes evict it, new messages wait for the TTL. */
+    /** Polled by every open tab: per user and portal for 3 minutes; read/archive writes and new messages evict it, an expiry waits for the TTL. */
     @Cacheable(cacheNames = "notificationUnread", sync = true, key = "{#tenantId, #userId, #portal}")
     @Transactional(readOnly = true)
     public UnreadCountResponse unreadCount(String tenantId, String userId, String portal) {

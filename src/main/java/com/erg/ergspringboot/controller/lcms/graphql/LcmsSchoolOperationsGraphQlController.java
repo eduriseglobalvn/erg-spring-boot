@@ -2,6 +2,7 @@ package com.erg.ergspringboot.controller.lcms.graphql;
 
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolDirectoryWorkspace;
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolOperationsWorkspace;
+import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolOverview;
 import com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolStudentPage;
 import com.erg.ergspringboot.platform.graphql.GraphQlAccessSupport;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
@@ -32,11 +33,26 @@ public class LcmsSchoolOperationsGraphQlController {
         ErgPrincipal principal = accessSupport.currentPrincipal();
         accessSupport.assertPermission(principal, "lms.school.read", "lms.school.update", "lms.manage", "*");
         String tenantId = accessSupport.verifiedTenantId(principal, safe.tenantId());
-        List<String> scopes = AccessScopeAssembler.from(principal).managedIds(AccessScopeSet.EDUCATION_UNIT);
-        boolean allScope = accessSupport.isWildcardPrincipal(principal)
-                || scopes.contains("*")
+        List<String> scopes = scopes(principal);
+        return queries.directory(tenantId, scopes, allScope(principal, scopes), safe.search(), safe.status(), safe.schoolType(), safe.page(), safe.size());
+    }
+
+    @SchemaMapping(typeName = "LcmsQuery", field = "schoolOverviews")
+    @LcmsSchoolRead
+    public List<SchoolOverview> schoolOverviews() {
+        ErgPrincipal principal = accessSupport.currentPrincipal();
+        accessSupport.assertPermission(principal, "lms.school.read", "lms.school.update", "lms.manage", "*");
+        List<String> scopes = scopes(principal);
+        return queries.overviews(accessSupport.verifiedTenantId(principal, null), scopes, allScope(principal, scopes));
+    }
+
+    private static List<String> scopes(ErgPrincipal principal) {
+        return AccessScopeAssembler.from(principal).managedIds(AccessScopeSet.EDUCATION_UNIT);
+    }
+
+    private boolean allScope(ErgPrincipal principal, List<String> scopes) {
+        return accessSupport.isWildcardPrincipal(principal) || scopes.contains("*")
                 || accessSupport.isAllowed(principal, "curriculum.manage", "*");
-        return queries.directory(tenantId, scopes, allScope, safe.search(), safe.status(), safe.schoolType(), safe.page(), safe.size());
     }
 
     @SchemaMapping(typeName = "LcmsQuery", field = "schoolOperations")

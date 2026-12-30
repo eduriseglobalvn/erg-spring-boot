@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 // Tenant GUC needs a tenant-aware transaction; it lives here (not on the facade) so a cache hit opens none.
 @Transactional(value = "postgresTransactionManager", readOnly = true)
 public class LmsAssignmentProgressQueryUseCase {
+    static final int MAX_RECIPIENTS = 500;
     private final LmsAttemptQueryPort attempts;
     private final LmsAssignmentQueryPort assignments;
     private final AssignmentResourceRepository resources;
@@ -43,13 +44,15 @@ public class LmsAssignmentProgressQueryUseCase {
                 .orElseThrow(() -> new NoSuchElementException("Assignment progress workspace not found."));
         Pageable attemptPage = PageRequest.of(page == null || page < 0 ? 0 : page,
                 size == null || size < 1 ? 20 : Math.min(size, 50), Sort.by("updatedAt").descending());
-        Pageable recipientPage = PageRequest.of(attemptPage.getPageNumber(), attemptPage.getPageSize());
+        // The roster of a whole grade fits in one page (erg-system#651); attempts and the missing/late list stay at 50 a page.
+        Pageable flagPage = PageRequest.of(attemptPage.getPageNumber(), attemptPage.getPageSize());
+        Pageable recipientPage = PageRequest.of(attemptPage.getPageNumber(), size == null || size < 1 ? 20 : Math.min(size, MAX_RECIPIENTS));
         AssignmentProgressProjection summary = attempts.summarizeAssignmentProgress(tenant, id);
         List<AssignmentResourceProjection> assignmentResources = resources.findResourceProjections(tenant, id);
         Page<AttemptSummaryProjection> attemptItems = attempts.findAssignmentAttemptSummaries(tenant, id,
                 LmsStatePolicy.attemptFilter(attemptStatus), attemptPage);
         Page<RecipientProgressProjection> recipients = assignments.findAssignmentRecipients(tenant, id, recipientPage);
-        Page<MissingLateStudentProjection> missing = assignments.findAssignmentMissingLateStudents(tenant, id, recipientPage);
+        Page<MissingLateStudentProjection> missing = assignments.findAssignmentMissingLateStudents(tenant, id, flagPage);
         List<String> recipientIds = recipients.getContent().stream().map(RecipientProgressProjection::studentId).toList();
         // BUG-012: an attempt may be stored under the student's login id (learner not resolved at start); match both ids.
         Map<String, String> owner = new LinkedHashMap<>();

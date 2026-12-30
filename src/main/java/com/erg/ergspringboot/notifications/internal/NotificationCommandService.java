@@ -13,6 +13,7 @@ import com.erg.ergspringboot.notifications.persistence.NotificationMessageReposi
 import com.erg.ergspringboot.notifications.persistence.NotificationOutboxRepository;
 import com.erg.ergspringboot.notifications.persistence.NotificationPreferenceRepository;
 import com.erg.ergspringboot.notifications.persistence.NotificationRecipientRepository;
+import com.erg.ergspringboot.lms.LmsReadCacheInvalidator;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,6 +44,7 @@ public class NotificationCommandService {
     /** Outbox payload marker: URGENT campaigns are pushed even to users who opted out of campaign pushes. */
     public static final String BYPASS_PREFERENCES_KEY = "bypassPreferences";
     private static final int BODY_PREVIEW_MAX = 500;
+    private static final int EVICT_ONE_BY_ONE = 200;
 
     private final NotificationMessageRepository messageRepository;
     private final NotificationRecipientRepository recipientRepository;
@@ -52,6 +54,7 @@ public class NotificationCommandService {
     private final NotificationTokenCipher tokenCipher;
     private final NotificationMetrics metrics;
     private final NotificationPreferenceRepository preferenceRepository;
+    private LmsReadCacheInvalidator caches;
 
     public NotificationCommandService(
             NotificationMessageRepository messageRepository,
@@ -71,6 +74,22 @@ public class NotificationCommandService {
         this.tokenCipher = tokenCipher;
         this.metrics = metrics;
         this.preferenceRepository = preferenceRepository;
+    }
+
+    /** Optional: hand-wired test fixtures leave it out. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCaches(LmsReadCacheInvalidator caches) {
+        this.caches = caches;
+    }
+
+    private void saveRecipients(String tenantId, List<NotificationRecipientEntity> recipients) {
+        if (recipients.isEmpty()) return;
+        recipientRepository.saveAll(recipients);
+        if (caches == null) return;
+        // The unread badge is cached for minutes, so a new message must drop its readers' counts; many readers at once: the tenant's.
+        List<String> users = recipients.stream().map(NotificationRecipientEntity::getUserId).distinct().toList();
+        if (users.size() > EVICT_ONE_BY_ONE) caches.evictAfterCommit(tenantId, List.of("notificationUnread"));
+        else caches.evictScopesAfterCommit(tenantId, Map.of("notificationUnread", users));
     }
 
     @Transactional
@@ -123,7 +142,7 @@ public class NotificationCommandService {
             }
         }
         if (!newRecipients.isEmpty()) {
-            recipientRepository.saveAll(newRecipients);
+            saveRecipients(command.tenantId(), newRecipients);
             recipientCount = newRecipients.size();
         }
 
@@ -256,7 +275,7 @@ public class NotificationCommandService {
             }
             metrics.created(message.getEventType(), portal, recipientCount, outboxCount);
         }
-        if (!recipients.isEmpty()) recipientRepository.saveAll(recipients);
+        saveRecipients(tenantId, recipients);
         if (!outboxes.isEmpty()) outboxRepository.saveAll(outboxes);
     }
 
@@ -364,7 +383,7 @@ public class NotificationCommandService {
             recipient.setPortal(CAMPAIGN_PORTAL);
             recipients.add(recipient);
         });
-        recipientRepository.saveAll(recipients);
+        saveRecipients(delivery.tenantId(), recipients);
 
         List<NotificationOutboxEntity> outboxes = new ArrayList<>();
         if (delivery.pushEnabled() && !userIds.isEmpty()) {

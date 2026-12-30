@@ -185,7 +185,8 @@ public interface TkRequestRepository extends JpaRepository<TkRequest, String> {
     @Query("""
             select r from TkRequest r
             where r.tenantId = :tenantId and r.status <> com.erg.ergspringboot.timekeeping.RequestStatus.DRAFT
-              and (:mine = false or (r.status = com.erg.ergspringboot.timekeeping.RequestStatus.PENDING and ((:decidesAny = true and r.userId <> :userId) or exists (
+              and (:mine = false or (r.status = com.erg.ergspringboot.timekeeping.RequestStatus.PENDING
+                  and ((:decidesAny = true and r.userId <> :userId) or exists (
                     select s.id from TkRequestStep s where s.tenantId = r.tenantId and s.requestId = r.id
                       and s.stepNo = r.currentStep and s.status = com.erg.ergspringboot.timekeeping.StepStatus.WAITING and s.approverId = :userId))))
               and (:done = false or exists (

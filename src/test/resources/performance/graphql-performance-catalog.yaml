@@ -1184,6 +1184,22 @@ fields:
     generation-domain: graphql-business-read
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
+  - coordinate: LcmsQuery.schoolOverviews
+    owner: com.erg.ergspringboot.controller.lcms.graphql.LcmsSchoolOperationsGraphQlController.schoolOverviews
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: bounded-read
+    statement-budget: 25
+    row-budget: 5000
+    payload-budget-bytes: 2097152
+    selection-scenario: explicit-selection-and-alias
+    latency-budget-ms: 1000
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: none
+    cold-warm-scenario: authenticated-cold-warm-redis-down
+    fixture-id: graphql-heavy-read-v1
   - coordinate: LcmsQuery.schoolStudents
     owner: com.erg.ergspringboot.controller.lcms.graphql.LcmsSchoolOperationsGraphQlController.schoolStudents
     auth: tenant-and-permission
@@ -1310,6 +1326,22 @@ fields:
     cache-ttl-seconds: 60
     cache-scope: tenant-user-permission-scope-selection-input
     generation-domain: graphql-business-read
+    cold-warm-scenario: authenticated-cold-warm-redis-down
+    fixture-id: graphql-heavy-read-v1
+  - coordinate: LmsQuery.classRosters
+    owner: com.erg.ergspringboot.lms.internal.readmodel.LmsClassRosterGraphQlController.classRosters
+    auth: tenant-and-permission
+    classification: persistent-read
+    risk: high-cost-bounded-read
+    statement-budget: 105
+    row-budget: 5000
+    payload-budget-bytes: 2097152
+    selection-scenario: explicit-selection-and-alias
+    latency-budget-ms: 1000
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: none
     cold-warm-scenario: authenticated-cold-warm-redis-down
     fixture-id: graphql-heavy-read-v1
   - coordinate: LmsQuery.classScoreBoard

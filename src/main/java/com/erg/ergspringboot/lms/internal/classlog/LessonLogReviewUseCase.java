@@ -61,15 +61,15 @@ public class LessonLogReviewUseCase {
     }
 
     /**
-     * The log of one week per MAIN teacher and school: of a school, of a teacher at every school, or both.
+     * The log of one week per MAIN teacher and school: of a school, of a teacher, of both, or of every school when neither is given.
      * {@code allowedSchools} null means every school.
      */
     @Transactional(readOnly = true)
     public List<LessonLogReview> review(String tenantId, String weekStart, String schoolId, String teacherId, Collection<String> allowedSchools) {
-        if (schoolId == null && teacherId == null) throw new BadRequestException("A school or a teacher is required.");
         LocalDate monday = LessonLogQueryUseCase.monday(weekStart);
         Collection<String> schools = LessonReportService.schools(schoolId, allowedSchools);
-        List<LessonSlot> slots = teacherId == null ? schedule.publishedWeekSlots(tenantId, monday, monday.plusDays(6), schools, null)
+        List<LessonSlot> slots = teacherId == null ? schedule.publishedWeekSlots(tenantId, monday, monday.plusDays(6), schools, null).stream()
+                        .filter(s -> s.schoolId() != null).toList()
                 : schedule.teacherSlots(tenantId, teacherId, monday, monday.plusDays(6)).stream()
                         .filter(s -> s.schoolId() != null && (schools == null || schools.contains(s.schoolId()))).toList();
         Map<Week, List<LessonLogPeriod>> byWeek = new HashMap<>();
@@ -82,7 +82,8 @@ public class LessonLogReviewUseCase {
         Set<String> teachers = byWeek.keySet().stream().map(Week::teacherId).collect(Collectors.toSet());
         Map<Week, List<Event>> history = weeks.history(tenantId, teachers, monday, monday);
         Map<String, String> names = names(tenantId, teachers, history.values());
-        Map<String, String> schoolNames = schoolNames(tenantId, byWeek.keySet().stream().map(Week::schoolId).collect(Collectors.toSet()));
+        Map<String, String> schoolNames = LessonReportService.schoolNames(jdbc, tenantId,
+                byWeek.keySet().stream().map(Week::schoolId).collect(Collectors.toSet()));
         return byWeek.entrySet().stream().map(e -> new LessonLogReview(e.getKey().teacherId(), names.getOrDefault(e.getKey().teacherId(), ""), e.getValue(),
                         LessonLogReader.stats(e.getValue()), upcoming(e.getValue()),
                         approval(e.getKey().schoolId(), schoolNames.getOrDefault(e.getKey().schoolId(), ""),
@@ -96,7 +97,8 @@ public class LessonLogReviewUseCase {
         Map<Week, List<Event>> history = weeks.history(tenantId, List.of(teacherId), monday, monday);
         if (history.isEmpty()) return List.of();
         Map<String, String> names = names(tenantId, Set.of(), history.values());
-        Map<String, String> schools = schoolNames(tenantId, history.keySet().stream().map(Week::schoolId).collect(Collectors.toSet()));
+        Map<String, String> schools = LessonReportService.schoolNames(jdbc, tenantId,
+                history.keySet().stream().map(Week::schoolId).collect(Collectors.toSet()));
         return history.entrySet().stream()
                 .map(e -> approval(e.getKey().schoolId(), schools.getOrDefault(e.getKey().schoolId(), ""), e.getValue(), names))
                 .sorted(Comparator.comparing(LessonLogWeekApproval::schoolName)).toList();
@@ -108,7 +110,8 @@ public class LessonLogReviewUseCase {
         Map<Week, Event> open = weeks.openRequests(tenantId, allowedSchools);
         if (open.isEmpty()) return List.of();
         Map<String, String> names = names(tenantId, open.keySet().stream().map(Week::teacherId).collect(Collectors.toSet()), List.of());
-        Map<String, String> schools = schoolNames(tenantId, open.keySet().stream().map(Week::schoolId).collect(Collectors.toSet()));
+        Map<String, String> schools = LessonReportService.schoolNames(jdbc, tenantId,
+                open.keySet().stream().map(Week::schoolId).collect(Collectors.toSet()));
         return open.entrySet().stream().map(e -> new LessonLogReopenRequest(e.getKey().teacherId(),
                 names.getOrDefault(e.getKey().teacherId(), ""), e.getKey().schoolId(), schools.getOrDefault(e.getKey().schoolId(), ""),
                 e.getKey().monday(), e.getValue().note(), e.getValue().at().toString())).toList();
@@ -188,7 +191,7 @@ public class LessonLogReviewUseCase {
 
     private LessonLogWeekApproval current(String tenantId, Week week) {
         List<Event> history = historyOf(tenantId, week);
-        return approval(week.schoolId(), schoolNames(tenantId, Set.of(week.schoolId())).getOrDefault(week.schoolId(), ""), history,
+        return approval(week.schoolId(), LessonReportService.schoolNames(jdbc, tenantId, Set.of(week.schoolId())).getOrDefault(week.schoolId(), ""), history,
                 names(tenantId, Set.of(), List.of(history)));
     }
 
@@ -228,12 +231,5 @@ public class LessonLogReviewUseCase {
         histories.forEach(events -> events.forEach(e -> ids.add(e.actorId())));
         return ids.isEmpty() ? Map.of() : users.findByTenantIdAndIds(tenantId, ids).stream()
                 .collect(Collectors.toMap(UserAccountProjection::id, UserAccountProjection::fullName, (a, b) -> a));
-    }
-
-    private Map<String, String> schoolNames(String tenantId, Set<String> schoolIds) {
-        Map<String, String> result = new HashMap<>();
-        schoolIds.forEach(id -> jdbc.query("select name from education_units where tenant_id = ? and id = ?",
-                rs -> { result.put(id, rs.getString(1)); }, tenantId, id));
-        return result;
     }
 }

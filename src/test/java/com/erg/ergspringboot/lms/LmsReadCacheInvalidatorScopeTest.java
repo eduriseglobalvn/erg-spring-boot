@@ -70,7 +70,20 @@ class LmsReadCacheInvalidatorScopeTest {
     }
 
     @Test
-    void aGroupAssignmentClearsTheScoreBoardOfEveryClassBecauseRecipientsSpanClasses() {
+    void aGroupHandInClearsTheClassesOfItsStudentAndLeavesTheOthers() {
+        Assignment group = assignment();
+        group.setRecipientMode("group");
+
+        invalidator.evictAttemptAfterCommit("t1", attempt(), group, "user-s1", java.util.List.of("class-own", "class-second"));
+
+        for (String cache : java.util.List.of("lmsClassWorkspace", "lmsClassScoreBoard")) {
+            for (String id : java.util.List.of("class-own", "class-second", "class-1")) verify(invalidations).clearTenantCacheScope("t1", cache, id);
+            verify(invalidations, never()).clearTenantCache("t1", cache);
+        }
+    }
+
+    @Test
+    void aGroupHandInOfAnUnknownStudentClearsEveryClass() {
         Assignment group = assignment();
         group.setRecipientMode("group");
 

@@ -136,7 +136,7 @@ public class LmsHomeworkWorkspaceGraphQlController {
             @jakarta.validation.constraints.NotBlank(message = "assignmentId is required") String assignmentId,
             String attemptStatus,
             @jakarta.validation.constraints.Min(0) Integer page,
-            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) Integer size
+            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(500) Integer size
     ) {
 
         static AssignmentProgressWorkspaceInput empty() {

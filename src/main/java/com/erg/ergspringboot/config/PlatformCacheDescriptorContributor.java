@@ -23,8 +23,8 @@ public class PlatformCacheDescriptorContributor implements CacheDescriptorContri
     public List<CacheDescriptor<?>> descriptors(ObjectMapper mapper) {
         JavaType untyped = mapper.constructType(Object.class);
         return List.of(
-                // Key {tenantId, userId, portal}: read/archive writes clear one user's counts, new messages wait for the TTL.
-                descriptor("notificationUnread", mapper.constructType(UnreadCountResponse.class), Duration.ofSeconds(15), 8,
+                // Key {tenantId, userId, portal}: read/archive writes and new messages clear a user's counts; only an expiry waits for the TTL.
+                descriptor("notificationUnread", mapper.constructType(UnreadCountResponse.class), Duration.ofMinutes(3), 8,
                         LmsCacheDescriptorContributor.keyPart(1)),
                 // Scoped by school so one school's class/student write keeps the other schools' entries.
                 descriptor("lmsClassesBySchool", untyped, Duration.ofSeconds(60), 32, LmsCacheDescriptorContributor.keyPart(1)),

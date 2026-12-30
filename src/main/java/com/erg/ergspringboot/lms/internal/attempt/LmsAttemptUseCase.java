@@ -107,6 +107,12 @@ public class LmsAttemptUseCase {
         this.homeActivity = homeActivity;
     }
 
+    /** Optional: which class caches a group hand-in clears; hand-wired test fixtures leave it out. */
+    @Autowired(required = false)
+    void setEnrollments(com.erg.ergspringboot.lms.persistence.StudentEnrollmentRepository enrollments) {
+        effects.setEnrollments(enrollments);
+    }
+
     private void liveChanged(Attempt saved) {
         if (live != null) live.attemptChanged(saved);
     }
@@ -218,11 +224,18 @@ public class LmsAttemptUseCase {
         if (request.answers().size() > MAX_DRAFT_ANSWERS) throw new BadRequestException("too many answers in draft");
         OffsetDateTime now = now();
         Map<String, AttemptAnswer> answers = new LinkedHashMap<>(map(attempt.getAnswers()));
-        request.answers().forEach((questionId, value) -> {
+        boolean changed = false;
+        for (Map.Entry<String, Object> sent : request.answers().entrySet()) {
+            String questionId = sent.getKey();
+            Object value = sent.getValue();
             if (questionId == null || questionId.isBlank() || questionId.matches(".*[.$].*")) throw new BadRequestException("invalid question id");
-            if (checked(answers.get(questionId))) return;
+            AttemptAnswer kept = answers.get(questionId);
+            if (checked(kept) || (kept == null ? value == null : Objects.equals(kept.getAnswer(), value))) continue;
+            changed = true;
             if (value == null) answers.remove(questionId); else answers.put(questionId, answer(questionId, value, Map.of(), now));
-        });
+        }
+        // A draft the server already holds (the question was just checked, or a resend) writes nothing and tells no teacher.
+        if (!changed) return AttemptResponses.of(attempt);
         attempt.setAnswers(answers);
         attempt.setLastActiveAt(now);
         Attempt saved = attempts.save(attempt);

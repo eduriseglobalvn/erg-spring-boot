@@ -93,7 +93,7 @@ public class LessonReportService {
         Map<String, String> names = teacherIds.isEmpty() ? Map.of()
                 : users.findByTenantIdAndIds(tenantId, teacherIds).stream()
                         .collect(Collectors.toMap(UserAccountProjection::id, UserAccountProjection::fullName, (a, b) -> a));
-        Map<String, String> schoolNames = schoolNames(tenantId, taught.stream().map(Taught::schoolId).collect(Collectors.toSet()));
+        Map<String, String> schoolNames = schoolNames(jdbc, tenantId, taught.stream().map(Taught::schoolId).collect(Collectors.toSet()));
         int onTime = 0;
         int late = 0;
         int missing = 0;
@@ -214,11 +214,15 @@ public class LessonReportService {
         return chunks;
     }
 
-    private Map<String, String> schoolNames(String tenantId, Set<String> schoolIds) {
+    static Map<String, String> schoolNames(JdbcTemplate jdbc, String tenantId, Set<String> schoolIds) {
         Map<String, String> result = new HashMap<>();
-        schoolIds.stream().filter(Objects::nonNull).forEach(id -> jdbc.query(
-                "select name from education_units where tenant_id = ? and id = ?", rs -> { result.put(id, rs.getString(1)); },
-                tenantId, id));
+        List<String> ids = schoolIds.stream().filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) return result;
+        String in = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+        List<Object> args = new ArrayList<>(List.of(tenantId));
+        args.addAll(ids);
+        jdbc.query("select id, name from education_units where tenant_id = ? and id in (" + in + ")",
+                rs -> { result.put(rs.getString(1), rs.getString(2)); }, args.toArray());
         return result;
     }
 }
