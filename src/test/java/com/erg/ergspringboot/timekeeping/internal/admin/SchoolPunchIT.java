@@ -441,6 +441,45 @@ class SchoolPunchIT extends AdminITBase {
         assertThat(count()).isEqualTo(2);
     }
 
+    @Test
+    void aSchoolWithNoActiveSiteAccusesNobodyUntilOneIsBack() {
+        assign();
+        siteActive(false);
+        at(THU, "23:00");
+        assertThat(rows()).singleElement().satisfies(r -> {
+            assertThat(r.inState()).isNull();
+            assertThat(r.outState()).isNull();
+        });
+
+        siteActive(true);
+        assertThat(rows()).singleElement().satisfies(r -> {
+            assertThat(r.inState()).isEqualTo(SchoolInState.MISSING);
+            assertThat(r.outState()).isEqualTo(SchoolOutState.MISSING);
+        });
+    }
+
+    @Test
+    void aPunchMadeBeforeTheSitesWentStays() {
+        assign();
+        at(THU, "14:00");
+        punch(IN);
+        siteActive(false);
+        at(THU, "23:00");
+
+        assertThat(rows()).singleElement().satisfies(r -> {
+            assertThat(r.inState()).isEqualTo(SchoolInState.ON_TIME);
+            assertThat(r.outState()).isNull();
+        });
+        assertThat(punches.tracking("other", SchoolScope.TENANT, THU, null)).isEmpty();
+    }
+
+    private void siteActive(boolean active) {
+        flush();
+        jdbc.update("update tk_sites set active = ? where id = ?", active, siteA);
+        forgetCachedSchoolSetup();
+        entityManager.clear();
+    }
+
     /** Everything day pay is read from: the day punches and the day rows. */
     private String dayPay() {
         flush();

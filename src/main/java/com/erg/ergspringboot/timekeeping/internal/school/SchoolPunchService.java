@@ -232,7 +232,10 @@ public class SchoolPunchService {
         return best;
     }
 
-    /** One row per person and school of the day; a punched row is kept whatever the timetable says now. */
+    /**
+     * One row per person and school of the day; a punched row is kept whatever the timetable says now. A school with no
+     * active site cannot be punched at, so an unpunched side there has no state.
+     */
     public List<SchoolPunchRow> tracking(String tenantId, SchoolScope scope, LocalDate date, String schoolId) {
         if (schoolId != null) scope.require(schoolId);
         Instant now = clock.instant();
@@ -254,7 +257,7 @@ public class SchoolPunchService {
         Map<String, String> schools = schoolNames(tenantId);
         Collator vietnamese = Collator.getInstance(Locale.forLanguageTag("vi"));
         return keys.stream().map(k -> row(k, date, byKey.get(k), done, people.get(k.userId()),
-                        schools.get(k.schoolId()), now))
+                        schools.get(k.schoolId()), context.activeSites(tenantId, k.schoolId()).isEmpty(), now))
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparing(SchoolPunchRow::schoolName, Comparator.nullsLast(vietnamese))
                         .thenComparing(SchoolPunchRow::name, Comparator.nullsLast(vietnamese)))
@@ -266,7 +269,7 @@ public class SchoolPunchService {
     }
 
     private static SchoolPunchRow row(Key key, LocalDate date, SchoolDay day, List<TkSchoolPunch> done, String name,
-            String schoolName, Instant now) {
+            String schoolName, boolean noSite, Instant now) {
         List<TkSchoolPunch> own = done.stream().filter(p -> p.getUserId().equals(key.userId())).toList();
         TkSchoolPunch in = find(own, key.schoolId(), IN).orElse(null);
         TkSchoolPunch out = find(own, key.schoolId(), OUT).orElse(null);
@@ -278,13 +281,13 @@ public class SchoolPunchService {
         if (!onLeave) {
             if (in != null) {
                 inState = in.getLateMinutes() > 0 ? SchoolInState.LATE : SchoolInState.ON_TIME;
-            } else if (day != null && day.requires(IN)) {
+            } else if (day != null && day.requires(IN) && !noSite) {
                 inState = now.isBefore(day.opens(IN)) ? SchoolInState.NOT_OPEN
                         : now.isAfter(day.closes(IN)) ? SchoolInState.MISSING : SchoolInState.PENDING;
             }
             if (out != null) {
                 outState = SchoolOutState.DONE;
-            } else if (day != null && day.requires(OUT)) {
+            } else if (day != null && day.requires(OUT) && !noSite) {
                 outState = now.isBefore(day.opens(OUT)) ? SchoolOutState.NOT_OPEN
                         : now.isAfter(day.closes(OUT)) ? SchoolOutState.MISSING : SchoolOutState.PENDING;
             }

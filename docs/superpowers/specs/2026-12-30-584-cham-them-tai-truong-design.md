@@ -118,7 +118,8 @@ vai trò quản lý một trường; quản lý một trường có đọc đư�
   `MISSING`. `MISSING` chỉ khi đã quá giờ nhận.
 - Nghỉ phép/công tác đã duyệt cả các tiết: có dòng, `onLeave: true`, `inState`/`outState` = `null`. Ngày lễ: không có dòng.
 - Dòng đã có lượt chấm dùng khung giờ đã chụp; dòng chưa chấm tính theo lịch hiện tại.
-- Một dòng cho mỗi (người, trường, ngày), dù ngày đó đụng hai lượt gán (dừng rồi tạo lại).
+- Một dòng cho mỗi (người, trường, ngày), dù ngày đó đụng hai lượt gán (dừng rồi tạo lại). Giới hạn đã nhận: khi đó chỉ khung giờ của lượt còn
+  đang đòi chấm được hiện; khung của lượt đã dừng không có dòng riêng.
 
 **Một lượt (vào hoặc ra) chỉ bắt buộc** khi giờ đóng của nó nằm sau lúc tạo lượt gán và trước lúc dừng (nếu có dừng).
 Lượt không bắt buộc và chưa chấm có state `null`, không bao giờ `MISSING`. Cả hai không bắt buộc và không có lượt chấm
@@ -133,6 +134,10 @@ thì không có dòng.
 **Giới hạn đã biết:** dòng chưa chấm tính theo lịch **hiện tại**, nên ai sửa hoặc huỷ buổi trong quá khứ thì kết quả
 "thiếu" của ngày đó đổi theo. Cách sửa nhỏ nhất nếu cần: thêm bảng ghi lại khung giờ bắt buộc của mỗi ngày, do job
 nhắc ghi (một bảng, một migration, làm sau được, chỉ đúng từ ngày bật). Đợt này chấp nhận giới hạn.
+
+**Trường không còn địa điểm đang bật:** không ai chấm được, nên chiều chưa chấm trả state `null` (không «Thiếu»); lượt
+đã chấm giữ nguyên, bật lại địa điểm thì state tính lại. Giới hạn đã nhận: không lưu địa điểm tắt từ lúc nào, nên ngày cũ
+chưa chấm của trường đó cũng hiện `null`.
 
 **Thêm khoảng ngày (nếu chủ dự án muốn ngay):** cùng API nhận `from`, `to` (tối đa 31 ngày) thay `date`; phải thêm
 phân trang, gom lễ và nghỉ theo từng ngày, test biên khoảng; FE thêm chọn khoảng ngày và cột ngày. Bảng dữ liệu không
