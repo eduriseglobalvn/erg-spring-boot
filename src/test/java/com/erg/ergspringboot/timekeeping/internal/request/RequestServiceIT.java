@@ -2,6 +2,7 @@ package com.erg.ergspringboot.timekeeping.internal.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -299,6 +300,27 @@ public class RequestServiceIT {
         assertThat(after.get("deduct_minutes")).isEqualTo(0);
         assertThat(after.get("late_minutes")).isEqualTo(before.get("late_minutes"));
         assertThat(after.get("early_minutes")).isEqualTo(before.get("early_minutes"));
+    }
+
+    @Test
+    void anExplanationWaitsForEveryAdminAndTheFirstOneDecides() {
+        LocalDate yesterday = LocalDate.of(2026, 11, 11);
+        punch("IN", "2026-11-11T01:10:00Z");
+        punch("OUT", "2026-11-11T04:30:00Z");
+        Map<String, String> roles = Map.of("rq_boss", "system.super_admin", "rq_pdt", "pdt_operator",
+                "rq_viewer", "director", "rq_tpdt", "pdt_operator");
+        roles.forEach((id, role) -> {
+            jdbc.update("insert into users (id, tenant_id, email, full_name, status, account_type, created_at, updated_at)"
+                    + " values (?, ?, ?, ?, 'active', ?, now(), now())", id, TENANT, id + "@example.test", "Tên " + id,
+                    id.equals("rq_tpdt") ? "TEACHER" : "ADMIN");
+            jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = ?", id, role);
+        });
+
+        RequestView sent = submit(late(yesterday, "Kẹt xe"));
+        assertThat(sent.steps()).extracting(RequestStepView::approverId, RequestStepView::resolver)
+                .containsExactlyInAnyOrder(tuple("rq_boss", "ADMIN"), tuple("rq_pdt", "ADMIN"));
+        approvals.approveStep(TENANT, sent.id(), principal("rq_pdt"), false, null);
+        assertThat(requests.get(TENANT, f.teacher, sent.id()).status()).isEqualTo(RequestStatus.APPROVED);
     }
 
     @Test
