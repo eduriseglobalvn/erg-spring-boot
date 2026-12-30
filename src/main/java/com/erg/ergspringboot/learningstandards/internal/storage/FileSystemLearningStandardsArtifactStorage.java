@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 /** Local/dev artifact adapter; R2LearningStandardsArtifactStorage takes over when the private R2 store is on. */
 @Component
 @ConditionalOnProperty(name = "erg.timekeeping.photos.r2.enabled", havingValue = "false", matchIfMissing = true)
-public final class FileSystemLearningStandardsArtifactStorage implements LearningStandardsArtifactStorage {
+public class FileSystemLearningStandardsArtifactStorage implements LearningStandardsArtifactStorage {
     private static final long MAX_ARTIFACT_BYTES = 512L * 1024L * 1024L;
     private final Path root;
 

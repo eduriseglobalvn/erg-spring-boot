@@ -1,5 +1,7 @@
 package com.erg.ergspringboot.platform.redis;
 
+import io.lettuce.core.RedisCredentials;
+import io.lettuce.core.RedisCredentialsProvider;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.SocketOptions;
 import io.lettuce.core.api.StatefulConnection;
@@ -18,12 +20,15 @@ final class RedisClientFactory {
         RedisURI uri = RedisURI.create(properties.getUrl());
         RedisStandaloneConfiguration server = new RedisStandaloneConfiguration(uri.getHost(), uri.getPort());
         server.setDatabase(uri.getDatabase());
-        if (uri.getUsername() != null && !uri.getUsername().isBlank()) {
-            server.setUsername(uri.getUsername());
+        // Lettuce 7 no longer exposes the URL's user and password as getters, only through its credentials provider
+        // (a static one for a URL, so resolving it does not block on anything).
+        RedisCredentialsProvider provider = uri.getCredentialsProvider();
+        RedisCredentials credentials = provider == null ? null : provider.resolveCredentials().block();
+        if (credentials != null && credentials.hasUsername() && !credentials.getUsername().isBlank()) {
+            server.setUsername(credentials.getUsername());
         }
-        char[] password = uri.getPassword();
-        if (password != null && password.length > 0) {
-            server.setPassword(RedisPassword.of(password));
+        if (credentials != null && credentials.hasPassword() && credentials.getPassword().length > 0) {
+            server.setPassword(RedisPassword.of(credentials.getPassword()));
         }
 
         GenericObjectPoolConfig<StatefulConnection<?, ?>> pool = new GenericObjectPoolConfig<>();

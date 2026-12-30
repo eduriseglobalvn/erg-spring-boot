@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.lms.internal.game;
 
+import static com.erg.ergspringboot.lms.internal.game.PopEngine.CHEST;
 import static com.erg.ergspringboot.lms.internal.game.PopEngine.CRATE;
 import static com.erg.ergspringboot.lms.internal.game.PopEngine.FLOOR;
 import static com.erg.ergspringboot.lms.internal.game.PopEngine.H;
@@ -14,8 +15,10 @@ final class PopMaze {
     static final int LAYOUTS = 4;
 
     static final int[][] SEAT_SPOTS = {{0, 0}, {W - 1, H - 1}, {W - 1, 0}, {0, H - 1}, {W / 2, 0}, {W / 2, H - 1}};
-    /** Share of the free squares that start with a crate, by layout: room to run, as the boards are seen from near. */
-    private static final double[] CRATE_SHARE = {0.45, 0.38, 0.42, 0.35};
+    /** The two golden chests of a layout: mirror images, off the corridors that join the halves of the maze. */
+    static final int[][][] CHEST_SPOTS = {{{4, 5}, {8, 5}}, {{4, 5}, {8, 5}}, {{4, 5}, {8, 5}}, {{3, 3}, {9, 7}}};
+    /** Share of the free squares that start with a crate, by layout: enough left open for rivals to meet early. */
+    private static final double[] CRATE_SHARE = {0.38, 0.32, 0.36, 0.30};
 
     private PopMaze() { }
 
@@ -29,6 +32,7 @@ final class PopMaze {
                 cells[y * W + x] = cell;
             }
         }
+        for (int[] spot : CHEST_SPOTS[layout]) cells[spot[1] * W + spot[0]] = CHEST;
     }
 
     /** Four mazes that take turns, so two rounds in a row never play alike. */
@@ -42,10 +46,13 @@ final class PopMaze {
         };
     }
 
-    /** A seat and the squares beside it stay empty: room to drop the first kernel and step out of its way. */
+    /**
+     * No crate within {@link PopEngine#START_REACH} + 1 steps of a seat: a first balloon dropped right there, as a
+     * beginner does, always leaves a square round a corner or past its reach to run to.
+     */
     private static boolean nearSeat(int x, int y) {
         for (int[] spot : SEAT_SPOTS) {
-            if (Math.abs(spot[0] - x) + Math.abs(spot[1] - y) <= 1) return true;
+            if (Math.abs(spot[0] - x) + Math.abs(spot[1] - y) <= PopEngine.START_REACH + 1) return true;
         }
         return false;
     }

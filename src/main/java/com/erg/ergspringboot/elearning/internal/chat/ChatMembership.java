@@ -103,24 +103,32 @@ final class ChatMembership {
         return leaving;
     }
 
+    private static Map<String, String> classesOf(List<ChatContact> contacts) {
+        Map<String, String> classes = new LinkedHashMap<>();
+        contacts.forEach(contact -> {
+            if (contact.academicClassId() != null) classes.putIfAbsent(contact.academicClassId(), contact.classLabel());
+        });
+        return classes;
+    }
+
     /**
      * The actor joins the room of each class they share with a contact now (created on first use, named after the
-     * class) and leaves the rooms of classes they are no longer in. Usually one read and no write.
+     * class) and leaves the rooms of classes they are no longer in. Usually one read and no write; the class list is
+     * remembered for some minutes ({@link ChatAccessPolicy#roomPeople}), so a class change can take that long to show.
      * shortcut: a member is only added when they open their chat, so nobody is notified of a room they never opened;
      * add every class member up front if rooms must reach people who have not opened chat yet.
      */
     void syncRooms(ChatActor actor) {
-        Map<String, String> classes = new LinkedHashMap<>();
-        List<ChatContact> contacts = policy.classPeople(actor.tenantId(), actor.userId());
-        contacts.forEach(contact -> {
-            if (contact.academicClassId() != null) classes.putIfAbsent(contact.academicClassId(), contact.classLabel());
-        });
         Map<String, String> joined = new HashMap<>();
         namedJdbc.query("""
                 select c.academic_class_id, c.id from chat_conversations c
                 join chat_participants p on p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId
                 where c.tenant_id = :tenantId and c.kind = 'ROOM'
                 """, params(actor), rs -> { joined.put(rs.getString(1), rs.getString(2)); });
+        // The remembered class list only answers "nothing to do"; whoever joins or leaves a room does so on a fresh read.
+        if (classesOf(policy.roomPeople(actor.tenantId(), actor.userId())).keySet().equals(joined.keySet())) return;
+        List<ChatContact> contacts = policy.classPeople(actor.tenantId(), actor.userId());
+        Map<String, String> classes = classesOf(contacts);
         joined.forEach((classId, roomId) -> {
             if (!classes.containsKey(classId)) {
                 jdbc.update("delete from chat_participants where tenant_id = ? and conversation_id = ? and user_id = ?",
