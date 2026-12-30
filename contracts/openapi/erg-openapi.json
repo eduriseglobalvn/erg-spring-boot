@@ -11822,7 +11822,6 @@
             "type": "string"
           },
           "byteSize": {
-            "exclusiveMinimum": 0,
             "format": "int64",
             "maximum": 536870912,
             "type": "integer"
@@ -13322,7 +13321,6 @@
         "properties": {
           "expectedVersion": {
             "format": "int64",
-            "minimum": 0,
             "type": "integer"
           },
           "externalIds": {
@@ -15449,7 +15447,6 @@
           },
           "points": {
             "format": "double",
-            "minimum": 0,
             "type": "number"
           }
         },
@@ -18997,7 +18994,6 @@
         "properties": {
           "expectedVersion": {
             "format": "int64",
-            "minimum": 0,
             "type": "integer"
           }
         },
@@ -19381,7 +19377,6 @@
           },
           "expectedVersion": {
             "format": "int64",
-            "minimum": 0,
             "type": "integer"
           }
         },

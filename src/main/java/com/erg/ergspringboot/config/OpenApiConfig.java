@@ -56,8 +56,32 @@ public class OpenApiConfig {
         return openApi -> {
             if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) return;
             openApi.getComponents().getSchemas().values().forEach(OpenApiConfig::dropLocalTimeFormat);
+            LOWER_BOUNDS_NOT_PUBLISHED.forEach((schemaName, properties) -> {
+                var schema = openApi.getComponents().getSchemas().get(schemaName);
+                if (schema == null || schema.getProperties() == null) return;
+                for (String property : properties) {
+                    Object value = schema.getProperties().get(property);
+                    if (value instanceof io.swagger.v3.oas.models.media.Schema<?> bounded) {
+                        bounded.setMinimum(null);
+                        bounded.setExclusiveMinimum(null);
+                        bounded.setExclusiveMinimumValue(null);
+                    }
+                }
+            });
         };
     }
+
+    /**
+     * springdoc 3.3 also began to publish {@code @Positive} and {@code @PositiveOrZero} as a lower bound. The server
+     * always enforced these; the release gate still counts a newly published bound as a breaking change, so these
+     * stay as main publishes them. A new field needs no entry here.
+     */
+    private static final java.util.Map<String, List<String>> LOWER_BOUNDS_NOT_PUBLISHED = java.util.Map.of(
+            "CreatePackageRequest", List.of("byteSize"),
+            "DeprovisionRequest", List.of("expectedVersion"),
+            "ManualGradeRequest", List.of("points"),
+            "RetryRequest", List.of("expectedVersion"),
+            "RunRequest", List.of("expectedVersion"));
 
     @SuppressWarnings("rawtypes")
     private static void dropLocalTimeFormat(io.swagger.v3.oas.models.media.Schema schema) {
