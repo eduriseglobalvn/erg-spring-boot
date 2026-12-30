@@ -12,7 +12,10 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 @Configuration
 public class ModuleEventTaskExecutorConfig {
 
-    @Bean(name = {"applicationTaskExecutor", "moduleEventIoExecutor"})
+    // "taskExecutor" is the name @Async falls back to when the context holds more than one TaskExecutor (the
+    // scheduler is one too). Without it every @ApplicationModuleListener ran on an unbounded thread-per-event
+    // executor, and a school handing in together opened more listener threads than there are database connections.
+    @Bean(name = {"applicationTaskExecutor", "taskExecutor", "moduleEventIoExecutor"})
     ThreadPoolTaskExecutor moduleEventIoExecutor(
             ErgModuleEventsProperties properties,
             ObjectProvider<MeterRegistry> metrics) {
