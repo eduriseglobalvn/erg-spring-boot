@@ -51,6 +51,8 @@ type LcmsQuery {
   quizQuestionAnalytics(quizVersionId: String!): QuizQuestionAnalytics!
   assignmentReport(assignmentId: String!, page: Int, size: Int): AssignmentReport!
   schoolDirectory(input: SchoolDirectoryInput): SchoolDirectoryWorkspace!
+  "Classes and student counts of every school in the caller's scope, in one read"
+  schoolOverviews: [SchoolOverview!]!
   schoolOperations(input: SchoolOperationsInput!): SchoolOperationsWorkspace!
   schoolStudents(input: SchoolStudentsInput!): SchoolStudentPage!
   schoolClassTeachers(input: SchoolClassTeachersInput!): SchoolClassTeachers!

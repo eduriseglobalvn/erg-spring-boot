@@ -223,7 +223,8 @@ class LmsReadModelServiceTest {
                 now
         );
         PageRequest clampedAttemptPage = PageRequest.of(3, 50, Sort.by("updatedAt").descending());
-        PageRequest recipientPage = PageRequest.of(3, 50);
+        PageRequest recipientPage = PageRequest.of(3, 500);
+        PageRequest missingLatePage = PageRequest.of(3, 50);
         RecipientProgressProjection recipient = new RecipientProgressProjection(
                 "student-1",
                 "school-1",
@@ -314,8 +315,8 @@ class LmsReadModelServiceTest {
         )).thenReturn(List.of(bestAttempt));
         when(recipientProgress.missingLateOf("erg", "assignment-1", List.of("student-1", "student-2"), LmsStatePolicy.completedAttemptStates()))
                 .thenReturn(List.of(missingLateStudent));
-        when(recipientProgress.missingLateFromRows("erg", "assignment-1", recipientPage, LmsStatePolicy.completedAttemptStates()))
-                .thenReturn(new PageImpl<>(List.of(missingLateStudent), recipientPage, 1));
+        when(recipientProgress.missingLateFromRows("erg", "assignment-1", missingLatePage, LmsStatePolicy.completedAttemptStates()))
+                .thenReturn(new PageImpl<>(List.of(missingLateStudent), missingLatePage, 1));
 
         AssignmentProgressWorkspaceResponse response = service.assignmentProgressWorkspace(
                 " erg ",
@@ -338,8 +339,8 @@ class LmsReadModelServiceTest {
         assertThat(response.attempts().items()).hasSize(1);
         assertThat(response.attempts().items().getFirst().percent()).isEqualTo(85);
         assertThat(response.attempts().items().getFirst().studentId()).isEqualTo("student-1");
-        assertThat(response.recipients().size()).isEqualTo(50);
-        assertThat(response.recipients().totalItems()).isEqualTo(152); // page 3 x 50 + 2 rows on the last page
+        assertThat(response.recipients().size()).isEqualTo(500);
+        assertThat(response.recipients().totalItems()).isEqualTo(1502); // page 3 x 500 + 2 rows on the last page
         assertThat(response.recipients().items()).hasSize(2);
         assertThat(response.recipients().items().getFirst().studentId()).isEqualTo("student-1");
         assertThat(response.recipients().items().getFirst().latestAttempt().id()).isEqualTo("attempt-latest");
@@ -358,7 +359,7 @@ class LmsReadModelServiceTest {
         verify(assignmentRepository).findAssignmentDetail("erg", "assignment-1");
         verify(assignmentResourceRepository).findResourceProjections("erg", "assignment-1");
         verify(recipientProgress).recipientsFromRows("erg", "assignment-1", recipientPage);
-        verify(recipientProgress).missingLateFromRows("erg", "assignment-1", recipientPage, LmsStatePolicy.completedAttemptStates());
+        verify(recipientProgress).missingLateFromRows("erg", "assignment-1", missingLatePage, LmsStatePolicy.completedAttemptStates());
         verify(attemptRepository).summarizeAssignmentProgress("erg", "assignment-1");
         verify(attemptRepository).findAssignmentAttemptSummaries("erg", "assignment-1", "submitted", clampedAttemptPage);
         verify(attemptRepository).findLatestAttemptScoresForRecipients(

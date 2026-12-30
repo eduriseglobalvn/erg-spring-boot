@@ -10,7 +10,7 @@ extend type LmsQuery {
   "The caller's periods of one day, for attendance by period"
   teacherDayPeriods(date: Date!): [LessonLogPeriod!]!
   lessonReportMatrix(weekStart: Date!, schoolId: ID, subjectId: ID): LessonReportMatrix!
-  "The log of one week per teacher and school, read only: of a school, of a teacher at every school in the caller's scope, or both. One of the two is required"
+  "The log of one week per teacher and school, read only: of a school, of a teacher at every school in the caller's scope, of both, or of every school in that scope when neither is given"
   lessonLogReview(weekStart: Date!, schoolId: ID, teacherId: ID): [LessonLogReview!]!
   "Edit history of one teacher's week at one school"
   lessonLogReviewChanges(weekStart: Date!, schoolId: ID!, teacherId: ID!): [LessonLogChange!]!
