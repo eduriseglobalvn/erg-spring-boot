@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Keeps the home activity rollups (V250) current. A hand-in or a final manual grade only puts the attempt id in a
+ * Keeps the home activity rollups (V250, V272) current. A hand-in or a final manual grade only puts the attempt id in a
  * queue once its transaction commits; every few seconds one writer adds the queued attempts to the rollups and pushes
  * what changed today to {@code activity:home}. So the exam hot path never waits on a shared rollup row (V174), and
  * the socket gets one frame per flush however many students hand in.
@@ -147,10 +147,11 @@ public class HomeActivityRollup {
                 sum[0]++;
                 // The first hand-in of the day makes the student active; a second one changes no row.
                 sum[3] += jdbc.update("""
-                        insert into lms_activity_student_days (tenant_id, day, student_id, class_id, school_id)
-                        values (:tenant, :day, :student, :class, :school)
+                        insert into lms_activity_student_days (tenant_id, day, student_id, class_id, school_id, first_hour)
+                        values (:tenant, :day, :student, :class, :school, :hour)
                         on conflict (tenant_id, day, student_id) do nothing
-                        """, keyParams(fact.key()).addValue("student", fact.studentId()));
+                        """, keyParams(fact.key()).addValue("student", fact.studentId())
+                                .addValue("hour", fact.key().hour()));
             }
             // A hand-in still awaiting review has no final score; graded() brings it back here once it has.
             if (fact.percent() != null) {
