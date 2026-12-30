@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
@@ -24,6 +28,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** TODAY is Thursday 12/11/2026; u1 teaches at school A on Wednesdays and Thursdays. */
@@ -38,6 +43,7 @@ class SchoolAssignmentServiceIT extends AdminITBase {
     private static final String WED = "3-AM-2";
 
     @Autowired SchoolAssignmentService service;
+    @Autowired org.springframework.test.web.servlet.MockMvc mvc;
     @Autowired SiteShiftConfigService sitesShifts;
     @MockitoBean TeachingPeriodReadPort timetable;
 
@@ -242,5 +248,28 @@ class SchoolAssignmentServiceIT extends AdminITBase {
 
         assertThat(jdbc.queryForObject("select active from tk_sites where id = ?", Boolean.class, "site-" + T))
                 .isFalse();
+    }
+
+    @Test
+    void theRoutesNeedManageToWriteAndKeepTheAdminsScope() throws Exception {
+        String body = "{\"userId\":\"" + U + "\",\"schoolId\":\"" + A + "\",\"slotIds\":[\"" + THU
+                + "\"],\"from\":\"" + TODAY + "\",\"to\":\"" + TODAY + "\"}";
+        String path = "/api/v1/timekeeping/admin/school-assignments";
+
+        mvc.perform(as(post(path), "timekeeping.read", "*").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        // manage, but of another school
+        mvc.perform(as(post(path), "timekeeping.manage", B).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors").value("SCHOOL_SCOPE_FORBIDDEN"));
+        mvc.perform(as(post(path), "timekeeping.manage", A).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.slots[0].slotId").value(THU));
+    }
+
+    private static <B2 extends AbstractMockHttpServletRequestBuilder<B2>> B2 as(B2 request, String permission,
+            String schools) {
+        return request.header("X-Tenant-ID", T).header("X-User-ID", ADMIN).header("X-Managed-EducationUnit-IDs", schools)
+                .header("X-Roles", "lms.instructor").header("X-Permissions", permission);
     }
 }

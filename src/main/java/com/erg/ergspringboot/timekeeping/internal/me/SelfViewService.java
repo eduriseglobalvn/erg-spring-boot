@@ -93,7 +93,7 @@ public class SelfViewService {
         if (school.isEmpty()) {
             return new TodayView(date, now, null, List.of(), false, false, consented, true, MAX_ACCURACY_M,
                     null, null, periods, null, false, null, "NO_SHIFT",
-                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false, null);
+                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false, null, List.of());
         }
         String schoolId = school.get();
         TkShift shift = context.shiftFor(tenantId, schoolId, date).orElse(null);
@@ -114,7 +114,9 @@ public class SelfViewService {
                 periods, shift == null ? null : shift.getEndTime(), locked, next.direction(), next.code(), next.reason(),
                 window == null ? null : window.hhmm(window.inOpens()),
                 window == null ? null : window.hhmm(window.outCloses()), false,
-                next.code() != null ? null : reminder(tenantId, userId, schoolId, shift, policy, in.isPresent(), now));
+                next.code() != null ? null : reminder(tenantId, userId, schoolId, shift, policy, in.isPresent(), now),
+                // shortcut: empty until the school punch time rules are built (erg-system#584)
+                List.of());
     }
 
     /** The overdue punch, unless leave, a business trip or a day off excuses it. Only for a punch that is open now. */
