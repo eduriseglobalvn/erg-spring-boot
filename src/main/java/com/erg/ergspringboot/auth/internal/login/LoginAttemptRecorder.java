@@ -75,11 +75,13 @@ final class LoginAttemptRecorder {
     void recordFailure(
             User user, String email, AuthClientContext context,
             String portal, String reason, boolean enforceThreshold) {
-        // Failure records commit in their own transaction so the thrown AuthFailure cannot roll them back.
+        // Failure records commit in their own transaction so the thrown AuthFailure cannot roll them back. During a
+        // login that transaction starts once the login's own has ended (still before the answer is sent): started
+        // inside it, a wrong password held two pooled connections, three with its audit row.
         if (enforceThreshold && "invalid_credentials".equals(reason)) {
-            failureEnforcement.recordInvalidCredentials(user, email, context, portal);
+            DeferredLoginAudit.write(() -> failureEnforcement.recordInvalidCredentials(user, email, context, portal));
         } else {
-            failureEnforcement.recordFailure(user, email, context, portal, reason, enforceThreshold);
+            DeferredLoginAudit.write(() -> failureEnforcement.recordFailure(user, email, context, portal, reason, enforceThreshold));
         }
     }
 
