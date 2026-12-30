@@ -85,7 +85,8 @@ vai trò quản lý một trường; quản lý một trường có đọc đư�
 - `status`: `ACTIVE` | `UPCOMING` | `ENDED` | `STOPPED`.
 - `period-options.slots[]` cùng hình dạng, `missing` luôn `false`. Cửa sổ tìm: 28 ngày từ `from` (không sớm hơn hôm
   nay); giờ lấy ở buổi gần nhất.
-- `from`–`to` tối đa 366 ngày.
+- `from`–`to` tối đa 366 ngày; khi tạo, hoặc sửa lượt chưa bắt đầu, `from` phải từ hôm nay (`INVALID_DATE_RANGE`).
+- Mã lỗi nằm ở field `errors` của envelope.
 
 **Tiết dời, huỷ, bỏ:**
 
@@ -95,7 +96,7 @@ vai trò quản lý một trường; quản lý một trường có đọc đư�
 | Huỷ một buổi (lễ, admin huỷ) | `false` nếu các tuần khác còn | Ngày đó không phải chấm |
 | Bỏ hẳn, dời sang thứ hoặc số tiết khác, đổi qua mốc 12:00 | `true` | Không phải chấm cho đến khi admin gán lại |
 
-`missing` = không còn buổi công bố nào khớp trong 28 ngày tới (không quá `to`). Lượt `ENDED`/`STOPPED` luôn `false`.
+`missing` = không còn buổi công bố nào khớp trong 28 ngày kể từ ngày muộn hơn giữa hôm nay và `from` (không cắt theo `to`). Lượt `ENDED`/`STOPPED` luôn `false`.
 
 - **Sửa** lượt đã bắt đầu (`from` ≤ hôm nay):
   - Chỉ đổi `to` (≥ hôm nay): sửa ngay trên dòng đó.

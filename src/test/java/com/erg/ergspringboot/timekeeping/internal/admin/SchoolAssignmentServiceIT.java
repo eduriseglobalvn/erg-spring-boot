@@ -251,6 +251,50 @@ class SchoolAssignmentServiceIT extends AdminITBase {
     }
 
     @Test
+    void aStartedAssignmentKeepsItsPersonSchoolAndFirstDay() {
+        teacher(T, "u2-" + T, A, "Người B");
+        String id = create(TODAY, TODAY, THU).id();
+
+        refused("INVALID_USERS", () -> service.update(T, SchoolScope.TENANT, ADMIN, id,
+                new SchoolAssignmentCommand("u2-" + T, A, List.of(THU), TODAY, TODAY)));
+        // new slots apply from tomorrow, which is past the end
+        refused("INVALID_DATE_RANGE", () -> service.update(T, SchoolScope.TENANT, ADMIN, id,
+                command(TODAY, TODAY, WED)));
+        create(TODAY.plusDays(5), TODAY.plusDays(9), WED);
+        refused("ASSIGNMENT_OVERLAP", () -> service.update(T, SchoolScope.TENANT, ADMIN, id,
+                command(TODAY, TODAY.plusDays(5), THU)));
+    }
+
+    @Test
+    void listsByStatusAndKeepsAGoneSlotOnEdit() {
+        SchoolAssignment ended = create(TODAY, TODAY, THU);
+        SchoolAssignment later = create(TODAY.plusDays(7), TODAY.plusDays(20), THU, WED);
+        flush();
+        jdbc.update("update tk_school_assignments set starts_on = starts_on - 3, ends_on = ends_on - 3 where id = ?",
+                ended.id());
+        entityManager.clear();
+        events.removeIf(e -> e.periodStart() == 2);
+
+        assertThat(service.list(T, SchoolScope.TENANT, A, U, SchoolAssignmentStatus.ENDED))
+                .extracting(SchoolAssignment::id).containsExactly(ended.id());
+        assertThat(service.list(T, SchoolScope.TENANT, A, U, SchoolAssignmentStatus.UPCOMING))
+                .extracting(SchoolAssignment::id).containsExactly(later.id());
+        assertThat(service.update(T, SchoolScope.TENANT, ADMIN, later.id(),
+                command(TODAY.plusDays(7), TODAY.plusDays(20), WED)).slots())
+                .extracting(SchoolSlot::slotId, SchoolSlot::missing)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(WED, true));
+    }
+
+    @Test
+    void anUnreadableTimetableIsReportedNotTreatedAsEmpty() {
+        // doThrow: when(...) would run the seeded answer with null arguments
+        org.mockito.Mockito.doThrow(new IllegalStateException("down")).when(timetable)
+                .periods(anyString(), any(), any(), anyString(), any(), any());
+
+        refused("SCHEDULE_UNAVAILABLE", () -> create(TODAY, TODAY, THU));
+    }
+
+    @Test
     void theRoutesNeedManageToWriteAndKeepTheAdminsScope() throws Exception {
         String body = "{\"userId\":\"" + U + "\",\"schoolId\":\"" + A + "\",\"slotIds\":[\"" + THU
                 + "\"],\"from\":\"" + TODAY + "\",\"to\":\"" + TODAY + "\"}";
