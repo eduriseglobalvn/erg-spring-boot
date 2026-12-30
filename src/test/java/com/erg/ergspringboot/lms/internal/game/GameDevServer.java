@@ -83,8 +83,11 @@ public class GameDevServer implements WebSocketConfigurer {
         }
 
         @GetMapping("/api/v1/lms/games/rooms/{key}")
-        ApiResponse<GameDtos.RoomSummary> get(@PathVariable String key) {
-            return ApiResponse.success(200, "Room", service.summary(server.room(typeOf(key))), "", "");
+        ApiResponse<Map<String, Object>> get(@PathVariable String key) {
+            // The page subscribes with the id of the summary: here that is the key, which carries the player's name.
+            Map<String, Object> summary = new LinkedHashMap<>(server.mapper.convertValue(service.summary(server.room(typeOf(key))), new tools.jackson.core.type.TypeReference<Map<String, Object>>() { }));
+            summary.put("id", key);
+            return ApiResponse.success(200, "Room", summary, "", "");
         }
     }
 

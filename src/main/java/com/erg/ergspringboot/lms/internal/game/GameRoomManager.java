@@ -54,7 +54,7 @@ public class GameRoomManager {
     private final Map<String, String> codes = new ConcurrentHashMap<>();
     private final GameEngine engine;
     // Not ThreadLocalRandom.current(): beaches are dug from socket threads, not the one that builds this bean.
-    private final DigEngine dig = new DigEngine(new java.util.Random());
+    private final DigEngine dig = new DigEngine();
     // Not ThreadLocalRandom.current(): the mazes are dealt by the ticker thread, not the one that builds this bean.
     private final PopEngine pop = new PopEngine(new java.util.Random());
     // Not ThreadLocalRandom.current(): the groups are moved by the ticker thread, not the one that builds this bean.
@@ -306,6 +306,10 @@ public class GameRoomManager {
                 dig.move(room, player(room, conn), data.path("from").asInt(-1), data.path("to").asInt(-1));
                 digTell(room, conn);
             }
+            case "dig.hint" -> {
+                dig.hint(room, player(room, conn));
+                digTell(room, conn);
+            }
             case "dig.next" -> {
                 dig.next(room, player(room, conn));
                 digTell(room, conn);
@@ -366,11 +370,11 @@ public class GameRoomManager {
         }
     }
 
-    /** Tells a DIG player what they see of their beach; the layout it was made from stays here. */
+    /** Tells a DIG player what they see of their board; the layout it was made from stays here. */
     private void digTell(Room room, Conn conn) {
         Player p = conn.host() ? null : room.players.get(conn.userId());
-        DigEngine.Beach beach = dig.beach(room, p);
-        if (beach != null) send(room, conn, "dig", DigEngine.view(beach, p));
+        DigEngine.Field field = dig.field(room, p);
+        if (field != null) send(room, conn, "dig", DigEngine.view(field));
     }
 
     private Map<String, Object> state(Room room, Conn conn, long now) {

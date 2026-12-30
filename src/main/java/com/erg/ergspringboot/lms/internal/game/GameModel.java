@@ -186,7 +186,7 @@ public final class GameModel {
         public Map<String, int[]> questionStats = new LinkedHashMap<>();
         public List<Map<String, Object>> finalRows;
         /** Beaches of the DIG game, by player. */
-        public Map<String, DigEngine.Beach> dig = new LinkedHashMap<>();
+        public Map<String, DigEngine.Field> dig = new LinkedHashMap<>();
         /** Tables of a turn-based game, by group number. */
         public Map<Integer, TownTable.Table> town = new LinkedHashMap<>();
 
