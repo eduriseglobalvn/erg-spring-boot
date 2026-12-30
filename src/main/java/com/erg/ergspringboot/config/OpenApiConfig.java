@@ -46,6 +46,53 @@ public class OpenApiConfig {
 
     private static final AntPathMatcher MATCHER = new AntPathMatcher();
 
+    /**
+     * springdoc 3.3 began to describe {@code LocalTime} as {@code format: time-local}. The wire value ("08:30:00") is
+     * the same as before, but contract diffing reads a new format as a changed type, so the published contract keeps
+     * the plain string it always had.
+     */
+    @Bean
+    OpenApiCustomizer plainLocalTimeCustomizer() {
+        return openApi -> {
+            if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) return;
+            openApi.getComponents().getSchemas().values().forEach(OpenApiConfig::dropLocalTimeFormat);
+            LOWER_BOUNDS_NOT_PUBLISHED.forEach((schemaName, properties) -> {
+                var schema = openApi.getComponents().getSchemas().get(schemaName);
+                if (schema == null || schema.getProperties() == null) return;
+                for (String property : properties) {
+                    Object value = schema.getProperties().get(property);
+                    if (value instanceof io.swagger.v3.oas.models.media.Schema<?> bounded) {
+                        bounded.setMinimum(null);
+                        bounded.setExclusiveMinimum(null);
+                        bounded.setExclusiveMinimumValue(null);
+                    }
+                }
+            });
+        };
+    }
+
+    /**
+     * springdoc 3.3 also began to publish {@code @Positive} and {@code @PositiveOrZero} as a lower bound. The server
+     * always enforced these; the release gate still counts a newly published bound as a breaking change, so these
+     * stay as main publishes them. A new field needs no entry here.
+     */
+    private static final java.util.Map<String, List<String>> LOWER_BOUNDS_NOT_PUBLISHED = java.util.Map.of(
+            "CreatePackageRequest", List.of("byteSize"),
+            "DeprovisionRequest", List.of("expectedVersion"),
+            "ManualGradeRequest", List.of("points"),
+            "RetryRequest", List.of("expectedVersion"),
+            "RunRequest", List.of("expectedVersion"));
+
+    @SuppressWarnings("rawtypes")
+    private static void dropLocalTimeFormat(io.swagger.v3.oas.models.media.Schema schema) {
+        if (schema == null) return;
+        if ("time-local".equals(schema.getFormat())) schema.setFormat(null);
+        if (schema.getProperties() != null) {
+            for (Object property : schema.getProperties().values()) dropLocalTimeFormat((io.swagger.v3.oas.models.media.Schema) property);
+        }
+        dropLocalTimeFormat(schema.getItems());
+    }
+
     @Bean
     OpenAPI ergOpenApi(@Value("${erg.openapi.server-url:/}") String serverUrl) {
         return new OpenAPI()
