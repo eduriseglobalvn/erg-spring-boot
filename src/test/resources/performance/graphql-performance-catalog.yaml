@@ -928,6 +928,38 @@ fields:
     generation-domain: mutation-invalidation
     cold-warm-scenario: authenticated-write
     fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.raisePet
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.raisePet
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
+  - coordinate: Mutation.showPet
+    owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.showPet
+    auth: tenant-and-permission
+    classification: persistent-write
+    risk: bounded-write
+    statement-budget: 40
+    row-budget: 60
+    payload-budget-bytes: 262144
+    selection-scenario: bounded-mutation-input
+    latency-budget-ms: 500
+    cacheability: none
+    cache-ttl-seconds: 0
+    cache-scope: none
+    generation-domain: mutation-invalidation
+    cold-warm-scenario: authenticated-write
+    fixture-id: graphql-class-leaderboard-v1
   - coordinate: Mutation.swapPets
     owner: com.erg.ergspringboot.controller.elearning.graphql.StudentEngagementGraphQlController.swapPets
     auth: tenant-and-permission
