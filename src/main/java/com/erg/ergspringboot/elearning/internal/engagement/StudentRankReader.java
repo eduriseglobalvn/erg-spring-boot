@@ -32,7 +32,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -44,56 +43,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class StudentRankReader {
 
     static final int RECENT_CHANGES = 20;
-    static final int MAX_BOARD = 200;
-
-    private static final String LADDER_SQL = RankEngine.LADDER.stream().map(t -> "'" + t + "'").collect(Collectors.joining(",", "array[", "]"));
-
-    /** The ranked students of a school + grade in the season, competition-ranked by (tier, division, LP). Hidden ones keep their seat. */
-    private static final String BOARD = board("c.school_id = :school and c.grade = :grade");
-    /** The viewer's class only (owner, 08/12/2026: "Rank lớp"); ranked inside the class, seats stay those of the school + grade. */
-    private static final String CLASS_BOARD = BOARD.replaceFirst("with board as", "with grade_board as") + """
-            , board as (
-                select student_id, full_name, tier_key, division, lp, hidden, frame_key, class_name, school_name, seat,
-                       rank() over (order by rank) as rank, count(*) over () as size
-                from grade_board
-                where class_id = (select v.academic_class_id from lms_students v where v.tenant_id = :t and v.id = :s)
-            )
-            """;
-    /** The grade in every school of the tenant ("Xếp hạng hệ thống"); Thách đấu seats stay per school. */
-    private static final String SYSTEM_BOARD = board("c.grade = :grade");
-    /** Cao thủ of a grade in every school of the tenant, ranked by XP (Cao thủ has no divisions). */
-    private static final String MASTER_BOARD = board("c.grade = :grade and r.tier_key = '" + RankEngine.TOP + "'");
-
-    private static String board(String where) {
-        return """
-            with board as (
-                select r.student_id, s.full_name, r.tier_key, r.division, r.lp, coalesce(s.leaderboard_hidden, false) as hidden,
-                       case when fc.student_id is not null then fc.tier_key else r.tier_key end as frame_key,
-                       c.id as class_id, c.name as class_name, u.name as school_name,
-                       rank() over (order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0), r.lp desc) as rank,
-                       -- Challenger has exactly RankSeats.CHALLENGER_SEATS seats per school + grade: ties are broken by student id.
-                       row_number() over (partition by c.school_id order by array_position(%1$s, r.tier_key) desc, coalesce(r.division, 0),
-                                          r.lp desc, r.student_id) as seat,
-                       count(*) over () as size
-                from student_rank r
-                join lms_students s on s.tenant_id = r.tenant_id and s.id = r.student_id
-                join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
-                left join education_units u on u.tenant_id = c.tenant_id and u.id = c.school_id
-                left join student_frame_choice fc on fc.tenant_id = r.tenant_id and fc.student_id = r.student_id
-                where r.tenant_id = :t and r.season_key = :k and r.tier_key is not null
-                  and %2$s
-                  and (s.status is null or lower(s.status) in ('active', 'enrolled'))
-                  -- a class's test student (preview) holds no seat; it sees itself (:s) on its own board only
-                  and (not s.preview or s.id = :s)
-            )
-            """.formatted(LADDER_SQL, where);
-    }
 
     private final LmsStudentIdentityLookup identities;
     private final NamedParameterJdbcTemplate jdbc;
     private final LmsAssignmentAccessPolicy assignments;
     private final RankSeasons seasons;
     private final RankModuleBudget budget;
+    private final RankBoards boards;
 
     public StudentRankReader(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, LmsAssignmentAccessPolicy assignments, RankSeasons seasons) {
         this.identities = identities;
@@ -101,6 +57,7 @@ public class StudentRankReader {
         this.assignments = assignments;
         this.seasons = seasons;
         this.budget = new RankModuleBudget(this.jdbc);
+        this.boards = new RankBoards(this.jdbc);
     }
 
     @Transactional(readOnly = true)
@@ -109,20 +66,12 @@ public class StudentRankReader {
         Season season = seasons.at(tenantId, Instant.now());
         MapSqlParameterSource key = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId()).addValue("k", season.key());
         State state = currentState(key, season);
-        Integer gradeRank = null;
-        Integer seat = null;
-        int gradeSize = 0;
-        StudentTierService.Cohort cohort = cohortOf(tenantId, student.studentId());
-        if (cohort != null) {
-            MapSqlParameterSource board = new MapSqlParameterSource(key.getValues()).addValue("school", cohort.schoolId()).addValue("grade", cohort.grade());
-            gradeSize = jdbc.queryForObject(BOARD + "select count(*) from board", board, Integer.class);
-            int[] row = jdbc.query(BOARD + "select rank, seat from board where student_id = :s", board,
-                    rs -> rs.next() ? new int[] {rs.getInt(1), rs.getInt(2)} : null);
-            if (row != null) {
-                gradeRank = row[0];
-                seat = row[1];
-            }
-        }
+        RankBoards.Viewer viewer = boards.viewer(tenantId, student.studentId());
+        List<RankBoards.Seat> grade = viewer == null ? List.of() : boards.grade(viewer, season.key());
+        RankBoards.Seat own = RankBoards.own(grade, student.studentId());
+        Integer gradeRank = own == null ? null : own.rank();
+        Integer seat = own == null ? null : own.seat();
+        int gradeSize = grade.size();
         int[] placement = placement(key, season);
         return new StudentRankResponse(state.tier(), state.division(), state.lp(), state.series(), state.seriesWins(),
                 state.seriesLosses(), state.seriesGamesLeft(Instant.now()),
@@ -139,44 +88,32 @@ public class StudentRankReader {
     @Transactional(readOnly = true)
     public List<RankBoardEntryResponse> gradeRankBoard(String tenantId, String userId, Integer limit, String scope) {
         StudentIdentity student = requireStudent(tenantId, userId);
-        StudentTierService.Cohort cohort = cohortOf(tenantId, student.studentId());
-        if (cohort == null) return List.of();
-        String board = "CLASS".equals(scope) ? CLASS_BOARD : "SYSTEM".equals(scope) ? SYSTEM_BOARD : BOARD;
-        int size = Math.max(1, Math.min(MAX_BOARD, limit == null ? 50 : limit));
-        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId())
-                .addValue("k", seasons.at(tenantId, Instant.now()).key()).addValue("school", cohort.schoolId()).addValue("grade", cohort.grade())
-                .addValue("limit", size);
-        // (rank, student id) is the seat order within one school, and a stable order across schools.
-        List<RankBoardEntryResponse> entries = new ArrayList<>(jdbc.query(board + """
-                select * from board
-                where student_id = :s or (not hidden and not exists (select 1 from board v where v.student_id = :s and v.hidden))
-                order by rank, student_id limit :limit
-                """, params, (rs, n) -> entry(rs, n, student.studentId())));
-        if (entries.stream().noneMatch(RankBoardEntryResponse::isViewer)) {
-            entries.addAll(jdbc.query(board + "select * from board where student_id = :s", params, (rs, n) -> entry(rs, n, student.studentId())));
-        }
-        return entries;
+        RankBoards.Viewer viewer = boards.viewer(tenantId, student.studentId());
+        if (viewer == null) return List.of();
+        String season = seasons.at(tenantId, Instant.now()).key();
+        List<RankBoards.Seat> board = "CLASS".equals(scope) ? boards.schoolClass(viewer, season)
+                : "SYSTEM".equals(scope) ? boards.system(viewer, season) : boards.grade(viewer, season);
+        return RankBoards.shown(board, viewer.studentId(), limit, false);
     }
 
     /** Cao thủ of the viewer's grade in every school, top {@code limit} by XP, plus the viewer's own row when they are Cao thủ. */
     @Transactional(readOnly = true)
     public List<RankBoardEntryResponse> masterRankBoard(String tenantId, String userId, Integer limit) {
         StudentIdentity student = requireStudent(tenantId, userId);
-        StudentTierService.Cohort cohort = cohortOf(tenantId, student.studentId());
-        if (cohort == null) return List.of();
-        int size = Math.max(1, Math.min(MAX_BOARD, limit == null ? 50 : limit));
-        MapSqlParameterSource params = new MapSqlParameterSource("t", tenantId).addValue("s", student.studentId())
-                .addValue("k", seasons.at(tenantId, Instant.now()).key()).addValue("grade", cohort.grade()).addValue("limit", size);
+        RankBoards.Viewer viewer = boards.viewer(tenantId, student.studentId());
+        if (viewer == null) return List.of();
         // Hidden Cao thủ stay on the board as anonymous rows ("Bạn ẩn tên"); a hidden viewer still sees only themself.
-        List<RankBoardEntryResponse> entries = new ArrayList<>(jdbc.query(MASTER_BOARD + """
-                select * from board
-                where student_id = :s or not exists (select 1 from board v where v.student_id = :s and v.hidden)
-                order by rank, student_id limit :limit
-                """, params, (rs, n) -> entry(rs, n, student.studentId())));
-        if (entries.stream().noneMatch(RankBoardEntryResponse::isViewer)) {
-            entries.addAll(jdbc.query(MASTER_BOARD + "select * from board where student_id = :s", params, (rs, n) -> entry(rs, n, student.studentId())));
-        }
-        return entries;
+        return RankBoards.shown(boards.master(viewer, seasons.at(tenantId, Instant.now()).key()), viewer.studentId(), limit, true);
+    }
+
+    /** A student of the tenant hid themself or changed frame: the shared boards are read again. */
+    void evictBoards(String tenantId) {
+        boards.evict(tenantId);
+    }
+
+    /** Tests only: rank rows change under a board that would be kept for {@link RankBoards#TTL}. */
+    void keepBoards(boolean keep) {
+        boards.keep(keep);
     }
 
     /** Marks the move (and every earlier one of its season) as seen; false when it is not the viewer's. */
@@ -448,9 +385,8 @@ public class StudentRankReader {
                 select school_id, grade from academic_classes where tenant_id = :t and id = :c and school_id is not null and grade is not null
                 """, Map.of("t", tenantId, "c", classId), rs -> rs.next() ? new String[] {rs.getString(1), rs.getString(2)} : null);
         if (cohort != null) {
-            jdbc.query(BOARD + "select student_id, rank, seat, size from board where student_id in (:ids)",
-                    new MapSqlParameterSource(params.getValues()).addValue("school", cohort[0]).addValue("grade", cohort[1]),
-                    rs -> { board.put(rs.getString(1), new int[] {rs.getInt(2), rs.getInt(3), rs.getInt(4)}); });
+            List<RankBoards.Seat> seats = boards.grade(new RankBoards.Viewer(tenantId, "", cohort[0], cohort[1], classId, false), season.key());
+            for (RankBoards.Seat seat : seats) board.put(seat.studentId(), new int[] {seat.rank(), seat.seat(), seats.size()});
         }
         Map<String, Integer> weekXp = new HashMap<>();
         Map<String, Map<String, int[]>> reasons = new HashMap<>(); // reason -> count, delta
@@ -558,37 +494,12 @@ public class StudentRankReader {
                 (Integer) rs.getObject("from_division"), rs.getString("to_key"), (Integer) rs.getObject("to_division"), time(rs, "at"));
     }
 
-    /** {@code row}: position in the result, so an anonymous row gets a key unique within the board. */
-    private static RankBoardEntryResponse entry(ResultSet rs, int row, String viewerId) throws SQLException {
-        String tier = rs.getString("tier_key");
-        int rank = rs.getInt("rank");
-        boolean viewer = viewerId.equals(rs.getString("student_id"));
-        boolean challenger = RankSeats.challenger(tier, rs.getInt("seat"));
-        boolean grandmaster = RankSeats.grandmaster(tier, rs.getInt("seat"));
-        if (rs.getBoolean("hidden") && !viewer) {
-            // Nothing that identifies the student: the id is replaced by a key unique within the board.
-            return new RankBoardEntryResponse(rank, "hidden-" + row, "", tier, (Integer) rs.getObject("division"),
-                    rs.getInt("lp"), challenger, false, null, null, null, true, grandmaster);
-        }
-        return new RankBoardEntryResponse(rank, rs.getString("student_id"), rs.getString("full_name"), tier, (Integer) rs.getObject("division"),
-                rs.getInt("lp"), challenger, viewer, rs.getString("frame_key"), rs.getString("school_name"), rs.getString("class_name"),
-                rs.getBoolean("hidden"), grandmaster);
-    }
-
     private static RankSeasonResponse season(Season season) {
         return new RankSeasonResponse(season.key(), season.label(), season.startsOn().toString(), season.endsOn().toString());
     }
 
     private static String time(ResultSet rs, String column) throws SQLException {
         return rs.getObject(column, OffsetDateTime.class).atZoneSameInstant(LeaderboardXp.ZONE).toOffsetDateTime().toString();
-    }
-
-    private StudentTierService.Cohort cohortOf(String tenantId, String studentId) {
-        return jdbc.query("""
-                select c.school_id, c.grade from lms_students s
-                join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
-                where s.tenant_id = :t and s.id = :s and c.school_id is not null and c.grade is not null
-                """, Map.of("t", tenantId, "s", studentId), rs -> rs.next() ? new StudentTierService.Cohort(tenantId, rs.getString(1), rs.getString(2)) : null);
     }
 
     private StudentIdentity requireStudent(String tenantId, String userId) {

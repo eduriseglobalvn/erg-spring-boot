@@ -67,26 +67,38 @@ public class ClassLeaderboardService {
     /** Members anyone else sees: a test student (preview) is left out, except on the board it views itself ({@code selfId}). */
     private static final String MEMBERS = ALL_MEMBERS + " and (not s.preview or s.id = :selfId)";
 
-    /** First hand-in with at least one answer of each assignment (a retake or a blank one earns nothing), from {@code since}. */
+    /**
+     * First hand-in with at least one answer of each assignment (a retake or a blank one earns nothing), from {@code since}: only the
+     * hand-ins of the period are read, and one with an earlier hand-in before the period is no first.
+     */
     static final String HAND_INS = """
-            select student_id, submitted_at, total_questions, before_deadline from (
-                select distinct on (a.student_id, a.assignment_id)
-                    a.student_id, a.submitted_at, a.total_questions,
-                    (not a.late and (asg.due_at is null or a.submitted_at <= asg.due_at)) as before_deadline
-                from lms_attempts a
-                join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
-                where a.tenant_id = :tenantId and a.student_id in (:studentIds)
-                  and a.submitted_at is not null and lower(a.status) in (:states)
-                  and coalesce(a.submitted_count, 0) > 0
-                order by a.student_id, a.assignment_id, a.submitted_at, a.id
-            ) first_hand_in
-            where submitted_at >= :since
+            select distinct on (a.student_id, a.assignment_id)
+                a.student_id, a.submitted_at, a.total_questions,
+                (not a.late and (asg.due_at is null or a.submitted_at <= asg.due_at)) as before_deadline
+            from lms_attempts a
+            join lms_assignments asg on asg.tenant_id = a.tenant_id and asg.id = a.assignment_id
+            where a.tenant_id = :tenantId and a.student_id in (:studentIds)
+              and a.submitted_at >= :since and lower(a.status) in (:states)
+              and coalesce(a.submitted_count, 0) > 0
+              and not exists (select 1 from lms_attempts e
+                              where e.tenant_id = a.tenant_id and e.student_id = a.student_id and e.assignment_id = a.assignment_id
+                                and e.submitted_at < :since and lower(e.status) in (:states) and coalesce(e.submitted_count, 0) > 0)
+            order by a.student_id, a.assignment_id, a.submitted_at, a.id
             """;
 
-    /** XP changes of the rank ledger (StudentRankService) from {@code since}; SEASON_RESET rows carry no XP. */
+    /**
+     * XP of each student in the rank ledger (StudentRankService) this period, today and in the previous period, added up by the
+     * database: the school-year board used to load every row of every student. SEASON_RESET rows carry no XP.
+     */
     static final String LEDGER_XP = """
-            select student_id, at, delta from student_rank_lp_change
+            select student_id,
+                   sum(delta) filter (where at >= :start) as xp,
+                   sum(delta) filter (where at >= :start and at < :today) as before_today,
+                   sum(delta) filter (where at >= :start and at >= :today) as today,
+                   sum(delta) filter (where at < :start and at < :previousEnd) as previous
+            from student_rank_lp_change
             where tenant_id = :tenantId and student_id in (:studentIds) and at >= :since and kind <> 'SEASON_RESET'
+            group by student_id
             """;
 
     /** Where each student stood on the rank ladder before {@code before}: their last ledger row of the season. */
@@ -98,7 +110,8 @@ public class ClassLeaderboardService {
 
     /** The student's own class row and, in the same statement, whether they belong to it (1 = hides themselves, 0 = visible, null = not a member). */
     private static final String STUDENT_TARGET = """
-            select c.id, c.name, c.leaderboard_enabled, c.grade,
+            select c.id, c.name, c.leaderboard_enabled, c.grade, c.academic_year,
+                   case when c.grade is not null then c.school_id end as grade_school,
                    (select case when s.leaderboard_hidden then 1 else 0 end from lms_students s
                     where s.tenant_id = c.tenant_id and s.id = :studentId
                       and (s.status is null or lower(s.status) in ('active', 'enrolled'))
@@ -153,10 +166,10 @@ public class ClassLeaderboardService {
         Period boardPeriod = boardPeriod(period);
         Scope boardScope = boardScope(scope);
         // Class row and membership of the requested class itself in one read, so a grade board never opens a classmate class of the same grade.
-        record Found(LeaderboardClassResponse target, Integer selfState, boolean selfPreview) { }
+        record Found(LeaderboardClassResponse target, String gradeSchool, Integer selfState, boolean selfPreview) { }
         Found found = jdbc.query(STUDENT_TARGET, Map.of("tenantId", tenantId, "classId", id, "studentId", student.studentId()),
                 rs -> rs.next() ? new Found(new LeaderboardClassResponse(rs.getString("id"), rs.getString("name"),
-                        rs.getBoolean("leaderboard_enabled"), rs.getString("grade"), null, null),
+                        rs.getBoolean("leaderboard_enabled"), rs.getString("grade"), rs.getString("academic_year"), null), rs.getString("grade_school"),
                         (Integer) rs.getObject("self_state"), rs.getBoolean("self_preview")) : null);
         if (found == null) throw new ResourceNotFoundException("Class was not found.");
         if (found.selfState() == null) throw new ForbiddenException("The class is outside the authenticated student's enrollment scope.");
@@ -169,15 +182,15 @@ public class ClassLeaderboardService {
         }
         // A test student sees itself ranked on a board of its own, never cached, so classmates' boards never hold it.
         String selfId = found.selfPreview() ? student.studentId() : null;
-        Board board = selfId == null ? cachedBoard(tenantId, target, boardPeriod, boardScope)
+        Board board = selfId == null ? cachedBoard(tenantId, target, found.gradeSchool(), boardPeriod, boardScope)
                 : board(tenantId, target, boardPeriod, boardScope, selfId);
         List<ClassLeaderboardEntryResponse> all = forViewer(board, userId);
         List<ClassLeaderboardEntryResponse> visible = all.stream()
                 .filter(entry -> viewerOnly ? entry.isViewer() : entry.isViewer() || !board.hidden().contains(entry.studentId())).toList();
         List<ClassLeaderboardEntryResponse> gradeAll = board.scope() == Scope.GRADE ? all
-                : forViewer(selfId == null ? cachedBoard(tenantId, target, board.period(), Scope.GRADE)
+                : forViewer(selfId == null ? cachedBoard(tenantId, target, found.gradeSchool(), board.period(), Scope.GRADE)
                         : board(tenantId, target, board.period(), Scope.GRADE, selfId), userId);
-        return board.response(true, selfHidden, visible, me(all, gradeAll));
+        return board.response(target, true, selfHidden, visible, me(all, gradeAll));
     }
 
     @Transactional
@@ -200,8 +213,8 @@ public class ClassLeaderboardService {
     @Transactional(readOnly = true)
     public ClassLeaderboardResponse forManager(Manager manager, String classId, String period) {
         LeaderboardClassResponse target = requireClass(manager, classId);
-        Board board = cachedBoard(manager.tenantId(), target, boardPeriod(period), boardScope(null));
-        return board.response(target.leaderboardEnabled(), false, forViewer(board, manager.userId()), null);
+        Board board = cachedBoard(manager.tenantId(), target, null, boardPeriod(period), boardScope(null));
+        return board.response(target, target.leaderboardEnabled(), false, forViewer(board, manager.userId()), null);
     }
 
     /** Rank (tier, XP in the division, this week's changes) of every member of a class the manager may see, hidden students included. */
@@ -262,9 +275,14 @@ public class ClassLeaderboardService {
         }
     }
 
-    /** Key is tenant, class, period and scope: the board is the same for every classmate of that target. */
-    private Board cachedBoard(String tenantId, LeaderboardClassResponse target, Period period, Scope scope) {
-        return boards.get(tenantId + '|' + target.id() + '|' + period + '|' + scope, key -> board(tenantId, target, period, scope, ""));
+    /**
+     * The board is the same for every classmate, and a grade board for every class of the school, grade and year: only a class that shows
+     * its board gets here with scope GRADE, so {@link #gradeClassIds} gives them all the same classes. {@code gradeSchool} null (a class
+     * without school or grade): its grade is itself.
+     */
+    private Board cachedBoard(String tenantId, LeaderboardClassResponse target, String gradeSchool, Period period, Scope scope) {
+        String of = scope == Scope.GRADE && gradeSchool != null ? gradeSchool + '|' + target.grade() + '|' + target.academicYear() : target.id();
+        return boards.get(tenantId + '|' + of + '|' + period + '|' + scope, key -> board(tenantId, target, period, scope, ""));
     }
 
     /** Drops the boards of one tenant that match; a read between the clear and the commit re-caches the old board, so clear again after commit. */
@@ -285,10 +303,12 @@ public class ClassLeaderboardService {
     /** Only the boards this login appears on (hide toggle, frame pick); the rest of the tenant keeps its boards. */
     void evictStudentBoards(String tenantId, String userId) {
         evictBoards(tenantId, board -> board.viewerIndex().containsKey(userId));
+        ranks.evictBoards(tenantId);
     }
 
     void clearBoardCache() {
         boards.invalidateAll();
+        ranks.keepBoards(true);
     }
 
     /** {@code selfId}: the test student viewing its own board, or "" for the board everyone else shares. */
@@ -327,16 +347,16 @@ public class ClassLeaderboardService {
                 }
             });
             // XP is the rank ledger's (same formula, penalties included); no streak multiplier, it would count twice.
-            jdbc.query(LEDGER_XP, params, rs -> {
-                ZonedDateTime at = rs.getObject("at", java.time.OffsetDateTime.class).atZoneSameInstant(LeaderboardXp.ZONE);
-                int delta = rs.getInt("delta");
+            Map<String, Object> xpParams = new HashMap<>(params);
+            xpParams.put("start", current.start().toOffsetDateTime());
+            xpParams.put("today", todayStart.toOffsetDateTime());
+            xpParams.put("previousEnd", (previous == null ? since : previous.end()).toOffsetDateTime());
+            jdbc.query(LEDGER_XP, xpParams, rs -> {
                 String studentId = rs.getString("student_id");
-                if (!at.isBefore(current.start())) {
-                    xp.merge(studentId, delta, Integer::sum);
-                    (at.isBefore(todayStart) ? yesterdayXp : todayXp).merge(studentId, delta, Integer::sum);
-                } else if (previous != null && at.isBefore(previous.end())) {
-                    previousXp.merge(studentId, delta, Integer::sum);
-                }
+                sum(rs, "xp", studentId, xp);
+                sum(rs, "before_today", studentId, yesterdayXp);
+                sum(rs, "today", studentId, todayXp);
+                sum(rs, "previous", studentId, previousXp);
             });
             // A period's penalties can outweigh its gains; the board shows 0, not negative XP.
             xp.replaceAll((studentId, value) -> Math.max(0, value));
@@ -352,7 +372,12 @@ public class ClassLeaderboardService {
             String login = loginOf.get(ranked.get(i).studentId());
             if (login != null) viewerIndex.putIfAbsent(login, i);
         }
-        return new Board(target, period, scope, current, hidden, ranked, viewerIndex, memberTiers);
+        return new Board(period, scope, current, hidden, ranked, viewerIndex, memberTiers);
+    }
+
+    private static void sum(java.sql.ResultSet rs, String column, String studentId, Map<String, Integer> into) throws java.sql.SQLException {
+        int value = rs.getInt(column);
+        if (!rs.wasNull()) into.put(studentId, value);
     }
 
     /** Same grade, school and year as the class; classes whose teacher switched the board off stay out. */
@@ -508,9 +533,9 @@ public class ClassLeaderboardService {
     record Member(String studentId, String fullName, String authUserId, boolean hidden) { }
 
     /** {@code viewerIndex}: login to the position of that member in {@code ranked}; {@code tiers} keeps every tier for the viewer's own row. */
-    record Board(LeaderboardClassResponse target, Period period, Scope scope, Window window, Set<String> hidden,
+    record Board(Period period, Scope scope, Window window, Set<String> hidden,
                          List<ClassLeaderboardEntryResponse> ranked, Map<String, Integer> viewerIndex, Map<String, Tier> tiers) {
-        ClassLeaderboardResponse response(boolean enabled, boolean viewerHidden, List<ClassLeaderboardEntryResponse> entries,
+        ClassLeaderboardResponse response(LeaderboardClassResponse target, boolean enabled, boolean viewerHidden, List<ClassLeaderboardEntryResponse> entries,
                                           LeaderboardMeResponse me) {
             return new ClassLeaderboardResponse(target.id(), target.name(), enabled, period.name(), scope.name(),
                     window.end().toOffsetDateTime().toString(), viewerHidden, entries, me);

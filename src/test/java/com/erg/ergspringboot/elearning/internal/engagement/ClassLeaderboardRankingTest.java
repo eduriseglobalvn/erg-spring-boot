@@ -79,7 +79,7 @@ class ClassLeaderboardRankingTest {
         assertThat(entries.get(0).tierKey()).isNull(); // Cường hid themselves
         Map<String, Integer> index = new HashMap<>();
         index.put("u-c", 0);
-        Board board = new Board(null, null, null, null, Set.of("s-c"), entries, index, TIERS);
+        Board board = new Board(null, null, null, Set.of("s-c"), entries, index, TIERS);
 
         List<ClassLeaderboardEntryResponse> forCuong = ClassLeaderboardService.forViewer(board, "u-c");
 

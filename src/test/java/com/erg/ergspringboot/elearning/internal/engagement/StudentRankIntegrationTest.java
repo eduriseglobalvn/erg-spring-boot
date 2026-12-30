@@ -91,12 +91,14 @@ class StudentRankIntegrationTest {
     private int attempts;
 
     @AfterEach
-    void resetCoinStart() {
+    void resetServices() {
+        reader.keepBoards(true);
         wallets.coinStart(RankEngine.RANK_START); // the service is a singleton: a test failing midway must not move the start for the rest
     }
 
     @BeforeEach
     void seed() {
+        reader.keepBoards(false); // ranks change between two reads of a test
         EducationUnit school = new EducationUnit();
         school.setId("school-rank"); school.setTenantId(TENANT); school.setName("Rank School"); school.setType("school");
         entityManager.persist(school);

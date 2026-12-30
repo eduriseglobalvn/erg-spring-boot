@@ -87,6 +87,7 @@ public class StudentPetService {
     private final RankSeasons seasons;
     private final Clock clock;
     private final PetEggs eggs;
+    private final StudentFactStamps stamps;
 
     public StudentPetService(LmsStudentIdentityLookup identities, JdbcTemplate jdbc, Clock clock) {
         this.identities = identities;
@@ -94,6 +95,7 @@ public class StudentPetService {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.seasons = new RankSeasons(jdbc);
         this.eggs = new PetEggs(this.jdbc, seasons, clock);
+        this.stamps = new StudentFactStamps(this.jdbc, clock);
     }
 
     private record Stored(State state, LocalDate hungerDay, int hungryDays, String species, String name) { }
@@ -105,6 +107,18 @@ public class StudentPetService {
      */
     @Transactional
     public void append(String tenantId, String studentId, Season season) {
+        append(tenantId, studentId, season, stamps.now(tenantId, studentId, season.key()));
+    }
+
+    /** {@link #append} for a read: skipped, without the row lock, while the student has nothing new since the last one. */
+    @Transactional
+    public void refresh(String tenantId, String studentId, Season season) {
+        String stamp = stamps.now(tenantId, studentId, season.key());
+        if (!stamps.upToDate(tenantId, studentId, stamp)) append(tenantId, studentId, season, stamp);
+    }
+
+    private void append(String tenantId, String studentId, Season season, String stamp) {
+        stamps.written(tenantId, studentId, stamp);
         MapSqlParameterSource key = key(tenantId, studentId);
         jdbc.update("insert into student_pet (tenant_id, student_id) values (:t, :s) on conflict do nothing", key);
         Stored stored = jdbc.query("select * " + ROW + " for update", key, rs -> {
@@ -276,7 +290,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse myPet(String tenantId, String userId) {
         String studentId = requireStudent(tenantId, userId);
-        append(tenantId, studentId, Season.at(clock.instant()));
+        refresh(tenantId, studentId, Season.at(clock.instant()));
         return read(tenantId, studentId);
     }
 

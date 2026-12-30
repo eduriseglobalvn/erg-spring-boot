@@ -728,7 +728,7 @@ class LmsReadModelServiceTest {
                 null
         );
         when(assignmentRepository.findTeacherAssignmentCards("erg", "teacher-1", "active", clampedPage))
-                .thenReturn(new PageImpl<>(List.of(assignment), clampedPage, 401));
+                .thenReturn(new PageImpl<>(List.of(assignment), clampedPage, 101));
         when(assignmentResourceRepository.findResourceProjectionsByAssignmentIds("erg", List.of("assignment-1")))
                 .thenReturn(List.of(new AssignmentResourceProjection("assignment-1", "quiz-1", "version-1", "v1", 0)));
         when(assignmentRepository.summarizeTeacherHomeworkWorkspace("erg", "teacher-1"))
