@@ -61,6 +61,11 @@ final class PetEngine {
             "A", List.of("hotrang", "ronglua", "daibang", "sutu", "ran", "de", "camap"),
             "S", List.of("phuonghoang", "thanhlong", "cuuvi", "kylan", "bachho", "langbang", "huyenvu", "lacdieu"));
     static final Set<String> SPECIES = Set.copyOf(TIERS.values().stream().flatMap(List::stream).toList());
+    /** Owner 30/12/2026: these hatch only from the Tết egg, sold on the Vietnam days {@link #TET_FROM} to {@link #TET_TO}, both included. */
+    static final Map<String, List<String>> TET = Map.of("C", List.of("coc"), "B", List.of("cachep", "en"), "A", List.of("cong"), "S", List.of("nien"));
+    static final Set<String> TET_SPECIES = Set.copyOf(TET.values().stream().flatMap(List::stream).toList());
+    static final LocalDate TET_FROM = LocalDate.of(2027, 1, 18);
+    static final LocalDate TET_TO = LocalDate.of(2027, 2, 14);
     /** The element of each species; an element and rarity without a species has no egg. */
     static final Map<String, String> ELEMENTS = Map.ofEntries(
             Map.entry("cu", "gio"), Map.entry("tho", "gio"), Map.entry("meo", "dat"), Map.entry("shiba", "lua"),
@@ -70,7 +75,8 @@ final class PetEngine {
             Map.entry("bachho", "sam"), Map.entry("kylan", "anhsang"),
             Map.entry("chuot", "nuoc"), Map.entry("heo", "dat"), Map.entry("gian", "sam"), Map.entry("canhcut", "nuoc"),
             Map.entry("trau", "nuoc"), Map.entry("ngua", "gio"), Map.entry("khi", "dat"), Map.entry("ga", "lua"), Map.entry("socbay", "sam"),
-            Map.entry("ran", "nuoc"), Map.entry("de", "dat"), Map.entry("camap", "nuoc"), Map.entry("huyenvu", "nuoc"), Map.entry("lacdieu", "gio"));
+            Map.entry("ran", "nuoc"), Map.entry("de", "dat"), Map.entry("camap", "nuoc"), Map.entry("huyenvu", "nuoc"), Map.entry("lacdieu", "gio"),
+            Map.entry("coc", "dat"), Map.entry("cachep", "nuoc"), Map.entry("en", "gio"), Map.entry("cong", "gio"), Map.entry("nien", "dat"));
     /** BUG-097: the first pick is free among these; every later egg is drawn ({@link #hatch}). */
     static final Set<String> STARTER = Set.of("hotrang", "ronglua", "daibang", "sutu");
     /** Rarity odds of a random egg in hundredths of a percent, shown to the student: C 60 / B 28 / A 10 / S 2 (see {@link #odds}). */
@@ -342,19 +348,26 @@ final class PetEngine {
         return Map.of("C", ODDS_C + ODDS_S - legend, "B", ODDS_B, "A", ODDS_A, "S", legend);
     }
 
-    /** A random egg: its rarity by {@link #odds}. */
-    static Egg randomEgg(double legendMultiplier, Map<String, Double> weights, Random random) {
+    static boolean tetOnSale(LocalDate day) {
+        return !day.isBefore(TET_FROM) && !day.isAfter(TET_TO);
+    }
+
+    /** A rolled egg of {@code pool} ({@link #TIERS} or {@link #TET}): its rarity by {@link #odds}. */
+    static Egg randomEgg(Map<String, List<String>> pool, double legendMultiplier, Map<String, Double> weights, Random random) {
         int roll = random.nextInt(10_000);
         for (Map.Entry<String, Integer> tier : odds(legendMultiplier).entrySet()) {
             roll -= tier.getValue();
-            if (roll < 0) return egg(tier.getKey(), weights, random);
+            if (roll < 0) return egg(pool, tier.getKey(), weights, random);
         }
         throw new IllegalStateException("Odds must sum to 10000.");
     }
 
-    /** An egg of {@code rarity} holding a species drawn from it, with its element; {@code weights}: of the EGG_SPECIES events, 1 when absent. */
-    static Egg egg(String rarity, Map<String, Double> weights, Random random) {
-        String species = draw(TIERS.get(rarity), weights, random);
+    /**
+     * An egg of {@code pool} and {@code rarity} holding a species drawn from it, with its element;
+     * {@code weights}: of the EGG_SPECIES events, 1 when absent.
+     */
+    static Egg egg(Map<String, List<String>> pool, String rarity, Map<String, Double> weights, Random random) {
+        String species = draw(pool.get(rarity), weights, random);
         return new Egg(ELEMENTS.get(species), rarity, species);
     }
 

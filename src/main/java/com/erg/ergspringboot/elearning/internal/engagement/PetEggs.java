@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -31,15 +32,15 @@ final class PetEggs {
     /**
      * Stores a new egg of the student in {@code key} (:t, :s) and returns its id; {@code rarity} null rolls it, and the EGG_LEGEND
      * event of that roll is kept on the row so support can explain the result. The element and species stay on the server until the
-     * hatch, and a rolled egg climbs ({@link PetEngine#shownRarity}) instead of telling its rarity.
+     * hatch, and a rolled egg (random or, with {@code pool} TET, Tết) climbs ({@link PetEngine#shownRarity}) instead of telling its rarity.
      */
-    String add(MapSqlParameterSource key, String rarity) {
+    String add(MapSqlParameterSource key, Map<String, List<String>> pool, String rarity) {
         RankSeasons.Running legend = rarity != null ? null
                 : seasons.running((String) key.getValue("t"), RankSeasons.EGG_LEGEND, clock.instant()).stream().findFirst().orElse(null);
         Map<String, Double> weights = seasons.running((String) key.getValue("t"), RankSeasons.EGG_SPECIES, clock.instant()).stream()
                 .collect(Collectors.toMap(RankSeasons.Running::species, RankSeasons.Running::multiplier, Math::max));
-        Egg egg = rarity == null ? PetEngine.randomEgg(legend == null ? 1 : legend.multiplier(), weights, DRAW)
-                : PetEngine.egg(rarity, weights, DRAW);
+        Egg egg = rarity == null ? PetEngine.randomEgg(pool, legend == null ? 1 : legend.multiplier(), weights, DRAW)
+                : PetEngine.egg(pool, rarity, weights, DRAW);
         String id = UUID.randomUUID().toString();
         jdbc.update("""
                 insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, legend_event_id, species, climbs, element_hidden)
@@ -57,7 +58,8 @@ final class PetEggs {
         boolean climbs = rs.getBoolean("climbs");
         String rarity = climbs ? PetEngine.shownRarity(rs.getString("rarity"), warmth) : rs.getString("rarity");
         return new PetEggResponse(rs.getString("id"), rs.getBoolean("element_hidden") ? "" : rs.getString("element"), rarity, warmth,
-                climbs ? PetEngine.need(rarity) : rs.getInt("need"), rs.getBoolean("incubating"), climbs);
+                climbs ? PetEngine.need(rarity) : rs.getInt("need"), rs.getBoolean("incubating"), climbs,
+                rs.getString("species") != null && PetEngine.TET_SPECIES.contains(rs.getString("species")));
     }
 
     /** The species of an egg being opened. */
