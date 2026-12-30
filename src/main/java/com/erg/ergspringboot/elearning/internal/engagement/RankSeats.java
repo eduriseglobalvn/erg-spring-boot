@@ -32,7 +32,10 @@ final class RankSeats {
         return RankEngine.TOP.equals(tier) && seat != null && seat > CHALLENGER_SEATS && seat <= GRANDMASTER_SEATS;
     }
 
-    /** Games of a series: 3; from {@link RankTopicXp#V5_START} the series above Bạch kim (to Kim cương, Cao thủ) take 5 (owner, 25/12/2026). A pupil without a tier yet has no series, so the usual 3. */
+    /**
+     * Games of a series: 3; from {@link RankTopicXp#V5_START} the series above Bạch kim (to Kim cương, Cao thủ) take 5
+     * (owner, 25/12/2026). A pupil without a tier yet has no series, so the usual 3.
+     */
     static int seriesGames(String tier, Instant at) {
         return tier != null && RankEngine.LADDER.indexOf(tier) > RankEngine.LADDER.indexOf(RankEngine.SERIES_FROM)
                 && !at.isBefore(RankTopicXp.V5_START) ? 5 : 3;
