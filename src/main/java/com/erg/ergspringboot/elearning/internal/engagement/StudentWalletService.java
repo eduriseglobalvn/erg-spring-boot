@@ -226,9 +226,10 @@ public class StudentWalletService {
 
         MapSqlParameterSource params = StudentRankService.factParams(tenantId, studentId, OffsetDateTime.ofInstant(from, LeaderboardXp.ZONE),
                 season.end().toOffsetDateTime());
-        List<Earned> events = new ArrayList<>(jdbc.query(RankFacts.FACTS, params, (rs, n) -> earned(rs, null)));
-        events.addAll(jdbc.query(RankFacts.REDOS, params, (rs, n) -> rs.getBoolean("improved") ? earned(rs, rs.getString("attempt_id")) : null));
-        events.addAll(jdbc.query(RankFacts.WALLET_PRACTICES, params, (rs, n) -> rs.getBoolean("better") ? practice(rs) : null));
+        List<Earned> events = new ArrayList<>(jdbc.query(RankFacts.of(RankFacts.FACTS, studentId), params, (rs, n) -> earned(rs, null)));
+        events.addAll(jdbc.query(RankFacts.of(RankFacts.REDOS, studentId), params,
+                (rs, n) -> rs.getBoolean("improved") ? earned(rs, rs.getString("attempt_id")) : null));
+        events.addAll(jdbc.query(RankFacts.of(RankFacts.WALLET_PRACTICES, studentId), params, (rs, n) -> rs.getBoolean("better") ? practice(rs) : null));
         events.removeIf(e -> e == null || e.at().isBefore(from));
         events.sort(Comparator.comparing(Earned::at).thenComparing(Earned::kind));
         List<String> assignmentIds = events.stream().map(Earned::assignmentId).filter(Objects::nonNull).distinct().toList();

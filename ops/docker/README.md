@@ -54,7 +54,7 @@ Stack thứ hai trên cùng server, để thử trước khi lên production. Lu
 
 Merge vào `main` -> workflow `erg-spring-ci` xanh -> `.github/workflows/deploy.yml` gửi source của commit qua SSH (Cloudflare tunnel) tới `ops/docker/ci-entry.sh`, và script này chạy `ops/docker/deploy.sh <sha>` trên server:
 
-1. giải nén source, build image JVM `erg-spring:<sha>-jvm` NGAY TRÊN SERVER;
+1. giải nén source, tải image JVM do GitHub Actions build (`ghcr.io/eduriseglobalvn/erg-spring-boot:<sha>-jvm`, chỉ dùng khi nhãn revision đúng commit đó) và đặt tên `erg-spring:<sha>-jvm`; không tải được thì build ngay trên server như trước (package phải để public, hoặc server đã `docker login ghcr.io` bằng token `read:packages`);
 2. sao lưu PostgreSQL (`pg_dump`);
 3. chạy thử migration và khởi động trên bản restore cô lập (worker tắt);
 4. chuyển backend và Nginx sang image mới, chờ healthy; nếu lỗi thì tự quay lại image trước (migration chỉ đi tới, không rollback).

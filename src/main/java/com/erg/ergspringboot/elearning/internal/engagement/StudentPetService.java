@@ -133,9 +133,9 @@ public class StudentPetService {
                 + "where tenant_id = :t and student_id = :s and assignment_id is not null", key, (rs, n) -> rs.getString(1)));
         MapSqlParameterSource facts = StudentRankService.factParams(tenantId, studentId, season.start().toOffsetDateTime(),
                 season.end().toOffsetDateTime());
-        List<Event> all = new ArrayList<>(jdbc.query(RankFacts.FACTS, facts, (rs, n) -> event(rs)));
+        List<Event> all = new ArrayList<>(jdbc.query(RankFacts.of(RankFacts.FACTS, studentId), facts, (rs, n) -> event(rs)));
         // Self-study warms the egg too: correct answers as the rank counts them (score x questions when no per-answer rows).
-        List<PetEngine.PracticeRun> runs = jdbc.query(RankFacts.WALLET_PRACTICES, facts, (rs, n) -> new PetEngine.PracticeRun(
+        List<PetEngine.PracticeRun> runs = jdbc.query(RankFacts.of(RankFacts.WALLET_PRACTICES, studentId), facts, (rs, n) -> new PetEngine.PracticeRun(
                 rs.getString("assignment_id"), instant(rs, "at"), rs.getString("quiz_id") + "|" + rs.getInt("part"),
                 practiceCorrect(rs), rs.getLong("answer_count") == 0,
                 wasted(StudentRankService.practiceEvent(rs))));
