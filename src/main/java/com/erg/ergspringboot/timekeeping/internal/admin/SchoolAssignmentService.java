@@ -204,6 +204,7 @@ public class SchoolAssignmentService {
         }
         String school = support.requireSchool(tenantId, scope, c.schoolId()).getId();
         if (c.slotIds() == null || c.slotIds().isEmpty() || c.slotIds().size() > MAX_SLOTS
+                || c.slotIds().stream().anyMatch(id -> id == null || id.isBlank())
                 || c.slotIds().stream().distinct().count() != c.slotIds().size()) {
             throw badSlots();
         }

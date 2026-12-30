@@ -139,6 +139,8 @@ nhắc ghi (một bảng, một migration, làm sau được, chỉ đúng từ 
 **Hai giới hạn nữa, không làm đợt này:** tiết kết thúc sau 23:30 (chưa trường nào có) thì giờ chấm ra bị cắt ở nửa đêm;
 dừng riêng một dòng nối tiếp còn `UPCOMING` không đụng dòng của hôm nay.
 
+**Hai admin cùng sửa một lượt gán chưa bắt đầu:** lần lưu sau cùng thắng; nhật ký thao tác giữ cả hai. Chấp nhận, hiếm gặp.
+
 **Trường không còn địa điểm đang bật:** không ai chấm được, nên chiều chưa chấm trả state `null` (không «Thiếu»); lượt
 đã chấm giữ nguyên, bật lại địa điểm thì state tính lại. Giới hạn đã nhận: không lưu địa điểm tắt từ lúc nào, nên ngày cũ
 chưa chấm của trường đó cũng hiện `null`.

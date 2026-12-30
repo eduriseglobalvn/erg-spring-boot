@@ -99,7 +99,8 @@ public class SchoolTrackingService {
         TkSchoolPunch out = SchoolPunchService.find(own, key.schoolId(), OUT).orElse(null);
         TkSchoolPunch punched = out != null ? out : in;
         boolean onLeave = day != null && day.onLeave();
-        if (punched == null && !onLeave && !day.requires(IN) && !day.requires(OUT)) return null;
+        // a day on leave still needs the assignment to cover it: a stopped one gives no row
+        if (punched == null && !day.covers(IN) && !day.covers(OUT)) return null;
         SchoolInState inState = null;
         SchoolOutState outState = null;
         if (!onLeave) {

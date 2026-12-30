@@ -516,6 +516,40 @@ class SchoolPunchIT extends AdminITBase {
         assertThat(rows()).singleElement().satisfies(r -> assertThat(r.userId()).isEqualTo(u));
     }
 
+    @Test
+    void aStoppedAssignmentGivesNoLeaveRowAfterTheStop() {
+        SchoolAssignment running = assign();
+        LocalDate nextWeek = THU.plusWeeks(1);
+        events.add(period(u, a, nextWeek, "14:00", "15:30", 6, 2));
+        fullDayLeave(THU);
+        fullDayLeave(nextWeek);
+        at(THU, "17:00");
+        assignments.stop(t, SchoolScope.TENANT, admin, running.id());
+        flush();
+
+        assertThat(rows()).singleElement().satisfies(r -> assertThat(r.onLeave()).isTrue());
+        assertThat(tracking.tracking(t, SchoolScope.TENANT, nextWeek, null)).isEmpty();
+    }
+
+    @Test
+    void anAssignmentStoppedBeforeItStartedGivesNoLeaveRow() {
+        SchoolAssignment later = assignments.create(t, SchoolScope.TENANT, admin,
+                new SchoolAssignmentCommand(u, a, List.of(THU_SLOT), THU.plusDays(1), THU.plusDays(28)));
+        flush();
+        assignments.stop(t, SchoolScope.TENANT, admin, later.id());
+        flush();
+        LocalDate nextWeek = THU.plusWeeks(1);
+        events.add(period(u, a, nextWeek, "14:00", "15:30", 6, 2));
+        fullDayLeave(nextWeek);
+
+        assertThat(tracking.tracking(t, SchoolScope.TENANT, nextWeek, null)).isEmpty();
+    }
+
+    private void fullDayLeave(LocalDate date) {
+        String id = request(t, a, u, "LEAVE", "ANNUAL", date, date, "APPROVED");
+        jdbc.update("update tk_requests set part = 'FULL' where id = ?", id);
+    }
+
     /** Everything day pay is read from: the day punches and the day rows. */
     private String dayPay() {
         flush();

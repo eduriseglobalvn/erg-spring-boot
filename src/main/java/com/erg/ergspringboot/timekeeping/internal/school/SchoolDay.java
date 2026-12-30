@@ -29,10 +29,15 @@ record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, I
         return !now.isBefore(opens(direction)) && !now.isAfter(closes(direction));
     }
 
-    /** Whether that punch is asked for: its window closes after the assignment was made and before any stop. */
+    /** Whether that punch is asked for now: the assignment covers it and the person is not on leave. */
     boolean requires(PunchDirection direction) {
+        return !onLeave && covers(direction);
+    }
+
+    /** The window of that side closes after the assignment was made and before any stop. */
+    boolean covers(PunchDirection direction) {
         Instant closes = closes(direction);
-        return !onLeave && closes.isAfter(assignment.getCreatedAt().toInstant())
+        return closes.isAfter(assignment.getCreatedAt().toInstant())
                 && (assignment.getStoppedAt() == null || closes.isBefore(assignment.getStoppedAt().toInstant()));
     }
 

@@ -254,6 +254,18 @@ class SchoolAssignmentServiceIT extends AdminITBase {
     }
 
     @Test
+    void aNullOrBlankSlotIdIsRefusedNotAServerError() {
+        String started = create(TODAY, TODAY.plusDays(10), THU).id();
+        String later = create(TODAY.plusDays(20), TODAY.plusDays(30), THU).id();
+        for (List<String> slots : List.of(java.util.Arrays.asList((String) null), List.of(" "))) {
+            var command = new SchoolAssignmentCommand(U, A, slots, TODAY, TODAY.plusDays(10));
+            refused("INVALID_SLOTS", () -> service.create(T, SchoolScope.TENANT, ADMIN, command));
+            refused("INVALID_SLOTS", () -> service.update(T, SchoolScope.TENANT, ADMIN, started, command));
+            refused("INVALID_SLOTS", () -> service.update(T, SchoolScope.TENANT, ADMIN, later, command));
+        }
+    }
+
+    @Test
     void aOneSchoolAdminCannotTouchAnotherSchoolsAssignment() {
         String id = create(TODAY, TODAY.plusDays(3), THU).id();
         SchoolScope onlyB = new SchoolScope(Set.of(B));
