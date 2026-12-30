@@ -10,6 +10,14 @@ spring:
     events:
       registry-trigger-annotation: org.springframework.modulith.events.ApplicationModuleListener
       completion-mode: delete
+      # A publication left PUBLISHED or PROCESSING (its listener died on a connection timeout, or the backend
+      # restarted with listeners queued) is not picked up by the recovery job, which only resubmits FAILED rows.
+      # After 10 minutes such a row is marked FAILED so the recovery job runs it again. Listeners finish in seconds.
+      staleness:
+        published: ${ERG_MODULE_EVENTS_STALE_PUBLISHED:10m}
+        processing: ${ERG_MODULE_EVENTS_STALE_PROCESSING:10m}
+        resubmitted: ${ERG_MODULE_EVENTS_STALE_RESUBMITTED:10m}
+        check-interval: ${ERG_MODULE_EVENTS_STALE_CHECK_INTERVAL:1m}
       jdbc:
         schema-initialization:
           enabled: false
