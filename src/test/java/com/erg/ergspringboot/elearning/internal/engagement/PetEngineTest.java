@@ -166,7 +166,8 @@ class PetEngineTest {
 
     @Test
     void theRandomEggIsSixtyTwentyEightTenTwoAndHatchesASpeciesOfItsElementAndRarity() {
-        assertThat(PetEngine.TIERS.get("A")).containsExactlyInAnyOrderElementsOf(PetEngine.STARTER);
+        assertThat(PetEngine.SPECIES).hasSize(32);
+        assertThat(PetEngine.TIERS.get("A")).containsAll(PetEngine.STARTER);
         assertThat(PetEngine.ELEMENTS.keySet()).isEqualTo(PetEngine.SPECIES);
         Map<String, Integer> counts = new java.util.HashMap<>();
         Set<String> hatched = new HashSet<>();
@@ -217,7 +218,7 @@ class PetEngineTest {
             for (int i = 0; i < n; i++) {
                 if (PetEngine.hatch(PetEngine.egg(rarity, Map.of(species, 3.0), random), random).equals(species)) drawn++;
             }
-            // 3 shares against 1 for each other species: 3/8 in S, 1/2 elsewhere.
+            // 3 shares against 1 for each other species.
             assertThat(drawn / (double) n).as(species).isCloseTo(3.0 / (tier.size() + 2), org.assertj.core.data.Offset.offset(0.015));
         }));
     }
