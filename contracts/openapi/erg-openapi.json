@@ -13852,12 +13852,6 @@
       },
       "ExplanationContext": {
         "properties": {
-          "approvers": {
-            "items": {
-              "$ref": "#/components/schemas/ApproverRef"
-            },
-            "type": "array"
-          },
           "attemptedIn": {
             "type": "string"
           },
@@ -39481,14 +39475,6 @@
           {
             "in": "query",
             "name": "replaces",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "approver",
             "required": false,
             "schema": {
               "type": "string"

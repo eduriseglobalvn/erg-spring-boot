@@ -157,7 +157,7 @@ public class RequestService {
      * is borrowed inside it; the transaction re-reads them only if the draft's dates changed in between.
      */
     public RequestView submit(String tenantId, String userId, String id) {
-        return submit(tenantId, userId, id, null, null);
+        return submit(tenantId, userId, id, null);
     }
 
     /**
@@ -165,14 +165,9 @@ public class RequestService {
      * transaction, so a refused draft leaves it waiting for its approver as before.
      */
     public RequestView submit(String tenantId, String userId, String id, String replacesId) {
-        return submit(tenantId, userId, id, replacesId, null);
-    }
-
-    /** As above, sending an explanation to {@code approverId}, one of the people {@link ExplanationContext} offered. */
-    public RequestView submit(String tenantId, String userId, String id, String replacesId, String approverId) {
         SchedulePreRead preRead = requests.findByTenantIdAndUserIdAndId(tenantId, userId, id)
                 .filter(r -> r.getStatus() == RequestStatus.DRAFT).map(this::preRead).orElse(null);
-        return write.execute(status -> submitInTransaction(tenantId, userId, id, replacesId, approverId, preRead));
+        return write.execute(status -> submitInTransaction(tenantId, userId, id, replacesId, preRead));
     }
 
     /** The periods of {@code from..to} as read by {@link #preRead}; a failed read is kept as empty. */
@@ -187,7 +182,7 @@ public class RequestService {
     }
 
     private RequestView submitInTransaction(String tenantId, String userId, String id, String replacesId,
-            String approverId, SchedulePreRead preRead) {
+            SchedulePreRead preRead) {
         // one submit per person at a time: overlap, balance and explanation-limit checks read the others' rows
         requests.advisoryLock(tenantId + ":" + userId);
         TkRequest r = own(tenantId, userId, id);
@@ -203,9 +198,6 @@ public class RequestService {
         rules.checkForSubmit(r);
         List<ChainStep> chain = chains.resolve(tenantId, r.getSchoolId(), userId, r.getType(),
                 r.getDays() == null ? BigDecimal.ZERO : r.getDays());
-        if (r.getType() == RequestType.EXPLANATION && approverId != null && !approverId.isBlank()) {
-            chain = chains.sentTo(tenantId, r.getSchoolId(), userId, approverId, chain);
-        }
         ChainStep first = chain.stream().filter(s -> !s.skipped()).findFirst().orElseThrow(() ->
                 RequestRules.unprocessable("NO_APPROVER", "Chưa có người duyệt cho đơn này"));
         Instant now = clock.instant();
@@ -213,8 +205,8 @@ public class RequestService {
             if (step.skipped()) {
                 steps.save(step(r, step, null, StepStatus.SKIPPED, null));
             }
-            for (String holderId : step.approverIds()) {
-                steps.save(step(r, step, holderId, StepStatus.WAITING, step == first ? now : null));
+            for (String approverId : step.approverIds()) {
+                steps.save(step(r, step, approverId, StepStatus.WAITING, step == first ? now : null));
             }
         }
         r.setStatus(RequestStatus.PENDING);
@@ -341,8 +333,7 @@ public class RequestService {
                 attempts.findByTenantIdAndUserIdAndWorkDateOrderByTappedAtAsc(tenantId, userId, date).stream()
                         .filter(a -> a.getDirection() == PunchDirection.IN).findFirst()
                         .map(a -> LocalTime.ofInstant(a.getTappedAt(), WorkContextResolver.ZONE)
-                                .truncatedTo(ChronoUnit.MINUTES)).orElse(null),
-                chains.explanationApprovers(tenantId, schoolId, userId));
+                                .truncatedTo(ChronoUnit.MINUTES)).orElse(null));
     }
 
     /** D14: the teaching periods of the request's day(s) (half a day: that half), read once at submit. */

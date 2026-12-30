@@ -27,7 +27,6 @@ import com.erg.ergspringboot.timekeeping.LeaveKind;
 import com.erg.ergspringboot.timekeeping.RequestStatus;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.StepStatus;
-import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.ApproverRef;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestStepView;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestView;
@@ -304,41 +303,23 @@ public class RequestServiceIT {
     }
 
     @Test
-    void anExplanationGoesToThePersonTheTeacherPickedAndNeverToATeacher() {
+    void anExplanationWaitsForEveryAdminAndTheFirstOneDecides() {
         LocalDate yesterday = LocalDate.of(2026, 11, 11);
         punch("IN", "2026-11-11T01:10:00Z");
         punch("OUT", "2026-11-11T04:30:00Z");
-        for (String id : List.of("rq_head", "rq_staff")) {
-            jdbc.update("insert into users (id, tenant_id, email, full_name, status, created_at, updated_at)"
-                    + " values (?, ?, ?, ?, 'active', now(), now())", id, TENANT, id + "@example.test", "Tên " + id);
-            jdbc.update("insert into user_roles (user_id, role_id) values (?, 'role_pdt_operator')", id);
-            jdbc.update("insert into employee_profiles (id, tenant_id, user_id, employee_code, job_title) values (?, ?, ?, ?, ?)",
-                    "ep_" + id, TENANT, id, "E" + id, id.equals("rq_head") ? "Trưởng phòng đào tạo" : "Chuyên viên");
-        }
-        // The manager cannot open the admin portal yet, so nothing sent to them could be approved.
-        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
-                .extracting(ApproverRef::userId).containsExactly("rq_head");
-        jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = 'system.super_admin'", f.lead);
-        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
-                .extracting(ApproverRef::userId).containsExactly(f.lead, "rq_head");
-        jdbc.update("delete from user_roles where user_id = ? and role_id <> 'role_tk_test_approver'", f.lead);
-        jdbc.update("insert into user_permissions (id, user_id, permission, grant_type, created_at)"
-                + " values ('rq_portal', ?, 'admin.workspace.access', 'GRANT', now())", f.lead);
-        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
-                .extracting(ApproverRef::userId, ApproverRef::title)
-                .containsExactly(tuple(f.lead, "Quản lý trực tiếp"), tuple("rq_head", "Trưởng phòng đào tạo"));
+        Map<String, String> roles = Map.of("rq_boss", "system.super_admin", "rq_pdt", "pdt_operator",
+                "rq_viewer", "director", "rq_tpdt", "pdt_operator");
+        roles.forEach((id, role) -> {
+            jdbc.update("insert into users (id, tenant_id, email, full_name, status, account_type, created_at, updated_at)"
+                    + " values (?, ?, ?, ?, 'active', ?, now(), now())", id, TENANT, id + "@example.test", "Tên " + id,
+                    id.equals("rq_tpdt") ? "TEACHER" : "ADMIN");
+            jdbc.update("insert into user_roles (user_id, role_id) select ?, id from roles where name = ?", id, role);
+        });
 
-        jdbc.update("update users set account_type = 'TEACHER' where id = ?", f.lead);
-        entityManager.clear();
-        assertThat(requests.explanationContext(TENANT, f.teacher, yesterday).approvers())
-                .extracting(ApproverRef::userId).containsExactly("rq_head");
-
-        String id = requests.create(TENANT, f.teacher, late(yesterday, "Kẹt xe")).id();
-        assertError(() -> requests.submit(TENANT, f.teacher, id, null, f.lead), HttpStatus.UNPROCESSABLE_CONTENT,
-                "Người duyệt này không còn nhận giải trình, hãy chọn người khác");
-        RequestView sent = requests.submit(TENANT, f.teacher, id, null, "rq_head");
-        assertThat(sent.steps()).extracting(RequestStepView::approverId).containsExactly("rq_head");
-        approvals.approveStep(TENANT, sent.id(), principal("rq_head"), false, null);
+        RequestView sent = submit(late(yesterday, "Kẹt xe"));
+        assertThat(sent.steps()).extracting(RequestStepView::approverId, RequestStepView::resolver)
+                .containsExactlyInAnyOrder(tuple("rq_boss", "ADMIN"), tuple("rq_pdt", "ADMIN"));
+        approvals.approveStep(TENANT, sent.id(), principal("rq_pdt"), false, null);
         assertThat(requests.get(TENANT, f.teacher, sent.id()).status()).isEqualTo(RequestStatus.APPROVED);
     }
 
