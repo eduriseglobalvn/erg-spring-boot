@@ -47,7 +47,7 @@ public class GameRoomManager {
     private static final long ENDED_KEEP_MS = 10 * 60_000L;
     private static final long SNAPSHOT_EVERY_MS = 3_000L;
     private static final long PLAYERS_EVERY_MS = 500L;
-    /** Kernels pop and caught players come back on this clock; only running POP rooms are looked at. */
+    /** Kernels pop and bubbles burst on this clock; only running POP rooms are looked at. */
     private static final long POP_TICK_MS = 100L;
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
@@ -515,7 +515,6 @@ public class GameRoomManager {
     private void closeOut(Room room, long now) {
         if (room.status == Status.ENDING) {
             broadcast(room, "room.phase", GameViews.phase(room));
-            pop.close(room, now);
             engine.finish(room, now);
         }
         if (room.status != Status.ENDED && room.status != Status.CANCELLED) return;
