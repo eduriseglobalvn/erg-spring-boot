@@ -3,6 +3,7 @@ package com.erg.ergspringboot.timekeeping.internal.schedule;
 import com.erg.ergspringboot.calendar.CalendarReadPort;
 import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort;
+import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -58,6 +59,18 @@ public class TeacherPeriodReader {
         } catch (RuntimeException ex) {
             log.warn("Teacher periods bulk read failed for {} users from {} to {}: {}", userIds.size(), from, to,
                     ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    /** Published periods of one school and/or teacher (null = all), under the same rule; empty when the read failed. */
+    public Optional<List<TeachingPeriod>> published(String tenantId, LocalDate from, LocalDate to, String schoolId,
+            String userId) {
+        try {
+            return Optional.of(suspended.execute(status -> bulk.periods(tenantId, from, to,
+                    TeachingPeriodReadPort.PUBLISHED, schoolId, userId)));
+        } catch (RuntimeException ex) {
+            log.warn("Timetable read failed from {} to {}: {}", from, to, ex.getClass().getSimpleName());
             return Optional.empty();
         }
     }

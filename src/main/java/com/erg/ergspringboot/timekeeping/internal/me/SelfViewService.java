@@ -21,6 +21,7 @@ import com.erg.ergspringboot.timekeeping.internal.evidence.FaceConsentService;
 import com.erg.ergspringboot.timekeeping.internal.evidence.PunchPhotoService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchService;
 import com.erg.ergspringboot.timekeeping.internal.rules.ExplanationSuggester;
+import com.erg.ergspringboot.timekeeping.internal.school.SchoolPunchService;
 import com.erg.ergspringboot.timekeeping.internal.schedule.PunchReminders;
 import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
 import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
@@ -65,12 +66,13 @@ public class SelfViewService {
     private final CalendarReadPort calendar;
     private final LeaveBalanceService leaveBalance;
     private final PunchReminders reminders;
+    private final SchoolPunchService schoolPunches;
     private final Clock clock;
 
     SelfViewService(WorkContextResolver context, TkPunchRepository punches, TkDayRepository days,
             TkRequestRepository requests, FaceConsentService consents,
             PunchPhotoService photos, CalendarReadPort calendar, LeaveBalanceService leaveBalance, PunchReminders reminders,
-            Clock clock) {
+            SchoolPunchService schoolPunches, Clock clock) {
         this.context = context;
         this.punches = punches;
         this.days = days;
@@ -80,6 +82,7 @@ public class SelfViewService {
         this.calendar = calendar;
         this.leaveBalance = leaveBalance;
         this.reminders = reminders;
+        this.schoolPunches = schoolPunches;
         this.clock = clock;
     }
 
@@ -93,7 +96,7 @@ public class SelfViewService {
         if (school.isEmpty()) {
             return new TodayView(date, now, null, List.of(), false, false, consented, true, MAX_ACCURACY_M,
                     null, null, periods, null, false, null, "NO_SHIFT",
-                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false, null, List.of());
+                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false, null, schoolPunches.today(tenantId, userId));
         }
         String schoolId = school.get();
         TkShift shift = context.shiftFor(tenantId, schoolId, date).orElse(null);
@@ -115,8 +118,7 @@ public class SelfViewService {
                 window == null ? null : window.hhmm(window.inOpens()),
                 window == null ? null : window.hhmm(window.outCloses()), false,
                 next.code() != null ? null : reminder(tenantId, userId, schoolId, shift, policy, in.isPresent(), now),
-                // shortcut: empty until the school punch time rules are built (erg-system#584)
-                List.of());
+                schoolPunches.today(tenantId, userId));
     }
 
     /** The overdue punch, unless leave, a business trip or a day off excuses it. Only for a punch that is open now. */

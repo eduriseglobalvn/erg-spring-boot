@@ -11,9 +11,9 @@ import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchResult;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchRows;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.admin.SchoolAssignmentService;
+import com.erg.ergspringboot.timekeeping.internal.school.SchoolPunchService;
 import java.time.LocalDate;
 import java.util.List;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
@@ -25,8 +25,11 @@ public class SchoolPunchOperations {
 
     private final SchoolAssignmentService assignments;
 
-    SchoolPunchOperations(SchoolAssignmentService assignments) {
+    private final SchoolPunchService punches;
+
+    SchoolPunchOperations(SchoolAssignmentService assignments, SchoolPunchService punches) {
         this.assignments = assignments;
+        this.punches = punches;
     }
 
     public List<SchoolAssignment> assignments(ErgPrincipal p, String schoolId, String userId,
@@ -54,16 +57,11 @@ public class SchoolPunchOperations {
         return assignments.periodOptions(p.tenantId(), SchoolScope.of(p), userId, schoolId, from);
     }
 
-    // shortcut: contract only until the owner settles the time rules; tracking answers no rows and punching is
-    // refused. Replace before this branch is merged.
     public SchoolPunchRows schoolPunches(ErgPrincipal p, LocalDate date, String schoolId) {
-        SchoolScope scope = SchoolScope.of(p);
-        if (schoolId != null) scope.require(schoolId);
-        return new SchoolPunchRows(List.of());
+        return new SchoolPunchRows(punches.tracking(p.tenantId(), SchoolScope.of(p), date, schoolId));
     }
 
     public SchoolPunchResult punch(ErgPrincipal p, String idempotencyKey, SchoolPunchCommand command) {
-        throw new TimekeepingException(HttpStatus.UNPROCESSABLE_ENTITY, "ASSIGNMENT_NOT_FOUND",
-                "Hôm nay bạn không phải chấm tại trường này");
+        return punches.punch(p.tenantId(), p.userId(), idempotencyKey, command);
     }
 }
