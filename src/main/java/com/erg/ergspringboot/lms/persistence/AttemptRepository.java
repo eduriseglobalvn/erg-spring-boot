@@ -414,11 +414,18 @@ public interface AttemptRepository extends JpaRepository<Attempt, String>, Attem
             where attempt.tenantId = :tenantId
               and lower(attempt.status) in :completedStates
             """ + ClassStudentScoreRepository.IN_RECIPIENT_CLASS + BestHandedInAttempt.OF_ATTEMPT)
-    ClassScoreSummaryProjection summarizeClassWorkspaceScores(String tenantId, String academicClassId, java.util.Collection<String> completedStates);
+    ClassScoreSummaryProjection summarizeClassWorkspaceScores(String tenantId, String academicClassId,
+            java.util.Collection<String> classAssignmentIds, java.util.Collection<String> completedStates);
 
-    /** Uses the attempt state vocabulary owned by {@code LmsStatePolicy}. */
+    @Query(ClassStudentScoreRepository.CLASS_ASSIGNMENT_IDS)
+    List<String> findClassAssignmentIds(String tenantId, String academicClassId);
+
+    /** Reads the class's assignment ids first (ClassStudentScoreRepository.IN_RECIPIENT_CLASS); states from {@code LmsStatePolicy}. */
     default ClassScoreSummaryProjection summarizeClassWorkspaceScores(String tenantId, String academicClassId) {
-        return summarizeClassWorkspaceScores(tenantId, academicClassId, com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates());
+        List<String> classAssignmentIds = findClassAssignmentIds(tenantId, academicClassId);
+        if (classAssignmentIds.isEmpty()) return new ClassScoreSummaryProjection(0L, 0L, null, null);
+        return summarizeClassWorkspaceScores(tenantId, academicClassId, classAssignmentIds,
+                com.erg.ergspringboot.lms.LmsStatePolicy.completedAttemptStates());
     }
 
     @Query("""

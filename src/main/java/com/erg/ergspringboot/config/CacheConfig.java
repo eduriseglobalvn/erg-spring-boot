@@ -87,10 +87,19 @@ public class CacheConfig {
                 generations,
                 new CacheFailurePolicy(properties.getCircuitFailureThreshold(), properties.getCircuitOpenDuration()),
                 new CacheLoadCoordinator(properties.getMaxInFlightLoads()),
-                properties.isL2Enabled() ? properties.getL2Names() : java.util.Set.of(),
+                properties.isL2Enabled() ? l2Names(properties, descriptors) : java.util.Set.of(),
                 invalidations,
                 metrics
         );
+    }
+
+    /** The server's list plus the built-in extras this build declares (a slice of the app may not have them all). */
+    private static java.util.Set<String> l2Names(ErgCacheProperties properties, CacheDescriptorRegistry descriptors) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>(properties.getL2Names());
+        java.util.Set<String> declared = new java.util.HashSet<>();
+        descriptors.all().forEach(descriptor -> declared.add(descriptor.name()));
+        properties.getL2ExtraNames().stream().filter(declared::contains).forEach(names::add);
+        return names;
     }
 
     private List<com.erg.ergspringboot.platform.cache.CacheDescriptor<?>> descriptors(

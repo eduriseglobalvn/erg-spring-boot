@@ -20,8 +20,8 @@ import com.erg.ergspringboot.users.persistence.authorization.PermissionBindingRe
 import com.erg.ergspringboot.users.persistence.authorization.RoleRepository;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import com.erg.ergspringboot.users.persistence.authorization.UserPermissionOverrideRepository;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -97,7 +97,7 @@ class PermissionCatalogServiceTest {
                 List.of(permission.getId()))).thenReturn(List.of(binding));
         when(permissionRepository.findTop500ByOrderByNameAsc()).thenReturn(List.of(permission));
 
-        Map<String, Object> response = new ObjectMapper().findAndRegisterModules().convertValue(
+        Map<String, Object> response = JsonMapper.builder().findAndAddModules().build().convertValue(
                 catalog.list().getFirst(),
                 new TypeReference<>() { }
         );

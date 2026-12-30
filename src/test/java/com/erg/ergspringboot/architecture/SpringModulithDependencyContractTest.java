@@ -12,7 +12,7 @@ class SpringModulithDependencyContractTest {
     void modulithReleaseAndScopesArePinned() throws Exception {
         String pom = Files.readString(Path.of("pom.xml"));
 
-        assertThat(pom).contains("<spring-modulith.version>2.1.0</spring-modulith.version>");
+        assertThat(pom).contains("<spring-modulith.version>2.2.0</spring-modulith.version>");
         assertThat(pom).contains("<artifactId>spring-modulith-bom</artifactId>");
         assertThat(pom).contains("<artifactId>spring-modulith-starter-core</artifactId>");
         assertThat(pom).contains("<artifactId>spring-modulith-starter-jdbc</artifactId>");

@@ -64,6 +64,7 @@ class AttemptRepositoryReadModelContractTest {
                 "summarizeClassWorkspaceScores",
                 String.class,
                 String.class,
+                java.util.Collection.class,
                 java.util.Collection.class
         );
         Query query = method.getAnnotation(Query.class);
@@ -76,6 +77,7 @@ class AttemptRepositoryReadModelContractTest {
                 .contains("avg(attempt.percent)")
                 .contains("max(attempt.percent)")
                 .contains("assignment.academicClassId = :academicClassId")
+                .contains("attempt.assignmentId in :classAssignmentIds")
                 .contains("attempt.tenantId = :tenantId")
                 .doesNotContain("select attempt")
                 .doesNotContain("join fetch");

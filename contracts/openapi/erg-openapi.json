@@ -9126,6 +9126,7 @@
             "type": "integer"
           },
           "time": {
+            "format": "time-local",
             "type": "string"
           }
         },
@@ -11822,6 +11823,7 @@
             "type": "string"
           },
           "byteSize": {
+            "exclusiveMinimum": 0,
             "format": "int64",
             "maximum": 536870912,
             "type": "integer"
@@ -12931,9 +12933,11 @@
       "DayCorrectionCommand": {
         "properties": {
           "inTime": {
+            "format": "time-local",
             "type": "string"
           },
           "outTime": {
+            "format": "time-local",
             "type": "string"
           },
           "reason": {
@@ -13026,6 +13030,7 @@
             "type": "string"
           },
           "suggestedOut": {
+            "format": "time-local",
             "type": "string"
           },
           "units": {
@@ -13151,9 +13156,11 @@
             "type": "string"
           },
           "shiftEnd": {
+            "format": "time-local",
             "type": "string"
           },
           "shiftStart": {
+            "format": "time-local",
             "type": "string"
           },
           "status": {
@@ -13321,6 +13328,7 @@
         "properties": {
           "expectedVersion": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "externalIds": {
@@ -13853,6 +13861,7 @@
       "ExplanationContext": {
         "properties": {
           "attemptedIn": {
+            "format": "time-local",
             "type": "string"
           },
           "evidence": {
@@ -13866,6 +13875,7 @@
             "type": "integer"
           },
           "suggestedOut": {
+            "format": "time-local",
             "type": "string"
           }
         },
@@ -15447,6 +15457,7 @@
           },
           "points": {
             "format": "double",
+            "minimum": 0,
             "type": "number"
           }
         },
@@ -18729,9 +18740,11 @@
             "type": "string"
           },
           "proposedIn": {
+            "format": "time-local",
             "type": "string"
           },
           "proposedOut": {
+            "format": "time-local",
             "type": "string"
           },
           "toDate": {
@@ -18891,9 +18904,11 @@
             "type": "string"
           },
           "proposedIn": {
+            "format": "time-local",
             "type": "string"
           },
           "proposedOut": {
+            "format": "time-local",
             "type": "string"
           },
           "status": {
@@ -18994,6 +19009,7 @@
         "properties": {
           "expectedVersion": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           }
         },
@@ -19377,6 +19393,7 @@
           },
           "expectedVersion": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           }
         },
@@ -19415,9 +19432,11 @@
             "type": "string"
           },
           "shiftEnd": {
+            "format": "time-local",
             "type": "string"
           },
           "shiftStart": {
+            "format": "time-local",
             "type": "string"
           },
           "working": {
@@ -20388,6 +20407,7 @@
             "type": "boolean"
           },
           "endTime": {
+            "format": "time-local",
             "type": "string"
           },
           "name": {
@@ -20397,6 +20417,7 @@
             "type": "string"
           },
           "startTime": {
+            "format": "time-local",
             "type": "string"
           },
           "weekdays": {
@@ -20418,6 +20439,7 @@
             "type": "boolean"
           },
           "endTime": {
+            "format": "time-local",
             "type": "string"
           },
           "id": {
@@ -20430,6 +20452,7 @@
             "type": "string"
           },
           "startTime": {
+            "format": "time-local",
             "type": "string"
           },
           "weekdays": {
@@ -20448,6 +20471,7 @@
       "ShiftView": {
         "properties": {
           "end": {
+            "format": "time-local",
             "type": "string"
           },
           "id": {
@@ -20457,6 +20481,7 @@
             "type": "string"
           },
           "start": {
+            "format": "time-local",
             "type": "string"
           },
           "workUnits": {
@@ -22032,6 +22057,7 @@
             "type": "string"
           },
           "expectedOut": {
+            "format": "time-local",
             "type": "string"
           },
           "faceConsented": {

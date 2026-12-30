@@ -33,7 +33,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
  */
 @Component
 @ConditionalOnProperty(name = "erg.timekeeping.photos.r2.enabled", havingValue = "true")
-public final class R2LearningStandardsArtifactStorage implements LearningStandardsArtifactStorage, AutoCloseable {
+public class R2LearningStandardsArtifactStorage implements LearningStandardsArtifactStorage, AutoCloseable {
     private static final long MAX_ARTIFACT_BYTES = 512L * 1024L * 1024L;
     private static final String PREFIX = "learning-standards/";
     private final S3Client client;
