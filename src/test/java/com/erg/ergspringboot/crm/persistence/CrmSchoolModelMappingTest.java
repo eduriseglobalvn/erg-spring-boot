@@ -15,10 +15,10 @@ class CrmSchoolModelMappingTest {
 
     @Test
     void typedJsonbRowsReadRowsWrittenByOlderReleases() throws Exception {
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
         var rows = mapper.readValue("""
                 [{"id":"a","label":"A","done":true,"legacyKey":1},{"id":"b"}]
-                """, new com.fasterxml.jackson.core.type.TypeReference<java.util.List<CrmSchoolDeal.ChecklistItem>>() { });
+                """, new tools.jackson.core.type.TypeReference<java.util.List<CrmSchoolDeal.ChecklistItem>>() { });
 
         assertThat(rows).containsExactly(
                 new CrmSchoolDeal.ChecklistItem("a", "A", true),

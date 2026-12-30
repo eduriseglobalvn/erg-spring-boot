@@ -15,12 +15,12 @@ import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Rules of the maze: what pops, what stops it, who is caught, and that power only comes from right answers. */
+/** Rules of the maze: what pops, what stops it, who is trapped, and what an answer in a bubble or at a chest does. */
 class PopEngineTest {
 
     private static final long ZERO = 1_000_000L;
     /** Game time at which the first round's play starts. */
-    private static final long PLAY = PopEngine.STATION_MS;
+    private static final long PLAY = PopEngine.INTRO_MS;
 
     private final PopEngine engine = new PopEngine(new Random(7));
     private Room room;
@@ -83,21 +83,44 @@ class PopEngineTest {
         return (List<Integer>) table.events.stream().filter(e -> "x".equals(e.get("k"))).findFirst().orElseThrow().get("cells");
     }
 
+    /** An answer as {@link GameEngine} counts it. */
+    private void answer(String id, boolean right) {
+        player(id).answered++;
+        if (right) player(id).correct++;
+        at(t + 10);
+    }
+
+    /** {@code a} drops a balloon beside {@code b} in the open and steps out of its reach; the balloon bursts. */
+    private void trapB() {
+        put("a", 5, 5);
+        put("b", 5, 6);
+        engine.drop(room, player("a"), ZERO + t);
+        put("a", 0, 0);
+        at(t + PopEngine.FUSE_MS);
+    }
+
+    private List<Object> notes(String what) {
+        return table.events.stream().filter(e -> "n".equals(e.get("k")) && what.equals(e.get("what"))).map(e -> e.get("seat")).toList();
+    }
+
     @Test
-    void aTableIsDealtWithSeatsInOppositeCornersAndRoomToStart() {
+    void aTableIsDealtWithSeatsInOppositeCornersRoomToStartAndTwoGoldenChests() {
         assertThat(pawn("a").seat).isZero();
         assertThat(pawn("b").seat).isEqualTo(1);
         assertThat(List.of(pawn("b").x, pawn("b").y)).containsExactly(PopEngine.W - 1, PopEngine.H - 1);
         at(PopEngine.ROUND_MS);
         // A dealt maze never puts a wall or a crate on a seat or beside it.
+        assertThat(table.cells[cell(2, 0)]).isEqualTo(PopEngine.FLOOR);
         assertThat(table.cells[cell(0, 0)]).isEqualTo(PopEngine.FLOOR);
         assertThat(table.cells[cell(1, 0)]).isEqualTo(PopEngine.FLOOR);
         assertThat(table.cells[cell(0, 1)]).isEqualTo(PopEngine.FLOOR);
         assertThat(new String(table.cells)).contains("x").contains("#");
+        assertThat(new String(table.cells).chars().filter(c -> c == PopEngine.CHEST)).hasSize(2);
     }
 
     @Test
     void aKernelPopsInACrossAfterItsFuse() {
+        pawn("a").reach = 1;
         put("a", 5, 5);
         assertThat(engine.drop(room, player("a"), ZERO + t)).isTrue();
         put("a", 0, 0);
@@ -110,25 +133,29 @@ class PopEngineTest {
     }
 
     @Test
-    void aWallStopsThePopcornAndACrateStopsItAndBreaks() {
+    void aWallAndAChestStopTheWaterAndACrateStopsItAndBreaks() {
         pawn("a").reach = 3;
         table.cells[cell(6, 5)] = PopEngine.WALL;
+        table.cells[cell(5, 6)] = PopEngine.CHEST;
         table.cells[cell(3, 5)] = PopEngine.CRATE;
         table.cells[cell(2, 5)] = PopEngine.CRATE;
         put("a", 5, 5);
         engine.drop(room, player("a"), ZERO + t);
         put("a", 0, 0);
         at(t + PopEngine.FUSE_MS);
-        assertThat(poppedCells()).doesNotContain(cell(6, 5), cell(7, 5), cell(2, 5)).contains(cell(4, 5), cell(3, 5), cell(5, 2));
+        assertThat(poppedCells()).doesNotContain(cell(6, 5), cell(7, 5), cell(2, 5), cell(5, 6), cell(5, 7)).contains(cell(4, 5), cell(3, 5), cell(5, 2));
         assertThat(table.cells[cell(3, 5)]).isEqualTo(PopEngine.FLOOR);
         assertThat(table.cells[cell(2, 5)]).isEqualTo(PopEngine.CRATE);
         assertThat(table.cells[cell(6, 5)]).isEqualTo(PopEngine.WALL);
-        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_CRATE);
+        assertThat(table.cells[cell(5, 6)]).isEqualTo(PopEngine.CHEST);
+        // Breaking a crate is worth what it leaves behind, nothing by itself.
+        assertThat(player("a").score).isZero();
     }
 
     @Test
-    void aKernelReachedByPopcornPopsAtOnceAndPassesItOn() {
+    void aKernelReachedByWaterPopsAtOnceAndPassesItOn() {
         pawn("a").kernels = 3;
+        pawn("a").reach = 1;
         for (int x : new int[] {3, 4, 5}) {
             put("a", x, 5);
             engine.drop(room, player("a"), ZERO + t);
@@ -141,8 +168,8 @@ class PopEngineTest {
         assertThat(table.kernels).isEmpty();
         assertThat(poppedCells()).contains(cell(2, 5), cell(6, 5), cell(5, 4));
         assertThat(pawn("a").out).isZero();
-        assertThat(pawn("b").downUntil).isPositive();
-        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_CATCH);
+        assertThat(pawn("b").trapUntil).isPositive();
+        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_TRAP);
     }
 
     @Test
@@ -176,12 +203,12 @@ class PopEngineTest {
 
     @Test
     void ofTwoPlayersReachingForTheSameThingTheFirstStepHasIt() {
-        table.items.put(cell(5, 5), "GEM");
+        table.items.put(cell(5, 5), "STAR");
         put("a", 4, 5);
         put("b", 6, 5);
         assertThat(engine.move(room, player("a"), 5, 5, ZERO + t)).isTrue();
         assertThat(engine.move(room, player("b"), 5, 5, ZERO + t)).isTrue();
-        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_GEM);
+        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_STAR);
         assertThat(player("b").score).isZero();
         assertThat(table.items).isEmpty();
     }
@@ -213,7 +240,7 @@ class PopEngineTest {
     }
 
     @Test
-    void nobodyMovesOrDropsAtTheStationOrWhilePaused() {
+    void nobodyMovesOrDropsWhileTheNewMazeIsShownOrWhilePaused() {
         at(PopEngine.ROUND_MS + 100);
         assertThat(engine.move(room, player("a"), 1, 0, ZERO + t)).isFalse();
         assertThat(engine.drop(room, player("a"), ZERO + t)).isFalse();
@@ -223,136 +250,193 @@ class PopEngineTest {
     }
 
     @Test
-    void aCaughtPlayerIsOutLosesALevelAndComesBackWhereTheyWereCaught() {
-        pawn("b").reach = 3;
-        put("a", 5, 5);
-        put("b", 5, 6);
-        engine.drop(room, player("a"), ZERO + t);
-        put("a", 0, 5);
-        at(t + PopEngine.FUSE_MS);
-        Pawn b = pawn("b");
-        assertThat(b.downUntil).isEqualTo(t + PopEngine.DOWN_MS);
-        assertThat(b.reach).isEqualTo(2);
-        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_CATCH);
+    void trappingARivalPaysAtOnceAndTheTrappedPlayerNeitherWalksNorDrops() {
+        trapB();
+        assertThat(pawn("b").trapUntil).isEqualTo(t + PopEngine.TRAP_MS);
+        assertThat(pawn("b").up()).isFalse();
+        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_TRAP);
+        assertThat(pawn("a").catches).isEqualTo(1);
+        assertThat(notes("trap")).containsExactly(1);
         assertThat(engine.move(room, player("b"), 5, 7, ZERO + t)).isFalse();
-        // A balloon waits on their square: just out of the bubble, its splash does not catch them.
-        at(t + PopEngine.DOWN_MS - 1000);
-        put("a", 5, 6);
-        engine.drop(room, player("a"), ZERO + t);
-        put("a", 0, 0);
-        at(t + 1000);
-        assertThat(b.downUntil).isZero();
-        assertThat(List.of(b.x, b.y)).containsExactly(5, 6);
-        at(t + PopEngine.FUSE_MS - 1000);
-        assertThat(table.kernels).isEmpty();
-        assertThat(b.downUntil).isZero();
-        // Later it does, but catching somebody who never moved pays nothing.
-        at(t + 10);
-        put("a", b.x, b.y);
-        b.moved = false;
+        assertThat(engine.drop(room, player("b"), ZERO + t)).isFalse();
+        // More water on a bubble changes nothing.
+        put("a", 5, 5);
         engine.drop(room, player("a"), ZERO + t);
         put("a", 0, 0);
         at(t + PopEngine.FUSE_MS);
-        assertThat(b.downUntil).isPositive();
-        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_CATCH);
+        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_TRAP);
     }
 
     @Test
-    void ownPopcornCatchesToo() {
-        put("a", 5, 5);
-        engine.drop(room, player("a"), ZERO + t);
-        at(t + PopEngine.FUSE_MS);
-        assertThat(pawn("a").downUntil).isPositive();
-        assertThat(player("a").score).isZero();
+    void aRightAnswerFreesTheTrappedPlayerWhereTheyAreAndPays() {
+        trapB();
+        int reach = pawn("b").reach;
+        answer("b", true);
+        assertThat(pawn("b").trapUntil).isZero();
+        assertThat(pawn("b").up()).isTrue();
+        assertThat(List.of(pawn("b").x, pawn("b").y)).containsExactly(5, 6);
+        assertThat(pawn("b").reach).isEqualTo(reach);
+        assertThat(player("b").score).isEqualTo(PopEngine.SCORE_RIGHT);
+        assertThat(pawn("b").safeUntil).isEqualTo(t + PopEngine.SAFE_MS);
+        assertThat(notes("free")).containsExactly(1);
     }
 
     @Test
-    void aShieldTakesOnePopcornAndWalkingIntoPopcornIsBeingCaught() {
-        pawn("b").shield = true;
-        put("a", 5, 5);
-        put("b", 6, 5);
-        engine.drop(room, player("a"), ZERO + t);
-        put("a", 0, 0);
-        at(t + PopEngine.FUSE_MS);
-        assertThat(pawn("b").shield).isFalse();
-        assertThat(pawn("b").downUntil).isZero();
-        // The popcorn is still on the floor when the shield's grace is over.
-        pawn("b").safeUntil = 0;
-        put("b", 7, 5);
-        assertThat(engine.move(room, player("b"), 6, 5, ZERO + t + 100)).isTrue();
+    void aWrongAnswerSoaksThePlayerBackToTheirSeatOneLevelDown() {
+        pawn("b").reach = 4;
+        trapB();
+        answer("b", false);
+        assertThat(pawn("b").trapUntil).isZero();
+        assertThat(pawn("b").downUntil).isEqualTo(t + PopEngine.SOAK_MS);
+        assertThat(pawn("b").reach).isEqualTo(3);
+        assertThat(List.of(pawn("b").x, pawn("b").y)).containsExactly(PopEngine.W - 1, PopEngine.H - 1);
+        assertThat(player("b").score).isZero();
+        assertThat(notes("soak")).containsExactly(1);
+        assertThat(engine.move(room, player("b"), PopEngine.W - 2, PopEngine.H - 1, ZERO + t)).isFalse();
+        at(t + PopEngine.SOAK_MS);
+        assertThat(pawn("b").up()).isTrue();
+        assertThat(engine.move(room, player("b"), PopEngine.W - 2, PopEngine.H - 1, ZERO + t)).isTrue();
+    }
+
+    @Test
+    void noAnswerInTimeSoaksTooAndAPlayerAtTheirLowestLosesNothing() {
+        trapB();
+        at(t + PopEngine.TRAP_MS - 100);
+        assertThat(pawn("b").trapUntil).isPositive();
+        at(t + 100);
         assertThat(pawn("b").downUntil).isPositive();
-        // Once it is gone the square is safe again.
-        put("a", 7, 5);
-        at(t + PopEngine.BLAST_MS);
-        assertThat(engine.move(room, player("a"), 6, 5, ZERO + t)).isTrue();
-        assertThat(pawn("a").downUntil).isZero();
+        assertThat(pawn("b").reach).isEqualTo(PopEngine.START_REACH);
+        assertThat(pawn("b").kernels).isEqualTo(1);
     }
 
     @Test
-    void aRightAnswerWhileOutBringsThePlayerBackEarlyWithOneLevelOnce() {
+    void ownWaterTrapsTooAndPaysNobodyNorDoesAPlayerWhoNeverMoved() {
         put("a", 5, 5);
         engine.drop(room, player("a"), ZERO + t);
         at(t + PopEngine.FUSE_MS);
-        long down = pawn("a").downUntil;
-        player("a").correct = 1;
-        at(t + 500);
-        assertThat(pawn("a").downUntil).isEqualTo(t + PopEngine.QUICK_BACK_MS).isLessThan(down);
-        assertThat(pawn("a").reach).isEqualTo(2);
-        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_RIGHT);
-        player("a").correct = 3;
-        at(t + 100);
-        assertThat(pawn("a").reach + pawn("a").kernels + pawn("a").speed).isEqualTo(3);
-        assertThat(player("a").score).isEqualTo(3 * PopEngine.SCORE_RIGHT);
-    }
-
-    @Test
-    void atTheStationTheFirstThreeRightAnswersAreALevelEachAndAFullStationAShield() {
-        at(PopEngine.ROUND_MS + 100);
-        player("a").correct = 2;
-        at(t + 100);
-        Pawn a = pawn("a");
-        assertThat(List.of(a.reach, a.kernels, a.speed)).containsExactly(2, 2, 0);
-        assertThat(a.shield).isFalse();
-        player("a").correct = 5;
-        at(t + 100);
-        assertThat(List.of(a.reach, a.kernels, a.speed)).containsExactly(2, 2, 1);
-        assertThat(a.shield).isTrue();
-        assertThat(player("a").score).isEqualTo(5 * PopEngine.SCORE_RIGHT);
-    }
-
-    @Test
-    void anAnswerWhileRunningAboutPaysNothing() {
-        at(PLAY + PopEngine.STATION_GRACE_MS + 100);
-        player("a").correct = 4;
-        at(t + 100);
-        Pawn a = pawn("a");
-        assertThat(a.reach + a.kernels + a.speed).isEqualTo(2);
+        assertThat(pawn("a").trapUntil).isPositive();
+        assertThat(player("a").score).isZero();
+        // b never left the square they came on: no points for water on them.
+        answer("a", true);
+        pawn("b").x = 5;
+        pawn("b").y = 6;
+        pawn("b").moved = false;
+        engine.drop(room, player("a"), ZERO + t);
+        put("a", 0, 0);
+        at(t + PopEngine.FUSE_MS);
+        assertThat(pawn("b").trapUntil).isPositive();
+        // And a's right answer in a bubble of their own water paid nothing either.
         assertThat(player("a").score).isZero();
     }
 
     @Test
-    void aNewRoundDealsANewMazeKeepsTheLevelsAndPaysWhoWasNeverCaught() {
-        pawn("a").reach = 4;
+    void walkingIntoWaterIsBeingTrappedAndTheSafeSecondsProtect() {
         put("a", 5, 5);
-        pawn("a").played = true;
-        put("b", 5, 6);
-        pawn("b").played = true;
+        put("b", 8, 5);
+        pawn("a").reach = 1;
         engine.drop(room, player("a"), ZERO + t);
         put("a", 0, 0);
         at(t + PopEngine.FUSE_MS);
-        int before = player("a").score;
+        put("b", 7, 5);
+        t += 100;
+        assertThat(engine.move(room, player("b"), 6, 5, ZERO + t)).isTrue();
+        assertThat(pawn("b").trapUntil).isPositive();
+        answer("b", true);
+        // Free again, and safe for a moment: the next water does nothing.
+        put("a", 6, 6);
+        engine.drop(room, player("a"), ZERO + t);
+        put("a", 0, 0);
+        at(t + PopEngine.FUSE_MS);
+        assertThat(pawn("b").trapUntil).isZero();
+    }
+
+    @Test
+    void bumpingAGoldenChestAsksAQuestionKeepsThePlayerSafeAndARightAnswerIsALevel() {
+        table.cells[cell(5, 5)] = PopEngine.CHEST;
+        put("b", 5, 6);
+        assertThat(engine.move(room, player("b"), 5, 5, ZERO + t)).isTrue();
+        assertThat(List.of(pawn("b").x, pawn("b").y)).containsExactly(5, 6);
+        assertThat(pawn("b").chest).isEqualTo(cell(5, 5));
+        assertThat(table.cells[cell(5, 5)]).isEqualTo(PopEngine.CHEST_SHUT);
+        // A shut chest opens for nobody else.
+        put("a", 5, 4);
+        assertThat(engine.move(room, player("a"), 5, 5, ZERO + t)).isFalse();
+        // Water does not reach a player who is answering at a chest.
+        put("a", 5, 7);
+        engine.drop(room, player("a"), ZERO + t);
+        put("a", 0, 0);
+        at(t + PopEngine.FUSE_MS);
+        assertThat(pawn("b").trapUntil).isZero();
+        int kernels = pawn("b").kernels;
+        answer("b", true);
+        assertThat(pawn("b").chest).isEqualTo(-1);
+        assertThat(pawn("b").kernels).isEqualTo(kernels + 1);
+        assertThat(player("b").score).isEqualTo(PopEngine.SCORE_RIGHT);
+        assertThat(table.events).anyMatch(e -> "n".equals(e.get("k")) && "chest".equals(e.get("what")) && "MORE".equals(e.get("item")));
+    }
+
+    @Test
+    void aWrongAnswerAtAChestGivesNothingAndTheChestComesBackLater() {
+        table.cells[cell(5, 5)] = PopEngine.CHEST;
+        put("b", 5, 6);
+        engine.move(room, player("b"), 5, 5, ZERO + t);
+        long opened = t;
+        answer("b", false);
+        assertThat(pawn("b").chest).isEqualTo(-1);
+        assertThat(pawn("b").up()).isTrue();
+        assertThat(pawn("b").kernels).isEqualTo(1);
+        assertThat(player("b").score).isZero();
+        at(opened + PopEngine.CHEST_REST_MS - 100);
+        assertThat(table.cells[cell(5, 5)]).isEqualTo(PopEngine.CHEST_SHUT);
+        at(opened + PopEngine.CHEST_REST_MS);
+        assertThat(table.cells[cell(5, 5)]).isEqualTo(PopEngine.CHEST);
+        // Nobody answering: the player walks on after a while.
+        engine.move(room, player("b"), 5, 5, ZERO + t);
+        at(t + PopEngine.CHEST_ASK_MS);
+        assertThat(pawn("b").up()).isTrue();
+    }
+
+    @Test
+    void anAnswerWhileRunningAboutCountsForNothing() {
+        answer("a", true);
+        assertThat(player("a").score).isZero();
+        assertThat(pawn("a").kernels).isEqualTo(1);
+    }
+
+    @Test
+    void asARoundRunsOutBalloonsRainAndTheirWaterPaysNobody() {
+        at(PopEngine.ROUND_MS - PopEngine.RAIN_MS - 100);
+        assertThat(table.kernels).isEmpty();
+        at(t + 200);
+        assertThat(table.kernels).hasSize(1);
+        assertThat(table.kernels.get(0).owner).isEmpty();
+        int cell = table.kernels.get(0).cell;
+        put("b", cell % PopEngine.W, cell / PopEngine.W);
+        at(table.kernels.get(0).at);
+        assertThat(pawn("b").trapUntil).isPositive();
+        assertThat(player("a").score).isZero();
+        assertThat(notes("trap")).contains(1);
+    }
+
+    @Test
+    void aNewRoundDealsANewMazeResetsThePowersAndNamesTheBestOfTheLast() {
+        pawn("a").reach = 4;
+        trapB();
+        answer("b", false);
         at(PopEngine.ROUND_MS);
         assertThat(table.round).isEqualTo(1);
+        assertThat(table.best).isEqualTo("a");
         assertThat(table.fresh).isTrue();
-        assertThat(pawn("a").reach).isEqualTo(4);
+        assertThat(pawn("a").reach).isEqualTo(PopEngine.START_REACH);
+        assertThat(pawn("a").roundScore).isZero();
+        assertThat(player("a").score).isEqualTo(PopEngine.SCORE_TRAP);
         assertThat(pawn("b").downUntil).isZero();
-        assertThat(player("a").score).isEqualTo(before + PopEngine.SCORE_UNCAUGHT);
-        assertThat(player("b").score).isZero();
-        assertThat(new String(table.cells)).isNotEqualTo(".".repeat(PopEngine.W * PopEngine.H));
+        assertThat(List.of(pawn("a").x, pawn("a").y)).containsExactly(0, 0);
+        assertThat(engine.view(room, player("a"))).containsEntry("best", "a");
     }
 
     @Test
-    void aPlayerWhoLostTheConnectionCannotBeCaughtAndALateOneGetsASeat() {
+    void aPlayerWhoLostTheConnectionCannotBeTrappedAndALateOneGetsASeat() {
         room.connections.remove("b");
         at(t + 10);
         assertThat(pawn("b").away).isTrue();
@@ -361,7 +445,7 @@ class PopEngineTest {
         engine.drop(room, player("a"), ZERO + t);
         put("a", 0, 0);
         at(t + PopEngine.FUSE_MS);
-        assertThat(pawn("b").downUntil).isZero();
+        assertThat(pawn("b").trapUntil).isZero();
         assertThat(player("a").score).isZero();
         join("c");
         at(t + 10);
@@ -370,7 +454,7 @@ class PopEngineTest {
     }
 
     @Test
-    void everyMazeLeavesTheSeatsOpenAndReachable() {
+    void everyMazeLeavesTheSeatsOpenAndEverySquareReachablePastItsChests() {
         for (int layout = 0; layout < PopMaze.LAYOUTS; layout++) {
             boolean[] seen = new boolean[PopEngine.W * PopEngine.H];
             java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>(List.of(0));
@@ -382,16 +466,59 @@ class PopEngineTest {
                 for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                     int x = at % PopEngine.W + side[0];
                     int y = at / PopEngine.W + side[1];
-                    if (x < 0 || y < 0 || x >= PopEngine.W || y >= PopEngine.H || seen[cell(x, y)] || PopMaze.wall(layout, x, y)) continue;
+                    if (x < 0 || y < 0 || x >= PopEngine.W || y >= PopEngine.H || seen[cell(x, y)] || shut(layout, x, y)) continue;
                     seen[cell(x, y)] = true;
                     queue.add(cell(x, y));
                 }
             }
             int walls = 0;
-            for (int i = 0; i < seen.length; i++) if (PopMaze.wall(layout, i % PopEngine.W, i / PopEngine.W)) walls++;
-            // Every square that is not a wall can be walked to once the crates are gone.
+            for (int i = 0; i < seen.length; i++) if (shut(layout, i % PopEngine.W, i / PopEngine.W)) walls++;
+            // Every square that is not a wall or a chest can be walked to once the crates are gone.
             assertThat(open).as("layout " + layout).isEqualTo(seen.length - walls);
         }
+    }
+
+    @Test
+    void aFirstBalloonDroppedAtASeatAlwaysLeavesASquareToRunTo() {
+        for (int round = 0; round < 4 * PopMaze.LAYOUTS; round++) {
+            char[] cells = new char[PopEngine.W * PopEngine.H];
+            PopMaze.lay(cells, round, new Random(round));
+            for (int[] seat : PopMaze.SEAT_SPOTS) {
+                // The water of a balloon at the seat: its row and column up to the first wall, chest or crate.
+                boolean[] wet = new boolean[cells.length];
+                wet[cell(seat[0], seat[1])] = true;
+                for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                    for (int i = 1; i <= PopEngine.START_REACH; i++) {
+                        int x = seat[0] + side[0] * i;
+                        int y = seat[1] + side[1] * i;
+                        if (x < 0 || y < 0 || x >= PopEngine.W || y >= PopEngine.H || cells[cell(x, y)] != PopEngine.FLOOR) break;
+                        wet[cell(x, y)] = true;
+                    }
+                }
+                // Four steps over free floor: well inside the fuse at the slowest pace.
+                int[] steps = new int[cells.length];
+                java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>(List.of(cell(seat[0], seat[1])));
+                boolean dry = false;
+                while (!queue.isEmpty() && !dry) {
+                    int at = queue.poll();
+                    for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                        int x = at % PopEngine.W + side[0];
+                        int y = at / PopEngine.W + side[1];
+                        if (x < 0 || y < 0 || x >= PopEngine.W || y >= PopEngine.H) continue;
+                        int next = cell(x, y);
+                        if (cells[next] != PopEngine.FLOOR || steps[next] > 0 || steps[at] >= 4) continue;
+                        steps[next] = steps[at] + 1;
+                        dry |= !wet[next];
+                        queue.add(next);
+                    }
+                }
+                assertThat(dry).as("round " + round + ", seat " + seat[0] + "," + seat[1]).isTrue();
+            }
+        }
+    }
+
+    private static boolean shut(int layout, int x, int y) {
+        return PopMaze.wall(layout, x, y) || Arrays.stream(PopMaze.CHEST_SPOTS[layout]).anyMatch(spot -> spot[0] == x && spot[1] == y);
     }
 
     @Test

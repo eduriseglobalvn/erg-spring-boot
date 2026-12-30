@@ -4,7 +4,6 @@ import static com.erg.ergspringboot.lms.internal.game.PopEngine.CRATE;
 import static com.erg.ergspringboot.lms.internal.game.PopEngine.FLOOR;
 import static com.erg.ergspringboot.lms.internal.game.PopEngine.H;
 import static com.erg.ergspringboot.lms.internal.game.PopEngine.W;
-import static com.erg.ergspringboot.lms.internal.game.PopEngine.WALL;
 
 import com.erg.ergspringboot.lms.internal.game.PopEngine.Kernel;
 import com.erg.ergspringboot.lms.internal.game.PopEngine.Pawn;
@@ -25,12 +24,12 @@ import java.util.random.RandomGenerator;
 final class PracticePopMoves {
 
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    private static final int STEP_MS = 380;
-    private static final int STEP_SPREAD_MS = 140;
+    private static final int STEP_MS = 250;
+    private static final int STEP_SPREAD_MS = 90;
     /** Steps the bot surely makes before a balloon it just dropped bursts. */
     private static final int WAY_OUT = 4;
     /** One look in so many at a rival in reach ends in a balloon. */
-    private static final int MERCY = 3;
+    private static final int MERCY = 2;
 
     private final RandomGenerator random;
     private long nextAt;
@@ -45,12 +44,18 @@ final class PracticePopMoves {
         int here = me.y * W + me.x;
         boolean[] splash = splashes(t);
         if (splash[here]) return step(path(t, here, cell -> true, cell -> !splash[cell], W * H));
+        // A golden chest beside the bot: a bump opens it, and the question that follows is the bot's to answer.
+        for (int[] side : SIDES) {
+            int chest = beside(here, side);
+            if (chest >= 0 && t.cells[chest] == PopEngine.CHEST) return new Say("pop.move", Map.of("x", chest % W, "y", chest / W));
+        }
         if (me.out == 0 && worth(t, me, here)) {
             boolean[] mine = splash.clone();
             splash(t, here, me.reach, mine);
             if (path(t, here, cell -> true, cell -> !mine[cell], WAY_OUT) != null) return new Say("pop.drop", Map.of());
         }
-        return step(path(t, here, cell -> !splash[cell], cell -> t.items.containsKey(cell) || breaks(t, cell, me.reach) || rival(t, me, cell, 1), W * H));
+        return step(path(t, here, cell -> !splash[cell],
+                cell -> t.items.containsKey(cell) || breaks(t, cell, me.reach) || rival(t, me, cell, 1) || atChest(t, cell), W * H));
     }
 
     private static Say step(int[] to) {
@@ -75,7 +80,7 @@ final class PracticePopMoves {
             int cell = from;
             for (int i = 0; i < reach; i++) {
                 cell = beside(cell, side);
-                if (cell < 0 || t.cells[cell] == WALL) break;
+                if (cell < 0 || PopEngine.solid(t.cells[cell])) break;
                 splash[cell] = true;
                 if (t.cells[cell] == CRATE) break;
             }
@@ -86,6 +91,14 @@ final class PracticePopMoves {
         boolean[] splash = new boolean[W * H];
         splash(t, from, reach, splash);
         for (int cell = 0; cell < splash.length; cell++) if (splash[cell] && t.cells[cell] == CRATE) return true;
+        return false;
+    }
+
+    private static boolean atChest(Table t, int from) {
+        for (int[] side : SIDES) {
+            int cell = beside(from, side);
+            if (cell >= 0 && t.cells[cell] == PopEngine.CHEST) return true;
+        }
         return false;
     }
 

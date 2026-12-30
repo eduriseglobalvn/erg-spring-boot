@@ -21,8 +21,12 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
      * An attempt counts for the class its student received the assignment in (a group assignment spans classes, BUG-033);
      * a student without a recipient row (legacy class assignment) counts for the assignment's class. The class's hidden
      * test student (Student.preview) and suspended students never count.
+     * {@code :classAssignmentIds} is {@link #CLASS_ASSIGNMENT_IDS} read first: with the ids in hand Postgres starts from the
+     * class's attempts. Without them it filtered by class last, after checking every handed-in attempt of the tenant for a
+     * test student (largest class on production: 185 ms and 169,325 blocks; 45 ms and 48,688 with the ids).
      */
     String IN_RECIPIENT_CLASS = """
+              and attempt.assignmentId in :classAssignmentIds
               and (assignment.academicClassId = :academicClassId or assignment.id in (
                   select scoped.assignmentId from AssignmentRecipient scoped
                   where scoped.tenantId = :tenantId and scoped.classId = :academicClassId))
@@ -36,6 +40,18 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
                     and (previewStudent.preview = true or upper(coalesce(previewStudent.status, '')) = 'INACTIVE')
                     and (previewStudent.id = attempt.studentId or previewStudent.authUserId = attempt.studentId))
             """;
+
+    /** The assignments a class has work in: its own and group assignments with a recipient of the class. */
+    String CLASS_ASSIGNMENT_IDS = """
+            select assignment.id from Assignment assignment
+            where assignment.tenantId = :tenantId
+              and (assignment.academicClassId = :academicClassId or assignment.id in (
+                  select scoped.assignmentId from AssignmentRecipient scoped
+                  where scoped.tenantId = :tenantId and scoped.classId = :academicClassId))
+            """;
+
+    @Query(CLASS_ASSIGNMENT_IDS)
+    List<String> findClassAssignmentIds(String tenantId, String academicClassId);
 
     @Query("""
             select new com.erg.ergspringboot.lms.persistence.projection.ClassStudentScoreProjection(
@@ -54,13 +70,16 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
             group by attempt.studentId
             """)
     List<ClassStudentScoreProjection> summarizeClassStudentScores(String tenantId, String academicClassId,
-            Collection<String> studentIds, Collection<String> completedStates);
+            Collection<String> classAssignmentIds, Collection<String> studentIds, Collection<String> completedStates);
 
     /** Uses the attempt state vocabulary owned by {@code LmsStatePolicy}. */
     default List<ClassStudentScoreProjection> summarizeClassStudentScores(String tenantId, String academicClassId,
             Collection<String> studentIds) {
         if (studentIds.isEmpty()) return List.of();
-        return summarizeClassStudentScores(tenantId, academicClassId, studentIds, LmsStatePolicy.completedAttemptStates());
+        List<String> classAssignmentIds = findClassAssignmentIds(tenantId, academicClassId);
+        if (classAssignmentIds.isEmpty()) return List.of();
+        return summarizeClassStudentScores(tenantId, academicClassId, classAssignmentIds, studentIds,
+                LmsStatePolicy.completedAttemptStates());
     }
 
     /** Every handed-in attempt of a class, newest first, for its score board. */
@@ -86,7 +105,15 @@ public interface ClassStudentScoreRepository extends Repository<Attempt, String>
             order by attempt.submittedAt desc, attempt.id
             """)
     List<ClassScoreBoardAttemptProjection> findClassAttempts(String tenantId, String academicClassId,
-            Collection<String> completedStates, Pageable pageable);
+            Collection<String> classAssignmentIds, Collection<String> completedStates, Pageable pageable);
+
+    /** Reads the class's assignment ids first; see {@link #IN_RECIPIENT_CLASS}. */
+    default List<ClassScoreBoardAttemptProjection> findClassAttempts(String tenantId, String academicClassId,
+            Collection<String> completedStates, Pageable pageable) {
+        List<String> classAssignmentIds = findClassAssignmentIds(tenantId, academicClassId);
+        if (classAssignmentIds.isEmpty()) return List.of();
+        return findClassAttempts(tenantId, academicClassId, classAssignmentIds, completedStates, pageable);
+    }
 
     /**
      * Every topic of the curriculum levels the class studies, before any attempt: the levels allocated to the class

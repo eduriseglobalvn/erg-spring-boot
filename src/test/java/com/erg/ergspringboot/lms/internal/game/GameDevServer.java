@@ -11,6 +11,7 @@ import com.erg.ergspringboot.platform.realtime.RealtimeHub;
 import com.erg.ergspringboot.platform.realtime.RealtimeSink;
 import com.erg.ergspringboot.platform.realtime.RealtimeSubscription;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import com.erg.ergspringboot.platform.security.UserAccessContext;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -30,6 +31,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.socket.WebSocketHandler;
@@ -47,6 +50,9 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>Room {@code trial-<TYPE>~<name>}, e.g. {@code /student/games/trial-CLIMB~An} and {@code /teacher/games/trial-CLIMB~host}:
  * the name {@code host} is the teacher, any other name a student.
+ *
+ * <p>{@code /teacher/games/practice/<TYPE>} works too: the teacher's trial match against machine players
+ * ({@link GamePractice}), one at a time.
  */
 @TestConfiguration
 @EnableWebMvc
@@ -61,6 +67,13 @@ public class GameDevServer implements WebSocketConfigurer {
     private final GameRoomManager manager = new GameRoomManager(new GradingEngine(), new GameBalance(), mapper,
             Mockito.mock(GameSnapshotStore.class), Mockito.mock(GameResultWriter.class));
     private final Map<String, Room> rooms = new LinkedHashMap<>();
+    /** The one who plays trial matches against the machine. */
+    private static final String SOLO = "solo";
+    private final GamePractice practice = new GamePractice(manager, mapper);
+
+    {
+        practice.start();
+    }
 
     public static void main(String[] args) {
         new SpringApplicationBuilder(GameDevServer.class)
@@ -84,7 +97,20 @@ public class GameDevServer implements WebSocketConfigurer {
 
         @GetMapping("/api/v1/lms/games/rooms/{key}")
         ApiResponse<GameDtos.RoomSummary> get(@PathVariable String key) {
-            return ApiResponse.success(200, "Room", service.summary(server.room(typeOf(key))), "", "");
+            Room trial = server.manager.get(key);
+            if (trial != null) return ApiResponse.success(200, "Room", service.summary(trial), "", "");
+            // The page subscribes with the id of the summary: keep the name of the seat in it.
+            GameDtos.RoomSummary s = service.summary(server.room(typeOf(key)));
+            return ApiResponse.success(200, "Room", new GameDtos.RoomSummary(key, s.gameType(), s.code(), s.status(), s.classId(),
+                    s.className(), s.quizId(), s.quizVersionId(), s.quizTitle(), s.questionSet(), s.durationMinutes(), s.rules(), s.mode(),
+                    s.playerCount(), s.questionCount(), s.accuracy(), s.createdAt(), s.startedAt(), s.endedAt(), s.quizIds(),
+                    s.quizTitles()), "", "");
+        }
+
+        @PostMapping("/api/v1/lms/games/rooms/practice")
+        ApiResponse<GameDtos.RoomSummary> practice(@RequestBody GameDtos.PracticeRoomRequest body) {
+            UserAccessContext solo = new UserAccessContext(SOLO, "trial", List.of(), List.of(), null, null);
+            return ApiResponse.success(200, "Practice room", service.summary(server.practice.open(solo, body.gameType())), "", "");
         }
     }
 
@@ -114,10 +140,11 @@ public class GameDevServer implements WebSocketConfigurer {
 
         @Override
         public RealtimeSubscription subscribe(Caller caller, String key, JsonNode data, RealtimeSink sink) {
-            String type = typeOf(key);
-            String name = key.substring(key.indexOf('~') + 1);
-            Room room = room(type);
-            room.roster.putIfAbsent(name, name);
+            // A trial match against the machine is found by its id; its only human player is SOLO.
+            Room trial = manager.get(key);
+            String name = trial != null ? SOLO : key.substring(key.indexOf('~') + 1);
+            Room room = trial != null ? trial : room(typeOf(key));
+            if (trial == null) room.roster.putIfAbsent(name, name);
             if (name.equals(HOST)) room.roster.remove(HOST);
             // Every name has a topic of its own, the room does not know that.
             String own = "\"topic\":" + mapper.writeValueAsString("game:" + key);
