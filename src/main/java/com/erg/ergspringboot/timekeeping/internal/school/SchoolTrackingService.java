@@ -77,7 +77,7 @@ public class SchoolTrackingService {
         if (keys.isEmpty()) return List.of();
         Map<String, String> people = users
                 .findByTenantIdAndIdInAnyStatus(tenantId, keys.stream().map(Key::userId).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(u -> u.getId(), u -> u.getFullName(), (a, b) -> a));
+                .stream().collect(Collectors.toMap(u -> u.getId(), u -> u.getFullName() == null ? "" : u.getFullName(), (a, b) -> a));
         Map<String, String> schools = context.schoolNames(tenantId);
         Collator vietnamese = Collator.getInstance(Locale.forLanguageTag("vi"));
         return keys.stream().map(k -> row(k, date, byKey.get(k), done, people.get(k.userId()),

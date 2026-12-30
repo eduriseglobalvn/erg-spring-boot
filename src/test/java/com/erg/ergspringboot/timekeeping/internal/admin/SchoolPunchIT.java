@@ -503,6 +503,19 @@ class SchoolPunchIT extends AdminITBase {
         assertThat(rows()).singleElement().satisfies(r -> assertThat(r.periodEnd()).isEqualTo(instant(THU, "16:00")));
     }
 
+    @Test
+    void aPersonOrSchoolWithNoNameDoesNotTakeThePageDown() {
+        assign();
+        flush();
+        jdbc.update("update users set full_name = null where id = ?", u);
+        jdbc.update("update education_units set name = null where id = ?", a);
+        entityManager.clear();
+        at(THU, "14:00");
+
+        assertThat(today()).hasSize(1);
+        assertThat(rows()).singleElement().satisfies(r -> assertThat(r.userId()).isEqualTo(u));
+    }
+
     /** Everything day pay is read from: the day punches and the day rows. */
     private String dayPay() {
         flush();

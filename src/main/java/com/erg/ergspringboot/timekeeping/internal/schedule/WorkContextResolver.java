@@ -306,10 +306,10 @@ public class WorkContextResolver {
         if (isLocked(tenantId, schoolId, date)) throw periodLocked();
     }
 
-    /** School id to name, for every unit of the tenant. */
+    /** School id to name, for every unit of the tenant; "" when it has none, which {@code toMap} cannot hold as null. */
     public Map<String, String> schoolNames(String tenantId) {
         return units.findByTenantIdOrderByNameAsc(tenantId).stream()
-                .collect(Collectors.toMap(EducationUnit::getId, EducationUnit::getName, (a, b) -> a));
+                .collect(Collectors.toMap(EducationUnit::getId, u -> u.getName() == null ? "" : u.getName(), (a, b) -> a));
     }
 
     public static SiteView siteView(TkSite s) {
