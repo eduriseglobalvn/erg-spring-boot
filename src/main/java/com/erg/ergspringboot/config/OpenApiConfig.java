@@ -46,6 +46,29 @@ public class OpenApiConfig {
 
     private static final AntPathMatcher MATCHER = new AntPathMatcher();
 
+    /**
+     * springdoc 3.3 began to describe {@code LocalTime} as {@code format: time-local}. The wire value ("08:30:00") is
+     * the same as before, but contract diffing reads a new format as a changed type, so the published contract keeps
+     * the plain string it always had.
+     */
+    @Bean
+    OpenApiCustomizer plainLocalTimeCustomizer() {
+        return openApi -> {
+            if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) return;
+            openApi.getComponents().getSchemas().values().forEach(OpenApiConfig::dropLocalTimeFormat);
+        };
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static void dropLocalTimeFormat(io.swagger.v3.oas.models.media.Schema schema) {
+        if (schema == null) return;
+        if ("time-local".equals(schema.getFormat())) schema.setFormat(null);
+        if (schema.getProperties() != null) {
+            for (Object property : schema.getProperties().values()) dropLocalTimeFormat((io.swagger.v3.oas.models.media.Schema) property);
+        }
+        dropLocalTimeFormat(schema.getItems());
+    }
+
     @Bean
     OpenAPI ergOpenApi(@Value("${erg.openapi.server-url:/}") String serverUrl) {
         return new OpenAPI()
