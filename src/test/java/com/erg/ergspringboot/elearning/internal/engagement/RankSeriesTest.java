@@ -101,6 +101,11 @@ class RankSeriesTest {
     }
 
     @Test
+    void aPupilWithoutATierYetHasTheUsualSeriesLength() {
+        assertThat(RankSeats.seriesGames(null, day(28))).isEqualTo(3);
+    }
+
+    @Test
     void fromTheFifthRulesOnTheSeriesAboveBachKimTakesThreeWinsOfFive() {
         State emerald = new State("lb", 1, 2200, true, 2, 0, 0);
         assertThat(RankEngine.move(emerald, 0, true, true, day(28)).tier()).isEqualTo("kc");
