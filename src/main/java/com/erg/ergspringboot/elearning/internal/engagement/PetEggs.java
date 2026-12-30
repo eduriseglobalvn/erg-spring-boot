@@ -51,12 +51,12 @@ final class PetEggs {
         return id;
     }
 
-    /** The egg as the student sees it: a climbing one at its present tier, an element only on eggs sold before V271. */
+    /** The egg as the student sees it: a climbing one at its present tier, an element only on eggs sold before V271, else empty. */
     static PetEggResponse shown(ResultSet rs) throws SQLException {
         int warmth = rs.getInt("warmth");
         boolean climbs = rs.getBoolean("climbs");
         String rarity = climbs ? PetEngine.shownRarity(rs.getString("rarity"), warmth) : rs.getString("rarity");
-        return new PetEggResponse(rs.getString("id"), rs.getBoolean("element_hidden") ? null : rs.getString("element"), rarity, warmth,
+        return new PetEggResponse(rs.getString("id"), rs.getBoolean("element_hidden") ? "" : rs.getString("element"), rarity, warmth,
                 climbs ? PetEngine.need(rarity) : rs.getInt("need"), rs.getBoolean("incubating"), climbs);
     }
 

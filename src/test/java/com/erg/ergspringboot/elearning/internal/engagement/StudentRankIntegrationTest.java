@@ -558,12 +558,12 @@ class StudentRankIntegrationTest {
         assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_s")).hasMessageContaining("Unknown");
         PetEggResponse epic = wallets.buyEgg(TENANT, "usr-s-b", "egg_a");
         assertThat(epic).extracting(PetEggResponse::rarity, PetEggResponse::need, PetEggResponse::warmth, PetEggResponse::element, PetEggResponse::climbs)
-                .containsExactly("A", 40, 0, null, false);
+                .containsExactly("A", 40, 0, "", false);
         assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_a")).hasMessageContaining("Not enough");
         assertThatThrownBy(() -> pets.incubateEgg(TENANT, "usr-s-b", epic.id())).hasMessageContaining("first");
         assertThatThrownBy(() -> wallets.buyEgg(TENANT, "usr-s-b", "egg_week")).hasMessageContaining("Unknown");
         PetEggResponse rare = wallets.buyEgg(TENANT, "usr-s-b", "egg_b");
-        assertThat(rare).extracting(PetEggResponse::element, PetEggResponse::rarity).containsExactly(null, "B");
+        assertThat(rare).extracting(PetEggResponse::element, PetEggResponse::rarity).containsExactly("", "B");
         assertThat(wallets.myWallet(TENANT, "usr-s-b")).extracting(StudentWalletResponse::coins, StudentWalletResponse::gems).containsExactly(400, 0);
 
         // The companion hatched: the degrees now go to the incubating egg, whichever the student picked last.
@@ -690,7 +690,7 @@ class StudentRankIntegrationTest {
         PetEggResponse bought = wallets.buyEgg(TENANT, "usr-s-b", "egg_c");
         String inside = jdbc.queryForObject("select species from student_pet_egg where id = ?", String.class, bought.id());
         assertThat(PetEngine.TIERS.get("C")).contains(inside);
-        assertThat(bought.element()).isNull();
+        assertThat(bought.element()).isEmpty();
         jdbc.update("update student_pet_egg set warmth = need where id = ?", bought.id());
         assertThat(pets.openEgg(TENANT, "usr-s-b", bought.id(), null).restingPet().species()).isEqualTo(inside);
     }
@@ -702,7 +702,7 @@ class StudentRankIntegrationTest {
         jdbc.update("update student_wallet set coins = 900 where tenant_id = ? and student_id = 's-b'", TENANT);
         PetEggResponse bought = wallets.buyEgg(TENANT, "usr-s-b", "egg_random");
         assertThat(bought).extracting(PetEggResponse::rarity, PetEggResponse::need, PetEggResponse::element, PetEggResponse::climbs)
-                .containsExactly("C", 20, null, true);
+                .containsExactly("C", 20, "", true);
 
         // Whatever it rolled, make it a legendary one at 25 degrees: it shows the second step and is not ready.
         jdbc.update("update student_pet_egg set rarity = 'S', element = 'lua', species = 'phuonghoang', need = 60, warmth = 25 where id = ?", bought.id());
