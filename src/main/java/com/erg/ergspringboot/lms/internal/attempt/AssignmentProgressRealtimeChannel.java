@@ -94,6 +94,8 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     private final Map<String, Presence> presence = new ConcurrentHashMap<>();
     /** Latest attempt write per attempt id still waiting for its tally. */
     private final Map<String, Attempt> pendingTally = new ConcurrentHashMap<>();
+    /** Hand-in counters waiting for the hand-in's activity write, by attempt id. */
+    private final Map<String, Map<String, Integer>> pendingIntegrity = new ConcurrentHashMap<>();
     private final Deferrer deferrer;
     private final TransactionTemplate reads;
 
@@ -187,10 +189,19 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
     /**
      * Keeps the hand-in's anti-cheat counters (the player's {@code integrity_summary} client event) on the attempt's
      * activity, so the teacher's progress view can flag them. Call before {@link #attemptChanged}. Never throws.
+     *
+     * <p>Inside the hand-in's transaction nothing is written: the activity store opens its own transaction, which
+     * would hold a second pooled connection per hand-in and jam the pool when a class hands in together. The
+     * counters wait for the commit and go into the same activity write as the hand-in ({@link #flushTally}).
      */
     public void integrityReported(Attempt attempt, List<Map<String, Object>> clientEvents) {
         Map<String, Integer> counters = integritySummary(clientEvents);
-        if (counters != null && activity != null) activity.record(attempt, a -> a.integrity = merged(a.integrity, counters));
+        if (counters == null || activity == null || attempt == null || attempt.getId() == null) return;
+        if (attempt.getAssignmentId() != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+            afterCommit(() -> pendingIntegrity.put(attempt.getId(), counters));
+            return;
+        }
+        activity.record(attempt, a -> a.integrity = merged(a.integrity, counters));
     }
 
     /** The attempt was opened on a second signed-in device, which reads as someone doing it for the student. */
@@ -262,7 +273,9 @@ public class AssignmentProgressRealtimeChannel implements RealtimeChannel {
             String marks = row.get("marks") instanceof String text ? text : null;
             boolean handedIn = LmsStatePolicy.completedAttemptStates().contains(attempt.getStatus());
             boolean nothingToLog = !handedIn && (marks == null || marks.chars().allMatch(mark -> mark == '-'));
+            Map<String, Integer> integrity = handedIn ? pendingIntegrity.remove(attemptId) : null;
             AttemptActivity saved = nothingToLog ? null : activity.record(attempt, a -> {
+                if (integrity != null) a.integrity = merged(a.integrity, integrity);
                 a.answered(marks, now());
                 if (handedIn) a.handedIn(now());
             }).orElse(null);
