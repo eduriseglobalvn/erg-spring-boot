@@ -1,6 +1,6 @@
 # 584 (phần 2): chấm thêm vào/ra tại trường
 
-Trạng thái: **chờ duyệt** (bản 2, đã đối chiếu thiết kế FE `2026-12-30-584-cham-them-tai-truong-fe-design.md`). Ticket: eduriseglobalvn/erg-system#584 (mục 2–8). Nhánh gốc: `dev`.
+Trạng thái: **lead đã duyệt 30/12/2026**, mục 8 chờ chủ dự án (bản 3, đã đối chiếu thiết kế FE `2026-12-30-584-cham-them-tai-truong-fe-design.md`). Ticket: eduriseglobalvn/erg-system#584 (mục 2–8). Nhánh gốc: `dev`.
 
 Admin gán **người + trường + các tiết hằng tuần + từ ngày – đến ngày**. Người đó chấm thêm một cặp vào/ra tại trường
 mỗi ngày có tiết được gán. Không cộng, không trừ công; thiếu hoặc trễ chỉ để admin xem.
@@ -25,7 +25,7 @@ Một migration mới `V274__timekeeping_school_punches.sql` (chủ dự án duy
 (`ends_on >= starts_on`), `stopped_at timestamptz`, `stopped_by`, `created_by`, `created_at`, `updated_at`.
 Index `(tenant_id, user_id)`, `(tenant_id, school_id)`.
 
-`slots` = `[{"slotId":"3-PM-6","weekday":3,"start":"14:00","end":"15:30","className":"6A1","subjectName":"Tin học"}]`.
+`slots` = `[{"slotId":"3-PM-6","weekday":3,"periodNo":6,"periodCount":2,"start":"14:00","end":"15:30","className":"6A1","subjectName":"Tin học"}]`.
 
 **Khoá của một tiết hằng tuần** là `slotId` = `{thứ}-{AM|PM}-{số tiết}` trong một trường của một người. Nó không phụ thuộc
 id sự kiện nên giữ nguyên khi đăng lại lịch. AM/PM theo luật có sẵn của nghỉ nửa ngày (`AffectedPeriodsService.inPart`:
@@ -97,9 +97,15 @@ vai trò quản lý một trường; quản lý một trường có đọc đư�
 
 `missing` = không còn buổi công bố nào khớp trong 28 ngày tới (không quá `to`). Lượt `ENDED`/`STOPPED` luôn `false`.
 
-- **Sửa** lượt đã bắt đầu: dòng cũ kết thúc hôm qua (`ENDED`), dòng mới từ hôm nay có `id` mới, để lịch sử không bị tính
-  lại. Đã bắt đầu thì không đổi người, trường. Được giữ tiết đang `missing`; tiết mới phải có trong `period-options`.
-- **Dừng**: từ lúc đó không còn lượt tại trường, kể cả hôm nay; lượt đã chấm vẫn giữ.
+- **Sửa** lượt đã bắt đầu (`from` ≤ hôm nay):
+  - Chỉ đổi `to` (≥ hôm nay): sửa ngay trên dòng đó.
+  - Đổi tiết: **áp dụng từ ngày mai**. Dòng cũ `to` = hôm nay, dòng mới `from` = ngày mai, `id` mới, trả về `UPCOMING`.
+    Hôm nay vẫn theo dòng cũ, kể cả khi đã chấm: một dòng theo dõi, lượt chấm vẫn gắn đúng lượt gán. Không bao giờ có
+    `to < from`. `to` mới phải từ ngày mai.
+  - Không đổi người, trường; `from` gửi lên phải bằng `from` cũ. Được giữ tiết đang `missing`.
+  - Cần sửa ngay hôm nay thì dừng rồi tạo mới.
+- **Sửa** lượt chưa bắt đầu: sửa tại chỗ, `from` mới phải từ hôm nay.
+- **Dừng**: hiệu lực ngay, gồm cả các dòng nối tiếp chưa hết hạn của cùng người và trường (dòng «từ ngày mai» ở trên).
 
 `GET /school-punches`:
 ```json
@@ -111,6 +117,21 @@ vai trò quản lý một trường; quản lý một trường có đọc đư�
   `MISSING`. `MISSING` chỉ khi đã quá giờ nhận.
 - Nghỉ phép/công tác đã duyệt cả các tiết: có dòng, `onLeave: true`, `inState`/`outState` = `null`. Ngày lễ: không có dòng.
 - Dòng đã có lượt chấm dùng khung giờ đã chụp; dòng chưa chấm tính theo lịch hiện tại.
+- Một dòng cho mỗi (người, trường, ngày), dù ngày đó đụng hai lượt gán (dừng rồi tạo lại).
+
+**Một lượt (vào hoặc ra) chỉ bắt buộc** khi giờ đóng của nó nằm sau lúc tạo lượt gán và trước lúc dừng (nếu có dừng).
+Lượt không bắt buộc và chưa chấm có state `null`, không bao giờ `MISSING`. Cả hai không bắt buộc và không có lượt chấm
+thì không có dòng.
+
+| Dừng lúc (tiết 14:00–15:30) | Chưa chấm gì | Đã chấm vào |
+|---|---|---|
+| Trước 15:30 | Không có dòng | Vào: theo lượt chấm; ra: `null` |
+| 15:30 – 16:00 | Vào `MISSING`, ra `null` | Vào: theo lượt chấm; ra: `null` |
+| Sau 16:00 | Vào `MISSING`, ra `MISSING` | Ra `MISSING` như ngày thường |
+
+**Giới hạn đã biết:** dòng chưa chấm tính theo lịch **hiện tại**, nên ai sửa hoặc huỷ buổi trong quá khứ thì kết quả
+"thiếu" của ngày đó đổi theo. Cách sửa nhỏ nhất nếu cần: thêm bảng ghi lại khung giờ bắt buộc của mỗi ngày, do job
+nhắc ghi (một bảng, một migration, làm sau được, chỉ đúng từ ngày bật). Đợt này chấp nhận giới hạn.
 
 **Thêm khoảng ngày (nếu chủ dự án muốn ngay):** cùng API nhận `from`, `to` (tối đa 31 ngày) thay `date`; phải thêm
 phân trang, gom lễ và nghỉ theo từng ngày, test biên khoảng; FE thêm chọn khoảng ngày và cột ngày. Bảng dữ liệu không
@@ -184,7 +205,10 @@ Không nhận chấm tại trường khi offline: giờ luôn là giờ máy ch�
 
 ## 4. Luật giờ
 `S` = giờ bắt đầu tiết được gán đầu tiên, `E` = giờ hết tiết được gán cuối, tại **một trường trong một ngày**.
-Một tiết khớp khi cùng trường, cùng thứ, cùng buổi và `periodNo` nằm trong khối tiết đã công bố. Vai trò dạy chính hay
+Một tiết khớp khi cùng trường, cùng thứ, cùng buổi và khoảng số tiết của nó **giao** với khối tiết đã công bố.
+`slots` giữ thêm `periodCount`: khối 6–7 bị tách thành 6 và 7 thì cả hai vẫn bắt buộc; hai khối gộp lại thì một khối
+khớp cả hai. `slotId` = số tiết đầu khối, không trùng nhau trong một lượt gán; hai sự kiện cùng tiết đầu gộp làm một
+lựa chọn. Số tiết đánh lại theo buổi (nhập hàng loạt) có thể làm tiết chiều 1 và tối 1 trùng khoá: chấp nhận. Vai trò dạy chính hay
 trợ giảng đều tính.
 
 Ví dụ tiết 14:00–15:30:
@@ -239,7 +263,8 @@ Một job mới `SchoolPunchReminderJob` (`PunchReminderJob` giữ nguyên, khô
 
 Loại sự kiện dùng lại `TIMEKEEPING_PUNCH_REMINDER` / `TIMEKEEPING_PUNCH_OUT_REMINDER`, `sourceType`
 `timekeeping_school_assignment`, mở `/teacher/timekeeping#tai-truong` (FE đề xuất `/timekeeping#tai-truong`; đường đó
-chỉ là chuyển hướng, trỏ thẳng để không mất `#`). Đẩy bằng `PunchReminders.push(hạn)`. Popup đọc
+chỉ là chuyển hướng, trỏ thẳng để không mất `#`). Đã kiểm: `PunchReminderJob` hiện gửi `/teacher/timekeeping` cho
+**mọi** người, kể cả nhân sự dùng cổng AMS, không tách theo cổng; lời nhắc tại trường làm y như vậy. Đẩy bằng `PunchReminders.push(hạn)`. Popup đọc
 `schoolPunches[].reminder`, tính bằng cùng một hàm với job. Ngày lễ: tách `PunchReminders.holiday(...)` từ `dayOff` để
 dùng chung, `dayOff` giữ nguyên kết quả. Nút nhắc tay của #615 không nhắc lượt tại trường (ngoài phạm vi).
 
@@ -280,5 +305,5 @@ FE giữ nguyên tên trường, mã lỗi và `slotId`/`from`/`to`. Các điể
 | 6 | `POST` trả thêm `siteName`, `distanceM`, `alreadyPunched`, `messageVi` | Thông báo sau khi bấm |
 | 7 | `inState`/`outState` thêm `NOT_OPEN` | FE không phải so giờ để chọn «Chưa tới giờ» hay «Đang chờ» |
 | 8 | Dòng theo dõi thêm `date`; `onLeave: true` thì hai state là `null` | Sau này thêm khoảng ngày không phải đổi |
-| 9 | Sửa lượt đã bắt đầu trả `id` mới, dòng cũ thành `ENDED` | Giữ lịch sử; FE tải lại danh sách |
+| 9 | Đổi tiết của lượt đã bắt đầu áp dụng từ ngày mai, trả `id` mới (`UPCOMING`); dừng thì dừng cả dòng nối tiếp | Giữ lịch sử, hôm nay không lẫn; FE tải lại danh sách và nên ghi «áp dụng từ ngày mai» |
 | 10 | Thông báo đẩy mở `/teacher/timekeeping#tai-truong` | Không qua chuyển hướng |
