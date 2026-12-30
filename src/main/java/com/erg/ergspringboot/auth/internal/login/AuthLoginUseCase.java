@@ -188,6 +188,11 @@ public class AuthLoginUseCase {
     }
 
     private AuthResponse admitted(Supplier<AuthResponse> login) {
+        // Audit rows of this login are written once its transactions have returned their connection.
+        return DeferredLoginAudit.around(() -> admittedOrAsksApproval(login));
+    }
+
+    private AuthResponse admittedOrAsksApproval(Supplier<AuthResponse> login) {
         try {
             return login.get();
         } catch (AuthFailure.DeviceLimitExceeded refused) {

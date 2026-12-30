@@ -126,10 +126,13 @@ public class LoginFailureEnforcementService {
             details.put("userAgent", context.userAgent());
             details.put("deviceName", context.deviceName());
         }
-        audit.capture(new AuditRecord(tenant, userId, "TENANT", tenant,
+        AuditRecord record = new AuditRecord(tenant, userId, "TENANT", tenant,
                 success ? "auth.login.success" : "auth.login.failed", "USER", userId,
                 success ? AuditOutcome.SUCCESS : AuditOutcome.FAILURE, null, null, null, details,
-                null, OffsetDateTime.now(ZoneOffset.UTC), null));
+                null, OffsetDateTime.now(ZoneOffset.UTC), null);
+        AuditOperations target = audit;
+        // The outbox write opens its own transaction: inside the login's it would take a second connection.
+        DeferredLoginAudit.write(() -> target.capture(record));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
