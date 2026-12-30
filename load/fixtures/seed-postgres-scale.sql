@@ -232,7 +232,7 @@ SELECT format('seed-q-%s-%s', lpad(t::text, 2, '0'), lpad(q::text, 3, '0')), now
        format('seed-ctopic-%s-%s', lpad(t::text, 2, '0'), ((q - 1) % 2) + 1),
        format('seed-ctopic-%s-%s', lpad(t::text, 2, '0'), ((q - 1) % 2) + 1),
        'multiple_choice', format('Seed question %s for tenant %s?', q, t),
-       '[{"id":"a","text":"A"},{"id":"b","text":"B"}]'::jsonb,
+       '[{"id":"a","label":"A"},{"id":"b","label":"B"}]'::jsonb,
        '{"choiceId":"a"}'::jsonb, '{}'::jsonb, 'ACTIVE', 'MEDIUM', '["seed"]'::jsonb,
        format('seed-teacher-%s', lpad(((t - 1) * 45 + 1)::text, 5, '0')), 1, '{}'::jsonb
 FROM generate_series(1, 10) AS tenant(t)
