@@ -141,8 +141,12 @@ public class StudentTierOperations {
         return pets.swap(tenantId, userId);
     }
 
-    public StudentPetResponse releaseRestingPet(String tenantId, String userId) {
-        return pets.release(tenantId, userId);
+    public StudentPetResponse raisePet(String tenantId, String userId, String petId) {
+        return pets.raisePet(tenantId, userId, petId);
+    }
+
+    public StudentPetResponse showPet(String tenantId, String userId, String petId, boolean shown) {
+        return pets.show(tenantId, userId, petId, shown);
     }
 
     public StudentPetResponse feedPet(String tenantId, String userId) {
