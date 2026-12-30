@@ -104,6 +104,61 @@ class StudentDashboardQueryCountIntegrationTest {
         assertThat(assignment.correctCount()).isEqualTo(2);
     }
 
+    @Test
+    void firstPageHoldsTheWorkStillOwedThenTheLatestOfTheRest() {
+        seedStudentDashboard("tenant-page", "student-user-page", "student-row-page", "class-page", 0);
+        OffsetDateTime now = OffsetDateTime.now();
+        // 55 old ones, day 1 the most recent: odd days handed in, even days missed.
+        for (int day = 1; day <= 55; day++) {
+            pageAssignment("old-" + day, now.minusDays(day));
+            if (day % 2 == 1) pageHandIn("old-" + day, now.minusDays(day).minusHours(1));
+        }
+        pageAssignment("no-due", null);
+        pageAssignment("next-week", now.plusDays(7));
+        pageAssignment("due-soon", now.plusHours(1));
+        pageAssignment("done-early", now.plusDays(9));
+        pageHandIn("done-early", now.minusMinutes(5));
+        entityManager.flush();
+        entityManager.clear();
+
+        StudentDashboardResponse page = service.studentDashboard(readScope("student-user-page", "tenant-page"));
+
+        assertThat(page.assignmentsHasMore()).isTrue();
+        assertThat(page.assignments()).hasSize(50).extracting("id")
+                .startsWith("due-soon", "next-week", "no-due", "done-early", "old-1", "old-2", "old-3")
+                .doesNotContain("old-55");
+        assertThat(page.nextActions().getFirst().targetId()).isEqualTo("due-soon");
+    }
+
+    private void pageAssignment(String id, OffsetDateTime dueAt) {
+        Assignment assignment = new Assignment();
+        assignment.setId(id);
+        assignment.setTenantId("tenant-page");
+        assignment.setAcademicClassId("class-page");
+        assignment.setQuizId("qz_math_g6_base");
+        assignment.setSubjectId("sub_math");
+        assignment.setDueAt(dueAt);
+        assignment.setStatus("active");
+        assignment.setAssignedBy("student-user-page");
+        assignment.setRecipientMode("CLASS");
+        entityManager.persist(assignment);
+    }
+
+    private void pageHandIn(String assignmentId, OffsetDateTime at) {
+        Attempt attempt = new Attempt();
+        attempt.setId("attempt-" + assignmentId);
+        attempt.setTenantId("tenant-page");
+        attempt.setAssignmentId(assignmentId);
+        attempt.setQuizId("qz_math_g6_base");
+        attempt.setStudentId("student-row-page");
+        attempt.setStatus("submitted");
+        attempt.setPercent(80.0D);
+        attempt.setStartedAt(at);
+        attempt.setSubmittedAt(at);
+        attempt.setUpdatedAt(at);
+        entityManager.persist(attempt);
+    }
+
     private void answer(String attemptId, String questionId, boolean correct) {
         sql("insert into attempt_answers (attempt_id, quiz_version_question_id, tenant_id, correct) values (?1, ?2, 'tenant-best', ?3)",
                 attemptId, questionId, correct);

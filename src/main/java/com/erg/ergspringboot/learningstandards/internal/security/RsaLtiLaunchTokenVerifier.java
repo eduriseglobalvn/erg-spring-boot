@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
  * request path.
  */
 @Component
-public final class RsaLtiLaunchTokenVerifier implements LtiLaunchTokenVerifier {
+public class RsaLtiLaunchTokenVerifier implements LtiLaunchTokenVerifier {
     private static final Pattern HOST = Pattern.compile("[a-z0-9.-]{1,255}");
     private final ObjectMapper objectMapper;
 

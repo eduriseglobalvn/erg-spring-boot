@@ -9,6 +9,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class ErgCacheProperties {
     private boolean l2Enabled;
     private Set<String> l2Names = new LinkedHashSet<>();
+    /**
+     * Caches that also use Redis whenever L2 is on, without the server's own l2-names list naming them: per-user reads that
+     * the site polls and whose writers evict them, so Redis may answer for the four times longer L2 lifetime.
+     */
+    private Set<String> l2ExtraNames = new LinkedHashSet<>(Set.of("notificationUnread", "chatRoomPeople", "studentTier"));
     private Duration circuitOpenDuration = Duration.ofSeconds(5);
     private int circuitFailureThreshold = 3;
     private int maxInFlightLoads = 1024;
@@ -23,6 +28,14 @@ public class ErgCacheProperties {
 
     public Set<String> getL2Names() {
         return Set.copyOf(l2Names);
+    }
+
+    public Set<String> getL2ExtraNames() {
+        return Set.copyOf(l2ExtraNames);
+    }
+
+    public void setL2ExtraNames(Set<String> l2ExtraNames) {
+        this.l2ExtraNames = l2ExtraNames == null ? new LinkedHashSet<>() : new LinkedHashSet<>(l2ExtraNames);
     }
 
     public void setL2Names(Set<String> l2Names) {

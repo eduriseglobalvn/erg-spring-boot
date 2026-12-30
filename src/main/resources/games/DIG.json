@@ -1,6 +1,6 @@
 {
   "type": "DIG",
-  "rounds": { "SPADE": 1 },
+  "rounds": { "SCAN": 1 },
   "progress": { "perSecond": 0, "burst": 0 },
   "modes": {
     "SOLO": {}

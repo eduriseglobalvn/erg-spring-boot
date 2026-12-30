@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 
 /** JPA-backed implementation of the users authorization read port. */
 @Service
-public final class UserAuthorizationAdapter implements UserAuthorizationPort {
+public class UserAuthorizationAdapter implements UserAuthorizationPort {
 
     private final UserRepository users;
     private final UserAccessScopeRepository accessScopes;
