@@ -13,9 +13,10 @@ public final class HomeActivityResponses {
      * @param days    oldest first
      * @param hours   24 entries, hour 0..23 of today
      * @param schools hand-ins of the last 7 days per school in scope
+     * @param lastWeekSoFar the same weekday last week up to the current time of day, to compare a day that is not over
      */
     public record HomeActivityResponse(String today, List<HomeActivityDay> days, List<HomeActivityHour> hours,
-                                List<HomeActivitySchool> schools) { }
+                                List<HomeActivitySchool> schools, HomeActivitySoFar lastWeekSoFar) { }
 
     /**
      * @param scoreSum       sum of percent (0-100) over the hand-ins whose score is final; average = scoreSum / scoredCount
@@ -25,6 +26,9 @@ public final class HomeActivityResponses {
 
     /** @param average hand-ins in this hour averaged over the 7 days before today */
     public record HomeActivityHour(int hour, int today, double average) { }
+
+    /** The hour under way counts for the share of it that has passed. */
+    public record HomeActivitySoFar(int submissions, int activeStudents) { }
 
     /** @param submissions hand-ins of the last 7 days, oldest first, today last */
     public record HomeActivitySchool(String schoolId, List<Integer> submissions) { }
