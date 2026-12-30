@@ -19,3 +19,23 @@ eaf225598c0483f599d63f1ba5c078edc33de8b9:.trail/cache/.cache/trail-branches.json
 9662ddceda595e7e47e686f7068a280161e0b639:.trail/cache/.cache/trail-branches.json:generic-api-key:1
 2b3221aa10a0644900133b5fa5ffad25c4f61eb5:.trail/cache/.cache/trail-branches.json:generic-api-key:1
 2437fdc90ef3295ecb40daf02895f4a8d2aabb83:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+# False positive: same trail cache as above, older commits.
+294297497b332a469d4d1d9607f6e1ccf154427c:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+37f68b8120868e6949329b00519e14a8780d7ff2:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+5a1bc31a3f9027eab13a515aa2bea87fe0fa43a1:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+6c86e527298c81fbbafb62d94c8759b9f7fa0e6a:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+77541705894bd581a959acf2fdc818cd6932254e:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+7ff3da8d3e4cf24f2d4d0b2e8b9e63315194ca7c:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+84487ae9eb88bd2f35d848fb2b0270a2afad3701:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+8c82eea32255cb23ffe8283fb6038160b965a4a4:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+f1ab71e68517e25e47f377378e01237b6a058762:.trail/cache/.cache/trail-branches.json:generic-api-key:1
+# Expired: access and refresh tokens of two sign-ins on a developer's localhost; both sessions ended on 2026-07-11.
+67ddacd1d85c10e9705366d3b32c91fbde50fab7:.codex-runtime/login-lms.json:generic-api-key:22
+67ddacd1d85c10e9705366d3b32c91fbde50fab7:.codex-runtime/login-lms.json:generic-api-key:23
+67ddacd1d85c10e9705366d3b32c91fbde50fab7:.codex-runtime/login.json:generic-api-key:22
+67ddacd1d85c10e9705366d3b32c91fbde50fab7:.codex-runtime/login.json:generic-api-key:23
+# False positive: a JDBC address without a password, a SHA-256 of the sample env file, and two made-up test keys.
+0d1d414e07a6ce1fdb886b3a5e33f67326918f8a:load/scripts/kubernetes-platform-test.ps1:generic-api-key:63
+67ddacd1d85c10e9705366d3b32c91fbde50fab7:infra/keycloak/docker-compose.yml:generic-api-key:24
+78621d4d752119a525bf9b89f450895d8325f83d:ops/docker/deploy.sh:generic-api-key:40
+99e8b78c2b291c8837392a0db9d5311a1d04e852:src/test/java/com/erg/ergspringboot/lms/LmsAttemptStartConflictIntegrationTest.java:generic-api-key:45

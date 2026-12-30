@@ -34,14 +34,22 @@ import tools.jackson.databind.ObjectMapper;
  * approves their own request: such a step is SKIPPED. When every step is skipped, one ESCALATION step goes to another
  * approve holder of the school, else to the tenant's {@code timekeeping.manage} holders; if still nobody, every step
  * stays skipped and the caller refuses the request.
+ *
+ * <p>An EXPLANATION ignores the chain (owner's rule, 30/12/2026): one ADMIN step held by every admin, and the first to act
+ * decides. Only a tenant with no such admin falls back to the chain.
  */
 @Component
 public class ApprovalChainResolver {
 
     public static final String MANAGER = "MANAGER";
+    /** Everyone who may approve in the admin portal. */
+    public static final String ADMIN = "ADMIN";
     public static final String ESCALATION = "ESCALATION";
     static final String SCHOOL_ROLE = "SCHOOL_ROLE:";
     static final String VICE_PRINCIPAL = SCHOOL_ROLE + "VICE_PRINCIPAL";
+    private static final String ADMIN_PORTAL = "admin.workspace.access";
+    private static final String WILDCARD = "*";
+    private static final String TEACHER_ACCOUNT = "TEACHER";
     private static final String APPROVE = "timekeeping.approve";
     private static final String MANAGE = "timekeeping.manage";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -92,6 +100,10 @@ public class ApprovalChainResolver {
 
     public List<ChainStep> resolve(String tenantId, String schoolId, String requesterId, RequestType type, BigDecimal days) {
         LocalDate today = LocalDate.now(clock.withZone(WorkContextResolver.ZONE));
+        if (type == RequestType.EXPLANATION) {
+            List<String> admins = admins(tenantId, requesterId, today);
+            if (!admins.isEmpty()) return List.of(new ChainStep(1, ADMIN, admins, false));
+        }
         Holders holders = new Holders(tenantId, schoolId, today);
         List<ChainStep> steps = new ArrayList<>();
         int stepNo = 1;
@@ -111,7 +123,22 @@ public class ApprovalChainResolver {
         return steps;
     }
 
+    /**
+     * Holders of every permission, and holders of {@code timekeeping.approve} who can open the admin portal, where requests
+     * are approved. A teacher's account and the requester are left out.
+     */
+    private List<String> admins(String tenantId, String requesterId, LocalDate today) {
+        Set<String> portal = Set.copyOf(users.findActiveUserIdsHoldingPermission(tenantId, ADMIN_PORTAL, today));
+        Set<String> ids = new LinkedHashSet<>(users.findActiveUserIdsHoldingPermission(tenantId, WILDCARD, today));
+        users.findActiveUserIdsHoldingPermission(tenantId, APPROVE, today).stream().filter(portal::contains).forEach(ids::add);
+        ids.remove(requesterId);
+        if (ids.isEmpty()) return List.of();
+        return users.findByTenantIdAndIdIn(tenantId, ids).stream()
+                .filter(u -> !TEACHER_ACCOUNT.equalsIgnoreCase(u.getAccountType())).map(User::getId).sorted().toList();
+    }
+
     static String title(String resolver) {
+        if (ADMIN.equals(resolver)) return "Quản trị, phòng đào tạo";
         if (MANAGER.equals(resolver)) return "Quản lý trực tiếp";
         if (VICE_PRINCIPAL.equals(resolver)) return "Phó hiệu trưởng";
         return "Người duyệt";

@@ -125,7 +125,7 @@ class DailyCloseIT {
     void approvedExplanationRecomputesTheMissingOutToFull() {
         job.run();
         request("rq_a", "usr_tkc_a", "EXPLANATION", null, "FULL", "APPROVED", null, null, null);
-        jdbc.update("update tk_requests set work_date = ?, proposed_out = '11:30' where id = 'rq_a'", DAY);
+        jdbc.update("update tk_requests set work_date = ?, proposed_out = '11:30', explanation_reason = 'FORGOT' where id = 'rq_a'", DAY);
 
         aggregation.recompute(TENANT, "usr_tkc_a", DAY);
         entityManager.flush();

@@ -224,7 +224,7 @@ public class StudentPetService {
                 .addValue("from", season.start().toOffsetDateTime()), Integer.class);
         int held = (hatched ? 0 : 1) + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (given >= PetEngine.COMEBACKS_PER_SEASON || held >= PetEngine.EGG_SLOTS) return false;
-        eggs.add(key, null, false);
+        eggs.add(key, null);
         pour(key, 0);
         return true;
     }
@@ -235,9 +235,11 @@ public class StudentPetService {
      */
     private void pour(MapSqlParameterSource key, int extra) {
         int bank = jdbc.queryForObject("select answer_bank " + ROW + " for update", key, Integer.class) + extra;
-        List<PetEggResponse> eggs = jdbc.query("select * " + EGG + " order by incubating desc, created_at, id for update", key, (rs, n) -> egg(rs));
-        PetEngine.Fill fill = PetEngine.fill(eggs.stream().map(PetEggResponse::warmth).toList(),
-                eggs.stream().map(PetEggResponse::need).toList(), bank);
+        // The stored need, not the one shown: a climbing egg fills to what it really holds.
+        record Filling(String id, int warmth, int need) { }
+        List<Filling> eggs = jdbc.query("select id, warmth, need " + EGG + " order by incubating desc, created_at, id for update", key,
+                (rs, n) -> new Filling(rs.getString(1), rs.getInt(2), rs.getInt(3)));
+        PetEngine.Fill fill = PetEngine.fill(eggs.stream().map(Filling::warmth).toList(), eggs.stream().map(Filling::need).toList(), bank);
         jdbc.update("update student_pet_egg set incubating = false where tenant_id = :t and student_id = :s and incubating", key);
         for (int i = 0; i < eggs.size(); i++) {
             jdbc.update("update student_pet_egg set warmth = :warmth, incubating = :on where tenant_id = :t and student_id = :s and id = :id",
@@ -258,11 +260,6 @@ public class StudentPetService {
                 """, new MapSqlParameterSource(key.getValues()).addValue("day", yesterday));
         if (woken > 0) jdbc.update("delete " + REST, key);
         return woken > 0;
-    }
-
-    private static PetEggResponse egg(ResultSet rs) throws SQLException {
-        return new PetEggResponse(rs.getString("id"), rs.getString("element"), rs.getString("rarity"), rs.getInt("warmth"), rs.getInt("need"),
-                rs.getBoolean("incubating"));
     }
 
     /**
@@ -324,17 +321,17 @@ public class StudentPetService {
     }
 
     /** A bought egg into a free slot; it starts with the banked answers. {@code rarity} null rolls it. The wallet calls it after its append. */
-    PetEggResponse addEgg(String tenantId, String studentId, String rarity, boolean weekly) {
+    PetEggResponse addEgg(String tenantId, String studentId, String rarity) {
         MapSqlParameterSource key = key(tenantId, studentId);
         if (seasons.pausedNow(tenantId, RankSeasons.PET)) throw new ConflictException("The PET is paused.");
         int held = jdbc.queryForObject("select count(*) " + ROW + " and hatched_at is null", key, Integer.class)
                 + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (held >= PetEngine.EGG_SLOTS) throw new ConflictException("The egg slots are full.");
-        String id = eggs.add(key, rarity, weekly);
+        String id = eggs.add(key, rarity);
         pour(key, 0);
         return jdbc.query("select * " + EGG + " and id = :id", new MapSqlParameterSource(key.getValues()).addValue("id", id), rs -> {
             rs.next();
-            return egg(rs);
+            return PetEggs.shown(rs);
         });
     }
 
@@ -362,11 +359,11 @@ public class StudentPetService {
         MapSqlParameterSource key = key(tenantId, studentId).addValue("id", eggId);
         // The PET row before the egg, as append and pour lock them: the other order deadlocks with a hand-in.
         jdbc.queryForList("select 1 " + ROW + " for update", key);
-        PetEggResponse egg = jdbc.query("select * " + EGG + " and id = :id for update", key, rs -> rs.next() ? egg(rs) : null);
-        if (egg == null) throw new ResourceNotFoundException("The egg was not found.");
-        if (egg.warmth() < egg.need()) throw new ConflictException("The egg is not ready to hatch.");
-        String hatched = PetEggs.hatch(new Egg(egg.element(), egg.rarity(),
-                jdbc.queryForObject("select species " + EGG + " and id = :id", key, String.class)));
+        String hatched = jdbc.query("select * " + EGG + " and id = :id for update", key, rs -> {
+            if (!rs.next()) throw new ResourceNotFoundException("The egg was not found.");
+            if (rs.getInt("warmth") < rs.getInt("need")) throw new ConflictException("The egg is not ready to hatch.");
+            return PetEggs.hatch(new Egg(rs.getString("element"), rs.getString("rarity"), rs.getString("species")));
+        });
         int added = jdbc.update("insert into student_pet_rest (tenant_id, student_id, species, name) values (:t, :s, :species, :name) on conflict do nothing",
                 new MapSqlParameterSource(key.getValues()).addValue("species", hatched).addValue("name", trimmed));
         if (added == 0) throw new ConflictException("Both PET places are taken.");
@@ -485,7 +482,7 @@ public class StudentPetService {
                 """.formatted(RECENT), key, (rs, n) -> new PetEventResponse(rs.getString("id"), rs.getString("kind"), rs.getString("assignment_id"),
                 rs.getString("title"), rs.getInt("warmth_delta"), rs.getInt("growth_delta"), rs.getInt("seeds_delta"), rs.getInt("bonus_pct"),
                 text(instant(rs, "at")), (Integer) rs.getObject("streak")));
-        List<PetEggResponse> eggs = jdbc.query("select * " + EGG + " order by created_at, id", key, (rs, n) -> egg(rs));
+        List<PetEggResponse> eggs = jdbc.query("select * " + EGG + " order by created_at, id", key, (rs, n) -> PetEggs.shown(rs));
         RestingPetResponse resting = jdbc.query("select species, name, growth " + REST, key, rs -> rs.next()
                 ? new RestingPetResponse(rs.getString(1), rs.getString(2), rs.getInt(3), PetEngine.stage(rs.getInt(3))) : null);
         return new StudentPetResponse(pet.warmth(), pet.hatched(), pet.hatchedAt(), pet.species(), pet.name(), pet.growth(), pet.stage(),

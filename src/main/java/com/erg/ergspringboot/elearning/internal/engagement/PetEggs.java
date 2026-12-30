@@ -1,9 +1,11 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.PetEngine.Egg;
 import java.security.SecureRandom;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -28,25 +30,34 @@ final class PetEggs {
 
     /**
      * Stores a new egg of the student in {@code key} (:t, :s) and returns its id; {@code rarity} null rolls it, and the EGG_LEGEND
-     * event of that roll is kept on the row so support can explain the result. The species stays on the server until the hatch. The weekly
-     * egg holds the one species of its element, so no species event moves it.
+     * event of that roll is kept on the row so support can explain the result. The element and species stay on the server until the
+     * hatch, and a rolled egg climbs ({@link PetEngine#shownRarity}) instead of telling its rarity.
      */
-    String add(MapSqlParameterSource key, String rarity, boolean weekly) {
-        RankSeasons.Running legend = weekly || rarity != null ? null
+    String add(MapSqlParameterSource key, String rarity) {
+        RankSeasons.Running legend = rarity != null ? null
                 : seasons.running((String) key.getValue("t"), RankSeasons.EGG_LEGEND, clock.instant()).stream().findFirst().orElse(null);
         Map<String, Double> weights = seasons.running((String) key.getValue("t"), RankSeasons.EGG_SPECIES, clock.instant()).stream()
                 .collect(Collectors.toMap(RankSeasons.Running::species, RankSeasons.Running::multiplier, Math::max));
-        Egg egg = weekly ? PetEngine.weeklyEgg(LocalDate.now(clock.withZone(LeaderboardXp.ZONE)))
-                : rarity == null ? PetEngine.randomEgg(legend == null ? 1 : legend.multiplier(), weights, DRAW)
+        Egg egg = rarity == null ? PetEngine.randomEgg(legend == null ? 1 : legend.multiplier(), weights, DRAW)
                 : PetEngine.egg(rarity, weights, DRAW);
         String id = UUID.randomUUID().toString();
         jdbc.update("""
-                insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, legend_event_id, species)
-                values (:id, :t, :s, :element, :rarity, :need, :legend, :species)
+                insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, legend_event_id, species, climbs, element_hidden)
+                values (:id, :t, :s, :element, :rarity, :need, :legend, :species, :climbs, true)
                 """, new MapSqlParameterSource(key.getValues()).addValue("id", id).addValue("element", egg.element())
                 .addValue("rarity", egg.rarity()).addValue("need", PetEngine.need(egg.rarity()))
-                .addValue("legend", legend == null ? null : legend.id()).addValue("species", egg.species()));
+                .addValue("legend", legend == null ? null : legend.id()).addValue("species", egg.species())
+                .addValue("climbs", rarity == null));
         return id;
+    }
+
+    /** The egg as the student sees it: a climbing one at its present tier, an element only on eggs sold before V271, else empty. */
+    static PetEggResponse shown(ResultSet rs) throws SQLException {
+        int warmth = rs.getInt("warmth");
+        boolean climbs = rs.getBoolean("climbs");
+        String rarity = climbs ? PetEngine.shownRarity(rs.getString("rarity"), warmth) : rs.getString("rarity");
+        return new PetEggResponse(rs.getString("id"), rs.getBoolean("element_hidden") ? "" : rs.getString("element"), rarity, warmth,
+                climbs ? PetEngine.need(rarity) : rs.getInt("need"), rs.getBoolean("incubating"), climbs);
     }
 
     /** The species of an egg being opened. */

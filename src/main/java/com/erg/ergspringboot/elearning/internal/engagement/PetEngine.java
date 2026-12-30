@@ -29,10 +29,14 @@ import java.util.Set;
  */
 final class PetEngine {
 
-    /** Degrees an egg needs, by rarity (owner 26/12/2026: +1 a piece of work, no longer +1 a correct answer): C Thường, B Hiếm, A Sử thi, S Huyền thoại. */
-    private static final Map<String, Integer> NEED = Map.of("C", 30, "B", 45, "A", 60, "S", 100);
+    /**
+     * Degrees an egg needs, by rarity (owner 26/12/2026: +1 a piece of work, no longer +1 a correct answer):
+     * C Thường, B Hiếm, A Sử thi, S Huyền thoại.
+     * Lowered on 30/12/2026 from 30, 45, 60 and 100: at up to 4 degrees a day a legendary took 25 days.
+     */
+    private static final Map<String, Integer> NEED = Map.of("C", 20, "B", 30, "A", 40, "S", 60);
     /** The first egg has no rarity: it needs a common egg's degrees and ends in a free pick among {@link #STARTER}. */
-    static final int STARTER_NEED = 30;
+    static final int STARTER_NEED = 20;
     /** Eggs a student holds at once, the current unhatched one included. */
     static final int EGG_SLOTS = 3;
     /**
@@ -50,12 +54,12 @@ final class PetEngine {
     /** EXP self-study gives a hatched PET in one local day: half a perfect hand-in, so it helps but cannot replace assigned work. */
     static final int PRACTICE_EXP_PER_DAY = 10;
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
-    /** The 18 species of the 3D set (V232 maps the old 20), by tier like the FE's pet-model. */
+    /** The 32 species of the 3D set (V232 maps the old 20), by tier like the FE's pet-model. */
     static final Map<String, List<String>> TIERS = Map.of(
-            "C", List.of("cu", "meo", "tho", "shiba"),
-            "B", List.of("caotuyet", "gautrucdo", "soi", "huou"),
-            "A", List.of("hotrang", "ronglua", "daibang", "sutu"),
-            "S", List.of("phuonghoang", "thanhlong", "cuuvi", "kylan", "bachho", "langbang"));
+            "C", List.of("cu", "meo", "tho", "shiba", "chuot", "heo", "gian", "canhcut"),
+            "B", List.of("caotuyet", "gautrucdo", "soi", "huou", "trau", "ngua", "khi", "ga", "socbay"),
+            "A", List.of("hotrang", "ronglua", "daibang", "sutu", "ran", "de", "camap"),
+            "S", List.of("phuonghoang", "thanhlong", "cuuvi", "kylan", "bachho", "langbang", "huyenvu", "lacdieu"));
     static final Set<String> SPECIES = Set.copyOf(TIERS.values().stream().flatMap(List::stream).toList());
     /** The element of each species; an element and rarity without a species has no egg. */
     static final Map<String, String> ELEMENTS = Map.ofEntries(
@@ -63,7 +67,10 @@ final class PetEngine {
             Map.entry("soi", "gio"), Map.entry("huou", "dat"), Map.entry("gautrucdo", "lua"), Map.entry("caotuyet", "nuoc"),
             Map.entry("daibang", "gio"), Map.entry("ronglua", "lua"), Map.entry("sutu", "lua"), Map.entry("hotrang", "sam"),
             Map.entry("phuonghoang", "lua"), Map.entry("cuuvi", "lua"), Map.entry("thanhlong", "nuoc"), Map.entry("langbang", "nuoc"),
-            Map.entry("bachho", "sam"), Map.entry("kylan", "anhsang"));
+            Map.entry("bachho", "sam"), Map.entry("kylan", "anhsang"),
+            Map.entry("chuot", "nuoc"), Map.entry("heo", "dat"), Map.entry("gian", "sam"), Map.entry("canhcut", "nuoc"),
+            Map.entry("trau", "nuoc"), Map.entry("ngua", "gio"), Map.entry("khi", "dat"), Map.entry("ga", "lua"), Map.entry("socbay", "sam"),
+            Map.entry("ran", "nuoc"), Map.entry("de", "dat"), Map.entry("camap", "nuoc"), Map.entry("huyenvu", "nuoc"), Map.entry("lacdieu", "gio"));
     /** BUG-097: the first pick is free among these; every later egg is drawn ({@link #hatch}). */
     static final Set<String> STARTER = Set.of("hotrang", "ronglua", "daibang", "sutu");
     /** Rarity odds of a random egg in hundredths of a percent, shown to the student: C 60 / B 28 / A 10 / S 2 (see {@link #odds}). */
@@ -71,7 +78,7 @@ final class PetEngine {
     private static final int ODDS_B = 2800;
     private static final int ODDS_A = 1000;
     private static final int ODDS_S = 200;
-    /** The weekly egg is a B egg whose element changes each Monday, in this order. */
+    /** The weekly egg is a B egg whose element changes each Monday, in this order; off sale since 30/12/2026, clients still read its element. */
     private static final List<String> WEEKLY = List.of("lua", "nuoc", "gio", "dat");
     private static final LocalDate WEEKLY_FROM = LocalDate.of(2026, 1, 5);
     static final Duration EARLY_WITHIN = Duration.ofHours(24);
@@ -192,6 +199,15 @@ final class PetEngine {
     /** Degrees an egg of {@code rarity} needs; null is the first egg. */
     static int need(String rarity) {
         return rarity == null ? STARTER_NEED : NEED.get(rarity);
+    }
+
+    /**
+     * What a climbing egg shows (owner 30/12/2026): it starts common and, at the degrees a tier hatches at, hatches or climbs to the
+     * next. The rarity it holds stays on the server, so no screen can tell it early.
+     */
+    static String shownRarity(String rarity, int warmth) {
+        for (String tier : List.of("C", "B", "A")) if (tier.equals(rarity) || warmth < NEED.get(tier)) return tier;
+        return "S";
     }
 
     /** 1 to 6. */

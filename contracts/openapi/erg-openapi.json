@@ -14370,6 +14370,9 @@
             },
             "type": "array"
           },
+          "lastWeekSoFar": {
+            "$ref": "#/components/schemas/HomeActivitySoFar"
+          },
           "schools": {
             "items": {
               "$ref": "#/components/schemas/HomeActivitySchool"
@@ -14393,6 +14396,19 @@
               "type": "integer"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "HomeActivitySoFar": {
+        "properties": {
+          "activeStudents": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "submissions": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "type": "object"
