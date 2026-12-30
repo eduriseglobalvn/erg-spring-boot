@@ -296,14 +296,14 @@ public class StudentRankService {
                                   where c.tenant_id = f.tenant_id and c.student_id = f.student_id and c.season_key = :k
                                     and c.assignment_id = f.assignment_id and c.kind in (f.kind, 'SUBMIT'))
                 union
-                select r.student_id from (""" + RankFacts.REDOS + """
+                select r.student_id from (""" + RankFacts.ofRecentStudents(RankFacts.REDOS) + """
                 ) r
                 where """ + notPaused("r") + """
                   and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = r.tenant_id and c.student_id = r.student_id and c.season_key = :k
                                     and c.assignment_id = r.assignment_id and c.kind = 'REDO' and c.attempt_id = r.attempt_id)
                 union
-                select x.student_id from (""" + RankFacts.PRACTICES + """
+                select x.student_id from (""" + RankFacts.ofRecentStudents(RankFacts.PRACTICES) + """
                 ) x
                 where """ + notPaused("x") + """
                   and not exists (select 1 from student_rank_lp_change c

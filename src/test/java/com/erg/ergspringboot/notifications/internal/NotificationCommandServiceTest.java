@@ -168,6 +168,24 @@ class NotificationCommandServiceTest {
     }
 
     @Test
+    void aNewMessageDropsTheUnreadCountOfItsReaders() {
+        when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
+            NotificationMessageEntity message = invocation.getArgument(0);
+            message.setId("notification-1");
+            return message;
+        });
+        com.erg.ergspringboot.lms.LmsReadCacheInvalidator caches = org.mockito.Mockito.mock(com.erg.ergspringboot.lms.LmsReadCacheInvalidator.class);
+        NotificationCommandService service = service();
+        service.setCaches(caches);
+
+        service.enqueue(command(List.of("u1"), null, Map.of()));
+        service.enqueue(command(java.util.stream.IntStream.range(0, 201).mapToObj(n -> "u" + n).toList(), null, Map.of()));
+
+        verify(caches).evictScopesAfterCommit("tenant_a", Map.of("notificationUnread", List.of("u1")));
+        verify(caches).evictAfterCommit("tenant_a", List.of("notificationUnread"));
+    }
+
+    @Test
     void onlyDevicesOfTheActiveProviderAreSent() {
         when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
             NotificationMessageEntity message = invocation.getArgument(0);

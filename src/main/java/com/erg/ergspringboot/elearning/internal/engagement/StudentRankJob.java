@@ -51,6 +51,8 @@ public class StudentRankJob {
     static final String RUSHED_REFUND = "rushed-refund-v1";
     /** shortcut: the sweep only looks back this far for unrecorded facts; older ones wait for a replay (delete the marker). */
     static final int SWEEP_DAYS = 7;
+    /** In school hours the sweep looks at the last day only (erg-system#655); all of {@link #SWEEP_DAYS} after a start and each night. */
+    static final int DAY_SWEEP_DAYS = 1;
     private static final Logger log = LoggerFactory.getLogger(StudentRankJob.class);
 
     private final StudentRankService ranks;
@@ -58,6 +60,7 @@ public class StudentRankJob {
     private final RankSeasons seasons;
     private final ClusterJobLock jobLock;
     private final boolean enabled;
+    private volatile Instant lastFullSweep = Instant.EPOCH;
 
     public StudentRankJob(StudentRankService ranks, StudentWalletService wallets, RankSeasons seasons,
             ObjectProvider<ClusterJobLock> jobLock, @Value("${erg.elearning.rank.enabled:true}") boolean enabled) {
@@ -111,6 +114,8 @@ public class StudentRankJob {
             rushedOwed = now.isBefore(RankEngine.V4_START) ? List.of() : ranks.tenantsWithoutReplay(RUSHED_REFUND);
             tenants = ranks.tenants();
         }
+        int days = sweepDays(now, lastFullSweep);
+        if (days == SWEEP_DAYS) lastFullSweep = now;
         int done = 0;
         for (String tenantId : unreplayed) done += replay(tenantId, seasonOf(tenantId, now), now);
         for (String tenantId : walletless) replayWallets(tenantId, Season.at(now));
@@ -118,7 +123,7 @@ public class StudentRankJob {
             List<String> pending;
             Season season = seasonOf(tenantId, now);
             try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
-                pending = ranks.pending(tenantId, season, now, SWEEP_DAYS);
+                pending = ranks.pending(tenantId, season, now, days);
             }
             for (String studentId : pending) {
                 if (recompute(tenantId, studentId, now)) done++;
@@ -127,8 +132,17 @@ public class StudentRankJob {
         // After the pending appends, so the make-up row starts from an up-to-date rank.
         for (String tenantId : redoOwed) makeUp(tenantId, REDO_BACKFILL, seasonOf(tenantId, now), now, ranks::backfillRedos);
         for (String tenantId : rushedOwed) makeUp(tenantId, RUSHED_REFUND, seasonOf(tenantId, now), now, ranks::refundRushed);
-        if (done > 0) log.info("STUDENT_RANK_SWEEP replayedTenants={} students={}", unreplayed.size(), done);
+        if (done > 0) log.info("STUDENT_RANK_SWEEP replayedTenants={} students={} days={} ms={}", unreplayed.size(), done, days,
+                java.time.Duration.between(now, Instant.now()).toMillis());
         return done;
+    }
+
+    /** The whole window on the first run, then once a night (22:00 to 05:59 Vietnam time); the last day otherwise. */
+    static int sweepDays(Instant now, Instant lastFull) {
+        if (lastFull.equals(Instant.EPOCH)) return SWEEP_DAYS;
+        int hour = now.atZone(LeaderboardXp.ZONE).getHour();
+        boolean night = hour >= 22 || hour < 6;
+        return night && lastFull.isBefore(now.minus(java.time.Duration.ofHours(10))) ? SWEEP_DAYS : DAY_SWEEP_DAYS;
     }
 
     /** The tenant's season now: the admin's resets cut the school year (BUG-100). */

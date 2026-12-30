@@ -9,6 +9,18 @@ final class RankFacts {
     private RankFacts() {
     }
 
+    private static final String ONE_OR_ALL = "(cast(:studentId as varchar) is null or a.student_id = cast(:studentId as varchar))";
+
+    /**
+     * {@code facts} for every student who handed something in from :from on, not for one: REDOS and PRACTICES number the hand-ins of the
+     * whole season before they keep the window, which for a whole tenant is only needed for those students.
+     */
+    static String ofRecentStudents(String facts) {
+        return facts.replace(ONE_OR_ALL, """
+                a.student_id in (select w.student_id from lms_attempts w where w.tenant_id = :tenantId
+                    and w.submitted_at >= cast(:from as timestamptz) and w.submitted_at < cast(:to as timestamptz))""");
+    }
+
     /**
      * Params tenantId, studentId (nullable = all), from, to, states. Kind SUBMIT: the first hand-in of each assignment, once
      * it no longer awaits a manual grade. MISSED: a deadline without any hand-in (needs_review included) by due + 15 minutes,

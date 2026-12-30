@@ -342,6 +342,21 @@ class ChatServiceIntegrationTest {
         assertThatThrownBy(() -> chat.markRead(B, other, one.id())).isInstanceOf(ResourceNotFoundException.class);
     }
 
+    /** Two messages of the same microsecond: the list shows the larger id, and a conversation without messages shows none. */
+    @Test
+    void theLastMessageOfATieIsTheLargerId() {
+        String id = chat.openDirect(A, "b").id();
+        String one = send(A, id, "1").id();
+        String two = send(A, id, "2").id();
+        jdbc.update("update chat_messages set created_at = timestamptz '2026-12-30 08:00+07' where conversation_id = ?", id);
+        String empty = chat.openDirect(A, "t1").id();
+
+        assertThat(chat.list(A, "DIRECT", null, 30)).filteredOn(row -> row.id().equals(id)).singleElement()
+                .satisfies(row -> assertThat(row.lastMessage().id()).isEqualTo(one.compareTo(two) > 0 ? one : two));
+        assertThat(chat.list(A, "DIRECT", null, 30)).filteredOn(row -> row.id().equals(empty)).singleElement()
+                .satisfies(row -> assertThat(row.lastMessage()).isNull());
+    }
+
     @Test
     void messagesAndListPageBackwards() {
         String older = chat.openDirect(A, "t1").id();
