@@ -19,7 +19,7 @@ mỗi ngày có tiết được gán. Không cộng, không trừ công; thiếu
   **không lọc theo trường** quản lý.
 
 ## 2. Dữ liệu
-Một migration mới `V274__timekeeping_school_punches.sql` (chủ dự án duyệt số 30/12/2026). Chỉ thêm bảng. Ngay trước khi mở PR kiểm lại mọi nhánh remote, nhánh khác đã merge V274 thì đổi sang số trống kế tiếp.
+Một migration mới `V275__timekeeping_school_punches.sql` (V274 đã do erg-spring-boot#402 giữ). Chỉ thêm bảng. Ngay trước khi mở PR kiểm lại mọi nhánh remote, nhánh khác đã merge V274 thì đổi sang số trống kế tiếp.
 
 **`tk_school_assignments`**: `id`, `tenant_id`, `school_id`, `user_id`, `slots jsonb`, `starts_on date`, `ends_on date`
 (`ends_on >= starts_on`), `stopped_at timestamptz`, `stopped_by`, `continues_id` (dòng đã đổi tiết), `created_by`, `created_at`, `updated_at`.
