@@ -54,7 +54,7 @@ public class GameRoomManager {
     private final Map<String, String> codes = new ConcurrentHashMap<>();
     private final GameEngine engine;
     // Not ThreadLocalRandom.current(): beaches are dug from socket threads, not the one that builds this bean.
-    private final DigEngine dig = new DigEngine(new java.util.Random());
+    private final DigEngine dig = new DigEngine();
     // Not ThreadLocalRandom.current(): the mazes are dealt by the ticker thread, not the one that builds this bean.
     private final PopEngine pop = new PopEngine(new java.util.Random());
     // Not ThreadLocalRandom.current(): the groups are moved by the ticker thread, not the one that builds this bean.
@@ -302,8 +302,12 @@ public class GameRoomManager {
                 broadcast(room, "room.countdown", Map.of("startsAt", room.countdownEndsAt, "serverNow", now));
                 broadcast(room, "room.phase", GameViews.phase(room));
             }
-            case "dig.move" -> {
-                dig.move(room, player(room, conn), data.path("from").asInt(-1), data.path("to").asInt(-1));
+            case "dig.step" -> {
+                dig.step(room, player(room, conn), data.path("to").asInt(-1));
+                digTell(room, conn);
+            }
+            case "dig.scan" -> {
+                dig.scan(room, player(room, conn));
                 digTell(room, conn);
             }
             case "dig.next" -> {
@@ -366,11 +370,13 @@ public class GameRoomManager {
         }
     }
 
-    /** Tells a DIG player what they see of their beach; the layout it was made from stays here. */
+    /** Tells a DIG player what they know of their field; where the mines lie stays here. */
     private void digTell(Room room, Conn conn) {
         Player p = conn.host() ? null : room.players.get(conn.userId());
-        DigEngine.Beach beach = dig.beach(room, p);
-        if (beach != null) send(room, conn, "dig", DigEngine.view(beach, p));
+        DigEngine.Field field = dig.field(room, p);
+        if (field == null) return;
+        send(room, conn, "dig", DigEngine.view(field));
+        room.digCrowdDirty = true; // a newcomer learns where the others stand with the next round of it
     }
 
     private Map<String, Object> state(Room room, Conn conn, long now) {
@@ -465,6 +471,7 @@ public class GameRoomManager {
             room.lastPlayersAt = now;
             send(room, host, "players", Map.of("players", GameViews.players(room)));
         }
+        if (live) dig.crowdDue(room, now).ifPresent(crowd -> broadcast(room, "dig.crowd", Map.of("crowd", crowd)));
         if (live && room.boardDirty && now - room.lastBoardAt >= 1000) {
             room.boardDirty = false;
             room.lastBoardAt = now;
