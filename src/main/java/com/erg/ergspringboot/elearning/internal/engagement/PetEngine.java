@@ -38,7 +38,9 @@ final class PetEngine {
     /** The first egg has no rarity: it needs a common egg's degrees and ends in a free pick among {@link #STARTER}. */
     static final int STARTER_NEED = 20;
     /** Eggs a student holds at once, the current unhatched one included. */
-    static final int EGG_SLOTS = 3;
+    static final int EGG_SLOTS = 5;
+    /** PETs on screen at once, the companion included (owner 30/12/2026). */
+    static final int PETS_SHOWN = 2;
     /**
      * Pieces of work that warm an egg in one local day, so an egg cannot be hatched in one day of short quizzes. Self-study alone until
      * {@link #SHARED_CAP_START}, from then on self-study and assignments together (owner 27/12/2026, erg-system#539). The streak degree is

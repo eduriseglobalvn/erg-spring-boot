@@ -32,7 +32,8 @@ public class PetRosterService {
             select m.id, m.full_name, m.class_id, p.species as companion, r.species as resting, c.species, c.first_at
             from member m
             left join student_pet p on p.tenant_id = :tenantId and p.student_id = m.id
-            left join student_pet_rest r on r.tenant_id = :tenantId and r.student_id = m.id
+            left join lateral (select k.species from student_pet_kept k where k.tenant_id = :tenantId and k.student_id = m.id
+                               order by k.shown desc, k.hatched_at, k.id limit 1) r on true
             left join student_pet_species c on c.tenant_id = :tenantId and c.student_id = m.id
             where :everyone or c.species is not null
             order by m.class_id, m.full_name, m.id, c.first_at, c.species

@@ -40,7 +40,7 @@ class StudentPetLockOrderIntegrationTest {
     @AfterEach
     void clean() {
         new TransactionTemplate(transactions).executeWithoutResult(s -> {
-            for (String table : List.of("student_pet", "student_pet_egg", "student_pet_rest", "student_pet_species")) {
+            for (String table : List.of("student_pet", "student_pet_egg", "student_pet_kept", "student_pet_species")) {
                 jdbc.update("delete from " + table + " where tenant_id = ?", TENANT);
             }
         });
