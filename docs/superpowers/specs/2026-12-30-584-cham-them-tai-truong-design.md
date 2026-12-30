@@ -1,6 +1,6 @@
 # 584 (phần 2): chấm thêm vào/ra tại trường
 
-Trạng thái: **chờ duyệt**. Ticket: eduriseglobalvn/erg-system#584 (mục 2–8). Nhánh gốc: `dev`.
+Trạng thái: **chờ duyệt** (bản 2, đã đối chiếu thiết kế FE `2026-12-30-584-cham-them-tai-truong-fe-design.md`). Ticket: eduriseglobalvn/erg-system#584 (mục 2–8). Nhánh gốc: `dev`.
 
 Admin gán **người + trường + các tiết hằng tuần + từ ngày – đến ngày**. Người đó chấm thêm một cặp vào/ra tại trường
 mỗi ngày có tiết được gán. Không cộng, không trừ công; thiếu hoặc trễ chỉ để admin xem.
@@ -13,6 +13,11 @@ mỗi ngày có tiết được gán. Không cộng, không trừ công; thiếu
 - Phần giải trình đi muộn/về sớm mới gộp sửa đơn `EXPLANATION` và cách tính công ngày; cả hai chỉ đọc `tk_punches`,
   không liên quan lượt tại trường.
 
+- `GET admin/teaching/periods` trả từng buổi theo ngày (có `weekday`, `periodNo`, không có buổi hay khoá tiết tuần), cần
+  quyền `timekeeping.approve`: **FE nói đúng, cần API mới**.
+- Danh sách người của `person-picker` là `GET /api/v1/admin/users`: cần `users.read`/`users.manage`, chỉ lọc theo tenant,
+  **không lọc theo trường** quản lý.
+
 ## 2. Dữ liệu
 Một migration mới `V<n>__timekeeping_school_punches.sql` (**xin Lead cấp số**; mới nhất trên `dev` là V273). Chỉ thêm bảng.
 
@@ -20,8 +25,12 @@ Một migration mới `V<n>__timekeeping_school_punches.sql` (**xin Lead cấp s
 (`ends_on >= starts_on`), `stopped_at timestamptz`, `stopped_by`, `created_by`, `created_at`, `updated_at`.
 Index `(tenant_id, user_id)`, `(tenant_id, school_id)`.
 
-`slots` = `[{"weekday":1..7,"part":"AM"|"PM","periodNo":1..12}]`. `part` theo đúng luật có sẵn của nghỉ nửa ngày
-(`AffectedPeriodsService.inPart`: bắt đầu trước 12:00 là AM). Giờ **không lưu**, lấy theo lịch đã công bố.
+`slots` = `[{"slotId":"3-PM-6","weekday":3,"start":"14:00","end":"15:30","className":"6A1","subjectName":"Tin học"}]`.
+
+**Khoá của một tiết hằng tuần** là `slotId` = `{thứ}-{AM|PM}-{số tiết}` trong một trường của một người. Nó không phụ thuộc
+id sự kiện nên giữ nguyên khi đăng lại lịch. AM/PM theo luật có sẵn của nghỉ nửa ngày (`AffectedPeriodsService.inPart`:
+bắt đầu trước 12:00 là AM). `start`, `end`, lớp, môn trong `slots` **chỉ để hiển thị** (chụp lúc lưu, dùng khi tiết không
+còn trong lịch); khung giờ chấm và nhắc luôn tính theo lịch đã công bố.
 
 **`tk_school_punches`**: `id`, `tenant_id`, `assignment_id` (FK), `school_id`, `user_id`, `work_date`,
 `direction` (`IN`|`OUT`), `server_time`, `site_id` (FK `tk_sites`), `lat`, `lng`, `accuracy_m`, `distance_m`,
@@ -44,89 +53,116 @@ cả `USING` và `WITH CHECK`).
 
 ## 3. API
 Vỏ trả về là `ApiResponse` như cũ; dưới đây là phần `data`. Thời điểm là ISO-8601 UTC (`07:00:00Z` = 14:00 giờ VN),
-ngày `yyyy-MM-dd`, `weekday` 1 = thứ 2.
+ngày `yyyy-MM-dd`, `weekday` 1 = thứ 2. Field không có giá trị trả `null`.
 
 ### 3.1 Admin (`/api/v1/timekeeping/admin`)
-Đọc: `timekeeping.read` hoặc `manage` (như các API đọc hiện có). Ghi: `timekeeping.manage`. Chỉ trường trong phạm vi
-(`SchoolScope`); mọi lần ghi có `tk_audit_log` (`CREATE_/UPDATE_/STOP_SCHOOL_ASSIGNMENT`).
+Đọc: `timekeeping.read` hoặc `manage`. Ghi: `timekeeping.manage`. Mọi lần ghi có `tk_audit_log`
+(`CREATE_/UPDATE_/STOP_SCHOOL_ASSIGNMENT`).
+
+**Phạm vi (máy chủ tự chặn, không tin FE):** trường phải trong `SchoolScope` của admin, người phải có
+`timekeeping.self` và **có tiết đã công bố tại chính trường đó**. Người chỉ dạy ở trường khác thì bị từ chối.
 
 | Method, path | Request | Trả về |
 |---|---|---|
 | `GET /school-assignments` | query `schoolId?`, `userId?`, `status?` | `Assignment[]` |
-| `POST /school-assignments` | `AssignmentCommand` | `Assignment` |
-| `PUT /school-assignments/{id}` | `AssignmentCommand` | `Assignment` |
+| `POST /school-assignments` | `{userId, schoolId, slotIds[], from, to}` | `Assignment` |
+| `PUT /school-assignments/{id}` | như trên | `Assignment` |
 | `POST /school-assignments/{id}/stop` | không | `Assignment` |
-| `GET /school-assignments/period-options` | `userId`, `schoolId`, `from`, `to` (tối đa 31 ngày) | `PeriodOption[]` |
-| `GET /school-punches` | `from`, `to` (tối đa 31 ngày), `schoolId?`, `userId?`, `filter?` | `SchoolPunchRow[]` |
+| `GET /school-assignments/candidates` | `schoolId` | `[{userId, userName}]` |
+| `GET /school-assignments/period-options` | `userId`, `schoolId`, `from?` | `{hasSite, slots[]}` |
+| `GET /school-punches` | `date`, `schoolId?` (bỏ = mọi trường trong quyền) | `{rows[]}` |
 
-`AssignmentCommand`: `{userId, schoolId, slots, startDate, endDate}`, đều bắt buộc; `endDate` cách `startDate` tối đa 366 ngày.
+`candidates` là danh sách người **đang dạy ở trường đó** (28 ngày tới). Đề xuất FE dùng nó thay `GET /admin/users`: API
+kia trả cả tenant và đòi `users.read`, mà seed chỉ cấp `timekeeping.manage` cho admin hệ thống và admin LMS, chưa có
+vai trò quản lý một trường; quản lý một trường có đọc được danh sách kia hay không tuỳ vai trò được cấp tay.
 
+`Assignment`:
 ```json
-{"id":"a1","userId":"u1","userName":"Nguyễn Văn A","schoolId":"s1","schoolName":"THCS A",
- "slots":[{"weekday":3,"part":"PM","periodNo":6}],"startDate":"2027-01-04","endDate":"2027-05-31",
- "status":"ACTIVE","createdByName":"Admin B","createdAt":"2026-12-30T02:00:00Z","stoppedAt":null,"warnings":[]}
+{"id":"a1","userId":"u1","userName":"Nguyễn Văn A","schoolId":"s1","from":"2027-01-04","to":"2027-05-31",
+ "status":"ACTIVE","slots":[{"slotId":"3-PM-6","weekday":3,"start":"14:00","end":"15:30",
+ "className":"6A1","subjectName":"Tin học","missing":false}]}
 ```
-- `status`: `UPCOMING` | `ACTIVE` | `ENDED` | `STOPPED`.
-- `warnings`: `NO_ACTIVE_SITE`, `SLOT_NOT_IN_TIMETABLE` (tiết đã gán không còn trong lịch 14 ngày tới).
-- **Sửa** lượt gán đã bắt đầu: dòng cũ kết thúc hôm qua, tạo dòng mới từ hôm nay (trả `id` mới), để lịch sử không bị
-  tính lại. Đã bắt đầu thì không đổi được người và trường. Hôm nay đã chấm vào thì lượt đó vẫn giữ.
-- **Dừng**: từ lúc đó không còn lượt tại trường, kể cả hôm nay; lượt đã chấm vẫn giữ và vẫn hiện cho admin.
+- `status`: `ACTIVE` | `UPCOMING` | `ENDED` | `STOPPED`.
+- `period-options.slots[]` cùng hình dạng, `missing` luôn `false`. Cửa sổ tìm: 28 ngày từ `from` (không sớm hơn hôm
+  nay); giờ lấy ở buổi gần nhất.
+- `from`–`to` tối đa 366 ngày.
 
-`PeriodOption` (gộp các tiết đã công bố của người đó tại trường đó):
-```json
-{"weekday":3,"part":"PM","periodNo":6,"start":"14:00","end":"15:30","className":"6A1","subject":"Tin học"}
-```
+**Tiết dời, huỷ, bỏ:**
 
-`SchoolPunchRow`: một dòng cho mỗi người, trường, ngày phải chấm (hoặc đã có lượt chấm).
+| Lịch đổi | `missing` | Người chấm |
+|---|---|---|
+| Đổi giờ, cùng thứ/buổi/số tiết | `false` | Khung giờ đi theo |
+| Huỷ một buổi (lễ, admin huỷ) | `false` nếu các tuần khác còn | Ngày đó không phải chấm |
+| Bỏ hẳn, dời sang thứ hoặc số tiết khác, đổi qua mốc 12:00 | `true` | Không phải chấm cho đến khi admin gán lại |
+
+`missing` = không còn buổi công bố nào khớp trong 28 ngày tới (không quá `to`). Lượt `ENDED`/`STOPPED` luôn `false`.
+
+- **Sửa** lượt đã bắt đầu: dòng cũ kết thúc hôm qua (`ENDED`), dòng mới từ hôm nay có `id` mới, để lịch sử không bị tính
+  lại. Đã bắt đầu thì không đổi người, trường. Được giữ tiết đang `missing`; tiết mới phải có trong `period-options`.
+- **Dừng**: từ lúc đó không còn lượt tại trường, kể cả hôm nay; lượt đã chấm vẫn giữ.
+
+`GET /school-punches`:
 ```json
-{"assignmentId":"a1","userId":"u1","userName":"Nguyễn Văn A","schoolId":"s1","schoolName":"THCS A",
- "date":"2027-01-06","firstPeriodStart":"2027-01-06T07:00:00Z","lastPeriodEnd":"2027-01-06T08:30:00Z",
- "inState":"LATE","outState":"PENDING","lateMinutes":5,
- "in":{"id":"p1","direction":"IN","serverTime":"2027-01-06T07:05:00Z","siteName":"Cổng chính","distanceM":40,"lateMinutes":5},
- "out":null}
+{"rows":[{"date":"2027-01-06","userId":"u1","name":"Nguyễn Văn A","schoolId":"s1","schoolName":"THCS A",
+ "periodStart":"2027-01-06T07:00:00Z","periodEnd":"2027-01-06T08:30:00Z","inAt":"2027-01-06T07:05:00Z","outAt":null,
+ "lateMinutes":5,"inState":"LATE","outState":"NOT_OPEN","onLeave":false}]}
 ```
-- `inState`: `ON_TIME` | `LATE` | `MISSING` | `PENDING`. `outState`: `DONE` | `MISSING` | `PENDING` (còn trong giờ nhận).
-- `filter`: `COMPLETE` | `MISSING_IN` | `MISSING_OUT` | `LATE`. Một dòng vừa trễ vừa thiếu ra khớp cả hai bộ lọc.
-- Ngày được miễn (mục 5) không có dòng. Dòng đã có lượt chấm dùng khung giờ đã chụp; dòng chưa chấm tính theo lịch hiện tại.
+- `inState`: `NOT_OPEN` | `PENDING` | `ON_TIME` | `LATE` | `MISSING`. `outState`: `NOT_OPEN` | `PENDING` | `DONE` |
+  `MISSING`. `MISSING` chỉ khi đã quá giờ nhận.
+- Nghỉ phép/công tác đã duyệt cả các tiết: có dòng, `onLeave: true`, `inState`/`outState` = `null`. Ngày lễ: không có dòng.
+- Dòng đã có lượt chấm dùng khung giờ đã chụp; dòng chưa chấm tính theo lịch hiện tại.
+
+**Thêm khoảng ngày (nếu chủ dự án muốn ngay):** cùng API nhận `from`, `to` (tối đa 31 ngày) thay `date`; phải thêm
+phân trang, gom lễ và nghỉ theo từng ngày, test biên khoảng; FE thêm chọn khoảng ngày và cột ngày. Bảng dữ liệu không
+đổi và `date` đã có trong dòng, nên làm sau chỉ là thêm. Xuất file là việc riêng nữa. Đề xuất: chưa làm.
 
 Lỗi admin:
 
 | HTTP | code | Khi nào |
 |---|---|---|
 | 400 | `INVALID_USERS`, `SCHOOL_REQUIRED` | Thiếu người hoặc trường |
-| 400 | `INVALID_SLOTS` | Rỗng, quá 30, trùng, ngoài miền giá trị, hoặc không có trong lịch dạy của người đó |
-| 400 | `INVALID_DATE_RANGE` | Thiếu ngày, ngược, quá dài, hoặc `endDate` đã qua |
+| 400 | `INVALID_SLOTS` | Rỗng, quá 30, trùng, hoặc không có trong lịch dạy |
+| 400 | `INVALID_DATE_RANGE` | Thiếu ngày, ngược, quá dài, hoặc `to` đã qua |
 | 403 | `SCHOOL_SCOPE_FORBIDDEN` | Trường ngoài phạm vi |
 | 404 | `NOT_FOUND` | Trường hoặc lượt gán không thuộc tenant |
 | 409 | `ASSIGNMENT_OVERLAP` | Đã có lượt gán cùng người, trường, trùng ngày |
 | 409 | `ASSIGNMENT_STOPPED` | Sửa lượt đã dừng hoặc đã hết hạn |
 | 422 | `SCHOOL_HAS_NO_SITE` | Trường chưa có địa điểm chấm đang bật |
 | 422 | `USER_CANNOT_PUNCH` | Người không có `timekeeping.self` |
+| 422 | `NO_PERIODS_AT_SCHOOL` | Người không có tiết tại trường này |
 | 503 | `SCHEDULE_UNAVAILABLE` | Không đọc được lịch dạy |
 
 ### 3.2 Người chấm (`/api/v1/timekeeping/me`, quyền `timekeeping.self`)
 
-**`GET /today`** thêm một field `schoolPunches` (mảng, rỗng nếu không phải chấm). Field cũ giữ nguyên.
+**`GET /today`** thêm `schoolPunches[]` (rỗng nếu không phải chấm: không được gán, lễ, nghỉ, tiết huỷ). Field cũ giữ
+nguyên. **`today.reminder` chỉ nói về công ngày**; nhắc tại trường nằm trong `schoolPunches[].reminder`, nên FE bản cũ
+không hiện nhầm.
 
 ```json
 {"schoolPunches":[{
-  "assignmentId":"a1","schoolId":"s1","schoolName":"THCS A",
+  "schoolId":"s1","schoolName":"THCS A",
   "sites":[{"id":"st1","name":"Cổng chính","lat":10.7,"lng":106.6,"radiusM":150}],
-  "periods":[{"start":"2027-01-06T07:00:00Z","end":"2027-01-06T08:30:00Z","className":"6A1","subject":"Tin học","room":null}],
-  "inOpensAt":"2027-01-06T06:30:00Z","firstPeriodStart":"2027-01-06T07:00:00Z",
-  "lastPeriodEnd":"2027-01-06T08:30:00Z","outClosesAt":"2027-01-06T09:00:00Z",
-  "in":null,"out":null,"nextDirection":"IN","blockCode":null,"blockReason":null,"reminder":"IN"}]}
+  "periodStart":"2027-01-06T07:00:00Z","periodEnd":"2027-01-06T08:30:00Z",
+  "inOpensAt":"2027-01-06T06:30:00Z","inClosesAt":"2027-01-06T08:30:00Z",
+  "outOpensAt":"2027-01-06T08:30:00Z","outClosesAt":"2027-01-06T09:00:00Z",
+  "in":null,"out":null,"nextDirection":"IN","blockCode":null,"blockReason":null,
+  "lateMinutesIfNow":0,"reminder":"IN"}]}
 ```
+- `in`: `{serverTime, lateMinutes}`; `out`: `{serverTime}`.
 - `nextDirection`: `IN` | `OUT` | `null`. `reminder`: `IN` | `OUT` | `null`.
 - `blockCode`: `NOT_OPEN_YET` | `WINDOW_CLOSED` | `PERIOD_LOCKED` | `ALREADY_OUT` | `NO_SITE` | `null`, kèm `blockReason`.
+  Có nút bấm khi `nextDirection` khác `null` và `blockCode` là `null`.
+- `lateMinutesIfNow`: số phút trễ nếu chấm vào ngay bây giờ (cho dòng «lượt này sẽ ghi trễ»). FE không tự tính giờ;
+  chỉ cần tải lại `today` khi tới một trong các mốc trên.
+- `maxAccuracyM` dùng field sẵn có của `today`.
 
 **`POST /school-punches`**: JSON, header `Idempotency-Key` bắt buộc (tối đa 100 ký tự).
 ```json
 {"schoolId":"s1","direction":"IN","lat":10.7001,"lng":106.6001,"accuracyM":20,"mockReported":false}
 ```
 ```json
-{"alreadyPunched":false,"punch":{"id":"p1","direction":"IN","serverTime":"2027-01-06T07:05:00Z",
- "siteName":"Cổng chính","distanceM":40,"lateMinutes":5},"messageVi":"Đã chấm vào, trễ 5 phút"}
+{"direction":"IN","serverTime":"2027-01-06T07:05:00Z","lateMinutes":5,"siteName":"Cổng chính","distanceM":40,
+ "alreadyPunched":false,"messageVi":"Đã chấm vào, trễ 5 phút"}
 ```
 Cùng key: trả lại lượt cũ. Key khác nhưng đã có lượt cùng chiều: trả lượt đó, `alreadyPunched: true`.
 
@@ -134,13 +170,13 @@ Cùng key: trả lại lượt cũ. Key khác nhưng đã có lượt cùng chi�
 |---|---|---|
 | 400 | `IDEMPOTENCY_KEY_REQUIRED`, `INVALID_PUNCH` | Như chấm công ngày |
 | 409 | `PERIOD_LOCKED` | Kỳ của trường đó đã chốt |
-| 422 | `NOT_ASSIGNED` | Hôm nay không phải chấm tại trường này (gồm lễ, nghỉ, tiết huỷ, đã dừng) |
+| 422 | `ASSIGNMENT_NOT_FOUND` | Hôm nay không phải chấm tại trường này |
 | 422 | `OUTSIDE_PUNCH_WINDOW` | Chưa mở hoặc đã đóng |
 | 422 | `NO_SITE` | Trường không còn địa điểm đang bật |
 | 422 | `LOCATION_REQUIRED` | Không có toạ độ |
 | 422 | `MOCK_LOCATION` | Vị trí nghi giả lập |
-| 422 | `POOR_GPS_ACCURACY` | Thiếu độ chính xác hoặc kém hơn 100 m |
-| 422 | `OUTSIDE_ZONE` | Ngoài bán kính; thông báo ghi số mét |
+| 422 | `GPS_TOO_WEAK` | Thiếu độ chính xác hoặc kém hơn 100 m |
+| 422 | `OUTSIDE_PUNCH_ZONE` | Ngoài bán kính; câu báo ghi số mét |
 | 503 | `SCHEDULE_UNAVAILABLE` | Không đọc được lịch dạy |
 
 Bị từ chối thì không lưu gì. Nhiều địa điểm: nhận nếu nằm trong bán kính của bất kỳ địa điểm nào (lấy gần nhất).
@@ -171,20 +207,21 @@ Ví dụ tiết 14:00–15:30:
 - Chưa chấm vào vẫn chấm ra được; admin thấy "thiếu vào".
 
 **Lịch đổi:** đổi giờ cùng thứ, buổi, số tiết thì khung giờ đi theo; huỷ thì không phải chấm; dời sang thứ hoặc số tiết
-khác thì tiết cũ coi như huỷ, admin thấy cảnh báo `SLOT_NOT_IN_TIMETABLE` để gán lại. Đổi lịch sau khi đã chấm vào:
+khác thì tiết cũ coi như huỷ, admin thấy `missing: true` để gán lại. Đổi lịch sau khi đã chấm vào:
 `late_minutes` giữ như lúc chấm, khung chấm ra theo lịch mới.
 
 ## 5. Trường hợp đặc biệt
 | Tình huống | Chấm và nhắc | Admin thấy |
 |---|---|---|
 | Ngày lễ (chung hoặc của trường đó) | Không phải chấm | Không có dòng |
+| Chưa chấm vào | Vẫn chấm ra được trong giờ ra | `inState: MISSING`, «Thiếu vào» |
 | Thứ 7 đặt là nghỉ nhưng lịch vẫn công bố tiết | Vẫn phải chấm (lịch dạy quyết định) | Theo lượt chấm |
-| Nghỉ phép hoặc công tác đã duyệt, cả ngày | Không phải chấm | Không có dòng |
+| Nghỉ phép hoặc công tác đã duyệt, cả ngày | Không phải chấm | `onLeave: true` |
 | Nghỉ nửa ngày | Bỏ các tiết thuộc buổi nghỉ, tính `S`/`E` từ tiết còn lại | Theo tiết còn lại |
 | WFH đã duyệt | Vẫn phải chấm (có tiết tại trường) | Theo lượt chấm |
 | Kỳ của trường đã chốt | `PERIOD_LOCKED`, không nhắc | Vẫn xem được |
 | Lượt gán đã dừng | Không còn từ lúc dừng | Giữ lượt đã chấm |
-| Trường mất hết địa điểm | `NO_SITE`, không nhắc | Cảnh báo `NO_ACTIVE_SITE` |
+| Trường mất hết địa điểm | `NO_SITE`, không nhắc | `hasSite: false` khi sửa |
 | Ngoài vùng, GPS yếu, vị trí giả | Từ chối kèm lý do, thử lại được | Chưa chấm thì "thiếu" |
 
 `SiteShiftConfigService.deleteSite`: địa điểm đã có lượt tại trường thì tắt chứ không xoá (như với `tk_punches`).
@@ -201,7 +238,8 @@ Một job mới `SchoolPunchReminderJob` (`PunchReminderJob` giữ nguyên, khô
 | Tiêu đề | Bạn chưa chấm vào tại trường | Bạn chưa chấm ra tại trường |
 
 Loại sự kiện dùng lại `TIMEKEEPING_PUNCH_REMINDER` / `TIMEKEEPING_PUNCH_OUT_REMINDER`, `sourceType`
-`timekeeping_school_assignment`, mở `/teacher/timekeeping`. Đẩy bằng `PunchReminders.push(hạn)`. Popup đọc
+`timekeeping_school_assignment`, mở `/teacher/timekeeping#tai-truong` (FE đề xuất `/timekeeping#tai-truong`; đường đó
+chỉ là chuyển hướng, trỏ thẳng để không mất `#`). Đẩy bằng `PunchReminders.push(hạn)`. Popup đọc
 `schoolPunches[].reminder`, tính bằng cùng một hàm với job. Ngày lễ: tách `PunchReminders.holiday(...)` từ `dayOff` để
 dùng chung, `dayOff` giữ nguyên kết quả. Nút nhắc tay của #615 không nhắc lượt tại trường (ngoài phạm vi).
 
@@ -212,17 +250,35 @@ Code mới nằm trong `timekeeping/internal/school/` và hai repository mới. 
 `PunchReminderJob`, `AdminReminderService`, `TodayDashboardService`, và xuất file. `SelfViewService.today` chỉ gọi
 service mới để điền `schoolPunches`; `month` và `day` không đổi.
 
-## 8. Cần chủ dự án quyết
+## 8. Cần chủ dự án chốt (gộp câu của BE và FE)
 | # | Câu hỏi | Ví dụ | Đề xuất |
 |---|---|---|---|
 | 1 | Lượt vào trễ nhận tới lúc nào? | Tiết 14:00–15:30, 15:20 mới tới | Tới hết tiết (15:30), ghi trễ 80 phút |
-| 2 | Nhắc chấm vào lúc nào? | Mở chấm 13:30, tiết 14:00 | Lúc mở (13:30): còn kịp đến đúng giờ |
-| 3 | Tiết bị dời sang hôm khác có tự đi theo không? | Thứ 4 tiết 6 dời sang thứ 5 | Không; admin được cảnh báo và gán lại |
-| 4 | Nghỉ phép nửa ngày thì sao? | Nghỉ sáng, chiều vẫn dạy | Chỉ miễn tiết buổi nghỉ, chiều vẫn chấm |
-| 5 | Quên chấm vào thì có nhận và nhắc chấm ra không? | Tới dạy nhưng quên bấm | Có |
-| 6 | Thứ 7 "nghỉ" của công ty mà vẫn có tiết ở trường? | Lớp bù sáng thứ 7 | Vẫn chấm, vì lịch dạy đã công bố |
+| 2 | Quên chấm vào thì có nhận và nhắc chấm ra không? | Tới dạy nhưng quên bấm | Có; admin thấy «Thiếu vào» |
+| 3 | Nhắc lúc nào? | Mở chấm 13:30, hết tiết 15:30 | 13:30 và 15:30, mỗi loại một lần/ngày |
+| 4 | Admin có cần xem theo khoảng ngày ngay đợt này? | Xem cả tuần một lần | Chưa; xem từng ngày (mục 3.1) |
+| 5 | Chấm tại trường có cần ảnh khuôn mặt không? | | Không, chỉ vị trí |
+| 6 | Tiết bị dời sang hôm khác có tự đi theo không? | Thứ 4 tiết 6 dời sang thứ 5 | Không; admin được cảnh báo và gán lại |
+| 7 | Nghỉ phép nửa ngày thì sao? | Nghỉ sáng, chiều vẫn dạy | Chỉ miễn tiết buổi nghỉ |
+| 8 | Thứ 7 «nghỉ» của công ty mà vẫn có tiết ở trường? | Lớp bù sáng thứ 7 | Vẫn chấm, vì lịch đã công bố |
 
 ## 9. Kiểm tra (giai đoạn 2, viết test trước)
 Đúng từng mốc ở mục 4; bán kính bằng đúng `radiusM` và hơn 1 m; GPS 100 và 101 m; bấm đúp và cùng key; không được gán;
 khác trường, khác tenant (RLS); kỳ chốt; lễ, nghỉ, nửa ngày; đủ bốn lượt mà công ngày vẫn 1 và đi muộn không đổi; nhắc
 đúng người, đúng một lần; dừng và sửa lượt gán giữ lịch sử; ArchUnit mục 7; contract chỉ thêm.
+
+## 10. Khác với thiết kế FE
+FE giữ nguyên tên trường, mã lỗi và `slotId`/`from`/`to`. Các điểm khác hoặc thêm:
+
+| # | Khác | Lý do |
+|---|---|---|
+| 1 | Thêm `GET /school-assignments/candidates` thay cho danh sách nhân sự chung trong hộp thoại gán | API chung trả cả tenant, đòi quyền khác |
+| 2 | `period-options` nhận thêm `from` (không bắt buộc) | Gán cho tương lai phải đọc lịch của lúc đó |
+| 3 | `slotId` là chuỗi `thứ-AM/PM-số tiết`, FE coi như chuỗi mờ | Khoá giữ được khi đăng lại lịch |
+| 4 | `blockCode` thêm `NO_SITE`; lỗi chấm thêm `LOCATION_REQUIRED`, `MOCK_LOCATION`, `NO_SITE`, `SCHEDULE_UNAVAILABLE` | Trường hợp FE chưa liệt kê; FE hiện câu của máy chủ |
+| 5 | Thêm `lateMinutesIfNow` | Dòng «sẽ ghi trễ» mà FE không tự so giờ |
+| 6 | `POST` trả thêm `siteName`, `distanceM`, `alreadyPunched`, `messageVi` | Thông báo sau khi bấm |
+| 7 | `inState`/`outState` thêm `NOT_OPEN` | FE không phải so giờ để chọn «Chưa tới giờ» hay «Đang chờ» |
+| 8 | Dòng theo dõi thêm `date`; `onLeave: true` thì hai state là `null` | Sau này thêm khoảng ngày không phải đổi |
+| 9 | Sửa lượt đã bắt đầu trả `id` mới, dòng cũ thành `ENDED` | Giữ lịch sử; FE tải lại danh sách |
+| 10 | Thông báo đẩy mở `/teacher/timekeeping#tai-truong` | Không qua chuyển hướng |
