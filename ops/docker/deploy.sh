@@ -3,7 +3,7 @@
 #   git -c core.autocrlf=false archive <sha> | ssh erg@ssh.erg.edu.vn bash /opt/erg/ops/docker/deploy.sh <sha>
 # (the script on the server is replaced by the commit's copy on every run)
 # autocrlf=false matters on Windows: otherwise the archive carries CRLF and the shell scripts break.
-# Steps: unpack source, build the JVM image, back up Postgres, rehearse the migrations and startup on a
+# Steps: unpack source, pull the JVM image GitHub built (or build it here), back up Postgres, rehearse the migrations and startup on a
 # restored copy (isolated network, workers off), then switch the backend and wait for health.
 # Migrations are forward-only: a failed rehearsal stops before production is touched.
 # The switch drops no request: a second backend with the new image ($NEXT, workers off) joins nginx's
@@ -186,9 +186,22 @@ ensure_env SECRET_AUTH_LOGIN_CACHE_KEY "$(openssl rand -hex 32)"
 install -d -m 700 "$ROOT/ops/backup" && install -m 750 "$ROOT/src/ops/backup/backup.sh" "$ROOT/ops/backup/backup.sh"
 install -d -m 755 "$ROOT/ops/backup/metrics"
 
-log "build $IMAGE"
-DOCKER_BUILDKIT=1 nice -n 10 docker build -q --target jvm-runtime \
-  --label org.opencontainers.image.revision="$SHA" -t "$IMAGE" "$ROOT/src" >/dev/null
+# The image is built by GitHub Actions (.github/workflows/deploy.yml) and only pulled here, so a deploy no longer takes this
+# machine's four cores and several GB of RAM. It is used only when it says it was built from this very commit. No image there
+# (registry down, package not public, a deploy by hand): build here as before.
+REMOTE=${ERG_IMAGE_REPO:-ghcr.io/eduriseglobalvn/erg-spring-boot}:$SHA-jvm
+BUILT_BY=GitHub
+log "pull $REMOTE"
+if timeout 600 docker pull -q "$REMOTE" >/dev/null 2>&1 \
+  && [ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$REMOTE" 2>/dev/null)" = "$SHA" ]; then
+  docker tag "$REMOTE" "$IMAGE"
+  docker rmi "$REMOTE" >/dev/null 2>&1 || true # drops only the extra name
+else
+  BUILT_BY=server
+  log "build $IMAGE (no usable image on GitHub)"
+  DOCKER_BUILDKIT=1 nice -n 10 docker build -q --target jvm-runtime \
+    --label org.opencontainers.image.revision="$SHA" -t "$IMAGE" "$ROOT/src" >/dev/null
+fi
 
 # A new server has no containers yet: bring up the empty database and Redis so the backup and the
 # rehearsal below run exactly as on any later deploy (the rehearsal then applies every migration from V1).
@@ -302,12 +315,12 @@ KEEP=$(docker ps -a --format '{{.Image}}'; grep -hE '^ERG_(APP|ROLLBACK)_IMAGE='
   docker image prune -f
   docker builder prune -f --filter until=168h
 } >/dev/null 2>&1 || true
-log "deployed $SHA (previous image: ${PREVIOUS:-none}, backup: $DUMP, rolled: $ROLL)"
+log "deployed $SHA (previous image: ${PREVIOUS:-none}, backup: $DUMP, rolled: $ROLL, image built by: $BUILT_BY)"
 HOW="⚡ không gián đoạn"
 [ "$ROLL" = 1 ] || HOW="⚠️ đã ngắt khoảng 1 phút"
 BEFORE=${PREVIOUS#*:}
 [ -z "$BEFORE" ] || BEFORE=$'\n'"↩️ Bản trước <code>${BEFORE:0:7}</code>, quay lại bằng /rollback"
 notify "✅ <b>Backend đã lên bản mới</b> <code>${SHA:0:7}</code>
-⏱ $((SECONDS / 60)) phút · $HOW$CHANGES
+⏱ $((SECONDS / 60)) phút · $HOW · image build ở $BUILT_BY$CHANGES
 
 $(cheer)$BEFORE"

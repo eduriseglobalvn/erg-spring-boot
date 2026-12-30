@@ -4,13 +4,16 @@ name: deploy-production
 # the same code goes to production. Both stacks are on the ERG server. No script to run by hand.
 # - The CI run on that push is short (under a minute) when its tree already passed CI in the pull request:
 #   ci.yml job tested-before skips the tests, so this deploy starts right after the merge.
-# - It runs at any hour. The server builds the image itself. The switch drops no request (a second backend
+# - It runs at any hour. This workflow builds the image and pushes it to ghcr.io; the server pulls it (and builds it
+#   itself only when it cannot). The switch drops no request (a second backend
 #   serves while the main one restarts), except for a commit whose migrations drop or rename something:
 #   that one is switched the old way, about a minute without the backend (ops/docker/deploy.sh).
 # - "Run workflow" deploys again by hand, optionally a chosen commit.
 # - The job reaches the server through the Cloudflare tunnel with a key that can only run
-#   ops/docker/ci-entry.sh (status/deploy). The server builds, backs up, rehearses the migrations,
-#   switches, health-checks and rolls back by itself; this workflow only hands over the source.
+#   ops/docker/ci-entry.sh (status/deploy). The server backs up, rehearses the migrations, switches,
+#   health-checks and rolls back by itself; this workflow hands over the source and the built image.
+# - The image package must be public (GitHub > Packages > erg-spring-boot > Package settings > Change visibility), or the
+#   server logged in to ghcr.io with a read:packages token; otherwise the pull fails and the server builds as before.
 # Moving to another server: change DEPLOY_HOST and DEPLOY_HOST_KEY below and the DEPLOY_SSH_KEY secret.
 on:
   workflow_run:
@@ -34,6 +37,7 @@ on:
 permissions:
   contents: read
   actions: read
+  packages: write # pushes the built image to ghcr.io
 
 concurrency:
   group: deploy-${{ (github.event.workflow_run.head_branch == 'staging' || inputs.environment == 'staging') && 'staging' || 'production' }}
@@ -41,6 +45,8 @@ concurrency:
 
 env:
   DEPLOY_TARGET: backend
+  # deploy.sh pulls this name with the tag <sha>-jvm (its ERG_IMAGE_REPO default).
+  IMAGE_REPO: ghcr.io/eduriseglobalvn/erg-spring-boot
   CI_WORKFLOW_FILE: ci.yml
   DEPLOY_HOST: ssh.erg.edu.vn
   DEPLOY_USER: erg
@@ -109,6 +115,27 @@ jobs:
           printf '%s\n' 'Host erg-prod' "  HostName $DEPLOY_HOST" "  User $DEPLOY_USER" '  IdentityFile ~/.ssh/deploy' \
             '  IdentitiesOnly yes' '  StrictHostKeyChecking yes' '  ServerAliveInterval 30' \
             '  ProxyCommand cloudflared access ssh --hostname %h' > ~/.ssh/config
+      - name: Build the image and push it to ghcr.io
+        # Never a reason to stop: without the image the server builds it itself, as it always did.
+        continue-on-error: true
+        shell: bash
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(ssh erg-prod "status $DEPLOY_TARGET$TARGET_SUFFIX")" = "$SHA" ]; then
+            echo "${SHA:0:7} is already running: no image needed."; exit 0
+          fi
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use >/dev/null
+          # The layer cache lives beside the image, so a deploy that changes only Java code skips the dependency download.
+          docker buildx build --target jvm-runtime --platform linux/amd64 \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --cache-from "type=registry,ref=$IMAGE_REPO:buildcache" \
+            --cache-to "type=registry,ref=$IMAGE_REPO:buildcache,mode=max" \
+            --push -t "$IMAGE_REPO:$SHA-jvm" .
+          echo "Pushed $IMAGE_REPO:$SHA-jvm" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy
         shell: bash
         env:
