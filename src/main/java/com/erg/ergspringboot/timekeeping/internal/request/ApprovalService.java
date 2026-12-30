@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Approve / reject one step (used by the approval inbox, T6). The actor must be one of the current step's approvers,
- * or act on behalf ({@code onBehalf}) while holding {@code timekeeping.manage} (deny overrides win); nobody acts on
+ * or act on behalf ({@code onBehalf}) when {@link #decidesAny} (deny overrides win); nobody acts on
  * their own request. Only the current step can be acted on and the request row is locked for the whole decision, so
  * of two simultaneous approvals one wins and the other gets 409. The last approval makes the request APPROVED and
  * recomputes every day it covers (a locked day is skipped and logged by the aggregation).
@@ -38,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ApprovalService {
 
     static final String MANAGE = "timekeeping.manage";
+    private static final String APPROVE = "timekeeping.approve";
+    private static final String ADMIN_PORTAL = "admin.workspace.access";
 
     private final TkRequestRepository requests;
     private final TkRequestStepRepository steps;
@@ -59,6 +61,18 @@ public class ApprovalService {
         this.policy = policy;
         this.notifier = notifier;
         this.clock = clock;
+    }
+
+    /**
+     * May decide every request but their own, on its steps or not: a {@code timekeeping.manage} holder, or a
+     * {@code timekeeping.approve} holder with the admin portal (Phòng đào tạo and above). An account given the role today
+     * therefore also decides what was sent yesterday.
+     */
+    public static boolean decidesAny(ErgPolicyService policy, ErgPrincipal actor) {
+        String tenantId = actor.tenantId();
+        return policy.isAllowedAny(actor, null, tenantId, List.of(MANAGE))
+                || policy.isAllowedAny(actor, null, tenantId, List.of(APPROVE))
+                        && policy.isAllowedAny(actor, null, tenantId, List.of(ADMIN_PORTAL));
     }
 
     @Transactional
@@ -103,7 +117,7 @@ public class ApprovalService {
         boolean forSomeoneElse = acted == null;
         if (forSomeoneElse) {
             if (!onBehalf || actor.userId().equals(r.getUserId())
-                    || !policy.isAllowedAny(actor, null, tenantId, List.of(MANAGE))) {
+                    || !decidesAny(policy, actor)) {
                 throw new AccessDeniedException("Bạn không phải người duyệt bước này");
             }
             acted = current.get(0);
