@@ -54,12 +54,12 @@ final class PetEngine {
     /** EXP self-study gives a hatched PET in one local day: half a perfect hand-in, so it helps but cannot replace assigned work. */
     static final int PRACTICE_EXP_PER_DAY = 10;
     static final List<Integer> STAGE_BONUS = List.of(3, 5, 8, 10, 12, 15);
-    /** The 18 species of the 3D set (V232 maps the old 20), by tier like the FE's pet-model. */
+    /** The 32 species of the 3D set (V232 maps the old 20), by tier like the FE's pet-model. */
     static final Map<String, List<String>> TIERS = Map.of(
-            "C", List.of("cu", "meo", "tho", "shiba"),
-            "B", List.of("caotuyet", "gautrucdo", "soi", "huou"),
-            "A", List.of("hotrang", "ronglua", "daibang", "sutu"),
-            "S", List.of("phuonghoang", "thanhlong", "cuuvi", "kylan", "bachho", "langbang"));
+            "C", List.of("cu", "meo", "tho", "shiba", "chuot", "heo", "gian", "canhcut"),
+            "B", List.of("caotuyet", "gautrucdo", "soi", "huou", "trau", "ngua", "khi", "ga", "socbay"),
+            "A", List.of("hotrang", "ronglua", "daibang", "sutu", "ran", "de", "camap"),
+            "S", List.of("phuonghoang", "thanhlong", "cuuvi", "kylan", "bachho", "langbang", "huyenvu", "lacdieu"));
     static final Set<String> SPECIES = Set.copyOf(TIERS.values().stream().flatMap(List::stream).toList());
     /** The element of each species; an element and rarity without a species has no egg. */
     static final Map<String, String> ELEMENTS = Map.ofEntries(
@@ -67,7 +67,10 @@ final class PetEngine {
             Map.entry("soi", "gio"), Map.entry("huou", "dat"), Map.entry("gautrucdo", "lua"), Map.entry("caotuyet", "nuoc"),
             Map.entry("daibang", "gio"), Map.entry("ronglua", "lua"), Map.entry("sutu", "lua"), Map.entry("hotrang", "sam"),
             Map.entry("phuonghoang", "lua"), Map.entry("cuuvi", "lua"), Map.entry("thanhlong", "nuoc"), Map.entry("langbang", "nuoc"),
-            Map.entry("bachho", "sam"), Map.entry("kylan", "anhsang"));
+            Map.entry("bachho", "sam"), Map.entry("kylan", "anhsang"),
+            Map.entry("chuot", "nuoc"), Map.entry("heo", "dat"), Map.entry("gian", "sam"), Map.entry("canhcut", "nuoc"),
+            Map.entry("trau", "nuoc"), Map.entry("ngua", "gio"), Map.entry("khi", "dat"), Map.entry("ga", "lua"), Map.entry("socbay", "sam"),
+            Map.entry("ran", "nuoc"), Map.entry("de", "dat"), Map.entry("camap", "nuoc"), Map.entry("huyenvu", "nuoc"), Map.entry("lacdieu", "gio"));
     /** BUG-097: the first pick is free among these; every later egg is drawn ({@link #hatch}). */
     static final Set<String> STARTER = Set.of("hotrang", "ronglua", "daibang", "sutu");
     /** Rarity odds of a random egg in hundredths of a percent, shown to the student: C 60 / B 28 / A 10 / S 2 (see {@link #odds}). */
