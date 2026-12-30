@@ -1,6 +1,6 @@
 # 584 (phần 2): chấm thêm vào/ra tại trường
 
-Trạng thái: **lead đã duyệt 30/12/2026**, mục 8 chờ chủ dự án (bản 3, đã đối chiếu thiết kế FE `2026-12-30-584-cham-them-tai-truong-fe-design.md`). Ticket: eduriseglobalvn/erg-system#584 (mục 2–8). Nhánh gốc: `dev`.
+Trạng thái: **lead đã duyệt 30/12/2026**, mục 8 chủ dự án đã chốt 30/12/2026 (bản 3, đã đối chiếu thiết kế FE `2026-12-30-584-cham-them-tai-truong-fe-design.md`). Ticket: eduriseglobalvn/erg-system#584 (mục 2–8). Nhánh gốc: `dev`.
 
 Admin gán **người + trường + các tiết hằng tuần + từ ngày – đến ngày**. Người đó chấm thêm một cặp vào/ra tại trường
 mỗi ngày có tiết được gán. Không cộng, không trừ công; thiếu hoặc trễ chỉ để admin xem.
@@ -222,7 +222,7 @@ Ví dụ tiết 14:00–15:30:
 | 14:01:00 | vào | Nhận, trễ 1 phút |
 | 14:05:00 | vào | Nhận, trễ 5 phút |
 | 15:30:00 | vào | Nhận, trễ 90 phút |
-| 15:30:01 | vào | Từ chối, đã hết giờ chấm vào (*đề xuất*) |
+| 15:30:01 | vào | Từ chối, đã hết giờ chấm vào |
 | 15:29:59 | ra | Từ chối, mở lúc 15:30 |
 | 15:30:00 – 16:00:00 | ra | Nhận |
 | 16:00:01 | ra | Từ chối |
@@ -257,7 +257,7 @@ Một job mới `SchoolPunchReminderJob` (`PunchReminderJob` giữ nguyên, khô
 
 | | Nhắc vào | Nhắc ra |
 |---|---|---|
-| Khi nào | Từ `S − 30'` nếu chưa chấm vào | Từ `E` nếu chưa chấm ra (kể cả chưa chấm vào) |
+| Khi nào | Từ `S − 30'` nếu chưa chấm vào | Từ `E` nếu **đã chấm vào** và chưa chấm ra (như `PunchReminders.due`) |
 | Hết hạn | Sớm hơn trong hai mốc: `S − 30' + 2 giờ`, `E` | `E + 30'` |
 | Khoá chống trùng | `tk-school-in:{userId}:{schoolId}:{date}` | `tk-school-out:{userId}:{schoolId}:{date}` |
 | Tiêu đề | Bạn chưa chấm vào tại trường | Bạn chưa chấm ra tại trường |
@@ -276,17 +276,17 @@ Code mới nằm trong `timekeeping/internal/school/` và hai repository mới. 
 `PunchReminderJob`, `AdminReminderService`, `TodayDashboardService`, và xuất file. `SelfViewService.today` chỉ gọi
 service mới để điền `schoolPunches`; `month` và `day` không đổi.
 
-## 8. Cần chủ dự án chốt (gộp câu của BE và FE)
-| # | Câu hỏi | Ví dụ | Đề xuất |
-|---|---|---|---|
-| 1 | Lượt vào trễ nhận tới lúc nào? | Tiết 14:00–15:30, 15:20 mới tới | Tới hết tiết (15:30), ghi trễ 80 phút |
-| 2 | Quên chấm vào thì có nhận và nhắc chấm ra không? | Tới dạy nhưng quên bấm | Có; admin thấy «Thiếu vào» |
-| 3 | Nhắc lúc nào? | Mở chấm 13:30, hết tiết 15:30 | 13:30 và 15:30, mỗi loại một lần/ngày |
-| 4 | Admin có cần xem theo khoảng ngày ngay đợt này? | Xem cả tuần một lần | Chưa; xem từng ngày (mục 3.1) |
-| 5 | Chấm tại trường có cần ảnh khuôn mặt không? | | Không, chỉ vị trí |
-| 6 | Tiết bị dời sang hôm khác có tự đi theo không? | Thứ 4 tiết 6 dời sang thứ 5 | Không; admin được cảnh báo và gán lại |
-| 7 | Nghỉ phép nửa ngày thì sao? | Nghỉ sáng, chiều vẫn dạy | Chỉ miễn tiết buổi nghỉ |
-| 8 | Thứ 7 «nghỉ» của công ty mà vẫn có tiết ở trường? | Lớp bù sáng thứ 7 | Vẫn chấm, vì lịch đã công bố |
+## 8. Đã chốt (30/12/2026)
+| # | Câu hỏi | Chốt |
+|---|---|---|
+| 1 | Lượt vào trễ nhận tới lúc nào? | Tới hết tiết được gán cuối, ghi số phút trễ |
+| 2 | Quên chấm vào | Vẫn chấm ra được; admin thấy «Thiếu vào», không bao giờ là «Đủ». **Chỉ nhắc ra cho người đã chấm vào** (job, popup, `schoolPunches[].reminder`) |
+| 3 | Tiết dời sang ngày khác | Không tự đi theo; admin thấy `missing: true` rồi gán lại. Đổi giờ cùng thứ, buổi, số tiết thì đi theo |
+| 4 | Nghỉ phép nửa ngày | Chỉ miễn tiết của buổi nghỉ |
+| 5 | Thứ 7 công ty đặt là nghỉ | Vẫn chấm nếu lịch đã công bố có tiết được gán |
+| 6 | Theo dõi | Đợt này xem theo từng ngày |
+| 7 | Giờ nhắc (lead chốt) | Vào: lúc mở chấm vào; ra: lúc hết tiết cuối. Mỗi trường, mỗi loại một lần/ngày |
+| 8 | Ảnh khuôn mặt (lead chốt) | Không, chỉ vị trí |
 
 ## 9. Kiểm tra (giai đoạn 2, viết test trước)
 Đúng từng mốc ở mục 4; bán kính bằng đúng `radiusM` và hơn 1 m; GPS 100 và 101 m; bấm đúp và cùng key; không được gán;
