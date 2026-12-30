@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
  * about {@code model.users.User} or {@code UserRepository}.
  */
 @Service
-public final class UserDirectoryAdapter implements UserDirectoryPort {
+public class UserDirectoryAdapter implements UserDirectoryPort {
 
     private final UserRepository users;
 

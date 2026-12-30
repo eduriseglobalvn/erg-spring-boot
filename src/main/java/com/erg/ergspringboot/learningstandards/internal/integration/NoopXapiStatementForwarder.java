@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 /** Safe default until an LRS adapter is configured. */
 @Component
-public final class NoopXapiStatementForwarder implements XapiStatementForwarder {
+public class NoopXapiStatementForwarder implements XapiStatementForwarder {
     private static final Logger log = LoggerFactory.getLogger(NoopXapiStatementForwarder.class);
 
     @Override
