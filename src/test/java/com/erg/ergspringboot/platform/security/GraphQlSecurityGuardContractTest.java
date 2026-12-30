@@ -2,9 +2,12 @@ package com.erg.ergspringboot.platform.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.erg.ergspringboot.platform.concurrency.HeavyReadGate;
+import com.erg.ergspringboot.platform.concurrency.HeavyReadProperties;
 import com.erg.ergspringboot.platform.graphql.ErgGraphQlProperties;
 import com.erg.ergspringboot.platform.graphql.GraphQlGuardFilter;
 import com.erg.ergspringboot.platform.graphql.GraphQlRateLimiter;
+import com.erg.ergspringboot.platform.graphql.HeavyReadFilter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,7 +26,8 @@ class GraphQlSecurityGuardContractTest {
     @BeforeEach
     void setUp() {
         properties = new ErgGraphQlProperties();
-        filter = new GraphQlGuardFilter(new ObjectMapper(), properties, new GraphQlRateLimiter(properties), "/api/v1/graphql");
+        filter = new GraphQlGuardFilter(new ObjectMapper(), properties, new GraphQlRateLimiter(properties),
+                new HeavyReadFilter(new HeavyReadGate(new HeavyReadProperties(), (io.micrometer.core.instrument.MeterRegistry) null), new ObjectMapper()), "/api/v1/graphql");
     }
 
     @Test

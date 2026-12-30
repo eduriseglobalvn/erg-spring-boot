@@ -290,6 +290,12 @@ erg:
       enabled: ${ERG_REPORTING_RECONCILIATION_ENABLED:true}
       fixed-delay-ms: ${ERG_REPORTING_RECONCILIATION_FIXED_DELAY_MS:5000}
   performance:
+    # Heavy reads (class data, progress, reports, exports) running at once; they share the 40 connections with exams and logins.
+    heavy-read:
+      enabled: ${ERG_PERFORMANCE_HEAVY_READ_ENABLED:true}
+      total: ${ERG_PERFORMANCE_HEAVY_READ_TOTAL:12}
+      per-account: ${ERG_PERFORMANCE_HEAVY_READ_PER_ACCOUNT:4}
+      max-wait: ${ERG_PERFORMANCE_HEAVY_READ_MAX_WAIT:3s}
     read-executor:
       core-size: ${ERG_PERFORMANCE_READ_EXECUTOR_CORE_SIZE:4}
       max-size: ${ERG_PERFORMANCE_READ_EXECUTOR_MAX_SIZE:4}

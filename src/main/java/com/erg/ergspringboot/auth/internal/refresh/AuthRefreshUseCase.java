@@ -14,9 +14,12 @@ import com.erg.ergspringboot.users.persistence.UserRepository;
 import com.erg.ergspringboot.auth.AuthTokenService;
 import com.erg.ergspringboot.auth.internal.session.RememberedSession;
 import com.erg.ergspringboot.utils.IdGenerator;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthRefreshUseCase {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthRefreshUseCase.class);
     private static final String DEFAULT_TENANT = "erg";
     private static final Duration ACCESS_TOKEN_TTL = Duration.ofMinutes(15);
     /** A lost refresh response (3G, several tabs) is retried with the just-rotated token; that is not theft. */
@@ -37,6 +41,7 @@ public class AuthRefreshUseCase {
     private final UserRepository users;
     private SecurityEventRepository securityEvents;
     private RefreshTokenHistoryRepository refreshHistory;
+    private MeterRegistry meters;
     private Duration reuseGrace = DEFAULT_REUSE_GRACE;
     /** How long the access token replaced by a rotation stays valid for other tabs and in-flight requests. */
     private Duration accessRotationGrace = DEFAULT_REUSE_GRACE;
@@ -64,6 +69,11 @@ public class AuthRefreshUseCase {
         this.users = users;
     }
 
+    @Autowired(required = false)
+    void setMeterRegistry(MeterRegistry meters) {
+        this.meters = meters;
+    }
+
     public void setSecurityEventRepository(SecurityEventRepository securityEvents) {
         this.securityEvents = securityEvents;
     }
@@ -87,7 +97,7 @@ public class AuthRefreshUseCase {
                 .filter(this::isSessionActive)
                 .orElse(null);
         if (session != null && !isUserActive(session)) {
-            throw new AuthFailure.InvalidToken();
+            throw refused(session, "account_inactive");
         }
         if (session == null) {
             // Locked before any plain read so concurrent retries see the committed rotation, not a cached entity.
@@ -97,11 +107,13 @@ public class AuthRefreshUseCase {
                     .orElse(null);
             if (retried != null) {
                 if (!isUserActive(retried)) {
-                    throw new AuthFailure.InvalidToken();
+                    throw refused(retried, "account_inactive");
                 }
                 // Fresh rotation off the latest token; previous hash and rotatedAt stay, so the window never extends.
                 return rotate(retried, null);
             }
+            AuthSession ended = sessions.findByRefreshTokenHash(currentHash).orElse(null);
+            if (ended != null) throw refused(ended, ended.getRevokedAt() != null ? "session_revoked" : "session_expired");
             AuthSession replayed = sessions.findByPreviousRefreshTokenHash(currentHash).orElse(null);
             if (replayed == null && refreshHistory != null) {
                 replayed = refreshHistory.findByTokenHash(currentHash)
@@ -109,10 +121,10 @@ public class AuthRefreshUseCase {
                                 history.getSessionId(), history.getTenantId()))
                         .orElse(null);
             }
-            if (replayed != null) {
-                handleReplay(replayed, context);
-            }
-            throw new AuthFailure.InvalidToken();
+            if (replayed == null) throw refused(null, "token_unknown");
+            boolean live = isSessionActive(replayed);
+            handleReplay(replayed, context);
+            throw refused(replayed, live ? "token_reused" : replayed.getRevokedAt() != null ? "session_revoked" : "session_expired");
         }
 
         return rotate(session, currentHash);
@@ -152,6 +164,14 @@ public class AuthRefreshUseCase {
         sessions.save(session);
 
         return new TokenResponse(accessToken, refreshToken, ACCESS_TOKEN_TTL.toSeconds(), "Bearer");
+    }
+
+    /** Why a teacher was signed out, in the log and as a counter: a fixed reason, the account id, the revocation's own reason. */
+    private AuthFailure.InvalidToken refused(AuthSession session, String reason) {
+        log.warn("AUTH_REFRESH_REFUSED user={} reason={} revoked={}", session == null ? null : session.getUserId(), reason,
+                session == null ? null : session.getRevokedReason());
+        if (meters != null) meters.counter("erg.auth.refresh.refused", "reason", reason).increment();
+        return new AuthFailure.InvalidToken();
     }
 
     private void handleReplay(AuthSession replayed, AuthClientContext context) {

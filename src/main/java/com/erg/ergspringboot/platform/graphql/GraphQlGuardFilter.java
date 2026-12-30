@@ -36,17 +36,20 @@ public class GraphQlGuardFilter extends OncePerRequestFilter {
     private final ObjectMapper objectMapper;
     private final ErgGraphQlProperties properties;
     private final GraphQlRateLimiter rateLimiter;
+    private final HeavyReadFilter heavyReads;
     private final String graphQlPath;
 
     public GraphQlGuardFilter(
             ObjectMapper objectMapper,
             ErgGraphQlProperties properties,
             GraphQlRateLimiter rateLimiter,
+            HeavyReadFilter heavyReads,
             @Value("${spring.graphql.http.path:/graphql}") String graphQlPath
     ) {
         this.objectMapper = objectMapper;
         this.properties = properties;
         this.rateLimiter = rateLimiter;
+        this.heavyReads = heavyReads;
         this.graphQlPath = normalizePath(graphQlPath);
     }
 
@@ -134,7 +137,13 @@ public class GraphQlGuardFilter extends OncePerRequestFilter {
             return;
         }
 
-        filterChain.doFilter(new CachedBodyRequest(request, body), response);
+        CachedBodyRequest accepted = new CachedBodyRequest(request, body);
+        if (!HeavyReadFilter.heavy(query)) {
+            filterChain.doFilter(accepted, response);
+        } else if (!heavyReads.run(accepted, response, filterChain)) {
+            response.setHeader("Retry-After", String.valueOf(HeavyReadFilter.RETRY_AFTER_SECONDS));
+            writeError(response, 429, HeavyReadFilter.BUSY_CODE, HeavyReadFilter.BUSY_MESSAGE);
+        }
     }
 
     /**
