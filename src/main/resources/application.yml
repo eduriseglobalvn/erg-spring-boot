@@ -238,7 +238,10 @@ erg:
     io:
       core-size: ${ERG_MODULE_EVENTS_IO_CORE_SIZE:8}
       max-size: ${ERG_MODULE_EVENTS_IO_MAX_SIZE:16}
-      queue-capacity: ${ERG_MODULE_EVENTS_IO_QUEUE_CAPACITY:256}
+      # A full queue runs the listener on the thread that published the event, which still holds its database
+      # connection after commit: a school handing in together (two listeners per hand-in) then needs a second
+      # connection per request and the pool jams. The queue must hold such a burst.
+      queue-capacity: ${ERG_MODULE_EVENTS_IO_QUEUE_CAPACITY:4096}
     cpu:
       parallelism: ${ERG_MODULE_EVENTS_CPU_PARALLELISM:4}
       queue-capacity: ${ERG_MODULE_EVENTS_CPU_QUEUE_CAPACITY:32}
