@@ -192,7 +192,10 @@ public class SchoolPunchService {
         punch.setLateMinutes(cmd.direction() == IN ? day.lateMinutes(now) : 0);
         punch.setIdempotencyKey(key);
         return write.execute(status -> {
-            requests.advisoryLock("tk-school-punch:" + tenantId + ":" + userId + ":" + schoolId);
+            // per person, not per school: a key is unique per person
+            requests.advisoryLock("tk-school-punch:" + tenantId + ":" + userId);
+            Optional<TkSchoolPunch> sent = punches.findByTenantIdAndUserIdAndIdempotencyKey(tenantId, userId, key);
+            if (sent.isPresent()) return result(sent.get(), false);
             Optional<TkSchoolPunch> raced = find(
                     punches.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date), schoolId, cmd.direction());
             return raced.isPresent() ? result(raced.get(), true) : result(punches.saveAndFlush(punch), false);

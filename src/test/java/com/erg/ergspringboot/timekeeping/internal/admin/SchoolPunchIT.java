@@ -424,10 +424,12 @@ class SchoolPunchIT extends AdminITBase {
         at(THU, "08:30");
         dayPunches.punch(t, u, "d-in", new PunchCommand(IN, null, null, null, false, null, null));
         flush();
+        String paid = dayPay();
         at(THU, "14:05");
         punch(IN);
         at(THU, "15:30");
         punch(OUT);
+        assertThat(dayPay()).isEqualTo(paid);
         at(THU, "17:00");
         dayPunches.punch(t, u, "d-out", new PunchCommand(OUT, null, null, null, false, null, null));
         flush();
@@ -437,6 +439,14 @@ class SchoolPunchIT extends AdminITBase {
         assertThat(jdbc.queryForObject("select late_minutes from tk_days where tenant_id = ? and user_id = ?",
                 Integer.class, t, u)).isEqualTo(30);
         assertThat(count()).isEqualTo(2);
+    }
+
+    /** Everything day pay is read from: the day punches and the day rows. */
+    private String dayPay() {
+        flush();
+        return jdbc.queryForList("select direction, server_time, status from tk_punches where tenant_id = ?"
+                + " order by server_time", t).toString()
+                + jdbc.queryForList("select * from tk_days where tenant_id = ?", t).toString();
     }
 
     @Test
