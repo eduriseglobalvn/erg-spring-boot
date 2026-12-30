@@ -83,6 +83,27 @@ class ApprovalInboxServiceIT extends AdminITBase {
         }
     }
 
+    /** Sent before the approver got the role, so no step names them: they still see it and decide it, never their own. */
+    @Test
+    void whoeverMayDecideAnyRequestSeesTheOnesSentBeforeTheyGotTheRole() {
+        String t = "tk-any-it";
+        Fixture f = Fixture.seed(jdbc, t, "an");
+        String id = submit(t, f, LeaveKind.SICK, MON, MON);
+
+        for (var me : List.of(principal(t, "pdt", "timekeeping.manage"),
+                principal(t, "director", "timekeeping.approve", "admin.workspace.access"))) {
+            assertThat(inbox.list(me, ApprovalBox.MINE, null, null, null, 0, 20).total()).isEqualTo(1);
+            assertThat(inbox.detail(me, id).canAct()).isTrue();
+        }
+        assertThat(inbox.list(principal(t, "ams", "timekeeping.approve"), ApprovalBox.MINE, null, null, null, 0, 20).total())
+                .isZero();
+        assertThat(inbox.list(principal(t, f.teacher(), "timekeeping.manage"), ApprovalBox.MINE, null, null, null, 0, 20)
+                .total()).isZero();
+
+        inbox.reject(principal(t, "director", "timekeeping.approve", "admin.workspace.access"), id, "Trùng lịch");
+        assertThat(requests.get(t, f.teacher(), id).status().name()).isEqualTo("REJECTED");
+    }
+
     @Test
     void bulkSizeIsCapped() {
         assertThatThrownBy(() -> inbox.bulkApprove(principal("tk-cap", "lead", "timekeeping.approve"),
