@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** The maze game over the socket: tables of a class, what each table is told, and questions that turn into power. */
+/** The maze game over the socket: tables of a class, what each table is told, and the question that opens a bubble. */
 class PopRoomTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -126,7 +126,7 @@ class PopRoomTest {
         assertThat(maze.path("pawns")).hasSize(4);
         assertThat(wires.get("teacher").last("pop")).isNull();
 
-        pass(PopEngine.STATION_MS);
+        pass(PopEngine.INTRO_MS);
         Player s0 = room.players.get("s0");
         Player mate = mateOf(s0);
         Player stranger = room.players.values().stream().filter(p -> p.team != s0.team).findFirst().orElseThrow();
@@ -147,65 +147,36 @@ class PopRoomTest {
         pass(PopEngine.FUSE_MS);
         assertThat(wires.get(mate.userId).received.stream().flatMap(n -> n.path("data").path("events").valueStream())
                 .anyMatch(e -> e.path("k").asString("").equals("x"))).isTrue();
-        // Their own kernel under their feet: out for a while.
+        // Their own kernel under their feet: into a bubble.
         assertThat(wires.get("s0").received.stream().flatMap(n -> n.path("data").path("events").valueStream())
-                .anyMatch(e -> e.path("k").asString("").equals("p") && e.path("down").asLong() > 0)).isTrue();
+                .anyMatch(e -> e.path("k").asString("").equals("p") && e.path("trap").asLong() > 0)).isTrue();
     }
 
     @Test
-    void aRightAnswerAtTheStationIsALevelAndTheScoreIsWhatRanks() {
+    void aRightAnswerOpensTheBubbleAndTheScoreIsWhatRanks() {
         connect("s0", "s1");
         start();
-        send("s0", "round.request", Map.of("kind", "STATION"));
+        pass(PopEngine.INTRO_MS);
+        // s0 walked up to s1, who drops a balloon between them: s1 is paid for s0, and nothing for their own bubble.
         Player s0 = room.players.get("s0");
+        PopEngine.Pawn mine = room.pop.get(s0.team).pawns.get("s0");
+        PopEngine.Pawn theirs = room.pop.get(s0.team).pawns.get("s1");
+        mine.x = theirs.x == 0 ? 1 : theirs.x - 1;
+        mine.y = theirs.y;
+        mine.moved = true;
+        send("s1", "pop.drop", Map.of());
+        pass(PopEngine.FUSE_MS);
+        assertThat(mine.trapUntil).isPositive();
+        send("s0", "round.request", Map.of("kind", "RESPAWN"));
         now += 400;
         send("s0", "answer", Map.of("questionId", room.questions.get(s0.current).id, "answer", Map.of("choiceId", "a")));
         pass(100);
         JsonNode me = wires.get("s0").last("pop.ev").path("events").valueStream()
                 .filter(e -> e.path("k").asString("").equals("p") && e.path("id").asString("").equals("s0")).findFirst().orElseThrow();
-        assertThat(me.path("reach").asInt()).isEqualTo(2);
+        assertThat(me.path("trap").asLong()).isZero();
         assertThat(s0.score).isEqualTo(PopEngine.SCORE_RIGHT);
         send("teacher", "host.end", Map.of());
-        assertThat(room.finalRows.get(0)).containsEntry("playerId", "s0").containsEntry("score", PopEngine.SCORE_RIGHT);
-    }
-
-    /** Plays the last round of a ten minute match without being caught and stops {@code beforeEnd} ms early. */
-    private Player playLastRound(long beforeEnd) {
-        connect("s0", "s1");
-        start();
-        pass(5L * PopEngine.ROUND_MS + PopEngine.STATION_MS);
-        Player s0 = room.players.get("s0");
-        room.pop.get(s0.team).pawns.get("s0").played = true;
-        now = room.endsAt - beforeEnd;
-        return s0;
-    }
-
-    @Test
-    void aLastRoundPlayedToItsEndPaysWhoWasNeverCaughtWhicheverClockComesFirst() {
-        Player s0 = playLastRound(0);
-        manager.locked(room, at -> manager.tick(room, at));
-        assertThat(room.status).isEqualTo(Status.ENDED);
-        assertThat(s0.score).isEqualTo(PopEngine.SCORE_UNCAUGHT);
-        assertThat(room.finalRows.get(0)).containsEntry("playerId", "s0").containsEntry("score", PopEngine.SCORE_UNCAUGHT);
-    }
-
-    @Test
-    void aLastRoundIsPaidOnceWhenTheMazeClockComesFirst() {
-        Player s0 = playLastRound(0);
-        manager.locked(room, at -> manager.popStep(room, at));
-        manager.locked(room, at -> manager.tick(room, at));
-        assertThat(room.status).isEqualTo(Status.ENDED);
-        assertThat(s0.score).isEqualTo(PopEngine.SCORE_UNCAUGHT);
-    }
-
-    @Test
-    void aRoundCutShortPaysNothingAlsoWhenEndedLongAfterAPause() {
-        Player s0 = playLastRound(5_000);
-        send("teacher", "host.pause", Map.of());
-        now += 60_000;
-        send("teacher", "host.end", Map.of());
-        assertThat(room.status).isEqualTo(Status.ENDED);
-        assertThat(s0.score).isZero();
+        assertThat(room.finalRows.get(0)).containsEntry("playerId", "s1").containsEntry("score", PopEngine.SCORE_TRAP);
     }
 
     @Test

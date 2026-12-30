@@ -2,6 +2,12 @@ package com.erg.ergspringboot.lms.persistence;
 
 /** The student dashboard assignment list query, kept out of {@link AssignmentRepository} to hold its size ceiling. */
 final class StudentDashboardAssignmentQuery {
+    private static final String OWED = "handedIn.id is null and (assignment.dueAt is null or assignment.dueAt >= current_timestamp)";
+
+    /**
+     * The caller reads only the first page: work still owed comes first, nearest deadline on top, then handed-in and missed work,
+     * latest first. By deadline alone, a student with more than a page of old assignments never got the current ones.
+     */
     static final String ASSIGNMENTS = """
             select new com.erg.ergspringboot.lms.persistence.projection.StudentDashboardAssignmentProjection(
                 assignment.id,
@@ -96,7 +102,12 @@ final class StudentDashboardAssignmentQuery {
                       )
                   )
               )
-            order by assignment.dueAt asc nulls last, assignment.updatedAt desc
+            order by case when
+            """ + OWED + """
+             then 0 else 1 end, case when
+            """ + OWED + """
+             then assignment.dueAt end asc nulls last,
+                coalesce(handedIn.submittedAt, assignment.dueAt) desc nulls last, assignment.updatedAt desc, assignment.id
             """;
 
     private StudentDashboardAssignmentQuery() {

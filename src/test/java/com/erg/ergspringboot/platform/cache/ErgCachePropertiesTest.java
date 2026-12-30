@@ -19,4 +19,10 @@ class ErgCachePropertiesTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> properties.setMaxInFlightLoads(0));
     }
+
+    @Test
+    void polledPerUserCachesUseRedisWithoutTheServerListNamingThem() {
+        assertThat(new ErgCacheProperties().getL2ExtraNames())
+                .containsExactlyInAnyOrder("notificationUnread", "chatRoomPeople", "studentTier");
+    }
 }

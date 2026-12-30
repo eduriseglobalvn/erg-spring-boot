@@ -1,9 +1,5 @@
 package com.erg.ergspringboot.calendar.internal.bulk;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkCreateRequest;
 import com.erg.ergspringboot.common.request.calendar.CalendarRequests.CalendarBulkRowRequest;
 import com.erg.ergspringboot.common.response.calendar.CalendarResponses.CalendarBulkPayload;
@@ -52,6 +48,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Owns the atomic Calendar bulk-create workflow and its idempotency boundary. */
 @Service
@@ -59,9 +60,10 @@ public class CalendarBulkCreateUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(CalendarBulkCreateUseCase.class);
     private static final String DRAFT = "DRAFT";
-    private static final ObjectMapper CANONICAL_OBJECT_MAPPER = new ObjectMapper()
+    private static final ObjectMapper CANONICAL_OBJECT_MAPPER = JsonMapper.builder()
             .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
-            .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+            .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
+            .build();
 
     private final ObjectProvider<CalendarBatchRepository> batches;
     private final ObjectProvider<CalendarEventRepository> events;
@@ -297,7 +299,7 @@ public class CalendarBulkCreateUseCase {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(canonicalJson.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
-        } catch (JsonProcessingException error) {
+        } catch (JacksonException error) {
             throw new IllegalArgumentException("Cannot canonicalize calendar payload.", error);
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException("SHA-256 is unavailable.", error);

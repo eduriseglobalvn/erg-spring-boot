@@ -38,8 +38,6 @@ final class PracticeBot {
     private boolean dressed;
     private String key = "";
     private long due;
-    /** The last station of Đại Chiến Bóng Nước this bot asked its questions at. */
-    private long station = -1;
 
     PracticeBot(Conn conn, int no, RandomGenerator random) {
         this.conn = conn;
@@ -95,13 +93,12 @@ final class PracticeBot {
         if (asked != null) return asked;
         if (room.town.containsKey(me.team)) return town(room, room.town.get(me.team), me, clock);
         if (room.sea.containsKey(me.team)) return sea(room.sea.get(me.team), me);
-        // The station between two mazes: a set of questions for more power, once a round.
-        long round = clock / PopEngine.ROUND_MS;
-        boolean open = PopEngine.TYPE.equals(room.gameType) && !PopEngine.playing(clock) && clock % PopEngine.ROUND_MS < PopEngine.STATION_MS / 2;
-        return open && round != station ? new Wish("station" + round, 500, 1500, () -> {
-            station = round;
-            return round("STATION");
-        }) : null;
+        // In a bubble or at a golden chest of the maze: the question that goes with it, asked for like a player's screen does.
+        PopEngine.Table maze = room.pop.get(me.team);
+        PopEngine.Pawn pawn = maze == null ? null : maze.pawns.get(me.userId);
+        if (pawn == null || me.screen != Screen.PLAYING) return null;
+        if (pawn.trapUntil > 0) return new Wish("trap" + pawn.trapUntil, 400, 600, () -> round("RESPAWN"));
+        return pawn.chest >= 0 ? new Wish("chest" + pawn.chestUntil, 400, 600, () -> round("CHEST")) : null;
     }
 
     // ---- questions and boxes, the same in every game that has them -------------------------------------------

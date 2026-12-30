@@ -9,6 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -127,12 +130,23 @@ public class ChatAccessPolicy {
     private static final RowMapper<ChatContact> CONTACT = (rs, row) -> new ChatContact(rs.getString("user_id"),
             rs.getString("name"), rs.getString("role"), rs.getString("class_id"), rs.getString("label"));
 
+    /** Cache of {@link #roomPeople}: key {tenantId, userId}, scoped by user. Declared in ElearningCacheDescriptorContributor. */
+    public static final String ROOM_PEOPLE_CACHE = "chatRoomPeople";
+
     private final JdbcTemplate jdbc;
     private final LmsStudentIdentityLookup identities;
+    private final Cache roomPeople;
 
+    /** Without a cache: every read goes to the database (tests). */
     public ChatAccessPolicy(JdbcTemplate jdbc, LmsStudentIdentityLookup identities) {
+        this(jdbc, identities, (CacheManager) null);
+    }
+
+    @Autowired
+    public ChatAccessPolicy(JdbcTemplate jdbc, LmsStudentIdentityLookup identities, CacheManager caches) {
         this.jdbc = jdbc;
         this.identities = identities;
+        this.roomPeople = caches == null ? null : caches.getCache(ROOM_PEOPLE_CACHE);
     }
 
     /** Whom the user may message now, one entry per person and shared class: no classmates while the class is locked. */
@@ -143,6 +157,18 @@ public class ChatAccessPolicy {
     /** The same people whether locked or not: class rooms and the reading of reports do not depend on a lock. */
     List<ChatContact> classPeople(String tenantId, String userId) {
         return people(tenantId, userId, CLASSMATES);
+    }
+
+    /**
+     * {@link #classPeople} as it was at most a few minutes ago, for keeping class rooms in step when a chat list opens: on
+     * production that read ran about 3,800 times a day at 28 ms. Only to tell that nothing changed: the caller reads
+     * {@link #classPeople} again before it adds or removes anyone. Who may message whom
+     * ({@link #contacts}, {@link #canDirect}, {@link #sharedClassId}) always reads the database.
+     */
+    @SuppressWarnings("unchecked")
+    List<ChatContact> roomPeople(String tenantId, String userId) {
+        if (roomPeople == null) return classPeople(tenantId, userId);
+        return roomPeople.get(List.of(tenantId, userId), () -> classPeople(tenantId, userId));
     }
 
     /** Of {@code conversationIds}, those a lock closes for this user; always empty for a teacher. */
