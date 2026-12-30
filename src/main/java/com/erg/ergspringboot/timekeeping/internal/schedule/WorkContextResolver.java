@@ -20,6 +20,7 @@ import com.erg.ergspringboot.users.persistence.organization.EducationUnitReposit
 import com.erg.ergspringboot.users.persistence.organization.UserAccessScope;
 import com.erg.ergspringboot.users.persistence.organization.UserAccessScopeRepository;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -50,6 +51,10 @@ public class WorkContextResolver {
 
     public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter PERIOD = DateTimeFormatter.ofPattern("yyyy-MM");
+
+    public static Instant startOfDay(LocalDate date) {
+        return date.atStartOfDay(ZONE).toInstant();
+    }
 
     private final UserAccessScopeRepository scopes;
     private final UserRoleAssignmentRepository assignments;
