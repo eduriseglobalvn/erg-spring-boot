@@ -185,7 +185,7 @@ public final class GameModel {
         /** questionId to {answered, wrong} over all players, for the host's class stats. */
         public Map<String, int[]> questionStats = new LinkedHashMap<>();
         public List<Map<String, Object>> finalRows;
-        /** Beaches of the DIG game, by player. */
+        /** Fields of the DIG game, by player. */
         public Map<String, DigEngine.Field> dig = new LinkedHashMap<>();
         /** Tables of a turn-based game, by group number. */
         public Map<Integer, TownTable.Table> town = new LinkedHashMap<>();
@@ -201,6 +201,8 @@ public final class GameModel {
         public transient boolean teamsDirty;
         public transient long lastPlayersAt;
         public transient long lastBoardAt;
+        public transient boolean digCrowdDirty;
+        public transient long lastDigCrowdAt;
         public transient long lastStatsAt;
         public transient long lastFeedAt;
         public transient long lastSnapshotAt;

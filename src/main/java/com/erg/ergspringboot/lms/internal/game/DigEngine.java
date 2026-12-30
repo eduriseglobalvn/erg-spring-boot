@@ -4,29 +4,28 @@ import com.erg.ergspringboot.lms.internal.game.GameEngine.GameException;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Player;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Room;
 import com.erg.ergspringboot.lms.internal.game.GameModel.Status;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 
 /**
- * Rules of the DIG game (Dò Mìn Ngược), a minesweeper turned around: the mines lie in the open and every other square
- * shows how many mines touch it. The player moves the mines, one at a time, to any free square until no square shows
- * more than 1. That is the whole rule.
+ * Rules of the DIG game (Vượt Bãi Mìn), a race across a minefield. Every player walks a character, one square at a
+ * time, from the near shore to the treasure chest on the far side. The mines are hidden; a square the player has stood
+ * on shows how many mines touch it, as in minesweeper. Stepping on a mine blows the player back to the last camp, a row
+ * without mines. That is the whole game: read the numbers, or be thrown back.
  *
- * <p>Moving is free, so a board is played without interruption. Questions sit between the boards: a right answer of an
- * ordinary round ({@code round.request}) gives one key, and a key opens the next board or buys a hint. Nothing costs
- * points and nobody is ever out.
+ * <p>Questions come after a blast and whenever the player asks for one: a right answer of an ordinary round
+ * ({@code round.request}) gives one scan, which shows everything two squares around the player. Nothing takes points
+ * away and nobody is ever out.
  *
- * <p>The server keeps every board and checks every move. Board {@code n} is the same for every player of a room, so the
- * class races on equal ground. Each board is made from a layout where every number is 1 ({@link Field#home}), so it can
- * always be finished; that layout never leaves the server except one mine at a time, as a hint.
+ * <p>The server keeps every field and checks every step; where the mines lie never leaves it. Field {@code n} is the
+ * same for every player of a room, so the class races on equal ground, and the first ones to the chest are paid more.
+ * A way without mines always leads to the chest.
  *
  * <p>{@code games/DIG.json} declares a progress of zero only so that the host gets the {@code players} message: what a
  * client reports gains nothing.
@@ -34,49 +33,55 @@ import java.util.Random;
 final class DigEngine {
 
     static final String TYPE = "DIG";
-    static final int BOARD_POINTS = 100;
-    /** Added for a board finished in as few moves as it was shuffled with; each move more takes {@link #SLIP_POINTS} off. */
-    static final int NEAT_POINTS = 50;
-    static final int SLIP_POINTS = 10;
-    static final int HOLE = -2;
-    static final int FREE = -1;
+    static final int CHEST_POINTS = 100;
+    /** Added for the first, second and third player of the room to open the chest of a field; later ones get the last. */
+    static final int[] PLACE_POINTS = {50, 30, 20, 10};
+    /** Added for a field crossed without a blast; each blast takes {@link #BLAST_POINTS} off it. */
+    static final int CLEAN_POINTS = 30;
+    static final int BLAST_POINTS = 10;
+    /** Paid for every row reached for the first time, so a player who never sees a chest still scores. */
+    static final int ROW_POINTS = 5;
+    static final int HIDDEN = -1;
     static final int MINE = 9;
-    static final int LOCKED = 10;
-    /** Per board: side, squares cut out in percent, mines, mines out of place, mines that cannot be moved. */
-    static final int[][] BOARDS = {
-        {4, 0, 2, 1, 0}, {5, 0, 3, 2, 0}, {5, 20, 3, 2, 0}, {6, 15, 4, 2, 1}, {6, 20, 5, 3, 1},
-        {7, 20, 6, 3, 1}, {7, 25, 7, 4, 2}, {8, 20, 8, 4, 2}, {8, 25, 9, 5, 2},
-    };
-    private static final int TRIES = 80;
+    /** Counted from the near shore, every row at a multiple of this is a camp: no mines, and where a blast throws back to. */
+    static final int CAMP_EVERY = 4;
+    /** A scan shows every square this many steps around the player, corners included. */
+    static final int SCAN_REACH = 2;
+    /** Where everybody stands goes out this often at most: one message for the room, not one per step. */
+    static final long CROWD_EVERY_MS = 300;
+    /** Per field: columns, rows, mines per hundred squares outside the camps. The last one repeats. */
+    static final int[][] FIELDS = {{6, 9, 18}, {7, 9, 20}, {7, 13, 21}, {8, 13, 22}, {9, 13, 24}, {9, 17, 25}};
 
     /** Public mutable fields on purpose, as in {@link GameModel}: Jackson snapshots them with the room. */
     public static class Field {
         public int level = 1;
-        public int side;
-        /** Per square: {@link #HOLE}, {@link #FREE}, {@link #MINE} or {@link #LOCKED}. */
-        public int[] cells;
-        /** The layout the board was made from, where every number is 1. Never part of a view. */
-        public boolean[] home;
-        public int keys;
-        public int moves;
-        /** How many mines were out of place at the start: a board can be done in that many moves. */
-        public int par;
-        /** Squares that show 2 or more right now; 0 once the board is done. */
-        public int wrong;
-        /** The hint on screen, if any: move the mine at {@code hintFrom} to {@code hintTo}. */
-        public int hintFrom = -1;
-        public int hintTo = -1;
-        /** What this board paid once done. */
+        public int cols;
+        public int rows;
+        /** Where the mines lie. Never part of a view. */
+        public boolean[] mines;
+        /** Squares the player knows: stood on, opened around a zero, scanned, or blown up on. */
+        public boolean[] seen;
+        public int at;
+        /** The square of the last camp the player stood in. */
+        public int camp;
+        public int scans;
+        /** Scans used on this field: the screen sweeps when it grows. */
+        public int used;
+        public int blasts;
+        /** The square of the last blast; -1 for none. */
+        public int blast = -1;
+        /** Rows from the near shore the player has reached. */
+        public int reach;
+        public boolean done;
+        /** Which player of the room this one was to open the chest; 0 before that. */
+        public int place;
+        /** What the chest of this field paid. */
         public int gained;
         /** Everything earned so far. */
         public int points;
-
-        public boolean done() {
-            return wrong == 0;
-        }
     }
 
-    /** The player's board; made on first use once the game runs. Null before that, and in other games. */
+    /** The player's field; made on first use once the game runs. Null before that, and in other games. */
     Field field(Room room, Player p) {
         if (!TYPE.equals(room.gameType) || p == null || room.status == Status.LOBBY || room.status == Status.COUNTDOWN) return null;
         return room.dig.computeIfAbsent(p.userId, id -> {
@@ -86,123 +91,115 @@ final class DigEngine {
         });
     }
 
-    /** One number per match: every player of the room gets the same boards, another match gets other ones. */
+    /** One number per match: every player of the room gets the same fields, another match gets other ones. */
     private static long seed(Room room) {
         return Objects.hash(room.id, room.countdownEndsAt);
     }
 
-    /** Board {@code level} of a match. The same seed and level always give the same board. */
+    /** Field {@code level} of a match. The same seed and level always give the same field. */
     static Field make(long seed, int level) {
-        int[] plan = BOARDS[Math.min(level, BOARDS.length) - 1];
+        int[] plan = FIELDS[Math.min(level, FIELDS.length) - 1];
         Random random = new Random(seed * 1_000_003L + level);
-        // A board too tight for its mines gets one mine less, down to the two that always fit.
-        for (int mines = plan[2]; mines >= 2; mines--) {
-            for (int attempt = 0; attempt < TRIES; attempt++) {
-                Field f = shuffle(random, plan[0], plan[1], mines, plan[3], Math.min(plan[4], mines - 1));
-                if (f != null) {
-                    f.level = level;
-                    if (level == 1) point(f);
-                    return f;
-                }
-            }
-        }
-        throw new IllegalStateException("No DIG board for level " + level);
-    }
-
-    /** One try at a board: cut the holes, lay a finished layout, lock some mines, move others away. Null when it fails. */
-    private static Field shuffle(Random random, int side, int holesPercent, int mines, int away, int locked) {
-        int size = side * side;
         Field f = new Field();
-        f.side = side;
-        f.cells = new int[size];
-        Arrays.fill(f.cells, FREE);
-        List<Integer> order = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) order.add(i);
+        f.level = level;
+        f.cols = plan[0];
+        f.rows = plan[1];
+        int size = f.cols * f.rows;
+        f.mines = new boolean[size];
+        f.seen = new boolean[size];
 
-        Collections.shuffle(order, random);
-        int holes = size * holesPercent / 100;
-        for (int cell : order) {
-            if (holes == 0) break;
-            f.cells[cell] = HOLE;
-            if (connected(f)) holes--;
-            else f.cells[cell] = FREE;
+        // A way from shore to chest that never holds a mine: up one row at a time, wandering sideways in between.
+        boolean[] way = new boolean[size];
+        int x = random.nextInt(f.cols);
+        for (int y = f.rows - 1; y >= 0; y--) {
+            int to = Math.clamp(x + random.nextInt(5) - 2, 0, f.cols - 1);
+            for (int step = Math.min(x, to); step <= Math.max(x, to); step++) way[y * f.cols + step] = true;
+            x = to;
         }
+        // The same number of mines for every field of a level: a share of the squares off the way and outside the camps.
+        List<Integer> open = new ArrayList<>();
+        for (int cell = 0; cell < size; cell++) if (!way[cell] && !camp(f, cell / f.cols)) open.add(cell);
+        Collections.shuffle(open, random);
+        for (int cell : open.subList(0, Math.min(open.size(), Math.max(2, (open.size() * plan[2] + 99) / 100)))) f.mines[cell] = true;
 
-        Collections.shuffle(order, random);
-        List<Integer> homes = new ArrayList<>(mines);
-        for (int cell : order) {
-            if (homes.size() == mines) break;
-            if (f.cells[cell] != FREE) continue;
-            f.cells[cell] = MINE;
-            if (wrong(f) == 0) homes.add(cell);
-            else f.cells[cell] = FREE;
-        }
-        if (homes.size() < mines) return null;
-        f.home = new boolean[size];
-        for (int cell : homes) f.home[cell] = true;
-
-        for (int i = 0; i < locked; i++) f.cells[homes.get(i)] = LOCKED;
-        f.par = Math.max(1, Math.min(away, mines - locked));
-        for (int i = locked; i < locked + f.par; i++) {
-            List<Integer> elsewhere = new ArrayList<>();
-            for (int cell = 0; cell < size; cell++) if (f.cells[cell] == FREE && !f.home[cell]) elsewhere.add(cell);
-            if (elsewhere.isEmpty()) return null;
-            f.cells[homes.get(i)] = FREE;
-            f.cells[elsewhere.get(random.nextInt(elsewhere.size()))] = MINE;
-        }
-        f.wrong = wrong(f);
-        // Not a board that is already done, and one meant for several moves is not done in one.
-        return f.wrong == 0 || f.par >= 2 && oneMoveFinishes(f) ? null : f;
+        f.at = f.camp = (f.rows - 1) * f.cols + f.cols / 2;
+        // The shore is known from the start: its numbers are the first clues.
+        for (int col = 0; col < f.cols; col++) f.seen[(f.rows - 1) * f.cols + col] = true;
+        return f;
     }
 
-    /** A right answer brings a key. */
+    /** Whether a row is a camp: the shore, every {@link #CAMP_EVERY}th row from it, and the row of the chest. */
+    static boolean camp(Field f, int row) {
+        return row == 0 || (f.rows - 1 - row) % CAMP_EVERY == 0;
+    }
+
+    /** A right answer brings a scan. */
     void answered(Room room, Player p, boolean correct) {
         Field f = field(room, p);
         if (f == null) return;
-        if (correct) f.keys++;
+        if (correct) f.scans++;
         report(room, p, f);
     }
 
-    /** Moves one mine to a free square. Free of charge: only the count of moves goes up. */
-    void move(Room room, Player p, int from, int to) {
+    /** One step to a square next to the player. A mine there blows the player back to the last camp. */
+    void step(Room room, Player p, int to) {
         Field f = playing(room, p);
-        int size = f.cells.length;
-        if (from < 0 || from >= size || to < 0 || to >= size || f.cells[from] != MINE || f.cells[to] != FREE) {
-            throw new GameException("BAD_MOVE", "A mine that is not locked moves to a free square");
+        int size = f.mines.length;
+        if (to < 0 || to >= size || Math.abs(to % f.cols - f.at % f.cols) + Math.abs(to / f.cols - f.at / f.cols) != 1) {
+            throw new GameException("BAD_MOVE", "A step goes to a square next to the player");
         }
-        if (f.done()) return;
-        f.cells[from] = FREE;
-        f.cells[to] = MINE;
-        f.moves++;
-        f.wrong = wrong(f);
-        f.hintFrom = f.hintTo = -1;
-        if (f.done()) {
-            f.gained = BOARD_POINTS + Math.max(0, NEAT_POINTS - SLIP_POINTS * Math.max(0, f.moves - f.par));
+        // Nobody walks into a mine they already know of, and a field that is done stands still.
+        if (f.done || f.seen[to] && f.mines[to]) return;
+        if (f.mines[to]) {
+            f.seen[to] = true;
+            f.blasts++;
+            f.blast = to;
+            f.at = f.camp;
+            report(room, p, f);
+            return;
+        }
+        f.at = to;
+        open(f, to);
+        int row = to / f.cols;
+        int reached = f.rows - 1 - row;
+        if (reached > f.reach) {
+            f.points += ROW_POINTS * (reached - f.reach);
+            f.reach = reached;
+        }
+        if (camp(f, row)) f.camp = to;
+        if (row == 0) {
+            f.done = true;
+            f.place = 1 + (int) room.dig.values().stream()
+                    .filter(other -> other != f && (other.level > f.level || other.level == f.level && other.done)).count();
+            f.gained = CHEST_POINTS + PLACE_POINTS[Math.min(f.place, PLACE_POINTS.length) - 1] + Math.max(0, CLEAN_POINTS - BLAST_POINTS * f.blasts);
             f.points += f.gained;
-        } else if (f.level == 1) {
-            // The first board teaches the game: it always shows what to do next.
-            point(f);
         }
         report(room, p, f);
     }
 
-    /** Shows one move that brings the board closer to done, for a key. A hint already on screen costs nothing more. */
-    void hint(Room room, Player p) {
+    /** Shows every square {@link #SCAN_REACH} steps around the player, mines included, for one scan. */
+    void scan(Room room, Player p) {
         Field f = playing(room, p);
-        if (f.done() || f.hintFrom >= 0) return;
-        if (f.keys <= 0) throw new GameException("NO_KEYS", "Answer a question to get a key");
-        f.keys--;
-        point(f);
-        room.stateDirty = true;
+        if (f.done) return;
+        if (f.scans <= 0) throw new GameException("NO_SCANS", "Answer a question to get a scan");
+        f.scans--;
+        f.used++;
+        int x = f.at % f.cols;
+        int y = f.at / f.cols;
+        for (int ny = Math.max(0, y - SCAN_REACH); ny <= Math.min(f.rows - 1, y + SCAN_REACH); ny++) {
+            for (int nx = Math.max(0, x - SCAN_REACH); nx <= Math.min(f.cols - 1, x + SCAN_REACH); nx++) {
+                f.seen[ny * f.cols + nx] = true;
+            }
+        }
+        report(room, p, f);
     }
 
-    /** After a finished board: a key opens the next one. The keys left over and the points come along. */
+    /** After the chest: the next field. The scans left over and the points come along. */
     void next(Room room, Player p) {
         Field f = playing(room, p);
-        if (!f.done()) return;
-        if (f.keys <= 0) throw new GameException("NO_KEYS", "Answer a question to get a key");
+        if (!f.done) return;
         Field following = make(seed(room), f.level + 1);
-        following.keys = f.keys - 1;
+        following.scans = f.scans;
         following.points = f.points;
         room.dig.put(p.userId, following);
         report(room, p, following);
@@ -214,7 +211,7 @@ final class DigEngine {
         return f;
     }
 
-    /** What the host's screens and the ranking read: the points, and the number of the board where other games count lives. */
+    /** What the host's screens and the ranking read: the points, and the number of the field where other games count lives. */
     private static void report(Room room, Player p, Field f) {
         p.score = f.points;
         p.value = p.score;
@@ -223,101 +220,73 @@ final class DigEngine {
         room.boardDirty = true;
         room.playersDirty = true;
         room.stateDirty = true;
+        room.digCrowdDirty = true;
     }
 
-    /** Points at a mine that is not where the board was made from, and at a square of that layout still free. */
-    private static void point(Field f) {
-        f.hintFrom = f.hintTo = -1;
-        for (int cell = 0; cell < f.cells.length; cell++) {
-            if (f.hintFrom < 0 && f.cells[cell] == MINE && !f.home[cell]) f.hintFrom = cell;
-            if (f.hintTo < 0 && f.cells[cell] == FREE && f.home[cell]) f.hintTo = cell;
+    /**
+     * Makes a square without a mine known; when it touches no mine, the eight around it too. No further than that: the
+     * field opens as far as the player walks, so the far side stays a risk.
+     */
+    private static void open(Field f, int cell) {
+        f.seen[cell] = true;
+        if (around(f, cell) > 0) return;
+        int x = cell % f.cols;
+        int y = cell / f.cols;
+        for (int ny = Math.max(0, y - 1); ny <= Math.min(f.rows - 1, y + 1); ny++) {
+            for (int nx = Math.max(0, x - 1); nx <= Math.min(f.cols - 1, x + 1); nx++) f.seen[ny * f.cols + nx] = true;
         }
-    }
-
-    /** How many squares show 2 or more. */
-    static int wrong(Field f) {
-        int wrong = 0;
-        for (int cell = 0; cell < f.cells.length; cell++) if (f.cells[cell] == FREE && around(f, cell) >= 2) wrong++;
-        return wrong;
     }
 
     /** How many of the eight squares around one hold a mine. */
     static int around(Field f, int cell) {
         int count = 0;
-        int x = cell % f.side;
-        int y = cell / f.side;
-        for (int dy = -1; dy <= 1; dy++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                int nx = x + dx;
-                int ny = y + dy;
-                if ((dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < f.side && ny < f.side && f.cells[ny * f.side + nx] >= MINE) count++;
+        int x = cell % f.cols;
+        int y = cell / f.cols;
+        for (int ny = Math.max(0, y - 1); ny <= Math.min(f.rows - 1, y + 1); ny++) {
+            for (int nx = Math.max(0, x - 1); nx <= Math.min(f.cols - 1, x + 1); nx++) {
+                if (f.mines[ny * f.cols + nx]) count++;
             }
         }
         return count;
     }
 
-    private static boolean oneMoveFinishes(Field f) {
-        for (int from = 0; from < f.cells.length; from++) {
-            if (f.cells[from] != MINE) continue;
-            for (int to = 0; to < f.cells.length; to++) {
-                if (f.cells[to] != FREE) continue;
-                f.cells[from] = FREE;
-                f.cells[to] = MINE;
-                boolean finished = wrong(f) == 0;
-                f.cells[to] = FREE;
-                f.cells[from] = MINE;
-                if (finished) return true;
-            }
-        }
-        return false;
-    }
-
-    /** Whether the squares that are not cut out hang together side by side, so the board is one piece. */
-    static boolean connected(Field f) {
-        int squares = 0;
-        int start = -1;
-        for (int cell = 0; cell < f.cells.length; cell++) {
-            if (f.cells[cell] == HOLE) continue;
-            squares++;
-            start = cell;
-        }
-        if (start < 0) return false;
-        boolean[] seen = new boolean[f.cells.length];
-        Deque<Integer> todo = new ArrayDeque<>(List.of(start));
-        seen[start] = true;
-        int reached = 0;
-        while (!todo.isEmpty()) {
-            int cell = todo.pop();
-            reached++;
-            int x = cell % f.side;
-            int y = cell / f.side;
-            for (int[] step : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                int nx = x + step[0];
-                int ny = y + step[1];
-                if (nx < 0 || ny < 0 || nx >= f.side || ny >= f.side) continue;
-                int next = ny * f.side + nx;
-                if (seen[next] || f.cells[next] == HOLE) continue;
-                seen[next] = true;
-                todo.push(next);
-            }
-        }
-        return reached == squares;
-    }
-
-    /** What the player sees of their board. Never {@link Field#home}: only the one move of a hint. */
+    /** What the player sees of their field. Never {@link Field#mines}: only the squares they know. */
     static Map<String, Object> view(Field f) {
+        int[] cells = new int[f.mines.length];
+        for (int cell = 0; cell < cells.length; cell++) cells[cell] = !f.seen[cell] ? HIDDEN : f.mines[cell] ? MINE : around(f, cell);
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("level", f.level);
-        view.put("side", f.side);
-        view.put("cells", f.cells);
-        view.put("keys", f.keys);
-        view.put("moves", f.moves);
-        view.put("par", f.par);
-        view.put("wrong", f.wrong);
-        view.put("done", f.done());
+        view.put("cols", f.cols);
+        view.put("rows", f.rows);
+        view.put("cells", cells);
+        view.put("at", f.at);
+        view.put("campEvery", CAMP_EVERY);
+        view.put("scans", f.scans);
+        view.put("used", f.used);
+        view.put("blasts", f.blasts);
+        view.put("blast", f.blast);
+        view.put("done", f.done);
+        view.put("place", f.place);
         view.put("gained", f.gained);
         view.put("score", f.points);
-        view.put("hint", f.hintFrom < 0 ? null : new int[] {f.hintFrom, f.hintTo});
         return view;
+    }
+
+    /** Where everybody stands, when somebody has moved since it last went out and that is long enough ago; empty otherwise. */
+    Optional<List<Map<String, Object>>> crowdDue(Room room, long now) {
+        if (!room.digCrowdDirty || now - room.lastDigCrowdAt < CROWD_EVERY_MS) return Optional.empty();
+        room.digCrowdDirty = false;
+        room.lastDigCrowdAt = now;
+        return Optional.of(crowd(room));
+    }
+
+    /** Where everybody stands, for everybody: the others show as runners on the same field. */
+    static List<Map<String, Object>> crowd(Room room) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        room.dig.forEach((userId, f) -> {
+            Player p = room.players.get(userId);
+            if (p != null) rows.add(Map.of("playerId", userId, "displayName", p.displayName, "level", f.level, "at", f.at));
+        });
+        return rows;
     }
 }
