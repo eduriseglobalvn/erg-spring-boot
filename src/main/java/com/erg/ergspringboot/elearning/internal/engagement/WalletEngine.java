@@ -51,8 +51,11 @@ final class WalletEngine {
      */
     record EggOffer(String rarity, int coins, int gems) { }
 
+    /** On sale only on the days of {@link PetEngine#tetOnSale}. */
+    static final String TET_EGG = "egg_tet";
+
     static final Map<String, EggOffer> EGGS = Map.of("egg_random", new EggOffer(null, 400, 0), "egg_c", new EggOffer("C", 250, 0),
-            "egg_b", new EggOffer("B", 900, 0), "egg_a", new EggOffer("A", 0, 5));
+            "egg_b", new EggOffer("B", 900, 0), "egg_a", new EggOffer("A", 0, 5), TET_EGG, new EggOffer(null, 600, 0));
 
     private WalletEngine() {
     }

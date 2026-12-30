@@ -224,7 +224,7 @@ public class StudentPetService {
                 .addValue("from", season.start().toOffsetDateTime()), Integer.class);
         int held = (hatched ? 0 : 1) + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (given >= PetEngine.COMEBACKS_PER_SEASON || held >= PetEngine.EGG_SLOTS) return false;
-        eggs.add(key, null);
+        eggs.add(key, PetEngine.TIERS, null);
         pour(key, 0);
         return true;
     }
@@ -320,14 +320,18 @@ public class StudentPetService {
         return trimmed;
     }
 
-    /** A bought egg into a free slot; it starts with the banked answers. {@code rarity} null rolls it. The wallet calls it after its append. */
-    PetEggResponse addEgg(String tenantId, String studentId, String rarity) {
+    /**
+     * A bought egg into a free slot; it starts with the banked answers. {@code rarity} null rolls it; {@code tet}: the Tết egg.
+     * The wallet calls it after its append.
+     */
+    PetEggResponse addEgg(String tenantId, String studentId, boolean tet, String rarity) {
+        if (tet && !PetEngine.tetOnSale(PetEngine.day(clock.instant()))) throw new ConflictException("The Tet egg is not on sale.");
         MapSqlParameterSource key = key(tenantId, studentId);
         if (seasons.pausedNow(tenantId, RankSeasons.PET)) throw new ConflictException("The PET is paused.");
         int held = jdbc.queryForObject("select count(*) " + ROW + " and hatched_at is null", key, Integer.class)
                 + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (held >= PetEngine.EGG_SLOTS) throw new ConflictException("The egg slots are full.");
-        String id = eggs.add(key, rarity);
+        String id = eggs.add(key, tet ? PetEngine.TET : PetEngine.TIERS, rarity);
         pour(key, 0);
         return jdbc.query("select * " + EGG + " and id = :id", new MapSqlParameterSource(key.getValues()).addValue("id", id), rs -> {
             rs.next();
