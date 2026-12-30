@@ -56,6 +56,7 @@ class ChatServiceIntegrationTest {
 
     static JdbcTemplate jdbc;
     static ChatService chat;
+    static LmsStudentIdentityLookup identities;
     static final List<Object> events = new ArrayList<>();
 
     @BeforeAll
@@ -80,7 +81,7 @@ class ChatServiceIntegrationTest {
                     + " homeroom_teacher_id) values (?, now(), now(), 't', 'school', ?, 'ACTIVE', ?)",
                     room[0], "Lớp " + room[0], room[1]);
         }
-        LmsStudentIdentityLookup identities = mock(LmsStudentIdentityLookup.class);
+        identities = mock(LmsStudentIdentityLookup.class);
         when(identities.byAuthUser(anyString(), anyString())).thenReturn(StudentIdentity.NONE);
         for (String[] student : new String[][] {{"a", "9A1"}, {"b", "9A1"}, {"c", "9A2"}}) {
             jdbc.update("insert into lms_students (id, created_at, updated_at, tenant_id, academic_class_id, auth_user_id,"
@@ -603,6 +604,27 @@ class ChatServiceIntegrationTest {
         jdbc.update("update lms_students set academic_class_id = '9A2' where id = 's-b'");
         assertThat(chat.list(B, "ROOM", null, 30)).as("B moved to 9A2").noneMatch(other -> other.id().equals(room.id()));
         assertThatThrownBy(() -> chat.messages(B, room.id(), null, 30)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void rememberedClassListOnlySkipsTheSyncAndNeverDecidesWhoJoins() {
+        var caches = new org.springframework.cache.concurrent.ConcurrentMapCacheManager(ChatAccessPolicy.ROOM_PEOPLE_CACHE);
+        ChatService cached = new ChatService(jdbc, new ChatAccessPolicy(jdbc, identities, caches), identities, events::add,
+                JsonMapper.builder().build());
+        String room9a1 = cached.list(B, "ROOM", null, 30).getFirst().id();
+        assertThat(cached.list(B, "ROOM", null, 30)).singleElement().extracting(ConversationView::id).isEqualTo(room9a1);
+
+        jdbc.update("update lms_students set academic_class_id = '9A2' where id = 's-b'");
+        assertThat(cached.list(B, "ROOM", null, 30)).as("the move shows once the remembered list is gone")
+                .extracting(ConversationView::id).containsExactly(room9a1);
+        caches.getCache(ChatAccessPolicy.ROOM_PEOPLE_CACHE).clear();
+        List<ConversationView> moved = cached.list(B, "ROOM", null, 30);
+        assertThat(moved).extracting(ConversationView::id).doesNotContain(room9a1);
+
+        // The remembered list still says 9A2 while B is back in 9A1 and in no room: B joins by the database, not by the list.
+        jdbc.update("update lms_students set academic_class_id = '9A1' where id = 's-b'");
+        jdbc.update("delete from chat_participants where user_id = 'b'");
+        assertThat(cached.list(B, "ROOM", null, 30)).extracting(ConversationView::id).containsExactly(room9a1);
     }
 
     @Test
