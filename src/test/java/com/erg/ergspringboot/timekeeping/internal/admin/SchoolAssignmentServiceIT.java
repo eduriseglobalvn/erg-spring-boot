@@ -202,6 +202,58 @@ class SchoolAssignmentServiceIT extends AdminITBase {
     }
 
     @Test
+    void stoppingLeavesASeparateLaterAssignmentAlone() {
+        SchoolAssignment now = create(TODAY, TODAY.plusDays(10), THU);
+        SchoolAssignment separate = create(TODAY.plusDays(40), TODAY.plusDays(50), THU);
+
+        service.stop(T, SchoolScope.TENANT, ADMIN, now.id());
+
+        assertThat(service.list(T, SchoolScope.TENANT, A, U, SchoolAssignmentStatus.UPCOMING))
+                .extracting(SchoolAssignment::id).containsExactly(separate.id());
+    }
+
+    @Test
+    void aNotStartedRowGivenToAnotherPersonDoesNotKeepTheFirstOnesSlots() {
+        String other = "u2-" + T;
+        teacher(T, other, A, "Người B");
+        events.add(period(other, A, TODAY.plusDays(13), "08:00", "08:45", 2, 1));
+        SchoolAssignment later = create(TODAY.plusDays(7), TODAY.plusDays(20), THU);
+
+        refused("INVALID_SLOTS", () -> service.update(T, SchoolScope.TENANT, ADMIN, later.id(),
+                new SchoolAssignmentCommand(other, A, List.of(THU), TODAY.plusDays(7), TODAY.plusDays(20))));
+    }
+
+    @Test
+    void aRowMovedToStartTodayCountsFromTheEdit() {
+        SchoolAssignment later = create(TODAY.plusDays(7), TODAY.plusDays(20), THU);
+        flush();
+        jdbc.update("update tk_school_assignments set created_at = '2026-01-01T00:00:00Z' where id = ?", later.id());
+        entityManager.clear();
+
+        service.update(T, SchoolScope.TENANT, ADMIN, later.id(), command(TODAY, TODAY.plusDays(20), THU));
+        flush();
+
+        assertThat(jdbc.queryForObject("select created_at > '2026-01-02' from tk_school_assignments where id = ?",
+                Boolean.class, later.id())).isTrue();
+    }
+
+    @Test
+    void theListReadsOnlyTheFourWeeksEachRowNeeds() {
+        create(TODAY, TODAY.plusDays(10), THU);
+        create(TODAY.plusDays(45), TODAY.plusDays(50), THU);
+        org.mockito.Mockito.clearInvocations(timetable);
+
+        service.list(T, SchoolScope.TENANT, A, null, null);
+
+        var from = org.mockito.ArgumentCaptor.forClass(LocalDate.class);
+        var to = org.mockito.ArgumentCaptor.forClass(LocalDate.class);
+        org.mockito.Mockito.verify(timetable, org.mockito.Mockito.atLeastOnce())
+                .periods(anyString(), from.capture(), to.capture(), anyString(), any(), any());
+        assertThat(from.getAllValues()).containsExactly(TODAY, TODAY.plusDays(45));
+        assertThat(to.getAllValues()).containsExactly(TODAY.plusDays(27), TODAY.plusDays(72));
+    }
+
+    @Test
     void aOneSchoolAdminCannotTouchAnotherSchoolsAssignment() {
         String id = create(TODAY, TODAY.plusDays(3), THU).id();
         SchoolScope onlyB = new SchoolScope(Set.of(B));

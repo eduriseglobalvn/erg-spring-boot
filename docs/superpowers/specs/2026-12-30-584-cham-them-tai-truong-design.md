@@ -22,7 +22,7 @@ mỗi ngày có tiết được gán. Không cộng, không trừ công; thiếu
 Một migration mới `V274__timekeeping_school_punches.sql` (chủ dự án duyệt số 30/12/2026). Chỉ thêm bảng. Ngay trước khi mở PR kiểm lại mọi nhánh remote, nhánh khác đã merge V274 thì đổi sang số trống kế tiếp.
 
 **`tk_school_assignments`**: `id`, `tenant_id`, `school_id`, `user_id`, `slots jsonb`, `starts_on date`, `ends_on date`
-(`ends_on >= starts_on`), `stopped_at timestamptz`, `stopped_by`, `created_by`, `created_at`, `updated_at`.
+(`ends_on >= starts_on`), `stopped_at timestamptz`, `stopped_by`, `continues_id` (dòng đã đổi tiết), `created_by`, `created_at`, `updated_at`.
 Index `(tenant_id, user_id)`, `(tenant_id, school_id)`.
 
 `slots` = `[{"slotId":"3-PM-6","weekday":3,"periodNo":6,"periodCount":2,"start":"14:00","end":"15:30","className":"6A1","subjectName":"Tin học"}]`.
@@ -106,7 +106,8 @@ vai trò quản lý một trường; quản lý một trường có đọc đư�
   - Không đổi người, trường; `from` gửi lên phải bằng `from` cũ. Được giữ tiết đang `missing`.
   - Cần sửa ngay hôm nay thì dừng rồi tạo mới.
 - **Sửa** lượt chưa bắt đầu: sửa tại chỗ, `from` mới phải từ hôm nay.
-- **Dừng**: hiệu lực ngay, gồm cả các dòng nối tiếp chưa hết hạn của cùng người và trường (dòng «từ ngày mai» ở trên).
+- **Dừng**: hiệu lực ngay, gồm cả dòng do đổi tiết mở ra (dòng «từ ngày mai», nối bằng `continues_id`). Lượt gán tạo
+  riêng cho thời gian sau không bị dừng theo. Sửa và dừng cùng một dòng khoá dòng đó, nên sửa không thể huỷ việc dừng.
 
 `GET /school-punches`:
 ```json
@@ -134,6 +135,9 @@ thì không có dòng.
 **Giới hạn đã biết:** dòng chưa chấm tính theo lịch **hiện tại**, nên ai sửa hoặc huỷ buổi trong quá khứ thì kết quả
 "thiếu" của ngày đó đổi theo. Cách sửa nhỏ nhất nếu cần: thêm bảng ghi lại khung giờ bắt buộc của mỗi ngày, do job
 nhắc ghi (một bảng, một migration, làm sau được, chỉ đúng từ ngày bật). Đợt này chấp nhận giới hạn.
+
+**Hai giới hạn nữa, không làm đợt này:** tiết kết thúc sau 23:30 (chưa trường nào có) thì giờ chấm ra bị cắt ở nửa đêm;
+dừng riêng một dòng nối tiếp còn `UPCOMING` không đụng dòng của hôm nay.
 
 **Trường không còn địa điểm đang bật:** không ai chấm được, nên chiều chưa chấm trả state `null` (không «Thiếu»); lượt
 đã chấm giữ nguyên, bật lại địa điểm thì state tính lại. Giới hạn đã nhận: không lưu địa điểm tắt từ lúc nào, nên ngày cũ
@@ -276,7 +280,7 @@ dùng chung, `dayOff` giữ nguyên kết quả. Nút nhắc tay của #615 khô
 
 ## 7. Công ngày không đổi
 Code mới nằm trong `timekeeping/internal/school/` và hai repository mới. Thêm luật ArchUnit: chỉ package đó và
-`SiteShiftConfigService` được phụ thuộc `TkSchool*`. Vì vậy **không** đọc dữ liệu mới: `DayAggregationService`,
+`SchoolAssignmentService`, `SiteShiftConfigService` được phụ thuộc `TkSchool*`. Vì vậy **không** đọc dữ liệu mới: `DayAggregationService`,
 `DailyCloseJob`, `TimesheetService`, `PeriodLockService`, `DayCorrectionService`, `PunchReviewService`, `PunchService`,
 `PunchReminderJob`, `AdminReminderService`, `TodayDashboardService`, và xuất file. `SelfViewService.today` chỉ gọi
 service mới để điền `schoolPunches`; `month` và `day` không đổi.

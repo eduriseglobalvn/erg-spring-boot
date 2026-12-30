@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -125,7 +126,13 @@ public class SchoolAssignmentService {
         boolean started = !row.getStartsOn().isAfter(today);
         if (!started) {
             requireDates(c.from(), c.to(), today);
-            List<Slot> slots = picked(c.slotIds(), options(tenantId, school, c.userId(), c.from()), row.getSlots());
+            boolean same = row.getUserId().equals(c.userId()) && row.getSchoolId().equals(school);
+            // slots the row holds are the person's own: another person or school starts from the timetable only
+            List<Slot> slots = picked(c.slotIds(), options(tenantId, school, c.userId(), c.from()),
+                    same ? row.getSlots() : List.of());
+            if (!same) row.setContinuesId(null);
+            // starting today, it is asked for from this moment like a new row
+            if (c.from().equals(today)) row.setCreatedAt(now());
             row.setSchoolId(school);
             row.setUserId(c.userId());
             row.setSlots(slots);
@@ -151,23 +158,25 @@ public class SchoolAssignmentService {
         if (c.to().isBefore(tomorrow)) throw badRange();
         TkSchoolAssignment next = row(tenantId, actorId, school, c.userId(),
                 picked(c.slotIds(), options(tenantId, school, c.userId(), tomorrow), row.getSlots()), tomorrow, c.to());
+        next.setContinuesId(row.getId());
         requireNoOverlap(next, Set.of(row.getId()));
         row.setEndsOn(today);
         assignments.save(row);
         return saved(tenantId, actorId, "UPDATE_SCHOOL_ASSIGNMENT", before, assignments.saveAndFlush(next));
     }
 
-    /** At once, together with any later row of the same person and school (the one a slot change opened). */
+    /** At once, together with the rows its slot changes opened. Locks rows first, then the person, as update does. */
     @Transactional
     public SchoolAssignment stop(String tenantId, SchoolScope scope, String actorId, String id) {
         LocalDate today = support.today();
         TkSchoolAssignment row = running(tenantId, scope, id, today);
+        List<TkSchoolAssignment> chain = new ArrayList<>(List.of(row));
+        for (int i = 0; i < chain.size(); i++) {
+            chain.addAll(assignments.findByTenantIdAndContinuesId(tenantId, chain.get(i).getId()));
+        }
         requests.advisoryLock(lockKey(row));
-        OffsetDateTime now = OffsetDateTime.ofInstant(support.clock().instant(), WorkContextResolver.ZONE);
-        List<TkSchoolAssignment> ending = assignments
-                .findByTenantIdAndUserIdAndSchoolId(tenantId, row.getUserId(), row.getSchoolId()).stream()
-                .filter(a -> a.getStoppedAt() == null && (a.getId().equals(id) || a.getStartsOn().isAfter(row.getStartsOn())))
-                .toList();
+        OffsetDateTime now = now();
+        List<TkSchoolAssignment> ending = chain.stream().filter(a -> a.getStoppedAt() == null).toList();
         ending.forEach(a -> {
             a.setStoppedAt(now);
             a.setStoppedBy(actorId);
@@ -178,7 +187,7 @@ public class SchoolAssignmentService {
     }
 
     private TkSchoolAssignment running(String tenantId, SchoolScope scope, String id, LocalDate today) {
-        TkSchoolAssignment row = assignments.findByIdAndTenantId(id, tenantId)
+        TkSchoolAssignment row = assignments.lockByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> AdminSupport.notFound("Không tìm thấy lượt gán"));
         scope.require(row.getSchoolId());
         if (row.getStoppedAt() != null || row.getEndsOn().isBefore(today)) {
@@ -260,8 +269,12 @@ public class SchoolAssignmentService {
         row.setEndsOn(to);
         row.setCreatedBy(actorId);
         // the app clock: a punch whose window closed before this moment is not asked for
-        row.setCreatedAt(OffsetDateTime.ofInstant(support.clock().instant(), WorkContextResolver.ZONE));
+        row.setCreatedAt(now());
         return row;
+    }
+
+    private OffsetDateTime now() {
+        return OffsetDateTime.ofInstant(support.clock().instant(), WorkContextResolver.ZONE);
     }
 
     /** One assignment per person, school and day; a stopped one no longer holds the day it was stopped. */
@@ -306,16 +319,13 @@ public class SchoolAssignmentService {
         return a.getStartsOn().isAfter(today) ? SchoolAssignmentStatus.UPCOMING : SchoolAssignmentStatus.ACTIVE;
     }
 
-    /** One timetable read per school for the {@code missing} flags of the rows still running or to come. */
+    /** The {@code missing} flags of the rows still running or to come, from the four weeks each one needs. */
     private List<SchoolAssignment> views(String tenantId, List<TkSchoolAssignment> rows) {
         LocalDate today = support.today();
         Map<String, String> names = support.names(tenantId,
                 rows.stream().map(TkSchoolAssignment::getUserId).collect(Collectors.toSet()));
-        Map<String, LocalDate> lastStart = rows.stream().filter(a -> isLive(a, today)).collect(Collectors.toMap(
-                TkSchoolAssignment::getSchoolId, a -> later(a.getStartsOn(), today), this::later));
-        Map<String, List<TeachingPeriod>> periods = new HashMap<>();
-        lastStart.forEach((school, start) -> periods.put(school,
-                published(tenantId, school, null, today, start.plusDays(WINDOW_DAYS - 1))));
+        Map<String, List<TeachingPeriod>> periods = windows(tenantId,
+                rows.stream().filter(a -> isLive(a, today)).toList(), today);
         return rows.stream().map(a -> {
             LocalDate from = later(a.getStartsOn(), today);
             List<TeachingPeriod> own = !isLive(a, today) ? null : periods.get(a.getSchoolId()).stream()
@@ -329,6 +339,28 @@ public class SchoolAssignmentService {
                             .map(s -> view(s, own != null && own.stream().noneMatch(p -> SlotTimetable.matches(s, p))))
                             .toList());
         }).toList();
+    }
+
+    /** Per school, one read for each run of four-week windows that overlap or touch. */
+    private Map<String, List<TeachingPeriod>> windows(String tenantId, List<TkSchoolAssignment> live, LocalDate today) {
+        Map<String, TreeSet<LocalDate>> starts = new LinkedHashMap<>();
+        live.forEach(a -> starts.computeIfAbsent(a.getSchoolId(), s -> new TreeSet<>())
+                .add(later(a.getStartsOn(), today)));
+        Map<String, List<TeachingPeriod>> periods = new HashMap<>();
+        starts.forEach((school, days) -> {
+            List<TeachingPeriod> read = periods.computeIfAbsent(school, s -> new ArrayList<>());
+            LocalDate from = days.first();
+            LocalDate to = from.plusDays(WINDOW_DAYS - 1);
+            for (LocalDate day : days) {
+                if (day.isAfter(to.plusDays(1))) {
+                    read.addAll(published(tenantId, school, null, from, to));
+                    from = day;
+                }
+                to = day.plusDays(WINDOW_DAYS - 1);
+            }
+            read.addAll(published(tenantId, school, null, from, to));
+        });
+        return periods;
     }
 
     private static boolean isLive(TkSchoolAssignment a, LocalDate today) {

@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS tk_school_assignments (
     ends_on date NOT NULL,
     stopped_at timestamp with time zone,
     stopped_by varchar(36),
+    continues_id varchar(36) REFERENCES tk_school_assignments(id), -- the row a slot change closed
     created_by varchar(36) NOT NULL,
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),

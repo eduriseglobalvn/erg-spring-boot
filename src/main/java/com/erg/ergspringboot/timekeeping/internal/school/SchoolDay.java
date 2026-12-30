@@ -13,7 +13,7 @@ import java.util.Optional;
  */
 record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, Instant end, boolean onLeave) {
 
-    private static final Duration MARGIN = Duration.ofMinutes(30);
+    static final Duration MARGIN = Duration.ofMinutes(30);
     /** An IN reminder older than this is stale (as the daily rule's). */
     private static final Duration IN_REMINDER_LIFETIME = Duration.ofHours(2);
 

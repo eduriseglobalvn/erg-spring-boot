@@ -20,6 +20,7 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor
 @Entity
 @Table(name = "tk_school_assignments")
+@jakarta.persistence.AttributeOverride(name = "createdAt", column = @Column(name = "created_at", nullable = false))
 public class TkSchoolAssignment extends BaseEntity {
 
     /**
@@ -53,6 +54,10 @@ public class TkSchoolAssignment extends BaseEntity {
 
     @Column(name = "stopped_by")
     private String stoppedBy;
+
+    /** The row whose slot change opened this one; a stop of that row takes this one with it. */
+    @Column(name = "continues_id")
+    private String continuesId;
 
     @Column(name = "created_by", nullable = false)
     private String createdBy;

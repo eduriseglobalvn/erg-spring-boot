@@ -12,6 +12,7 @@ import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchRows;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.admin.SchoolAssignmentService;
 import com.erg.ergspringboot.timekeeping.internal.school.SchoolPunchService;
+import com.erg.ergspringboot.timekeeping.internal.school.SchoolTrackingService;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -26,10 +27,13 @@ public class SchoolPunchOperations {
     private final SchoolAssignmentService assignments;
 
     private final SchoolPunchService punches;
+    private final SchoolTrackingService tracking;
 
-    SchoolPunchOperations(SchoolAssignmentService assignments, SchoolPunchService punches) {
+    SchoolPunchOperations(SchoolAssignmentService assignments, SchoolPunchService punches,
+            SchoolTrackingService tracking) {
         this.assignments = assignments;
         this.punches = punches;
+        this.tracking = tracking;
     }
 
     public List<SchoolAssignment> assignments(ErgPrincipal p, String schoolId, String userId,
@@ -58,7 +62,7 @@ public class SchoolPunchOperations {
     }
 
     public SchoolPunchRows schoolPunches(ErgPrincipal p, LocalDate date, String schoolId) {
-        return new SchoolPunchRows(punches.tracking(p.tenantId(), SchoolScope.of(p), date, schoolId));
+        return new SchoolPunchRows(tracking.tracking(p.tenantId(), SchoolScope.of(p), date, schoolId));
     }
 
     public SchoolPunchResult punch(ErgPrincipal p, String idempotencyKey, SchoolPunchCommand command) {

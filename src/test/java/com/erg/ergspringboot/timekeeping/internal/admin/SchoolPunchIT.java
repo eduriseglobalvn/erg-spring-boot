@@ -60,6 +60,7 @@ class SchoolPunchIT extends AdminITBase {
     @Autowired SelfViewService self;
     @Autowired PunchService dayPunches;
     @Autowired org.springframework.test.web.servlet.MockMvc mvc;
+    @Autowired com.erg.ergspringboot.timekeeping.internal.school.SchoolTrackingService tracking;
     @MockitoBean TeachingPeriodReadPort timetable;
     @MockitoBean Clock clock;
 
@@ -151,7 +152,7 @@ class SchoolPunchIT extends AdminITBase {
     }
 
     private List<SchoolPunchRow> rows() {
-        return punches.tracking(t, SchoolScope.TENANT, THU, null);
+        return tracking.tracking(t, SchoolScope.TENANT, THU, null);
     }
 
     private int count() {
@@ -249,7 +250,7 @@ class SchoolPunchIT extends AdminITBase {
         at(THU, "14:00");
         refused("ASSIGNMENT_NOT_FOUND", () -> punches.punch(t, u, "s", command(b, IN, 0, 10)));
         refused("ASSIGNMENT_NOT_FOUND", () -> punches.punch("other", u, "t", command(a, IN, 0, 10)));
-        assertThat(punches.tracking("other", SchoolScope.TENANT, THU, null)).isEmpty();
+        assertThat(tracking.tracking("other", SchoolScope.TENANT, THU, null)).isEmpty();
         assertThat(count()).isZero();
     }
 
@@ -299,9 +300,9 @@ class SchoolPunchIT extends AdminITBase {
         });
         at(THU, "16:01");
         assertThat(rows().getFirst().outState()).isEqualTo(SchoolOutState.MISSING);
-        assertThat(punches.tracking(t, new SchoolScope(java.util.Set.of(b)), THU, null)).isEmpty();
+        assertThat(tracking.tracking(t, new SchoolScope(java.util.Set.of(b)), THU, null)).isEmpty();
         refused("SCHOOL_SCOPE_FORBIDDEN",
-                () -> punches.tracking(t, new SchoolScope(java.util.Set.of(b)), THU, a));
+                () -> tracking.tracking(t, new SchoolScope(java.util.Set.of(b)), THU, a));
     }
 
     @Test
@@ -470,7 +471,7 @@ class SchoolPunchIT extends AdminITBase {
             assertThat(r.inState()).isEqualTo(SchoolInState.ON_TIME);
             assertThat(r.outState()).isNull();
         });
-        assertThat(punches.tracking("other", SchoolScope.TENANT, THU, null)).isEmpty();
+        assertThat(tracking.tracking("other", SchoolScope.TENANT, THU, null)).isEmpty();
     }
 
     private void siteActive(boolean active) {
@@ -478,6 +479,28 @@ class SchoolPunchIT extends AdminITBase {
         jdbc.update("update tk_sites set active = ? where id = ?", active, siteA);
         forgetCachedSchoolSetup();
         entityManager.clear();
+    }
+
+    @Test
+    void theJobDoesNotReadTheTimetableWhileNoWindowCanBeOpen() {
+        assign();
+        at(THU, "03:00");
+        org.mockito.Mockito.clearInvocations(timetable);
+
+        job.remindDue();
+
+        org.mockito.Mockito.verifyNoInteractions(timetable);
+    }
+
+    @Test
+    void trackingShowsTheEndItsOutStateIsCountedFrom() {
+        assign();
+        at(THU, "14:00");
+        punch(IN);
+        events.clear();
+        events.add(period(u, a, THU, "14:00", "16:00", 6, 2));
+
+        assertThat(rows()).singleElement().satisfies(r -> assertThat(r.periodEnd()).isEqualTo(instant(THU, "16:00")));
     }
 
     /** Everything day pay is read from: the day punches and the day rows. */

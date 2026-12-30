@@ -20,6 +20,7 @@ import com.erg.ergspringboot.users.persistence.organization.EducationUnitReposit
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -98,7 +99,8 @@ public class SchoolPunchReminderJob {
         List<TkSchoolAssignment> running = assignments
                 .findByTenantIdAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual(tenantId, date, date).stream()
                 .filter(a -> a.getStoppedAt() == null && punching.contains(a.getUserId())).toList();
-        if (running.isEmpty()) return 0;
+        // nights and days without a slot: stop before reading the timetable
+        if (running.stream().noneMatch(a -> mayBeOpen(a, date, now))) return 0;
         List<TeachingPeriod> periods = timetable.published(tenantId, date, date, null, null).orElse(List.of());
         List<TkSchoolPunch> done = punches.findByTenantIdAndWorkDate(tenantId, date);
         Map<String, String> schools = units.findByTenantIdOrderByNameAsc(tenantId).stream()
@@ -119,6 +121,17 @@ public class SchoolPunchReminderJob {
             if (send(tenantId, day, due, schools.get(schoolId))) sent++;
         }
         return sent;
+    }
+
+    /**
+     * A slot of today whose stored start is no more than the margin plus two hours ahead (the slack covers a period moved
+     * within its slot since it was picked).
+     */
+    private static boolean mayBeOpen(TkSchoolAssignment a, LocalDate date, Instant now) {
+        int minute = LocalTime.ofInstant(now, WorkContextResolver.ZONE).toSecondOfDay() / 60;
+        int lead = (int) SchoolDay.MARGIN.plusHours(2).toMinutes();
+        return a.getSlots().stream().anyMatch(s -> s.weekday() == date.getDayOfWeek().getValue()
+                && LocalTime.parse(s.start()).toSecondOfDay() / 60 - lead <= minute);
     }
 
     private boolean send(String tenantId, SchoolDay day, PunchDirection direction, String school) {

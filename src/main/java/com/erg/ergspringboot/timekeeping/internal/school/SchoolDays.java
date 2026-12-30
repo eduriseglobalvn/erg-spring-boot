@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
@@ -38,7 +39,11 @@ class SchoolDays {
     List<SchoolDay> on(String tenantId, LocalDate date, List<TkSchoolAssignment> assignments,
             List<TeachingPeriod> periods) {
         if (assignments.isEmpty()) return List.of();
-        Map<String, List<TkRequest>> leave = requests.findApprovedOn(tenantId, date).stream()
+        Set<String> people = assignments.stream().map(TkSchoolAssignment::getUserId).collect(Collectors.toSet());
+        List<TkRequest> approved = people.size() == 1
+                ? requests.findApprovedOnForUser(tenantId, people.iterator().next(), date)
+                : requests.findApprovedOn(tenantId, date);
+        Map<String, List<TkRequest>> leave = approved.stream()
                 .filter(r -> r.getType() == RequestType.LEAVE || r.getType() == RequestType.BUSINESS)
                 .collect(Collectors.groupingBy(TkRequest::getUserId));
         Map<String, Boolean> holiday = new HashMap<>();
