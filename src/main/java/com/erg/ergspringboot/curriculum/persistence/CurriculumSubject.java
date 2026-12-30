@@ -24,7 +24,6 @@ import lombok.ToString;
         name = "curriculum_subjects",
         indexes = {
                 @Index(name = "idx_curriculum_subjects_tenant_status_sort", columnList = "tenant_id, status, sort_order"),
-                @Index(name = "idx_curriculum_subjects_tenant_code", columnList = "tenant_id, code"),
                 @Index(name = "idx_curriculum_subjects_tenant_updated", columnList = "tenant_id, updated_at")
         }
 )

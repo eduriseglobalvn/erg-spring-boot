@@ -12,7 +12,6 @@ import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "refresh_token_history", indexes = {
-        @Index(name = "idx_refresh_token_history_hash", columnList = "token_hash"),
         @Index(name = "idx_refresh_token_history_session", columnList = "session_id")
 })
 @Data

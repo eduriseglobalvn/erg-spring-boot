@@ -3,7 +3,6 @@ package com.erg.ergspringboot.curriculum.persistence;
 import com.erg.ergspringboot.model.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.Data;
@@ -11,9 +10,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "curriculum_teaching_plan_settings", indexes = {
-        @Index(name = "idx_curriculum_teaching_plan_scope", columnList = "tenant_id, school_id, subject_id, academic_year")
-})
+@Table(name = "curriculum_teaching_plan_settings")
 @Data
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)

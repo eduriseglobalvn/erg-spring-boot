@@ -204,7 +204,10 @@ DUMP=$ROOT/backups/erg-pre-$SHA-$(date -u +%Y%m%dT%H%M%SZ).dump
 docker exec $P-postgres-1 pg_dump -U erg -d erg --format=custom > "$DUMP"
 docker exec $P-postgres-1 pg_dumpall -U erg --roles-only --no-role-passwords > "$ROOT/backups/roles.sql"
 chmod 600 "$DUMP" "$ROOT/backups/roles.sql"
-find "$ROOT/backups" -name 'erg-pre-*.dump' -mtime +30 -delete
+# A week of pre-deploy dumps, and never fewer than the newest 10: with several deploys a day, 30 days had grown to 120 dumps
+# (6.8 GB, 30/12/2026). The nightly backup (ops/backup/backup.sh) is the long-term copy.
+find "$ROOT/backups" -name 'erg-pre-*.dump' -mtime +7 \
+  | grep -vxF -f <(ls -1t "$ROOT"/backups/erg-pre-*.dump | head -10) | xargs -r rm -f || true
 
 log "rehearse on a restored copy"
 N=$P-rehearsal PW=$(openssl rand -hex 16)
