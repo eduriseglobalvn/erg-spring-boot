@@ -385,6 +385,9 @@ public class ErgPrincipalService {
         if (AccessScopeAssembler.managesWholeTenant(roles)) {
             return List.of("*");
         }
+        if (grants().coversWholeTenant(user, assignments)) {
+            return List.of("*");
+        }
         Set<String> managedIds = new LinkedHashSet<>();
         if (user != null && user.getAccessScopes() != null) {
             user.getAccessScopes().stream()
@@ -399,6 +402,7 @@ public class ErgPrincipalService {
                 .filter(scopeId -> scopeId != null && !scopeId.isBlank())
                 .map(String::trim)
                 .forEach(managedIds::add);
+        managedIds.addAll(grants().unitsBelowCenters(user == null ? null : user.getTenantId(), assignments));
         return List.copyOf(managedIds);
     }
 

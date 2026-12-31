@@ -184,7 +184,7 @@ public class AccountActionGuard {
         Set<String> added = new LinkedHashSet<>(after);
         added.removeAll(roleIds(target, held));
         assertNotConsoleOnly(added);
-        if (!added.isEmpty() && ExternalAccounts.isExternal(target.getAccountType())) {
+        if (!added.isEmpty() && ExternalAccounts.isDeclaredExternal(target.getAccountType())) {
             throw new BadRequestException("Tài khoản ngoài công ty chỉ được cấp vai trò trong màn hình Quản lý truy cập");
         }
         assertRoleCombination(after);

@@ -7,6 +7,7 @@ import com.erg.ergspringboot.common.response.sessions.SessionResponses.SessionSc
 import com.erg.ergspringboot.common.response.sessions.SessionResponses.SessionScopeUnits;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ForbiddenException;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.users.persistence.authorization.Permission;
 import com.erg.ergspringboot.users.persistence.authorization.Role;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignment;
@@ -267,7 +268,8 @@ final class SessionUnitScopeResolver {
                 }
                 if (AccessScopeAssembler.isEducationUnitScopeType(scopeType)) {
                     directIds.add(scopeId);
-                    if (userHoldsClassManage || holdsClassManage(assignment.getRole())) {
+                    if (userHoldsClassManage || holdsClassManage(assignment.getRole())
+                            || EffectiveGrants.reachesUnitsBelow(assignment)) {
                         educationUnitAdminRootIds.add(scopeId);
                     }
                 }

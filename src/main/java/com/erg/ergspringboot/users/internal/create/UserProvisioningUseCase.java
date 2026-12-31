@@ -18,6 +18,7 @@ import com.erg.ergspringboot.platform.security.ErgAuthProperties;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.ProtectedRolePolicy;
 import com.erg.ergspringboot.platform.security.EffectiveGrants;
+import com.erg.ergspringboot.platform.security.ExternalAccounts;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
@@ -94,7 +95,7 @@ public class UserProvisioningUseCase {
         user.setPasswordHash(passwords.hash(credential)); user.setFullName(trim(request.fullName()));
         user.setPhone(trim(request.phone())); user.setRecoveryEmail(recovery); user.setRecoveryEmailVerified(false);
         user.setMustChangePassword(true); user.setStatus("ACTIVE"); user.setProvider("local");
-        user.setAccountType("erg"); user.setTenantId(actor == null ? DEFAULT_TENANT : tenant(actor.tenantId()));
+        user.setAccountType(request.external() ? ExternalAccounts.EXTERNAL : "erg"); user.setTenantId(actor == null ? DEFAULT_TENANT : tenant(actor.tenantId()));
         user.setIsProfileCompleted(!blank(user.getFullName()) && !blank(user.getPhone()));
         user.setLoginCount(0L); user.setRoles(new LinkedHashSet<>(assignedRoles)); users.save(user);
         List<UserAccessScope> savedScopes = request.policies().stream().map(policy -> {

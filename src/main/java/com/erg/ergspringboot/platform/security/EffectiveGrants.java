@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.platform.security;
 
+import com.erg.ergspringboot.authorization.catalog.JobRoleCatalog;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.authorization.Permission;
 import com.erg.ergspringboot.users.persistence.authorization.Role;
@@ -64,6 +65,44 @@ public class EffectiveGrants {
 
     public boolean isStudentOnly(User user, Collection<UserRoleAssignment> grants) {
         return StudentAccountPolicy.isStudentOnly(user, grants, resolve(user, grants));
+    }
+
+    /**
+     * A role of the access console given for «Toàn tổ chức» reaches every school. Scopes are one set per account, not per
+     * role, so this holds only while every role of the account that opens LMS data was given that way: a teacher who is
+     * also an accountant must not become a teacher of every school.
+     */
+    public boolean coversWholeTenant(User user, Collection<UserRoleAssignment> grants) {
+        if (user == null || grants.stream().noneMatch(EffectiveGrants::consoleTenantWide)) return false;
+        if (user.getRoles() != null && user.getRoles().stream().anyMatch(role -> opensLms(role, user.getTenantId()))) return false;
+        List<UserRoleAssignment> lms = grants.stream()
+                .filter(grant -> grant.getRole() != null && opensLms(grant.getRole(), user.getTenantId())).toList();
+        return !lms.isEmpty() && lms.stream().allMatch(EffectiveGrants::consoleTenantWide);
+    }
+
+    private static boolean consoleTenantWide(UserRoleAssignment grant) {
+        return "TENANT".equals(grant.getScopeType()) && JobRoleCatalog.isConsoleOnly(grant.getRoleId());
+    }
+
+    /** A console role on a centre reaches the units below it. */
+    public static boolean reachesUnitsBelow(UserRoleAssignment grant) {
+        return "CENTER".equals(grant.getScopeType()) && JobRoleCatalog.isConsoleOnly(grant.getRoleId());
+    }
+
+    private boolean opensLms(Role role, String tenantId) {
+        return permissionsOf(role, tenantId).stream().anyMatch(name -> name.startsWith("lms.") || "*".equals(name));
+    }
+
+    /**
+     * Units reached by a grant on a centre: the centre's schools come with it. Only for the roles of the access console;
+     * an older role on a centre keeps the reach it always had.
+     */
+    public List<String> unitsBelowCenters(String tenantId, Collection<UserRoleAssignment> grants) {
+        if (source == null) return List.of();
+        List<String> centers = grants.stream()
+                .filter(EffectiveGrants::reachesUnitsBelow)
+                .map(UserRoleAssignment::getScopeId).filter(Objects::nonNull).distinct().toList();
+        return centers.isEmpty() ? List.of() : source.unitsBelow(tenant(tenantId), centers);
     }
 
     public RoleAdjustments adjustments(String tenantId) {

@@ -16,4 +16,7 @@ public interface AccessGrantSource {
 
     /** The tenant's switches of the built-in roles. */
     RoleAdjustments adjustments(String tenantId);
+
+    /** Every unit below the given ones, at any depth, inside the tenant. */
+    List<String> unitsBelow(String tenantId, Collection<String> unitIds);
 }

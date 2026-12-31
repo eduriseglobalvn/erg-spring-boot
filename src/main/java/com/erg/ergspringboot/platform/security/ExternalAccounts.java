@@ -10,9 +10,19 @@ public final class ExternalAccounts {
     public static final String EXTERNAL = "external";
 
     /** Values written for staff and students today; blank is read as {@code erg} everywhere. Anything else is external. */
-    private static final Set<String> INTERNAL = Set.of("", "erg", "lms", "student", "system");
+    private static final Set<String> INTERNAL = Set.of("", "erg", "lms", "student", "system", "seed");
 
     private ExternalAccounts() {
+    }
+
+    /** For a query over many accounts; the empty string stands for a blank type. */
+    public static Set<String> internalTypes() {
+        return INTERNAL;
+    }
+
+    /** Created on purpose for a partner, as opposed to an old value nobody recognises. */
+    public static boolean isDeclaredExternal(String accountType) {
+        return accountType != null && EXTERNAL.equalsIgnoreCase(accountType.trim());
     }
 
     public static boolean isExternal(String accountType) {

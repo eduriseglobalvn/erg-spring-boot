@@ -18,6 +18,7 @@ import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignment;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
 import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.platform.security.AccessScopeAssembler;
 import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.platform.security.EffectivePermissionResolver;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
@@ -197,12 +198,17 @@ public class SessionService {
         boolean canAccessGlobalErg = granted.contains("*");
         // BUG-B-003: Phòng đào tạo and the director manage every school of the organisation; teachers keep the scoped rule.
         boolean allUnits = canAccessGlobalErg
-                || roles.stream().anyMatch(role -> "pdt_operator".equalsIgnoreCase(role) || "director".equalsIgnoreCase(role));
+                || roles.stream().anyMatch(role -> "pdt_operator".equalsIgnoreCase(role) || "director".equalsIgnoreCase(role))
+                || (fromPrincipal ? managesEveryUnit(principal) : grants.coversWholeTenant(user, assignments));
         // A bare "*" lists units across tenants only for the verified platform-wide principal (AuthorizationCapabilityPolicy).
         boolean platformWide = WorkspaceCapabilityMapper.isPlatformWide(roles, granted, envelope.deniedPermissions());
         String teacherId = canAccessGlobalErg || granted.contains("admin.workspace.access") ? null : user.getId();
         return new Identity(session, user, roles, envelope, studentOnly, new ScopeCaller(
                 user, roles, assignments, canAccessGlobalErg, platformWide, allUnits, tenant, teacherId));
+    }
+
+    private static boolean managesEveryUnit(ErgPrincipal principal) {
+        return AccessScopeAssembler.values(principal, AccessScopeAssembler.MANAGED_EDUCATION_UNIT_IDS).contains("*");
     }
 
     private SessionBootstrapUser bootstrapUser(User user) {
