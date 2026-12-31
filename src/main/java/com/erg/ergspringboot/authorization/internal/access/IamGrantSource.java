@@ -33,13 +33,15 @@ public class IamGrantSource implements AccessGrantSource {
     private final IamGroupGrantRepository grants;
     private final IamRoleAdjustmentRepository adjustments;
     private final RoleRepository roles;
+    private final AccessScopes units;
 
     public IamGrantSource(IamGroupMemberRepository members, IamGroupGrantRepository grants,
-            IamRoleAdjustmentRepository adjustments, RoleRepository roles) {
+            IamRoleAdjustmentRepository adjustments, RoleRepository roles, AccessScopes units) {
         this.members = members;
         this.grants = grants;
         this.adjustments = adjustments;
         this.roles = roles;
+        this.units = units;
     }
 
     @Override
@@ -77,6 +79,12 @@ public class IamGrantSource implements AccessGrantSource {
             else builder.revoke(row.getRoleId(), row.getPermission());
         }
         return builder.build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> unitsBelow(String tenantId, Collection<String> unitIds) {
+        return unitIds.isEmpty() ? List.of() : units.below(tenantId, unitIds);
     }
 
     private static UserRoleAssignment assignment(IamGroupGrant grant, Role role, String userId) {

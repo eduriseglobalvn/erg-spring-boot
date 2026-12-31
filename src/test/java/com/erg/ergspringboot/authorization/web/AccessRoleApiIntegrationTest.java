@@ -1,0 +1,153 @@
+package com.erg.ergspringboot.authorization.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.erg.ergspringboot.authorization.catalog.AccessRole;
+import com.erg.ergspringboot.authorization.catalog.BusinessRoleCatalog;
+import com.erg.ergspringboot.authorization.catalog.JobRoleCatalog;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+
+/** Roles over HTTP: a custom role from birth to deletion, and the switches of a built-in role reaching its holders. */
+class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
+
+    private static final HttpMethod POST = HttpMethod.POST;
+    private static final HttpMethod PUT = HttpMethod.PUT;
+    private static final HttpMethod DELETE = HttpMethod.DELETE;
+
+    @Test
+    void aCustomRoleLivesFromCreationToDeletion() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String person = staff(null);
+
+        Answer created = call(POST, "/roles", admin, """
+                {"label":"Trợ lý học vụ","description":"Xem lớp và điểm","basedOn":"role_lms_teacher",
+                 "scopeTypes":["SCHOOL"],"actions":["lms.class:view","lms.grade:view","platform.portal:admin"]}""");
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        String id = created.read("$.data.role.id");
+        assertThat(id).startsWith("role_c_");
+        assertThat(created.<String>read("$.data.role.kind")).isEqualTo("CUSTOM");
+        assertThat(created.<Integer>read("$.data.role.enabledActions")).isEqualTo(3);
+        assertThat(created.<String>read("$.data.role.basedOn")).isEqualTo("role_lms_teacher");
+        assertThat(created.<Boolean>read("$.data.role.externalAllowed")).isTrue();
+        assertThat(audited("ACCESS_ROLE_CREATED", id)).isEqualTo(1);
+        assertThat(call(POST, "/roles", admin, "{\"label\":\"trợ lý HỌC VỤ\",\"scopeTypes\":[\"SCHOOL\"],\"actions\":[]}").code())
+                .isEqualTo("ROLE_LABEL_TAKEN");
+        assertThat(get("/roles?kind=CUSTOM&query=tro ly", admin).<List<String>>read("$.data[*].id")).contains(id);
+
+        String school = unit("erg", "school", null);
+        Answer grant = grant(admin, "USER", person, id, "SCHOOL", school, null);
+        assertThat(grant.status()).as(grant.body()).isEqualTo(201);
+        String holder = token(person);
+        assertThat(permissionsOf(holder)).containsExactlyInAnyOrder("lms.class.read", "lms.grade.read", "admin.workspace.access");
+        assertThat(call(DELETE, "/roles/" + id, admin, null).code()).isEqualTo("ROLE_IN_USE");
+
+        Answer preview = call(POST, "/roles/" + id + "/preview", admin,
+                "{\"actions\":[\"lms.class:view\",\"platform.portal:admin\",\"lms.student:view\"]}");
+        assertThat(preview.<List<String>>read("$.data.added[*].ref")).containsExactly("lms.student:view");
+        assertThat(preview.<List<String>>read("$.data.removed[*].ref")).containsExactly("lms.grade:view");
+        assertThat(preview.<Integer>read("$.data.affectedUsers")).isEqualTo(1);
+        assertThat(preview.<List<String>>read("$.data.screensGained")).containsExactly("Cổng quản trị: Người học");
+        assertThat(preview.<List<String>>read("$.data.screensLost")).containsExactly("Cổng quản trị: Bảng điểm lớp");
+        assertThat(permissionsOf(holder)).as("a preview writes nothing").contains("lms.grade.read");
+
+        Answer updated = call(PUT, "/roles/" + id, admin,
+                "{\"label\":\"Trợ lý\",\"actions\":[\"lms.class:view\",\"platform.portal:admin\",\"lms.student:view\"],\"version\":1}");
+        assertThat(updated.<Integer>read("$.data.role.version")).isEqualTo(2);
+        assertThat(updated.<String>read("$.data.role.label")).isEqualTo("Trợ lý");
+        assertThat(updated.<List<String>>read("$.data.role.scopeTypes")).containsExactly("SCHOOL");
+        assertThat(permissionsOf(holder)).containsExactlyInAnyOrder("lms.class.read", "lms.student.read", "admin.workspace.access");
+        Answer stale = call(PUT, "/roles/" + id, admin, "{\"actions\":[],\"version\":1}");
+        assertThat(stale.status()).isEqualTo(409);
+        assertThat(stale.code()).isEqualTo("ROLE_VERSION_CONFLICT");
+
+        assertThat(call(DELETE, "/grants/" + grant.read("$.data.id") + "?reason=xong", admin, null).status()).isEqualTo(204);
+        assertThat(permissionsOf(holder)).isEmpty();
+        assertThat(call(DELETE, "/roles/" + id, admin, null).status()).isEqualTo(204);
+        assertThat(get("/roles/" + id, admin).status()).isEqualTo(404);
+        assertThat(audited("ACCESS_ROLE_DELETED", id)).isEqualTo(1);
+    }
+
+    @Test
+    void switchesOfABuiltInRoleReachItsHoldersAndRestoreDefaultPutsThemBack() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String holder = token(staff(BusinessRoleCatalog.OPERATIONS));
+        List<String> before = permissionsOf(holder);
+        AccessRole operations = AccessRole.builtIn(JobRoleCatalog.find(BusinessRoleCatalog.OPERATIONS).orElseThrow());
+        List<String> actions = new ArrayList<>(operations.actions());
+        actions.remove("lms.grade:view");
+        actions.add("lms.class:manage");
+        long version = get("/roles/" + operations.id(), admin).<Number>read("$.data.role.version").longValue();
+
+        Answer changed = call(PUT, "/roles/" + operations.id(), admin, body(actions, version));
+        assertThat(changed.status()).as(changed.body()).isEqualTo(200);
+        try {
+            assertThat(changed.<Integer>read("$.data.role.adjusted")).isEqualTo(2);
+            assertThat(permissionsOf(holder)).contains("lms.class.manage").doesNotContain("lms.grade.read");
+            assertThat(audited("ACCESS_ROLE_UPDATED", operations.id())).isPositive();
+            String elsewhere = token(user("tenant-iam-b", "erg", BusinessRoleCatalog.OPERATIONS));
+            assertThat(permissionsOf(elsewhere)).as("another tenant keeps the default").isEqualTo(before);
+        } finally {
+            Answer restored = call(POST, "/roles/" + operations.id() + "/restore-default", admin, null);
+            assertThat(restored.<Integer>read("$.data.role.adjusted")).isZero();
+            assertThat(restored.<Integer>read("$.data.role.version")).isEqualTo((int) version + 2);
+        }
+        assertThat(permissionsOf(holder)).isEqualTo(before);
+        assertThat(audited("ACCESS_ROLE_RESTORED", operations.id())).isPositive();
+    }
+
+    @Test
+    void lockedBuiltInAndUnknownThingsAreRefusedWithTheirCode() throws Exception {
+        String admin = token(staff("role_super_admin"));
+
+        assertThat(call(PUT, "/roles/role_super_admin", admin, "{\"actions\":[],\"version\":0}").code()).isEqualTo("ROLE_LOCKED");
+        assertThat(call(POST, "/roles/role_super_admin/restore-default", admin, null).code()).isEqualTo("ROLE_LOCKED");
+        assertThat(call(DELETE, "/roles/role_director", admin, null).code()).isEqualTo("ROLE_NOT_CUSTOM");
+        assertThat(call(POST, "/roles", admin, "{\"label\":\"X\",\"scopeTypes\":[\"TENANT\"],\"actions\":[\"no.such:thing\"]}").code())
+                .isEqualTo("UNKNOWN_ACTION");
+        assertThat(call(POST, "/roles", admin, "{\"label\":\"X\",\"scopeTypes\":[\"PLANET\"],\"actions\":[]}").code())
+                .isEqualTo("SCOPE_TYPE_INVALID");
+        assertThat(call(PUT, "/roles/role_nope", admin, "{\"actions\":[],\"version\":0}").status()).isEqualTo(404);
+    }
+
+    @Test
+    void editingRolesNeedsTheRightAndNeverReachesBeyondTheEditor() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String director = token(staff("role_director"));
+        String body = "{\"label\":\"Của giám đốc\",\"scopeTypes\":[\"TENANT\"],\"actions\":[\"lms.grade:view\"]}";
+        assertThat(call(POST, "/roles", director, body).status()).as("reads the console, does not edit it").isEqualTo(403);
+        assertThat(call(POST, "/roles/role_director/preview", director, "{\"actions\":[]}").status()).isEqualTo(403);
+
+        Answer editorRole = call(POST, "/roles", admin, "{\"label\":\"Người sửa vai trò\",\"scopeTypes\":[\"TENANT\"],"
+                + "\"actions\":[\"platform.role:view\",\"platform.role:manage\",\"lms.grade:view\"]}");
+        String person = staff(null);
+        grant(admin, "USER", person, editorRole.read("$.data.role.id"), "TENANT", null, null);
+        String editor = token(person);
+
+        assertThat(call(POST, "/roles", editor, "{\"label\":\"Vừa tầm\",\"scopeTypes\":[\"TENANT\"],\"actions\":[\"lms.grade:view\"]}")
+                .status()).isEqualTo(201);
+        Answer beyond = call(POST, "/roles", editor, "{\"label\":\"Quá tầm\",\"scopeTypes\":[\"TENANT\"],\"actions\":[\"lms.grade:write\"]}");
+        assertThat(beyond.status()).isEqualTo(403);
+        assertThat(beyond.code()).isEqualTo("GRANT_EXCEEDS_OWN_ACCESS");
+    }
+
+    @Test
+    void aCustomRoleOfAnotherTenantDoesNotExistHere() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String otherAdmin = token(user("tenant-iam-b", "erg", "role_super_admin"));
+        Answer created = call(POST, "/roles", otherAdmin, "{\"label\":\"Của bên kia\",\"scopeTypes\":[\"TENANT\"],\"actions\":[\"lms.class:view\"]}");
+        String id = created.read("$.data.role.id");
+
+        assertThat(get("/roles/" + id, admin).status()).isEqualTo(404);
+        assertThat(get("/roles", admin).<List<String>>read("$.data[*].id")).doesNotContain(id);
+        assertThat(call(DELETE, "/roles/" + id, admin, null).status()).isEqualTo(404);
+        assertThat(grant(admin, "USER", staff(null), id, "TENANT", null, null).status()).isEqualTo(404);
+    }
+
+    private static String body(List<String> actions, long version) {
+        return "{\"actions\":[" + actions.stream().map(ref -> '"' + ref + '"').collect(Collectors.joining(",")) + "],\"version\":" + version + "}";
+    }
+}

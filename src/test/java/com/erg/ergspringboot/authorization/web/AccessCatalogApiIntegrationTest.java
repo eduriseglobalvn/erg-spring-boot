@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.authorization.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -26,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** The access console's read API: who may read it, what it returns, and that console roles reach the database unheld. */
+/** The access console's read API: who may read it, what it returns, and that console roles reach the database. */
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -57,7 +58,7 @@ class AccessCatalogApiIntegrationTest {
 
         mockMvc.perform(get("/api/v1/iam/roles").header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data", hasSize(JobRoleCatalog.all().size())))
+                .andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(JobRoleCatalog.all().size()))))
                 .andExpect(jsonPath("$.data[0].id").value("role_super_admin"))
                 .andExpect(jsonPath("$.data[0].kind").value("LOCKED"))
                 .andExpect(jsonPath("$.data[*].position", hasItem("Hiệu trưởng trường liên kết")));
@@ -87,13 +88,9 @@ class AccessCatalogApiIntegrationTest {
     }
 
     @Test
-    void consoleRolesAreWrittenToTheDatabaseAndNobodyHoldsThem() {
+    void consoleRolesAreWrittenToTheDatabase() {
         Integer rows = jdbc.queryForObject("select count(*) from roles where id like 'role\\_job\\_%'", Integer.class);
-        Integer holders = jdbc.queryForObject(
-                "select count(*) from user_role_assignments where role_id like 'role\\_job\\_%'", Integer.class);
-
         assertThat(rows).isEqualTo(JobRoleCatalog.consoleRoles().size());
-        assertThat(holders).isZero();
     }
 
     private String token(String userId) throws Exception {
