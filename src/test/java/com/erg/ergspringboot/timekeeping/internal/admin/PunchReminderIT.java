@@ -192,7 +192,137 @@ class PunchReminderIT extends AdminITBase {
                 .containsExactlyInAnyOrder(List.of(teacher), List.of(other));
     }
 
+    @Test
+    void anAdminWhoHoldsOnlyTheWildcardIsRemindedInAndOut() {
+        String admin = admin("-qt", "role_super_admin");
+        String scoped = tenant + "-qt2";
+        user(scoped);
+        assign(scoped, "role_super_admin", tenant, "expires_at", "null");
+        at(THU, "09:00");
+        assertThat(sent()).extracting(AdminSendRequest::userIds)
+                .containsExactlyInAnyOrder(List.of(teacher), List.of(admin), List.of(scoped));
+        assertThat(self.today(tenant, admin).reminder()).isEqualTo(PunchDirection.IN);
+        assertThat(dashboard.today(tenant, root, THU).people()).extracting(TodayPerson::userId)
+                .as("the reminder list only: the board gains nobody").containsExactly(teacher);
+
+        punch(tenant, root, admin, "IN", instant(THU, "07:50"), "VALID");
+        at(THU, "19:00");
+        assertThat(sent()).singleElement().satisfies(r -> {
+            assertThat(r.idempotencyKey()).isEqualTo("tk-out:" + admin + ":2026-11-12");
+            assertThat(r.title()).isEqualTo("Bạn chưa chấm ra");
+        });
+        assertThat(self.today(tenant, admin).reminder()).isEqualTo(PunchDirection.OUT);
+    }
+
+    @Test
+    void anAdminWhoAlsoTeachesGetsOneMessage() {
+        jdbc.update("insert into user_roles (user_id, role_id) values (?, 'role_super_admin')", teacher);
+        at(THU, "09:00");
+        assertThat(only().userIds()).containsExactly(teacher);
+    }
+
+    @Test
+    void anAdminIsNotRemindedWhenDisabledDeniedOrExcused() {
+        jdbc.update("delete from user_roles where user_id = ?", teacher);
+        String disabled = admin("-off", "role_super_admin");
+        jdbc.update("update users set status = 'disabled' where id = ?", disabled);
+        String away = admin("-nghi", "role_super_admin");
+        request(tenant, root, away, "LEAVE", "ANNUAL", THU, THU, "APPROVED");
+        for (String denied : List.of("*", "timekeeping.self")) {
+            String barred = admin("-cam" + denied.length(), "role_super_admin");
+            jdbc.update("insert into user_permissions (id, user_id, permission, grant_type) values (?, ?, ?, 'deny')",
+                    barred, barred, denied);
+        }
+        // the punch API gives "*" its power only with the system role: without it this person cannot punch
+        String role = tenant + "-role";
+        wildcardRole(role);
+        admin("-khac", role);
+        employed(admin("-nghiviec", "role_super_admin"), "terminated_at", THU.minusDays(1));
+        employed(admin("-chuavao", "role_super_admin"), "joined_at", THU.plusDays(1));
+
+        at(THU, "09:00");
+        assertThat(sent()).isEmpty();
+    }
+
+    @Test
+    void anAdminIsNotRemindedOnAHolidayOrInALockedPeriod() {
+        jdbc.update("delete from user_roles where user_id = ?", teacher);
+        admin("-qt", "role_super_admin");
+        jdbc.update("insert into tk_holidays (id, tenant_id, holiday_date, name) values (?, ?, ?, 'Nghỉ lễ')",
+                UUID.randomUUID().toString(), tenant, java.sql.Date.valueOf(THU));
+        at(THU, "09:00");
+        assertThat(sent()).as("holiday").isEmpty();
+        jdbc.update("insert into tk_period_locks (id, tenant_id, school_id, period, locked_at, locked_by)"
+                + " values (?, ?, ?, '2026-11', now(), 'pdt')", UUID.randomUUID().toString(), tenant, root);
+        at(THU.plusDays(1), "09:00");
+        assertThat(sent()).as("locked").isEmpty();
+    }
+
+    /** The query asks for the system role and for "*" separately: each counts only while current, in this tenant. */
+    @Test
+    void anAdminNeedsTheRoleAndTheWildcardBothCurrentInThisTenant() {
+        jdbc.update("delete from user_roles where user_id = ?", teacher);
+        String star = tenant + "-star";
+        wildcardRole(star);
+        // the system role without its own "*" for this test, so that either half can be missing alone
+        jdbc.update("delete from role_permissions where role_id = 'role_super_admin' and permission_id = 'perm_all'");
+        try {
+            List<String[]> gone = List.of(new String[] {tenant, "revoked_at", "now()"},
+                    new String[] {tenant, "expires_at", "now() - interval '1 day'"},
+                    new String[] {tenant + "-khac", "expires_at", "null"});
+            for (int i = 0; i < gone.size(); i++) {
+                String[] g = gone.get(i);
+                assign(admin("-vaitro" + i, star), "role_super_admin", g[0], g[1], g[2]);
+                assign(admin("-sao" + i, "role_super_admin"), star, g[0], g[1], g[2]);
+            }
+            String stranger = tenant + "-la";
+            teacher(tenant + "-khac", stranger, root, "Quản trị nơi khác");
+            jdbc.update("delete from user_roles where user_id = ?", stranger);
+            jdbc.update("insert into user_roles (user_id, role_id) values (?, 'role_super_admin'), (?, ?)",
+                    stranger, stranger, star);
+            String current = admin("-du", "role_super_admin");
+            assign(current, star, tenant, "expires_at", "null");
+
+            at(THU, "09:00");
+            assertThat(sent()).extracting(AdminSendRequest::userIds).containsExactly(List.of(current));
+        } finally {
+            jdbc.update("insert into role_permissions (role_id, permission_id) values ('role_super_admin', 'perm_all')");
+        }
+    }
+
     // ---- helpers
+
+    /** A person of the school holding {@code role} and nothing else. */
+    private String admin(String suffix, String role) {
+        String id = tenant + suffix;
+        user(id);
+        jdbc.update("insert into user_roles (user_id, role_id) values (?, ?)", id, role);
+        return id;
+    }
+
+    /** A role of its own that grants "*". */
+    private void wildcardRole(String id) {
+        jdbc.update("insert into roles (id, created_at, updated_at, name, description, is_default)"
+                + " values (?, now(), now(), ?, 'x', false)", id, id);
+        jdbc.update("insert into role_permissions (role_id, permission_id) values (?, 'perm_all')", id);
+    }
+
+    /** A scoped assignment of {@code role} to {@code userId} in {@code assignmentTenant}, with {@code column} set. */
+    private void assign(String userId, String role, String assignmentTenant, String column, String value) {
+        jdbc.update("insert into user_role_assignments (id, user_id, role_id, tenant_id, scope_type, assigned_by, created_at, "
+                + column + ") values (?, ?, ?, ?, 'TENANT', 'usr_super_admin', now() - interval '2 days', " + value + ")",
+                userId, userId, role, assignmentTenant);
+    }
+
+    private void employed(String userId, String column, LocalDate date) {
+        jdbc.update("insert into employee_profiles (id, tenant_id, user_id, employee_code, " + column
+                + ") values (?, ?, ?, ?, ?)", userId, tenant, userId, userId, java.sql.Date.valueOf(date));
+    }
+
+    private void user(String id) {
+        teacher(tenant, id, root, "Quản trị");
+        jdbc.update("delete from user_roles where user_id = ?", id);
+    }
 
     private PunchDirection reminder() {
         return self.today(tenant, teacher).reminder();
