@@ -1,39 +1,58 @@
-# Danh mục quyền cho màn hình Quản lý truy cập (đợt 1)
+# Quản lý truy cập: danh mục quyền, vai trò, phạm vi
 
-Đợt 1 của việc làm lại phân quyền chỉ thêm phần **đọc**. Không có migration, không đổi entity, không đổi quyền
-của tài khoản nào đang chạy: `BusinessRoleCatalog` và snapshot `role-permissions.snapshot.txt` giữ nguyên.
+Quyền thật của một người = hợp của mọi lượt cấp còn hiệu lực, cấp thẳng hoặc qua nhóm. Chỉ có cộng thêm, không có
+"cấm". Một lượt cấp = ai (người hoặc nhóm) + vai trò + phạm vi (toàn tổ chức, trung tâm, trường, lớp) + hạn dùng nếu có.
 
-## Ba danh mục, đều nằm ở backend
+## Các danh mục, đều nằm ở backend (`authorization/catalog`)
 
-| Lớp (`authorization/catalog`) | Chứa gì |
+| Lớp | Chứa gì |
 |---|---|
-| `PermissionCatalog` (có sẵn) | Tên quyền mà backend kiểm tra. |
-| `ResourceCatalog` (mới) | Cách nhìn nghiệp vụ: sản phẩm (`Product`) → đối tượng → việc được làm. Mỗi việc là một công tắc trên màn hình và ứng với một hay vài tên quyền. |
-| `JobRoleCatalog` (mới) | Chức danh của công ty và vai trò đứng sau. Vai trò đang chạy trỏ về `BusinessRoleCatalog`; vai trò mới ở trạng thái `PROPOSED`. |
+| `PermissionCatalog` | Tên quyền mà backend kiểm tra, mỗi tên thuộc loại xem, sửa hoặc cổng làm việc. |
+| `ResourceCatalog` | Cách nhìn nghiệp vụ: sản phẩm (`Product`) → đối tượng → việc được làm. Mỗi việc là một công tắc, viết là `lms.grade:view`, ứng với một hay vài tên quyền. |
+| `PermissionUmbrellas` | Tên quyền rộng đời cũ (`lms.manage`, `ams.read`…) và những tên nhỏ nó đang mở. |
+| `BusinessRoleCatalog` | Vai trò có từ trước. Không đổi quyền ở đây; `role-permissions.snapshot.txt` canh. |
+| `JobRoleCatalog` | Chức danh của công ty, gồm các vai trò mới viết bằng danh sách quyền tường minh; `console-role-permissions.snapshot.txt` canh. |
+| `ScreenCatalog` | Màn hình, nút và biểu đồ của từng cổng, mỗi thứ cần quyền nào. |
 
-Frontend không giữ tên vai trò, nhãn hay danh sách quyền nào: tất cả lấy từ API bên dưới.
+Frontend không giữ tên vai trò, nhãn hay danh sách quyền nào: tất cả lấy từ `/api/v1/iam/**`.
 
-## Vai trò `PROPOSED`
+## Vai trò
 
-Kế toán, Quản lý trung tâm, SEO, Quản lý SEO, IT phần mềm. Chúng được định nghĩa bằng danh sách quyền tường
-minh và ghim bằng `proposed-role-permissions.snapshot.txt`, hiện trên màn hình để chủ dự án xem, nhưng
-**không được ghi vào bảng `roles` và không gán được** (`BusinessRoleSynchronizer` chỉ đồng bộ
-`BusinessRoleCatalog.all()`; `AccessCatalogApiIntegrationTest` kiểm tra điều này). Chuyển sang chạy thật là
-việc của đợt sau, cần chủ dự án duyệt.
+- **Khoá** (`LOCKED`): Quản trị, giữ `*`, không ai sửa.
+- **Có sẵn** (`BUILT_IN`): mã nguồn định nghĩa. Người có `rbac.role.manage` bật tắt từng công tắc cho tổ chức mình; phần
+  bật tắt nằm ở `iam_role_adjustments`, "Khôi phục mặc định" xoá phần đó. `BusinessRoleSynchronizer` không đụng tới.
+- **Tự tạo** (`CUSTOM`, mã bắt đầu bằng `role_c_`): tạo trống hoặc nhân bản từ vai trò khác.
 
-## API (chỉ đọc, cần `rbac.role.read`)
+`EffectiveGrants` (`platform/security`) là nơi duy nhất cộng các lượt cấp và phần bật tắt; đăng nhập, phiên và bộ kiểm
+tra quyền đều đọc từ đó. Viết đường đọc quyền thứ hai là tạo ra hai câu trả lời khác nhau cho cùng một người.
 
-- `GET /api/v1/iam/catalog`: sản phẩm, đối tượng, công tắc và các loại phạm vi.
-- `GET /api/v1/iam/roles`: mọi chức danh theo thứ tự hiển thị, kèm số công tắc đang bật.
-- `GET /api/v1/iam/roles/{roleId}`: một vai trò dưới dạng công tắc bật/tắt theo từng sản phẩm.
+Tắt một công tắc mà vai trò đang có nhờ tên rộng: hệ thống thay tên rộng bằng những tên nhỏ còn lại. Nếu không, công
+tắc hiện "tắt" mà cửa vẫn mở.
 
-Mọi phương thức khác dưới `/api/v1/iam/**` bị chặn trong `SecurityConfig` cho tới khi có phần ghi.
+## Luật khi ghi
 
-## Khi thêm quyền, đối tượng hoặc sản phẩm
+Mọi lệnh ghi khoá theo tổ chức rồi mới kiểm tra, nên hai người thao tác cùng lúc không lách được luật "quản trị cuối
+cùng". Người cấp không trao được quyền mình không có, cũng không cấp ra ngoài phạm vi của mình. Tài khoản bên ngoài chỉ
+nhận vai trò chỉ xem, phải có phạm vi và hạn dùng. Mỗi lệnh ghi một dòng nhật ký có `before` và `after`.
 
-1. Thêm tên quyền vào `PermissionCatalog` như trước.
-2. Đặt quyền đó sau đúng một công tắc trong `ResourceCatalog` (hoặc ghi vào `HIDDEN` kèm lý do). Bỏ bước này thì
-   `ResourceCatalogTest` đỏ, nên quyền mới không thể ra bản phát hành mà không có chỗ trên màn hình.
-3. Sản phẩm mới: thêm một giá trị vào `Product`; mã đối tượng bắt đầu bằng tên sản phẩm viết thường
-   (`crm.lead`, `ams.asset`).
-4. Quyền mới không tự vào vai trò `PROPOSED` nào: phải thêm tay vào danh sách và cập nhật snapshot.
+## Thêm mới thì làm gì
+
+**Quyền.** Thêm tên vào `PermissionCatalog` đúng loại (tên kết thúc `.export` là loại xem và không được tự mở đường
+ghi). Đặt nó sau đúng một công tắc trong `ResourceCatalog`, hoặc ghi vào `HIDDEN` kèm lý do; thiếu bước này
+`ResourceCatalogTest` đỏ. Vai trò "tất cả trừ…" trong `BusinessRoleCatalog` lấy quyền theo quy tắc, nên thêm tên mới
+vào `NEVER_BY_RULE` nếu không muốn vai trò đang chạy tự có nó.
+
+**Tách một quyền rộng.** Thêm các tên nhỏ, cho đường API nhận tên nhỏ HOẶC tên cũ, khai tên cũ trong
+`PermissionUmbrellas`, rồi đưa tên cũ vào `HIDDEN`. `PermissionUmbrellasTest` đọc mã nguồn và báo tên nào còn sót.
+AMS là ví dụ: 12 mảng, 29 việc, tên cũ `ams.read|manage|delete|finance|admin` vẫn chạy.
+
+**Công tắc, đối tượng, sản phẩm.** Sản phẩm mới là một giá trị trong `Product`; mã đối tượng bắt đầu bằng tên sản
+phẩm viết thường (`crm.lead`). Mã công tắc đã phát hành không đổi: `iam_role_adjustments` và vai trò tự tạo dựa vào quyền sau nó.
+
+**Vai trò.** Thêm vào `JobRoleCatalog` với danh sách quyền tường minh và các loại phạm vi được cấp, rồi cập nhật
+`console-role-permissions.snapshot.txt`. Quyền mới không tự vào vai trò nào ở đây.
+
+**Màn hình, nút, biểu đồ.** Thêm một dòng vào `ScreenCatalog`; mã biểu đồ bắt đầu bằng mã màn hình
+(`ams.home.remaining_value`). Danh mục chỉ để hiển thị: API trả số liệu của biểu đồ phải tự kiểm tra đúng quyền đó.
+
+**Dữ liệu tiền hoặc cá nhân.** Thêm tên quyền vào `MONEY` hoặc `PERSONAL` trong `ResourceCatalog` để màn hình gắn nhãn.

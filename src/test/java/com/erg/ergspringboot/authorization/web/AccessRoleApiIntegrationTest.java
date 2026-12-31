@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /** Roles over HTTP: a custom role from birth to deletion, and the switches of a built-in role reaching its holders. */
 class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
@@ -99,6 +100,35 @@ class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
         assertThat(audited("ACCESS_ROLE_RESTORED", operations.id())).isPositive();
     }
 
+    /** The asset manager sees prices through an older wide name; switching prices off has to close the door too. */
+    @Test
+    void switchingPricesOffHidesThemFromWhoeverHeldTheOlderFinanceName() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String manager = token(staff(BusinessRoleCatalog.AMS_MANAGER));
+        AccessRole role = AccessRole.builtIn(JobRoleCatalog.find(BusinessRoleCatalog.AMS_MANAGER).orElseThrow());
+        List<String> actions = new ArrayList<>(role.actions());
+        assertThat(actions).contains("ams.cost:view", "ams.depreciation:view").doesNotContain("ams.settings:manage");
+        actions.removeAll(List.of("ams.cost:view", "ams.depreciation:view"));
+        assertThat(assetStatus("/depreciation/2026-06", manager)).isEqualTo(200);
+        long version = get("/roles/" + role.id(), admin).<Number>read("$.data.role.version").longValue();
+
+        assertThat(call(PUT, "/roles/" + role.id(), admin, body(actions, version)).status()).isEqualTo(200);
+        try {
+            assertThat(permissionsOf(manager)).contains("ams.cost.edit", "ams.depreciation.close", "ams.asset.manage")
+                    .doesNotContain("ams.finance", "ams.cost.read", "ams.depreciation.read");
+            assertThat(assetStatus("/depreciation/2026-06", manager)).isEqualTo(403);
+            assertThat(assetStatus("/assets", manager)).isEqualTo(200);
+        } finally {
+            call(POST, "/roles/" + role.id() + "/restore-default", admin, null);
+        }
+        assertThat(assetStatus("/depreciation/2026-06", manager)).isEqualTo(200);
+    }
+
+    private int assetStatus(String path, String token) throws Exception {
+        return mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/ams" + path).header("Authorization", "Bearer " + token))
+                .andReturn().getResponse().getStatus();
+    }
+
     @Test
     void lockedBuiltInAndUnknownThingsAreRefusedWithTheirCode() throws Exception {
         String admin = token(staff("role_super_admin"));
@@ -116,10 +146,14 @@ class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
     @Test
     void editingRolesNeedsTheRightAndNeverReachesBeyondTheEditor() throws Exception {
         String admin = token(staff("role_super_admin"));
-        String director = token(staff("role_director"));
+        String directorId = staff("role_director");
+        String director = token(directorId);
         String body = "{\"label\":\"Của giám đốc\",\"scopeTypes\":[\"TENANT\"],\"actions\":[\"lms.grade:view\"]}";
         assertThat(call(POST, "/roles", director, body).status()).as("reads the console, does not edit it").isEqualTo(403);
         assertThat(call(POST, "/roles/role_director/preview", director, "{\"actions\":[]}").status()).isEqualTo(403);
+        assertThat(jdbc.queryForObject("select (select count(*) from audit_outbox where payload::text like ?"
+                + " and payload::text like '%DENIED%') + (select count(*) from audit_events where actor_id = ? and outcome = 'DENIED')",
+                Integer.class, "%" + directorId + "%", directorId)).as("the refused attempts are on record").isPositive();
 
         Answer editorRole = call(POST, "/roles", admin, "{\"label\":\"Người sửa vai trò\",\"scopeTypes\":[\"TENANT\"],"
                 + "\"actions\":[\"platform.role:view\",\"platform.role:manage\",\"lms.grade:view\"]}");

@@ -55,7 +55,8 @@ public final class JobRoleCatalog {
             List.of("Thêm hoặc lưu trữ trường", "Nhập điểm thay giáo viên", "Sửa học liệu",
                     "Sửa công và cấu hình chấm công", "Mọi thứ ngoài trung tâm mình"), false, Set.of(
             "account.self.password.change", "account.self.read", "account.self.recovery_email.update",
-            "account.self.sessions.read", "account.self.update", "admin.workspace.access", "ams.asset.read", "ams.chart.status", "ams.contract.read", "ams.incident.read", "ams.incident.report",
+            "account.self.sessions.read", "account.self.update", "admin.workspace.access", "ams.asset.read",
+            "ams.chart.status", "ams.contract.read", "ams.incident.read", "ams.incident.report",
             "ams.movement.read", "ams.site.read",
             "ams.workspace.access", "content.resource.read", "crm.analytics.read", "crm.school.read",
             "crm.workspace.access", "curriculum.read", "documents.read", "elearning.discussion.moderate",
