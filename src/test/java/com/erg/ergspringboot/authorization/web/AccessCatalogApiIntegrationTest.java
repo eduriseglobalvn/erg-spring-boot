@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.authorization.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -25,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** The access console's read API: who may read it, what it returns, and that proposed roles never reach the database. */
+/** The access console's read API: who may read it, what it returns, and that console roles reach the database unheld. */
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -59,12 +60,12 @@ class AccessCatalogApiIntegrationTest {
                 .andExpect(jsonPath("$.data", hasSize(JobRoleCatalog.all().size())))
                 .andExpect(jsonPath("$.data[0].id").value("role_super_admin"))
                 .andExpect(jsonPath("$.data[0].kind").value("LOCKED"))
-                .andExpect(jsonPath("$.data[?(@.status == 'PROPOSED')].position", hasItem("Quản lý trung tâm")));
+                .andExpect(jsonPath("$.data[*].position", hasItem("Hiệu trưởng trường liên kết")));
 
         mockMvc.perform(get("/api/v1/iam/roles/" + JobRoleCatalog.CENTER_MANAGER)
                         .header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.role.status").value("PROPOSED"))
+                .andExpect(jsonPath("$.data.role.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.role.scopeTypes[0]").value("CENTER"))
                 .andExpect(jsonPath("$.data.products", hasSize(7)))
                 .andExpect(jsonPath("$.data.products[0].resources[0].actions[0].enabled").isBoolean());
@@ -86,20 +87,13 @@ class AccessCatalogApiIntegrationTest {
     }
 
     @Test
-    void nothingUnderTheConsoleCanBeWrittenYet() throws Exception {
-        String admin = token(seedUser("role_super_admin"));
+    void consoleRolesAreWrittenToTheDatabaseAndNobodyHoldsThem() {
+        Integer rows = jdbc.queryForObject("select count(*) from roles where id like 'role\\_job\\_%'", Integer.class);
+        Integer holders = jdbc.queryForObject(
+                "select count(*) from user_role_assignments where role_id like 'role\\_job\\_%'", Integer.class);
 
-        mockMvc.perform(post("/api/v1/iam/roles").header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void proposedRolesAreNotWrittenToTheDatabase() {
-        // BusinessRoleSynchronizer ran at start-up; a proposed role must not have become assignable.
-        Integer rows = jdbc.queryForObject("select count(*) from roles where id like 'role_job_%'", Integer.class);
-
-        org.assertj.core.api.Assertions.assertThat(rows).isZero();
+        assertThat(rows).isEqualTo(JobRoleCatalog.consoleRoles().size());
+        assertThat(holders).isZero();
     }
 
     private String token(String userId) throws Exception {

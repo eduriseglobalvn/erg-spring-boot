@@ -30,7 +30,7 @@ public final class AccessCatalogViews {
     public record CatalogView(List<ProductView> products, List<ScopeTypeView> scopeTypes) {
     }
 
-    /** {@code kind}: LOCKED (nobody edits it) or BUILT_IN. {@code status}: ACTIVE or PROPOSED (not assignable yet). */
+    /** {@code kind}: LOCKED (nobody edits it) or BUILT_IN. {@code status} is always ACTIVE. */
     public record RoleSummary(String id, String code, String label, String position, String description, String kind,
                               String status, List<String> scopeTypes, boolean exclusive, int enabledActions,
                               int totalActions) {
@@ -100,7 +100,7 @@ public final class AccessCatalogViews {
         }
         String kind = role.permissions().contains("*") ? "LOCKED" : "BUILT_IN";
         return new RoleSummary(role.id(), role.code(), role.label(), job.position(), role.description(), kind,
-                job.status().name(), job.scopeTypes(), role.exclusive(), enabled, total);
+                "ACTIVE", job.scopeTypes(), role.exclusive(), enabled, total);
     }
 
     private static RoleDetail detail(JobRole job) {

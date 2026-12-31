@@ -29,14 +29,12 @@ class AccessCatalogViewsTest {
         List<RoleSummary> roles = AccessCatalogViews.roles();
 
         assertThat(roles).extracting(RoleSummary::position).startsWith("Admin hệ thống", "Giám đốc", "Kế toán",
-                "Quản lý trung tâm", "Quản lý đào tạo", "Giáo viên", "Học sinh", "SEO", "Quản lý SEO", "IT phần cứng",
+                "Quản lý trung tâm", "Quản lý đào tạo", "Hiệu trưởng trường liên kết", "Giáo viên", "Học sinh", "SEO", "Quản lý SEO", "IT phần cứng",
                 "IT phần mềm");
         RoleSummary admin = roles.get(0);
         assertThat(admin.kind()).isEqualTo("LOCKED");
         assertThat(admin.enabledActions()).isEqualTo(admin.totalActions());
-        assertThat(roles).filteredOn(role -> role.status().equals("PROPOSED")).extracting(RoleSummary::id)
-                .containsExactly(JobRoleCatalog.ACCOUNTANT, JobRoleCatalog.CENTER_MANAGER, JobRoleCatalog.SEO,
-                        JobRoleCatalog.SEO_MANAGER, JobRoleCatalog.IT_SOFTWARE);
+        assertThat(roles).allSatisfy(role -> assertThat(role.status()).isEqualTo("ACTIVE"));
         assertThat(roles).filteredOn(role -> !role.id().equals(BusinessRoleCatalog.SUPER_ADMIN))
                 .allSatisfy(role -> {
                     assertThat(role.kind()).isEqualTo("BUILT_IN");

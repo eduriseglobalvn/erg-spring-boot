@@ -3,19 +3,19 @@ package com.erg.ergspringboot.authorization.catalog;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * The company's job titles and the role behind each. Titles whose role already runs in production point at
- * {@link BusinessRoleCatalog}; the others are {@link Status#PROPOSED}: defined and pinned by a snapshot here,
- * shown by the access console, but not written to the database and not assignable until the owner approves
- * them. Their permission sets are explicit lists on purpose: a new permission never enters a role by a rule.
+ * The company's job titles and the role behind each. The titles that ran before the access console point at
+ * {@link BusinessRoleCatalog}; the others are defined here ({@link #consoleRoles()}) as explicit permission lists,
+ * pinned by a snapshot: a new permission never enters one of them by a rule. {@link BusinessRoleSynchronizer} writes
+ * both kinds to {@code roles}. Console roles are given only through the access console, which knows their scope
+ * rules; the older account screens neither list nor assign them.
  */
 public final class JobRoleCatalog {
 
-    public enum Status { ACTIVE, PROPOSED }
-
     /** {@code scopeTypes}: where a grant of this role may be placed (names of {@code user_role_assignments.scope_type}). */
-    public record JobRole(BusinessRole role, String position, List<String> scopeTypes, Status status) {
+    public record JobRole(BusinessRole role, String position, List<String> scopeTypes) {
     }
 
     public static final String ACCOUNTANT = "role_job_accountant";
@@ -23,6 +23,11 @@ public final class JobRoleCatalog {
     public static final String SEO = "role_job_seo";
     public static final String SEO_MANAGER = "role_job_seo_manager";
     public static final String IT_SOFTWARE = "role_job_it_software";
+
+    public static final String PARTNER_PRINCIPAL = "role_job_partner_principal";
+
+    /** Ids of the roles made in the console start with this; {@code roles.id} is varchar(36). */
+    public static final String CUSTOM_ROLE_PREFIX = "role_c_";
 
     private static final List<String> TENANT = List.of("TENANT");
 
@@ -105,43 +110,67 @@ public final class JobRoleCatalog {
             "profile.self", "rbac.assignment.read", "rbac.permission.read", "rbac.role.read",
             "support.ticket.manage", "timekeeping.self", "users.activity.read", "users.read"));
 
+    private static final BusinessRole PARTNER_PRINCIPAL_ROLE = new BusinessRole(PARTNER_PRINCIPAL, "partner.principal",
+            "Hiệu trưởng trường liên kết",
+            "Xem việc học của trường mình: lớp, học sinh, lịch dạy, điểm danh, sổ đầu bài, điểm, bài tập, báo cáo.",
+            List.of("Xem lớp, học sinh, lịch dạy, điểm danh, sổ đầu bài của trường mình", "Xem và xuất điểm, báo cáo",
+                    "Xem bài tập đã giao và tiến độ", "Nhận thông báo"),
+            List.of("Thêm, sửa, xoá dữ liệu", "Xem đề, câu hỏi, học liệu", "Xem tài khoản, chấm công, phân quyền, nhật ký",
+                    "Xem trường khác, CRM, website, tài sản IT"), false, Set.of(
+            "account.self.password.change", "account.self.read", "account.self.sessions.read", "account.self.update",
+            "admin.workspace.access", "learning.outcomes.read", "lms.assignment.progress.read", "lms.assignment.read",
+            "lms.attendance.read", "lms.class.read", "lms.class_log.read", "lms.dashboard.read", "lms.grade.export",
+            "lms.grade.read", "lms.notification.read", "lms.progress.read", "lms.report.export", "lms.report.read",
+            "lms.schedule.read", "lms.school.read", "lms.scope.read", "lms.student.read", "lms.student_group.read",
+            "lms.subject.read", "lms.unit.read", "notifications.read", "profile.self"));
+
     private static final List<JobRole> ALL = List.of(
-            active(BusinessRoleCatalog.SUPER_ADMIN, "Admin hệ thống", TENANT),
-            active(BusinessRoleCatalog.DIRECTOR, "Giám đốc", TENANT),
-            new JobRole(ACCOUNTANT_ROLE, "Kế toán", TENANT, Status.PROPOSED),
+            running(BusinessRoleCatalog.SUPER_ADMIN, "Admin hệ thống", TENANT),
+            running(BusinessRoleCatalog.DIRECTOR, "Giám đốc", TENANT),
+            new JobRole(ACCOUNTANT_ROLE, "Kế toán", TENANT),
             // Never tenant-wide: this role is the reason grants carry a scope.
-            new JobRole(CENTER_MANAGER_ROLE, "Quản lý trung tâm", List.of("CENTER", "SCHOOL"), Status.PROPOSED),
-            active(BusinessRoleCatalog.PDT, "Quản lý đào tạo", TENANT),
-            active(BusinessRoleCatalog.TEACHER, "Giáo viên", List.of("SCHOOL", "CLASS")),
-            active(BusinessRoleCatalog.STUDENT, "Học sinh", List.of("CLASS")),
-            new JobRole(SEO_ROLE, "SEO", TENANT, Status.PROPOSED),
-            new JobRole(SEO_MANAGER_ROLE, "Quản lý SEO", TENANT, Status.PROPOSED),
-            active(BusinessRoleCatalog.AMS_STAFF, "IT phần cứng", TENANT),
-            new JobRole(IT_SOFTWARE_ROLE, "IT phần mềm", TENANT, Status.PROPOSED),
-            active(BusinessRoleCatalog.ADMISSIONS, "Tuyển sinh", TENANT),
-            active(BusinessRoleCatalog.OPERATIONS, "Vận hành", TENANT),
-            active(BusinessRoleCatalog.AMS_MANAGER, "Quản lý tài sản IT", TENANT),
-            active(BusinessRoleCatalog.AMS_ADMIN, "Quản trị tài sản IT", TENANT));
+            new JobRole(CENTER_MANAGER_ROLE, "Quản lý trung tâm", List.of("CENTER", "SCHOOL")),
+            running(BusinessRoleCatalog.PDT, "Quản lý đào tạo", TENANT),
+            new JobRole(PARTNER_PRINCIPAL_ROLE, "Hiệu trưởng trường liên kết", List.of("SCHOOL")),
+            running(BusinessRoleCatalog.TEACHER, "Giáo viên", List.of("SCHOOL", "CLASS")),
+            running(BusinessRoleCatalog.STUDENT, "Học sinh", List.of("CLASS")),
+            new JobRole(SEO_ROLE, "SEO", TENANT),
+            new JobRole(SEO_MANAGER_ROLE, "Quản lý SEO", TENANT),
+            running(BusinessRoleCatalog.AMS_STAFF, "IT phần cứng", TENANT),
+            new JobRole(IT_SOFTWARE_ROLE, "IT phần mềm", TENANT),
+            running(BusinessRoleCatalog.ADMISSIONS, "Tuyển sinh", TENANT),
+            running(BusinessRoleCatalog.OPERATIONS, "Vận hành", TENANT),
+            running(BusinessRoleCatalog.AMS_MANAGER, "Quản lý tài sản IT", TENANT),
+            running(BusinessRoleCatalog.AMS_ADMIN, "Quản trị tài sản IT", TENANT));
+
+    private static final Set<String> CONSOLE_ROLE_IDS =
+            consoleRoles().stream().map(BusinessRole::id).collect(Collectors.toUnmodifiableSet());
 
     private JobRoleCatalog() {
     }
 
-    /** Every job title in display order, active roles and proposed ones. */
+    /** Every job title in display order. */
     public static List<JobRole> all() {
         return ALL;
     }
 
-    public static List<BusinessRole> proposed() {
-        return ALL.stream().filter(job -> job.status() == Status.PROPOSED).map(JobRole::role).toList();
+    /** The roles that exist only since the access console: everything not in {@link BusinessRoleCatalog}. */
+    public static List<BusinessRole> consoleRoles() {
+        return ALL.stream().map(JobRole::role).filter(role -> !BusinessRoleCatalog.all().contains(role)).toList();
+    }
+
+    /** True for a console role or a custom role: only the access console may list or grant it. */
+    public static boolean isConsoleOnly(String roleId) {
+        return roleId != null && (roleId.startsWith(CUSTOM_ROLE_PREFIX) || CONSOLE_ROLE_IDS.contains(roleId));
     }
 
     public static Optional<JobRole> find(String roleId) {
         return ALL.stream().filter(job -> job.role().id().equals(roleId)).findFirst();
     }
 
-    private static JobRole active(String roleId, String position, List<String> scopeTypes) {
+    private static JobRole running(String roleId, String position, List<String> scopeTypes) {
         BusinessRole role = BusinessRoleCatalog.all().stream().filter(candidate -> candidate.id().equals(roleId))
                 .findFirst().orElseThrow(() -> new IllegalStateException("Unknown business role " + roleId));
-        return new JobRole(role, position, scopeTypes, Status.ACTIVE);
+        return new JobRole(role, position, scopeTypes);
     }
 }

@@ -3,7 +3,6 @@ package com.erg.ergspringboot.authorization.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.erg.ergspringboot.authorization.catalog.JobRoleCatalog.JobRole;
-import com.erg.ergspringboot.authorization.catalog.JobRoleCatalog.Status;
 import com.erg.ergspringboot.authorization.catalog.PermissionCatalog.PermissionDef;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,33 +17,35 @@ class JobRoleCatalogTest {
 
     @Test
     void everyRunningRoleHasAJobTitleExactlyOnce() {
-        List<String> active = JobRoleCatalog.all().stream().filter(job -> job.status() == Status.ACTIVE)
-                .map(job -> job.role().id()).toList();
-        assertThat(active).containsExactlyInAnyOrderElementsOf(
-                BusinessRoleCatalog.all().stream().map(BusinessRole::id).toList());
+        List<String> ids = JobRoleCatalog.all().stream().map(job -> job.role().id()).toList();
+        assertThat(ids).doesNotHaveDuplicates()
+                .containsAll(BusinessRoleCatalog.all().stream().map(BusinessRole::id).toList())
+                .hasSize(BusinessRoleCatalog.all().size() + JobRoleCatalog.consoleRoles().size());
+        assertThat(ids).allSatisfy(id -> assertThat(id.length()).as("roles.id is varchar(36)").isLessThanOrEqualTo(36));
     }
 
     @Test
-    void proposedRolesStayOutOfTheRunningCatalog() {
-        // BusinessRoleSynchronizer writes BusinessRoleCatalog.all() to the database; a proposed role must not be in it.
+    void consoleRolesStayOutOfTheOldCatalogAndScreens() {
+        // The older account screens read BusinessRoleCatalog; a console role is given only through the access console.
         Set<String> running = new HashSet<>();
         BusinessRoleCatalog.all().forEach(role -> running.add(role.id()));
-        assertThat(JobRoleCatalog.proposed()).extracting(BusinessRole::id)
-                .containsExactly(JobRoleCatalog.ACCOUNTANT, JobRoleCatalog.CENTER_MANAGER, JobRoleCatalog.SEO,
+        assertThat(JobRoleCatalog.consoleRoles()).extracting(BusinessRole::id)
+                .containsExactly(JobRoleCatalog.ACCOUNTANT, JobRoleCatalog.CENTER_MANAGER,
+                        JobRoleCatalog.PARTNER_PRINCIPAL, JobRoleCatalog.SEO,
                         JobRoleCatalog.SEO_MANAGER, JobRoleCatalog.IT_SOFTWARE)
                 .doesNotContainAnyElementsOf(running);
         Set<String> runningCodes = new HashSet<>();
         BusinessRoleCatalog.all().forEach(role -> runningCodes.add(role.code()));
-        assertThat(JobRoleCatalog.proposed()).extracting(BusinessRole::code).doesNotContainAnyElementsOf(runningCodes);
+        assertThat(JobRoleCatalog.consoleRoles()).extracting(BusinessRole::code).doesNotContainAnyElementsOf(runningCodes);
     }
 
     @Test
-    void proposedRolesHoldOnlyKnownPermissionsAndNoneOfTheDangerousOnes() {
+    void consoleRolesHoldOnlyKnownPermissionsAndNoneOfTheDangerousOnes() {
         Set<String> known = new HashSet<>();
         for (PermissionDef def : PermissionCatalog.all()) {
             known.add(def.name());
         }
-        for (BusinessRole role : JobRoleCatalog.proposed()) {
+        for (BusinessRole role : JobRoleCatalog.consoleRoles()) {
             assertThat(known).as(role.id()).containsAll(role.permissions());
             assertThat(role.permissions()).as(role.id())
                     .doesNotContain("*", "audit.manage", "audit.export", "api-keys.manage", "operations.manage",
@@ -54,7 +55,7 @@ class JobRoleCatalogTest {
     }
 
     @Test
-    void eachProposedRoleKeepsItsBoundaries() {
+    void eachConsoleRoleKeepsItsBoundaries() {
         Set<String> accountant = role(JobRoleCatalog.ACCOUNTANT).permissions();
         assertThat(accountant).contains("timekeeping.read", "ams.finance", "lms.report.export")
                 .doesNotContain("timekeeping.manage", "timekeeping.approve", "lms.grade.read", "lms.student.read",
@@ -86,19 +87,40 @@ class JobRoleCatalogTest {
     }
 
     @Test
+    void onlyConsoleAndCustomRolesAreConsoleOnly() {
+        assertThat(JobRoleCatalog.consoleRoles()).allMatch(role -> JobRoleCatalog.isConsoleOnly(role.id()));
+        assertThat(BusinessRoleCatalog.all()).noneMatch(role -> JobRoleCatalog.isConsoleOnly(role.id()));
+        assertThat(JobRoleCatalog.isConsoleOnly("role_c_1234")).isTrue();
+        assertThat(JobRoleCatalog.isConsoleOnly(null)).isFalse();
+    }
+
+    @Test
+    void thePartnerPrincipalOnlyReadsOneSchool() {
+        JobRole principal = job(JobRoleCatalog.PARTNER_PRINCIPAL);
+        assertThat(principal.scopeTypes()).containsExactly("SCHOOL");
+        assertThat(principal.role().permissions()).hasSize(27);
+        for (String name : principal.role().permissions()) {
+            assertThat(PermissionCatalog.kindOf(name).orElseThrow()).as(name).isNotEqualTo(PermissionKind.SUA);
+            assertThat(name).doesNotStartWith("users.").doesNotStartWith("timekeeping.").doesNotStartWith("rbac.")
+                    .doesNotStartWith("audit.").doesNotStartWith("cms.").doesNotStartWith("crm.").doesNotStartWith("ams.")
+                    .doesNotStartWith("lms.quiz.").doesNotStartWith("lms.exercise.").doesNotStartWith("lms.resource.");
+        }
+    }
+
+    @Test
     void snapshotMatches() throws IOException {
         StringBuilder actual = new StringBuilder();
-        for (BusinessRole role : JobRoleCatalog.proposed()) {
+        for (BusinessRole role : JobRoleCatalog.consoleRoles()) {
             actual.append("## ").append(role.id()).append('\n');
             for (String name : new TreeSet<>(role.permissions())) {
                 actual.append(name).append('\n');
             }
             actual.append('\n');
         }
-        try (InputStream in = getClass().getResourceAsStream("/rbac/proposed-role-permissions.snapshot.txt")) {
+        try (InputStream in = getClass().getResourceAsStream("/rbac/console-role-permissions.snapshot.txt")) {
             assertThat(in).as("snapshot resource").isNotNull();
             String expected = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
-            // To accept an intended change, regenerate src/test/resources/rbac/proposed-role-permissions.snapshot.txt.
+            // To accept an intended change, regenerate src/test/resources/rbac/console-role-permissions.snapshot.txt.
             assertThat(actual.toString()).isEqualTo(expected);
         }
     }
