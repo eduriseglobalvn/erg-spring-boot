@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.timekeeping.internal.schedule;
 
+import com.erg.ergspringboot.timekeeping.TimekeepingViews.SiteView;
 import com.erg.ergspringboot.calendar.TeacherPeriod;
 import com.erg.ergspringboot.timekeeping.SaturdayMode;
 import com.erg.ergspringboot.timekeeping.TimekeepingException;
@@ -303,6 +304,16 @@ public class WorkContextResolver {
     /** Guard for every write into a period: punches, requests, admin edits. */
     public void requireOpen(String tenantId, String schoolId, LocalDate date) {
         if (isLocked(tenantId, schoolId, date)) throw periodLocked();
+    }
+
+    /** School id to name, for every unit of the tenant; "" when it has none, which {@code toMap} cannot hold as null. */
+    public Map<String, String> schoolNames(String tenantId) {
+        return units.findByTenantIdOrderByNameAsc(tenantId).stream()
+                .collect(Collectors.toMap(EducationUnit::getId, u -> u.getName() == null ? "" : u.getName(), (a, b) -> a));
+    }
+
+    public static SiteView siteView(TkSite s) {
+        return new SiteView(s.getId(), s.getName(), s.getLat().doubleValue(), s.getLng().doubleValue(), s.getRadiusM());
     }
 
     public static TimekeepingException periodLocked() {

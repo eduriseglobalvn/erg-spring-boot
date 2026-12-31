@@ -180,6 +180,7 @@ public final class TimekeepingAdminViews {
     public record CompanyPolicy(int lateToleranceMin, int lateBlockMin, int explanationsPerMonth,
             int explanationWindowDays, int annualLeaveDays, int seniorityStepYears, int lockDayOfMonth,
             int inOpensBeforeMin, int outClosesAtMin, int inRemindAfterStartMin, int outRemindAfterEndMin,
+            int schoolInOpensBeforeMin, int schoolInRemindBeforeMin, int schoolOutClosesAfterMin,
             LocalDate effectiveFrom, OffsetDateTime updatedAt) {}
 
     /** The company rule: the policy and every company shift, switched-off ones included, replaced ones left out. */
@@ -189,7 +190,8 @@ public final class TimekeepingAdminViews {
     public record CompanySettingsCommand(Integer lateToleranceMin, Integer lateBlockMin, Integer explanationsPerMonth,
             Integer explanationWindowDays, Integer annualLeaveDays, Integer seniorityStepYears, Integer lockDayOfMonth,
             Integer inOpensBeforeMin, Integer outClosesAtMin, Integer inRemindAfterStartMin,
-            Integer outRemindAfterEndMin, OffsetDateTime expectedUpdatedAt) {}
+            Integer outRemindAfterEndMin, Integer schoolInOpensBeforeMin, Integer schoolInRemindBeforeMin,
+            Integer schoolOutClosesAfterMin, OffsetDateTime expectedUpdatedAt) {}
 
     /**
      * Days off (KE_HOACH_LICH_DAY.md 2.6). {@code to} defaults to {@code from} (one day per row for a range). New days

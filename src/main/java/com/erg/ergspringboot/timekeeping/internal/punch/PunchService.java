@@ -8,6 +8,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingViews.PeriodView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchResult;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchView;
+import com.erg.ergspringboot.timekeeping.internal.rules.PunchInput;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
 import com.erg.ergspringboot.timekeeping.internal.schedule.TeacherPeriodReader;
@@ -189,7 +190,7 @@ public class PunchService {
                 p.getDistanceM(), p.getMethod(), Boolean.TRUE.equals(p.getRemote()), p.getReason());
     }
 
-    private static String requireKey(String key) {
+    public static String requireKey(String key) {
         if (key == null || key.isBlank() || key.length() > MAX_KEY_LENGTH) {
             throw new TimekeepingException(HttpStatus.BAD_REQUEST, "IDEMPOTENCY_KEY_REQUIRED",
                     "Thiếu hoặc sai header Idempotency-Key");
@@ -199,11 +200,8 @@ public class PunchService {
 
     private static void requireValidReading(PunchCommand cmd) {
         if (cmd == null || cmd.direction() == null) badReading("Thiếu hướng chấm (vào/ra)");
-        if (cmd.lat() != null && !(Double.isFinite(cmd.lat()) && Math.abs(cmd.lat()) <= 90)) badReading("Vĩ độ không hợp lệ");
-        if (cmd.lng() != null && !(Double.isFinite(cmd.lng()) && Math.abs(cmd.lng()) <= 180)) badReading("Kinh độ không hợp lệ");
-        if (cmd.accuracyM() != null && !(Double.isFinite(cmd.accuracyM()) && cmd.accuracyM() >= 0)) {
-            badReading("Độ chính xác GPS không hợp lệ");
-        }
+        String wrong = PunchInput.outOfRange(cmd.lat(), cmd.lng(), cmd.accuracyM());
+        if (wrong != null) badReading(wrong);
         if (cmd.reason() != null && cmd.reason().length() > 500) badReading("Lý do tối đa 500 ký tự");
     }
 

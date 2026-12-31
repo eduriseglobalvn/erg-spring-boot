@@ -1,0 +1,261 @@
+package com.erg.ergspringboot.timekeeping.internal.school;
+
+import static com.erg.ergspringboot.timekeeping.PunchDirection.IN;
+import static com.erg.ergspringboot.timekeeping.PunchDirection.OUT;
+import static com.erg.ergspringboot.timekeeping.TimekeepingException.unprocessable;
+
+import com.erg.ergspringboot.timekeeping.internal.punch.PunchService;
+import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
+import com.erg.ergspringboot.timekeeping.PunchDirection;
+import com.erg.ergspringboot.timekeeping.PunchStatus;
+import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchCommand;
+import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchMark;
+import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchOutMark;
+import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchResult;
+import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchToday;
+import com.erg.ergspringboot.timekeeping.TimekeepingException;
+import com.erg.ergspringboot.timekeeping.internal.rules.PunchCheck;
+import com.erg.ergspringboot.timekeeping.internal.rules.PunchInput;
+import com.erg.ergspringboot.timekeeping.internal.rules.PunchValidator;
+import com.erg.ergspringboot.timekeeping.internal.rules.SitePolicy;
+import com.erg.ergspringboot.timekeeping.internal.schedule.TeacherPeriodReader;
+import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
+import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
+import com.erg.ergspringboot.timekeeping.persistence.TkSchoolAssignment;
+import com.erg.ergspringboot.timekeeping.persistence.TkSchoolAssignmentRepository;
+import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunch;
+import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunchRepository;
+import com.erg.ergspringboot.timekeeping.persistence.TkSite;
+import com.erg.ergspringboot.users.persistence.UserRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The extra punch at the school: what a person sees today, the punch itself. Nothing here
+ * is read by day pay. No method opens a transaction around the timetable read.
+ */
+@Service
+public class SchoolPunchService {
+
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+
+    private final TkSchoolAssignmentRepository assignments;
+    private final TkSchoolPunchRepository punches;
+    private final SchoolDays schoolDays;
+    private final TeacherPeriodReader timetable;
+    private final WorkContextResolver context;
+    private final TkRequestRepository requests;
+    private final UserRepository users;
+    private final Clock clock;
+    private final TransactionTemplate write;
+
+    SchoolPunchService(TkSchoolAssignmentRepository assignments, TkSchoolPunchRepository punches, SchoolDays schoolDays,
+            TeacherPeriodReader timetable, WorkContextResolver context, TkRequestRepository requests,
+            UserRepository users, Clock clock,
+            PlatformTransactionManager transactionManager) {
+        this.assignments = assignments;
+        this.punches = punches;
+        this.schoolDays = schoolDays;
+        this.timetable = timetable;
+        this.context = context;
+        this.requests = requests;
+        this.users = users;
+        this.clock = clock;
+        this.write = new TransactionTemplate(transactionManager);
+    }
+
+    /** Empty for everyone without an assignment, and when the timetable cannot be read: the day punch must not fail. */
+    public List<SchoolPunchToday> today(String tenantId, String userId) {
+        Instant now = clock.instant();
+        LocalDate date = LocalDate.ofInstant(now, WorkContextResolver.ZONE);
+        List<TkSchoolAssignment> own = live(tenantId, userId, date);
+        if (own.isEmpty()) return List.of();
+        List<TeachingPeriod> periods = timetable.published(tenantId, date, date, null, userId).orElse(List.of());
+        List<SchoolDay> days = schoolDays.on(tenantId, date, own, periods);
+        List<TkSchoolPunch> done = punches.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date);
+        Map<String, String> names = context.schoolNames(tenantId);
+        return days.stream().sorted(Comparator.comparing(SchoolDay::start))
+                .map(day -> today(tenantId, day, done, names, now))
+                .filter(Objects::nonNull).toList();
+    }
+
+    private SchoolPunchToday today(String tenantId, SchoolDay day, List<TkSchoolPunch> done, Map<String, String> names,
+            Instant now) {
+        String schoolId = day.assignment().getSchoolId();
+        Optional<TkSchoolPunch> in = find(done, schoolId, IN);
+        Optional<TkSchoolPunch> out = find(done, schoolId, OUT);
+        if (day.onLeave() || in.isEmpty() && out.isEmpty() && !day.requires(IN) && !day.requires(OUT)) return null;
+        List<TkSite> sites = context.activeSites(tenantId, schoolId);
+        boolean locked = context.isLocked(tenantId, schoolId, day.date());
+        PunchDirection next = out.isPresent() ? null
+                : in.isPresent() || now.isAfter(day.closes(IN)) || !day.requires(IN) ? OUT : IN;
+        String code = null;
+        String reason = null;
+        if (locked) {
+            code = "PERIOD_LOCKED";
+            reason = "Kỳ công đã chốt, liên hệ Phòng đào tạo";
+        } else if (out.isPresent()) {
+            code = "ALREADY_OUT";
+            reason = "Bạn đã chấm ra tại trường hôm nay";
+        } else if (sites.isEmpty()) {
+            code = "NO_SITE";
+            reason = "Trường chưa có địa điểm chấm công";
+        } else if (now.isBefore(day.opens(next))) {
+            code = "NOT_OPEN_YET";
+            reason = outsideWindow(day, next, now);
+        } else if (now.isAfter(day.closes(next))) {
+            code = "WINDOW_CLOSED";
+            reason = outsideWindow(day, next, now);
+        }
+        PunchDirection reminder = locked || sites.isEmpty() ? null
+                : day.due(in.isPresent(), out.isPresent(), now).orElse(null);
+        return new SchoolPunchToday(schoolId, names.get(schoolId),
+                sites.stream().map(WorkContextResolver::siteView).toList(),
+                day.start(), day.end(), day.opens(IN), day.closes(IN), day.opens(OUT), day.closes(OUT),
+                in.map(p -> new SchoolPunchMark(p.getServerTime(), p.getLateMinutes())).orElse(null),
+                out.map(p -> new SchoolPunchOutMark(p.getServerTime())).orElse(null), next, code, reason,
+                next == IN ? day.lateMinutes(now) : 0, reminder);
+    }
+
+    /** Records one punch at the server clock. The same key, or a second punch of that side, gives the stored one. */
+    public SchoolPunchResult punch(String tenantId, String userId, String key, SchoolPunchCommand cmd) {
+        requireValid(key, cmd);
+        Instant now = clock.instant();
+        LocalDate date = LocalDate.ofInstant(now, WorkContextResolver.ZONE);
+        String schoolId = cmd.schoolId();
+        Optional<SchoolPunchResult> stored = stored(tenantId, userId, key, date, schoolId, cmd.direction());
+        if (stored.isPresent()) return stored.get();
+        List<TkSchoolAssignment> own = live(tenantId, userId, date).stream()
+                .filter(a -> a.getSchoolId().equals(schoolId)).toList();
+        SchoolDay day = own.isEmpty() ? null
+                : schoolDays.on(tenantId, date, own, published(tenantId, date, schoolId, userId)).stream()
+                        .filter(d -> !d.onLeave()).findFirst().orElse(null);
+        if (day == null) {
+            throw unprocessable("ASSIGNMENT_NOT_FOUND", "Hôm nay bạn không phải chấm tại trường này");
+        }
+        context.requireOpen(tenantId, schoolId, date);
+        if (!day.open(cmd.direction(), now)) {
+            throw unprocessable("OUTSIDE_PUNCH_WINDOW", outsideWindow(day, cmd.direction(), now));
+        }
+        Placed placed = place(tenantId, schoolId, cmd);
+
+        TkSchoolPunch punch = new TkSchoolPunch();
+        punch.setTenantId(tenantId);
+        punch.setAssignmentId(day.assignment().getId());
+        punch.setSchoolId(schoolId);
+        punch.setUserId(userId);
+        punch.setWorkDate(date);
+        punch.setDirection(cmd.direction());
+        punch.setServerTime(now);
+        punch.setSiteId(placed.site().getId());
+        punch.setLat(BigDecimal.valueOf(cmd.lat()).setScale(6, RoundingMode.HALF_UP));
+        punch.setLng(BigDecimal.valueOf(cmd.lng()).setScale(6, RoundingMode.HALF_UP));
+        punch.setAccuracyM((int) Math.round(cmd.accuracyM()));
+        punch.setDistanceM(placed.distanceM());
+        punch.setFirstStart(day.start());
+        punch.setLastEnd(day.end());
+        punch.setLateMinutes(cmd.direction() == IN ? day.lateMinutes(now) : 0);
+        punch.setIdempotencyKey(key);
+        return write.execute(status -> {
+            // per person, not per school: a key is unique per person
+            requests.advisoryLock("tk-school-punch:" + tenantId + ":" + userId);
+            return stored(tenantId, userId, key, date, schoolId, cmd.direction())
+                    .orElseGet(() -> result(punches.saveAndFlush(punch), false));
+        });
+    }
+
+    /** The punch this key stored, else that side's punch of the day. */
+    private Optional<SchoolPunchResult> stored(String tenantId, String userId, String key, LocalDate date,
+            String schoolId, PunchDirection direction) {
+        Optional<SchoolPunchResult> replay = punches
+                .findByTenantIdAndUserIdAndIdempotencyKey(tenantId, userId, key).map(p -> result(p, false));
+        if (replay.isPresent()) return replay;
+        return find(punches.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date), schoolId, direction)
+                .map(p -> result(p, true));
+    }
+
+    private record Placed(TkSite site, int distanceM) {}
+
+    /** The nearest of the school's sites whose radius holds the reading; a doubtful reading is refused, not kept. */
+    private Placed place(String tenantId, String schoolId, SchoolPunchCommand cmd) {
+        List<TkSite> sites = context.activeSites(tenantId, schoolId);
+        if (sites.isEmpty()) throw unprocessable("NO_SITE", "Trường chưa có địa điểm chấm công");
+        if (cmd.lat() == null || cmd.lng() == null) {
+            throw unprocessable("LOCATION_REQUIRED", "Chưa lấy được vị trí");
+        }
+        if (cmd.mockReported()) throw unprocessable("MOCK_LOCATION", "Vị trí nghi giả lập");
+        PunchInput reading = new PunchInput(cmd.lat(), cmd.lng(), cmd.accuracyM(), false, false, null);
+        Placed best = null;
+        int nearest = Integer.MAX_VALUE;
+        for (TkSite site : sites) {
+            PunchCheck check = PunchValidator.check(reading,
+                    new SitePolicy(site.getLat().doubleValue(), site.getLng().doubleValue(), site.getRadiusM(), false));
+            if (check.verdict() == PunchStatus.PENDING_REVIEW) {
+                throw unprocessable("GPS_TOO_WEAK", "Định vị chưa đủ chính xác, thử lại ở chỗ thoáng");
+            }
+            nearest = Math.min(nearest, check.distanceM());
+            if (check.verdict() == PunchStatus.VALID && (best == null || check.distanceM() < best.distanceM())) {
+                best = new Placed(site, check.distanceM());
+            }
+        }
+        if (best == null) {
+            throw unprocessable("OUTSIDE_PUNCH_ZONE", "Bạn đang ở ngoài vùng chấm (cách " + nearest + " m)");
+        }
+        return best;
+    }
+
+    private SchoolPunchResult result(TkSchoolPunch p, boolean already) {
+        String site = context.activeSites(p.getTenantId(), p.getSchoolId()).stream()
+                .filter(s -> s.getId().equals(p.getSiteId())).map(TkSite::getName).findFirst().orElse(null);
+        String side = p.getDirection() == IN ? "Đã chấm vào" : "Đã chấm ra";
+        String message = already
+                ? side + " lúc " + p.getServerTime().atZone(WorkContextResolver.ZONE).format(HH_MM)
+                : p.getLateMinutes() > 0 ? side + ", trễ " + p.getLateMinutes() + " phút" : side;
+        return new SchoolPunchResult(p.getDirection(), p.getServerTime(), p.getLateMinutes(), site, p.getDistanceM(),
+                already, message);
+    }
+
+    private static String outsideWindow(SchoolDay day, PunchDirection direction, Instant now) {
+        String side = direction == IN ? "chấm vào" : "chấm ra";
+        return now.isBefore(day.opens(direction))
+                ? "Chưa tới giờ " + side + ", mở lúc " + day.opens(direction).atZone(WorkContextResolver.ZONE).format(HH_MM)
+                : "Đã hết giờ " + side;
+    }
+
+    private List<TkSchoolAssignment> live(String tenantId, String userId, LocalDate date) {
+        return assignments.findByTenantIdAndUserIdAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual(tenantId, userId,
+                date, date).stream().filter(a -> a.getStoppedAt() == null).toList();
+    }
+
+    private List<TeachingPeriod> published(String tenantId, LocalDate date, String schoolId, String userId) {
+        return timetable.published(tenantId, date, date, schoolId, userId)
+                .orElseThrow(TeacherPeriodReader::scheduleUnavailable);
+    }
+
+    static Optional<TkSchoolPunch> find(List<TkSchoolPunch> done, String schoolId, PunchDirection direction) {
+        return done.stream().filter(p -> p.getSchoolId().equals(schoolId) && p.getDirection() == direction).findFirst();
+    }
+
+    private static void requireValid(String key, SchoolPunchCommand cmd) {
+        PunchService.requireKey(key);
+        if (cmd == null || cmd.schoolId() == null || cmd.direction() == null
+                || PunchInput.outOfRange(cmd.lat(), cmd.lng(), cmd.accuracyM()) != null) {
+            throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_PUNCH", "Dữ liệu chấm không hợp lệ");
+        }
+    }
+}

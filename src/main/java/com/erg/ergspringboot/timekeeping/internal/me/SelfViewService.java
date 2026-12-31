@@ -13,7 +13,6 @@ import com.erg.ergspringboot.timekeeping.TimekeepingViews.MonthDayView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.MonthView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PeriodView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.ShiftView;
-import com.erg.ergspringboot.timekeeping.TimekeepingViews.SiteView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.TodayView;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.request.LeaveBalanceService;
@@ -21,6 +20,7 @@ import com.erg.ergspringboot.timekeeping.internal.evidence.FaceConsentService;
 import com.erg.ergspringboot.timekeeping.internal.evidence.PunchPhotoService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchService;
 import com.erg.ergspringboot.timekeeping.internal.rules.ExplanationSuggester;
+import com.erg.ergspringboot.timekeeping.internal.school.SchoolPunchService;
 import com.erg.ergspringboot.timekeeping.internal.schedule.PunchReminders;
 import com.erg.ergspringboot.timekeeping.internal.schedule.PunchWindow;
 import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
@@ -65,12 +65,13 @@ public class SelfViewService {
     private final CalendarReadPort calendar;
     private final LeaveBalanceService leaveBalance;
     private final PunchReminders reminders;
+    private final SchoolPunchService schoolPunches;
     private final Clock clock;
 
     SelfViewService(WorkContextResolver context, TkPunchRepository punches, TkDayRepository days,
             TkRequestRepository requests, FaceConsentService consents,
             PunchPhotoService photos, CalendarReadPort calendar, LeaveBalanceService leaveBalance, PunchReminders reminders,
-            Clock clock) {
+            SchoolPunchService schoolPunches, Clock clock) {
         this.context = context;
         this.punches = punches;
         this.days = days;
@@ -80,6 +81,7 @@ public class SelfViewService {
         this.calendar = calendar;
         this.leaveBalance = leaveBalance;
         this.reminders = reminders;
+        this.schoolPunches = schoolPunches;
         this.clock = clock;
     }
 
@@ -93,7 +95,8 @@ public class SelfViewService {
         if (school.isEmpty()) {
             return new TodayView(date, now, null, List.of(), false, false, consented, true, MAX_ACCURACY_M,
                     null, null, periods, null, false, null, "NO_SHIFT",
-                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false, null);
+                    "Bạn chưa được xếp ca chấm công, liên hệ Phòng đào tạo", null, null, false, null,
+                    schoolPunches.today(tenantId, userId));
         }
         String schoolId = school.get();
         TkShift shift = context.shiftFor(tenantId, schoolId, date).orElse(null);
@@ -107,14 +110,15 @@ public class SelfViewService {
         Next next = next(window, LocalDateTime.ofInstant(now, WorkContextResolver.ZONE), in.isPresent(), out.isPresent(),
                 locked);
         return new TodayView(date, now, shift(shift),
-                context.activeSites(tenantId, schoolId).stream().map(SelfViewService::site).toList(),
+                context.activeSites(tenantId, schoolId).stream().map(WorkContextResolver::siteView).toList(),
                 false, policy.getAllowOutside(), consented, true, MAX_ACCURACY_M,
                 in.map(p -> PunchService.view(p, siteNames.get(p.getSiteId()))).orElse(null),
                 out.map(p -> PunchService.view(p, siteNames.get(p.getSiteId()))).orElse(null),
                 periods, shift == null ? null : shift.getEndTime(), locked, next.direction(), next.code(), next.reason(),
                 window == null ? null : window.hhmm(window.inOpens()),
                 window == null ? null : window.hhmm(window.outCloses()), false,
-                next.code() != null ? null : reminder(tenantId, userId, schoolId, shift, policy, in.isPresent(), now));
+                next.code() != null ? null : reminder(tenantId, userId, schoolId, shift, policy, in.isPresent(), now),
+                schoolPunches.today(tenantId, userId));
     }
 
     /** The overdue punch, unless leave, a business trip or a day off excuses it. Only for a punch that is open now. */
@@ -234,9 +238,5 @@ public class SelfViewService {
 
     private static ShiftView shift(TkShift s) {
         return s == null ? null : new ShiftView(s.getId(), s.getName(), s.getStartTime(), s.getEndTime(), s.getWorkUnits());
-    }
-
-    private static SiteView site(TkSite s) {
-        return new SiteView(s.getId(), s.getName(), s.getLat().doubleValue(), s.getLng().doubleValue(), s.getRadiusM());
     }
 }

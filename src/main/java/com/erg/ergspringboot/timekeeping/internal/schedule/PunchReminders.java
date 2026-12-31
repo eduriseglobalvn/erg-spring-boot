@@ -67,9 +67,14 @@ public class PunchReminders {
         return approved.getType() != RequestType.EXPLANATION;
     }
 
+    /** A holiday of everyone or of this school. */
+    public boolean holiday(String tenantId, String schoolId, LocalDate date) {
+        return !holidays.findForSchool(tenantId, schoolId, date, date).isEmpty();
+    }
+
     /** A holiday of everyone or of this school, or a Saturday set as off (WFH Saturdays are still punched). */
     public boolean dayOff(String tenantId, String schoolId, LocalDate date, TkShift shift) {
-        return !holidays.findForSchool(tenantId, schoolId, date, date).isEmpty()
+        return holiday(tenantId, schoolId, date)
                 || SaturdayModeResolver.appliesTo(shift, null)
                 && saturdays.modeOn(tenantId, date).filter(mode -> mode != SaturdayMode.WFH).isPresent();
     }

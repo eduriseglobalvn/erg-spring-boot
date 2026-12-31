@@ -570,7 +570,7 @@ class CompanyTimekeepingIT extends AdminITBase {
         OffsetDateTime expected = companySettings.companySettings(tenant, SchoolScope.TENANT).policy().updatedAt();
 
         var company = companySettings.saveCompanySettings(tenant, SchoolScope.TENANT, "pdt",
-                new CompanySettingsCommand(1, 2, 3, 4, 5, 6, 7, null, null, null, null, expected)).policy();
+                new CompanySettingsCommand(1, 2, 3, 4, 5, 6, 7, null, null, null, null, null, null, null, expected)).policy();
         var own = config.savePolicy(tenant, "pdt", school,
                 new PolicyCommand(1, 2, null, null, 3, 4, 5, 6, 7, null));
         flush();
@@ -725,7 +725,7 @@ class CompanyTimekeepingIT extends AdminITBase {
     private void saveSettings(Integer tolerance, Integer outClosesAtMin, Integer remindIn, Integer remindOut) {
         OffsetDateTime expected = companySettings.companySettings(tenant, SchoolScope.TENANT).policy().updatedAt();
         companySettings.saveCompanySettings(tenant, SchoolScope.TENANT, "pdt", new CompanySettingsCommand(tolerance,
-                null, null, null, null, null, null, null, outClosesAtMin, remindIn, remindOut, expected));
+                null, null, null, null, null, null, null, outClosesAtMin, remindIn, remindOut, null, null, null, expected));
     }
 
     /** The call is refused with {@code code}; returns an assertion on its message. */

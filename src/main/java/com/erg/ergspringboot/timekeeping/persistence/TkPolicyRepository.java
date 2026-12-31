@@ -11,6 +11,12 @@ public interface TkPolicyRepository extends JpaRepository<TkPolicy, String> {
     Optional<TkPolicy> findFirstByTenantIdAndSchoolIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
             String tenantId, String schoolId, LocalDate date);
 
+    /** The company row in force on {@code date}, read afresh; the entity's defaults when there is none. */
+    default TkPolicy companyRow(String tenantId, LocalDate date) {
+        return findFirstByTenantIdAndSchoolIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(tenantId, null, date)
+                .orElseGet(TkPolicy::new);
+    }
+
     Optional<TkPolicy> findFirstByTenantIdAndSchoolIdAndEffectiveFromGreaterThanOrderByEffectiveFromAsc(
             String tenantId, String schoolId, LocalDate date);
 
