@@ -21081,6 +21081,9 @@
             "format": "int32",
             "type": "integer"
           },
+          "revision": {
+            "type": "string"
+          },
           "schoolId": {
             "type": "string"
           }
@@ -21113,6 +21116,9 @@
           "radiusM": {
             "format": "int32",
             "type": "integer"
+          },
+          "revision": {
+            "type": "string"
           },
           "schoolId": {
             "type": "string"
