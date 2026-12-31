@@ -39,6 +39,7 @@ abstract class SchoolAssignmentITBase extends AdminITBase {
     @Autowired protected org.springframework.test.web.servlet.MockMvc mvc;
 
     @Autowired protected SiteShiftConfigService sitesShifts;
+    @Autowired protected SiteConfigService siteConfigs;
 
     @MockitoBean protected TeachingPeriodReadPort timetable;
 

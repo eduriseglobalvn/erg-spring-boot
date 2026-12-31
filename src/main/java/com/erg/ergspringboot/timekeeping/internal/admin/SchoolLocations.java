@@ -23,10 +23,10 @@ class SchoolLocations implements SchoolLocationStore {
     /** What a location entered with the school gets; the timekeeping settings keep their own default. */
     private static final int DEFAULT_RADIUS_M = 100;
 
-    private final SiteShiftConfigService siteShifts;
+    private final SiteConfigService siteShifts;
     private final TkSiteRepository sites;
 
-    SchoolLocations(SiteShiftConfigService siteShifts, TkSiteRepository sites) {
+    SchoolLocations(SiteConfigService siteShifts, TkSiteRepository sites) {
         this.siteShifts = siteShifts;
         this.sites = sites;
     }
@@ -35,7 +35,7 @@ class SchoolLocations implements SchoolLocationStore {
     @Transactional(readOnly = true)
     public Optional<SchoolLocation> main(String tenantId, String schoolId) {
         return siteShifts.main(tenantId, schoolId).map(s -> new SchoolLocation(s.getId(), s.getLat(), s.getLng(),
-                s.getRadiusM(), SiteShiftConfigService.mark(s)));
+                s.getRadiusM(), SiteConfigService.mark(s)));
     }
 
     @Override
@@ -76,6 +76,6 @@ class SchoolLocations implements SchoolLocationStore {
 
     /** As stored: six decimals. */
     private static boolean same(BigDecimal stored, BigDecimal sent) {
-        return sent != null && !SiteShiftConfigService.absurd(sent) && stored.compareTo(SiteShiftConfigService.stored(sent)) == 0;
+        return sent != null && !SiteConfigService.absurd(sent) && stored.compareTo(SiteConfigService.stored(sent)) == 0;
     }
 }

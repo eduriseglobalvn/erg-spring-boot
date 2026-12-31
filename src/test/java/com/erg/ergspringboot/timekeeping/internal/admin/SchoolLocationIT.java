@@ -29,7 +29,7 @@ class SchoolLocationIT extends AdminITBase {
 
     @Autowired SchoolOperations schools;
     @Autowired SchoolQueryOperations queries;
-    @Autowired SiteShiftConfigService siteShifts;
+    @Autowired SiteConfigService siteConfigs;
 
     private String tenant;
     private UserAccessContext everywhere;
@@ -112,7 +112,7 @@ class SchoolLocationIT extends AdminITBase {
 
         SiteConfig site = only(school.id());
         long version = workspace(school.id()).version();
-        siteShifts.saveSite(tenant, "pdt", site.id(), new SiteCommand(school.id(), site.name(), "3 C", site.lat(),
+        siteConfigs.saveSite(tenant, "pdt", site.id(), new SiteCommand(school.id(), site.name(), "3 C", site.lat(),
                 site.lng(), site.radiusM(), true, null));
         flush();
 
@@ -127,7 +127,7 @@ class SchoolLocationIT extends AdminITBase {
         fails(() -> update(bare, "1 A", at("10.5", "106.5", 80, null)), "SCHOOL_LOCATION_CHANGED");
 
         String seen = revision(bare.id());
-        siteShifts.saveSite(tenant, "pdt", added, new SiteCommand(bare.id(), "Cổng", "1 A", new BigDecimal("10.9"),
+        siteConfigs.saveSite(tenant, "pdt", added, new SiteCommand(bare.id(), "Cổng", "1 A", new BigDecimal("10.9"),
                 new BigDecimal("106.6"), 100, true, null));
         flush();
         fails(() -> update(bare, "1 A", at("10.5", "106.5", 80, seen)), "SCHOOL_LOCATION_CHANGED");
@@ -181,7 +181,7 @@ class SchoolLocationIT extends AdminITBase {
         SiteConfig site = only(school.id());
         long version = workspace(school.id()).version();
 
-        siteShifts.saveSite(tenant, "pdt", site.id(), new SiteCommand(school.id(), "Tên mới", "1 A", site.lat(),
+        siteConfigs.saveSite(tenant, "pdt", site.id(), new SiteCommand(school.id(), "Tên mới", "1 A", site.lat(),
                 site.lng(), 100, true, null));
         flush();
         long afterPunchSave = workspace(school.id()).version();
@@ -213,20 +213,20 @@ class SchoolLocationIT extends AdminITBase {
     void switchingOffOrDeletingTheMainLocationHandsTheAddressOn() {
         SchoolResponse school = create("Tắt xoá", "1 A", at("10.7", "106.6", 100, null));
         SiteConfig first = only(school.id());
-        String second = siteShifts.saveSite(tenant, "pdt", null, new SiteCommand(school.id(), "Cổng 2", "3 Z",
+        String second = siteConfigs.saveSite(tenant, "pdt", null, new SiteCommand(school.id(), "Cổng 2", "3 Z",
                 new BigDecimal("10.2"), new BigDecimal("106.6"), 100, true, null)).id();
         flush();
         age(first.id(), 2);
         long version = workspace(school.id()).version();
 
-        siteShifts.saveSite(tenant, "pdt", first.id(), new SiteCommand(school.id(), first.name(), "1 A", first.lat(),
+        siteConfigs.saveSite(tenant, "pdt", first.id(), new SiteCommand(school.id(), first.name(), "1 A", first.lat(),
                 first.lng(), 100, false, null));
         flush();
         assertThat(workspace(school.id()).location().siteId()).isEqualTo(second);
         assertThat(workspace(school.id()).address()).isEqualTo("3 Z");
         assertThat(workspace(school.id()).version()).isGreaterThan(version);
 
-        siteShifts.deleteSite(tenant, "pdt", second);
+        siteConfigs.deleteSite(tenant, "pdt", second);
         flush();
         assertThat(workspace(school.id()).location()).isNull();
         assertThat(workspace(school.id()).address()).isEqualTo("3 Z");
@@ -268,7 +268,7 @@ class SchoolLocationIT extends AdminITBase {
     }
 
     private SiteConfig punchSave(SiteConfig site, String address, String lat, int radius, String revision) {
-        SiteConfig saved = siteShifts.saveSite(tenant, "pdt", site.id(), new SiteCommand(site.schoolId(), site.name(),
+        SiteConfig saved = siteConfigs.saveSite(tenant, "pdt", site.id(), new SiteCommand(site.schoolId(), site.name(),
                 address, new BigDecimal(lat), site.lng(), radius, true, revision));
         flush();
         return saved;
@@ -297,7 +297,7 @@ class SchoolLocationIT extends AdminITBase {
     }
 
     private List<SiteConfig> sites(String school) {
-        return siteShifts.sites(tenant, school);
+        return siteConfigs.sites(tenant, school);
     }
 
     private SiteConfig only(String school) {
@@ -307,7 +307,7 @@ class SchoolLocationIT extends AdminITBase {
     }
 
     private String site(String school, String name, String lat, boolean active) {
-        String id = siteShifts.saveSite(tenant, "pdt", null, new SiteCommand(school, name, "1 A", new BigDecimal(lat),
+        String id = siteConfigs.saveSite(tenant, "pdt", null, new SiteCommand(school, name, "1 A", new BigDecimal(lat),
                 new BigDecimal("106.6"), 100, active, null)).id();
         flush();
         return id;
