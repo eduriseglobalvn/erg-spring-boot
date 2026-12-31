@@ -1,11 +1,15 @@
 package com.erg.ergspringboot.timekeeping.internal.admin;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.ErgSpringApplication;
 import com.erg.ergspringboot.calendar.CalendarReadPort;
 import com.erg.ergspringboot.calendar.LessonReportCounter;
+import com.erg.ergspringboot.calendar.TeachingPeriodReadPort;
+import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
 import com.erg.ergspringboot.config.PostgreSqlTestDatabase;
 import com.erg.ergspringboot.notifications.NotificationAdminOperations;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
@@ -107,6 +111,54 @@ public abstract class AdminITBase {
     /** Pushes pending JPA writes so plain JDBC assertions see them. */
     protected void flush() {
         entityManager.flush();
+    }
+
+    /** An active school of the tenant. */
+    protected void school(String tenant, String id, String name) {
+        jdbc.update("insert into education_units (id, tenant_id, name, slug, type, status, created_at, updated_at)"
+                + " values (?, ?, ?, ?, 'school', 'active', now(), now())", id, tenant, name, id);
+    }
+
+    /** A punch location of {@code school}; the tests' one spot is (10.7, 106.6). */
+    protected void site(String tenant, String school, String id, int radius) {
+        jdbc.update("insert into tk_sites (id, tenant_id, school_id, name, lat, lng, radius_m)"
+                + " values (?, ?, ?, 'Cổng', 10.7, 106.6, ?)", id, tenant, school, radius);
+        forgetCachedSchoolSetup();
+    }
+
+    /** One published period of {@code user}; the school's name is its id. */
+    protected static TeachingPeriod period(String user, String school, LocalDate date, String from, String to, int no,
+            int count) {
+        return new TeachingPeriod(UUID.randomUUID().toString(), user, "Người A", "MAIN", "c1", "6A1", "s1", "Tin học",
+                school, school, "l1", "Khối 6", instant(date, from), instant(date, to), no, count, "grade-6", List.of());
+    }
+
+    /** {@code timetable} answers from {@code events}, filtered by dates, school and teacher as the real port is. */
+    protected static void stubTimetable(TeachingPeriodReadPort timetable, List<TeachingPeriod> events) {
+        when(timetable.periods(anyString(), any(), any(), anyString(), any(), any())).thenAnswer(call -> {
+            LocalDate from = call.getArgument(1);
+            LocalDate to = call.getArgument(2);
+            String school = call.getArgument(4);
+            String teacher = call.getArgument(5);
+            return events.stream().filter(e -> {
+                LocalDate day = e.start().atZone(WorkContextResolver.ZONE).toLocalDate();
+                return !day.isBefore(from) && !day.isAfter(to) && (school == null || e.schoolId().equals(school))
+                        && (teacher == null || e.teacherUserId().equals(teacher));
+            }).toList();
+        });
+    }
+
+    /** For tests that commit: removes the tenant's school-punch rows, schools and {@code user}. */
+    protected void deleteSchoolRows(String tenant, String user) {
+        transactions.executeWithoutResult(tx -> {
+            for (String table : List.of("tk_school_punches", "tk_school_assignments", "tk_audit_log", "tk_sites")) {
+                jdbc.update("delete from " + table + " where tenant_id = ?", tenant);
+            }
+            jdbc.update("delete from user_roles where user_id = ?", user);
+            jdbc.update("delete from user_access_scopes where user_id = ?", user);
+            jdbc.update("delete from users where id = ?", user);
+            jdbc.update("delete from education_units where tenant_id = ?", tenant);
+        });
     }
 
     public static boolean postgresAvailable() {

@@ -35,7 +35,7 @@ record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, I
         if (direction == PunchDirection.IN) return end;
         // a punch belongs to the day it is made on, so no window reaches into the next one
         Instant closes = end.plus(Duration.ofMinutes(times.outClosesAfter()));
-        Instant last = date.plusDays(1).atStartOfDay(WorkContextResolver.ZONE).toInstant().minusSeconds(1);
+        Instant last = WorkContextResolver.startOfDay(date.plusDays(1)).minusSeconds(1);
         return closes.isAfter(last) ? last : closes;
     }
 
@@ -46,7 +46,7 @@ record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, I
 
     private Instant beforeStart(int minutes) {
         Instant at = start.minus(Duration.ofMinutes(minutes));
-        Instant midnight = date.atStartOfDay(WorkContextResolver.ZONE).toInstant();
+        Instant midnight = WorkContextResolver.startOfDay(date);
         return at.isBefore(midnight) ? midnight : at;
     }
 

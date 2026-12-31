@@ -91,20 +91,23 @@ public class SchoolPunchReminderJob {
     }
 
     private int remindTenant(String tenantId, LocalDate date, Instant now) {
-        Set<String> punching = Set.copyOf(users.findActiveUserIdsHoldingPermission(tenantId,
-                DayAggregationService.SELF_PERMISSION, date));
         List<TkSchoolAssignment> running = assignments
                 .findByTenantIdAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual(tenantId, date, date).stream()
-                .filter(a -> a.getStoppedAt() == null && punching.contains(a.getUserId())).toList();
+                .filter(a -> a.getStoppedAt() == null).toList();
         // nights and days without a slot: stop before reading the timetable
         if (running.isEmpty()) return 0;
         int opensBefore = schoolDays.times(tenantId, date).inOpensBefore();
-        if (running.stream().noneMatch(a -> mayBeOpen(a, date, now, opensBefore))) return 0;
+        List<TkSchoolAssignment> near = running.stream().filter(a -> mayBeOpen(a, date, now, opensBefore)).toList();
+        if (near.isEmpty()) return 0;
+        Set<String> punching = Set.copyOf(users.findActiveUserIdsHoldingPermission(tenantId,
+                DayAggregationService.SELF_PERMISSION, date));
+        List<TkSchoolAssignment> asked = running.stream().filter(a -> punching.contains(a.getUserId())).toList();
+        if (near.stream().noneMatch(a -> punching.contains(a.getUserId()))) return 0;
         List<TeachingPeriod> periods = timetable.published(tenantId, date, date, null, null).orElse(List.of());
         List<TkSchoolPunch> done = punches.findByTenantIdAndWorkDate(tenantId, date);
         Map<String, String> schools = context.schoolNames(tenantId);
         int sent = 0;
-        for (SchoolDay day : schoolDays.on(tenantId, date, running, periods)) {
+        for (SchoolDay day : schoolDays.on(tenantId, date, asked, periods)) {
             String userId = day.assignment().getUserId();
             String schoolId = day.assignment().getSchoolId();
             Set<PunchDirection> punched = done.stream()

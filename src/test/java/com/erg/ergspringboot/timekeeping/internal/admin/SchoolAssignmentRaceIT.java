@@ -46,14 +46,12 @@ class SchoolAssignmentRaceIT extends AdminITBase {
         events.clear();
         editIsReading = null;
         transactions.executeWithoutResult(tx -> {
-            jdbc.update("insert into education_units (id, tenant_id, name, slug, type, status, created_at, updated_at)"
-                    + " values (?, ?, ?, ?, 'school', 'active', now(), now())", a, t, a, a);
-            jdbc.update("insert into tk_sites (id, tenant_id, school_id, name, lat, lng) values (?, ?, ?, 'Cổng', 10.7, 106.6)",
-                    a + "-site", t, a);
+            school(t, a, a);
+            site(t, a, a + "-site", 100);
             teacher(t, u, a, "Người A");
         });
-        events.add(period("14:00", "15:30", 6, TODAY));
-        events.add(period("08:00", "08:45", 2, TODAY.plusDays(6)));
+        events.add(period(u, a, TODAY, "14:00", "15:30", 6, 1));
+        events.add(period(u, a, TODAY.plusDays(6), "08:00", "08:45", 2, 1));
         forgetCachedSchoolSetup();
         when(timetable.periods(anyString(), any(), any(), anyString(), any(), any())).thenAnswer(call -> {
             CountDownLatch reading = editIsReading;
@@ -67,22 +65,9 @@ class SchoolAssignmentRaceIT extends AdminITBase {
         });
     }
 
-    private TeachingPeriod period(String from, String to, int no, java.time.LocalDate date) {
-        return new TeachingPeriod(UUID.randomUUID().toString(), u, "Người A", "MAIN", "c1", "6A1", "s1", "Tin học",
-                a, a, "l1", "Khối 6", instant(date, from), instant(date, to), no, 1, "grade-6", List.of());
-    }
-
     @AfterEach
     void clean() {
-        transactions.executeWithoutResult(tx -> {
-            for (String table : List.of("tk_school_assignments", "tk_audit_log", "tk_sites")) {
-                jdbc.update("delete from " + table + " where tenant_id = ?", t);
-            }
-            jdbc.update("delete from user_roles where user_id = ?", u);
-            jdbc.update("delete from user_access_scopes where user_id = ?", u);
-            jdbc.update("delete from users where id = ?", u);
-            jdbc.update("delete from education_units where tenant_id = ?", t);
-        });
+        deleteSchoolRows(t, u);
     }
 
     @Test

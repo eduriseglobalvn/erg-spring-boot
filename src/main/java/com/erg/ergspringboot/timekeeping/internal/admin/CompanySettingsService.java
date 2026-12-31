@@ -106,8 +106,7 @@ public class CompanySettingsService {
 
     /** The company row in force, read from the database (a cached one could hide another save); else the defaults. */
     TkPolicy companyPolicy(String tenantId, LocalDate date) {
-        return policies.findFirstByTenantIdAndSchoolIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
-                tenantId, null, date).orElseGet(TkPolicy::new);
+        return policies.companyRow(tenantId, date);
     }
 
     private List<ShiftConfig> companyShifts(String tenantId) {

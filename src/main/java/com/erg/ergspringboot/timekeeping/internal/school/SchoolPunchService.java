@@ -2,6 +2,7 @@ package com.erg.ergspringboot.timekeeping.internal.school;
 
 import static com.erg.ergspringboot.timekeeping.PunchDirection.IN;
 import static com.erg.ergspringboot.timekeeping.PunchDirection.OUT;
+import static com.erg.ergspringboot.timekeeping.TimekeepingException.unprocessable;
 
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchService;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
@@ -26,8 +27,6 @@ import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunch;
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
 import com.erg.ergspringboot.users.persistence.UserRepository;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
-import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -62,13 +61,12 @@ public class SchoolPunchService {
     private final WorkContextResolver context;
     private final TkRequestRepository requests;
     private final UserRepository users;
-    private final EducationUnitRepository units;
     private final Clock clock;
     private final TransactionTemplate write;
 
     SchoolPunchService(TkSchoolAssignmentRepository assignments, TkSchoolPunchRepository punches, SchoolDays schoolDays,
             TeacherPeriodReader timetable, WorkContextResolver context, TkRequestRepository requests,
-            UserRepository users, EducationUnitRepository units, Clock clock,
+            UserRepository users, Clock clock,
             PlatformTransactionManager transactionManager) {
         this.assignments = assignments;
         this.punches = punches;
@@ -77,7 +75,6 @@ public class SchoolPunchService {
         this.context = context;
         this.requests = requests;
         this.users = users;
-        this.units = units;
         this.clock = clock;
         this.write = new TransactionTemplate(transactionManager);
     }
@@ -257,14 +254,8 @@ public class SchoolPunchService {
     private static void requireValid(String key, SchoolPunchCommand cmd) {
         PunchService.requireKey(key);
         if (cmd == null || cmd.schoolId() == null || cmd.direction() == null
-                || cmd.lat() != null && !(Double.isFinite(cmd.lat()) && Math.abs(cmd.lat()) <= 90)
-                || cmd.lng() != null && !(Double.isFinite(cmd.lng()) && Math.abs(cmd.lng()) <= 180)
-                || cmd.accuracyM() != null && !(Double.isFinite(cmd.accuracyM()) && cmd.accuracyM() >= 0)) {
+                || PunchInput.outOfRange(cmd.lat(), cmd.lng(), cmd.accuracyM()) != null) {
             throw new TimekeepingException(HttpStatus.BAD_REQUEST, "INVALID_PUNCH", "Dữ liệu chấm không hợp lệ");
         }
-    }
-
-    private static TimekeepingException unprocessable(String code, String messageVi) {
-        return new TimekeepingException(HttpStatus.UNPROCESSABLE_ENTITY, code, messageVi);
     }
 }

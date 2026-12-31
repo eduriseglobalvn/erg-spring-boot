@@ -2,12 +2,10 @@ package com.erg.ergspringboot.timekeeping.internal.school;
 
 import com.erg.ergspringboot.timekeeping.internal.request.AffectedPeriodsService;
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
-import com.erg.ergspringboot.timekeeping.DayPart;
 import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.internal.schedule.PunchReminders;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
-import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
 import com.erg.ergspringboot.timekeeping.persistence.TkPolicyRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
@@ -42,9 +40,7 @@ class SchoolDays {
 
     /** The company row in force on that date (not today's), so a later change leaves past days as they were. */
     SchoolDay.Times times(String tenantId, LocalDate date) {
-        return SchoolDay.Times.of(policies
-                .findFirstByTenantIdAndSchoolIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(tenantId, null, date)
-                .orElseGet(TkPolicy::new));
+        return SchoolDay.Times.of(policies.companyRow(tenantId, date));
     }
 
     /** At most one per person and school; {@code periods} may hold more people, schools and days than asked for. */
@@ -60,7 +56,7 @@ class SchoolDays {
                 .collect(Collectors.groupingBy(TkRequest::getUserId));
         SchoolDay.Times times = times(tenantId, date);
         Map<String, Boolean> holiday = new HashMap<>();
-        Map<String, SchoolDay> days = new LinkedHashMap<>();
+        Map<PersonSchool, SchoolDay> days = new LinkedHashMap<>();
         for (TkSchoolAssignment a : assignments) {
             List<TeachingPeriod> assigned = new ArrayList<>();
             for (TeachingPeriod p : periods) {
@@ -76,20 +72,16 @@ class SchoolDays {
             }
             List<TkRequest> away = leave.getOrDefault(a.getUserId(), List.of());
             List<TeachingPeriod> left = assigned.stream()
-                    .filter(p -> away.stream().noneMatch(r -> covers(r.getPart(), p))).toList();
+                    .filter(p -> away.stream().noneMatch(r -> AffectedPeriodsService.covers(r.getPart(), p.start()))).toList();
             List<TeachingPeriod> counted = left.isEmpty() ? assigned : left;
             Instant start = counted.stream().map(TeachingPeriod::start).min(Comparator.naturalOrder()).orElseThrow();
             Instant end = counted.stream().map(TeachingPeriod::end).max(Comparator.naturalOrder()).orElseThrow();
             // stopped and assigned again on one day: one row, from the assignment that still asks for something
-            days.merge(a.getUserId() + "|" + a.getSchoolId(), new SchoolDay(a, date, start, end, left.isEmpty(), times),
+            days.merge(new PersonSchool(a.getUserId(), a.getSchoolId()), new SchoolDay(a, date, start, end, left.isEmpty(), times),
                     BinaryOperator.maxBy(Comparator
                             .comparing((SchoolDay d) -> d.requires(PunchDirection.IN) || d.requires(PunchDirection.OUT))
                             .thenComparing(d -> d.assignment().getStoppedAt() == null)));
         }
         return List.copyOf(days.values());
-    }
-
-    private static boolean covers(DayPart part, TeachingPeriod p) {
-        return part == DayPart.FULL || (part == DayPart.AM) == AffectedPeriodsService.morning(p.start());
     }
 }

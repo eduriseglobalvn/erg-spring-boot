@@ -14,6 +14,8 @@ class SchoolPunchStaysOutOfDayPayTest {
         noClasses()
                 .that().resideOutsideOfPackages("..timekeeping.persistence..", "..timekeeping.internal.school..")
                 .and().haveSimpleNameNotStartingWith("SchoolAssignmentService")
+                // the service's read half: admin views of assignments, nothing of pay
+                .and().haveSimpleNameNotStartingWith("SchoolAssignmentViews")
                 .and().haveSimpleNameNotStartingWith("SiteShiftConfigService")
                 .should().dependOnClassesThat().haveSimpleNameStartingWith("TkSchool")
                 .check(new ClassFileImporter()

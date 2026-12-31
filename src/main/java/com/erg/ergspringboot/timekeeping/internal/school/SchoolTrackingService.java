@@ -34,9 +34,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class SchoolTrackingService {
 
-    /** A person at a school. */
-    private record Key(String userId, String schoolId) {}
-
     private final TkSchoolAssignmentRepository assignments;
     private final TkSchoolPunchRepository punches;
     private final SchoolDays schoolDays;
@@ -71,13 +68,13 @@ public class SchoolTrackingService {
                 .filter(p -> shown(scope, schoolId, p.getSchoolId())).toList();
         List<SchoolDay> days = rows.isEmpty() ? List.of()
                 : schoolDays.on(tenantId, date, rows, published(tenantId, date, schoolId));
-        Map<Key, SchoolDay> byKey = days.stream().collect(Collectors.toMap(
-                d -> new Key(d.assignment().getUserId(), d.assignment().getSchoolId()), d -> d));
-        Set<Key> keys = new LinkedHashSet<>(byKey.keySet());
-        done.forEach(p -> keys.add(new Key(p.getUserId(), p.getSchoolId())));
+        Map<PersonSchool, SchoolDay> byKey = days.stream().collect(Collectors.toMap(
+                d -> new PersonSchool(d.assignment().getUserId(), d.assignment().getSchoolId()), d -> d));
+        Set<PersonSchool> keys = new LinkedHashSet<>(byKey.keySet());
+        done.forEach(p -> keys.add(new PersonSchool(p.getUserId(), p.getSchoolId())));
         if (keys.isEmpty()) return List.of();
         Map<String, String> people = users
-                .findByTenantIdAndIdInAnyStatus(tenantId, keys.stream().map(Key::userId).collect(Collectors.toSet()))
+                .findByTenantIdAndIdInAnyStatus(tenantId, keys.stream().map(PersonSchool::userId).collect(Collectors.toSet()))
                 .stream().collect(Collectors.toMap(u -> u.getId(), u -> u.getFullName() == null ? "" : u.getFullName(), (a, b) -> a));
         Map<String, String> schools = context.schoolNames(tenantId);
         // the reminder job's own check: whoever it would not remind is not shown as missing
@@ -97,7 +94,7 @@ public class SchoolTrackingService {
         return wanted == null ? scope.allows(schoolId) : wanted.equals(schoolId);
     }
 
-    private static SchoolPunchRow row(Key key, LocalDate date, SchoolDay day, List<TkSchoolPunch> done, String name,
+    private static SchoolPunchRow row(PersonSchool key, LocalDate date, SchoolDay day, List<TkSchoolPunch> done, String name,
             String schoolName, boolean noSite, Instant now) {
         List<TkSchoolPunch> own = done.stream().filter(p -> p.getUserId().equals(key.userId())).toList();
         TkSchoolPunch in = SchoolPunchService.find(own, key.schoolId(), IN).orElse(null);

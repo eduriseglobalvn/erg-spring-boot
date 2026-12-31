@@ -30,7 +30,12 @@ public class AffectedPeriodsService {
     }
 
     public static List<TeacherPeriod> inPart(List<TeacherPeriod> periods, DayPart part) {
-        return periods.stream().filter(p -> part == DayPart.FULL || (part == DayPart.AM) == morning(p.start())).toList();
+        return periods.stream().filter(p -> covers(part, p.start())).toList();
+    }
+
+    /** Whether a leave of {@code part} takes a period starting at {@code start}. */
+    public static boolean covers(DayPart part, Instant start) {
+        return part == DayPart.FULL || (part == DayPart.AM) == morning(start);
     }
 
     /** The one half-day split: leave parts and school slots must agree on it. */

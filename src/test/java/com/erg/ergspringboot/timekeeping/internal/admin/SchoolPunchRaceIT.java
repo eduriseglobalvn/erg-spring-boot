@@ -74,28 +74,16 @@ class SchoolPunchRaceIT extends AdminITBase {
 
     private void rows() {
         for (String school : List.of(a, b)) {
-            jdbc.update("insert into education_units (id, tenant_id, name, slug, type, status, created_at, updated_at)"
-                    + " values (?, ?, ?, ?, 'school', 'active', now(), now())", school, t, school, school);
-            jdbc.update("insert into tk_sites (id, tenant_id, school_id, name, lat, lng) values (?, ?, ?, 'Cổng', 10.7, 106.6)",
-                    school + "-site", t, school);
-            events.add(new TeachingPeriod(UUID.randomUUID().toString(), u, "Người A", "MAIN", "c1", "6A1", "s1",
-                    "Tin học", school, school, "l1", "Khối 6", instant(TODAY, "14:00"), instant(TODAY, "15:30"), 6, 2,
-                    "grade-6", List.of()));
+            school(t, school, school);
+            site(t, school, school + "-site", 100);
+            events.add(period(u, school, TODAY, "14:00", "15:30", 6, 2));
         }
         teacher(t, u, a, "Người A");
     }
 
     @AfterEach
     void clean() {
-        transactions.executeWithoutResult(tx -> {
-            for (String table : List.of("tk_school_punches", "tk_school_assignments", "tk_audit_log", "tk_sites")) {
-                jdbc.update("delete from " + table + " where tenant_id = ?", t);
-            }
-            jdbc.update("delete from user_roles where user_id = ?", u);
-            jdbc.update("delete from user_access_scopes where user_id = ?", u);
-            jdbc.update("delete from users where id = ?", u);
-            jdbc.update("delete from education_units where tenant_id = ?", t);
-        });
+        deleteSchoolRows(t, u);
     }
 
     private List<SchoolPunchResult> together(String schoolOne, String keyOne, String schoolTwo, String keyTwo)
