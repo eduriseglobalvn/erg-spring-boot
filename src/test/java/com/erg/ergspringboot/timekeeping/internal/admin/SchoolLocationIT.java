@@ -191,6 +191,10 @@ class SchoolLocationIT extends AdminITBase {
 
         SchoolResponse saved = update(fresh(school), "1 A", at("10.7", "106.6", 100, revision(school.id())));
         assertThat(saved.version()).isGreaterThan(afterPunchSave).isEqualTo(workspace(school.id()).version());
+
+        // the same person saving the same thing again: nothing else would move the version
+        assertThat(update(fresh(school), "1 A", at("10.7", "106.6", 100, revision(school.id()))).version())
+                .isGreaterThan(saved.version());
     }
 
     @Test
@@ -232,6 +236,32 @@ class SchoolLocationIT extends AdminITBase {
         assertThat(workspace(school.id()).address()).isEqualTo("3 Z");
         assertThat(jdbc.queryForObject("select detail::text from tk_audit_log where tenant_id = ? and action = 'DELETE_SITE'",
                 String.class, tenant)).containsPattern("\"main\":\\s*true");
+    }
+
+    @Test
+    void deletingTheMainLocationHandsItsAddressToTheSchool() {
+        SchoolResponse school = create("Xoá chính", "1 A", at("10.7", "106.6", 100, null));
+        SiteConfig first = only(school.id());
+        siteConfigs.saveSite(tenant, "pdt", null, new SiteCommand(school.id(), "Cổng 2", "3 Z", new BigDecimal("10.2"),
+                new BigDecimal("106.6"), 100, true, null));
+        flush();
+        age(first.id(), 2);
+        long version = workspace(school.id()).version();
+
+        siteConfigs.deleteSite(tenant, "pdt", first.id());
+        flush();
+
+        assertThat(workspace(school.id()).address()).isEqualTo("3 Z");
+        assertThat(workspace(school.id()).version()).isGreaterThan(version);
+    }
+
+    @Test
+    void aSchoolWhoseOnlyLocationIsSwitchedOffHasNone() {
+        String school = create("Đã tắt hết", "1 A", null).id();
+        site(school, "Đã tắt", "10.1", false);
+
+        assertThat(queries.directory(tenant, List.of(), true, null, null, null, 0, 20).items())
+                .extracting(i -> i.hasLocation()).containsExactly(false);
     }
 
     @Test

@@ -111,7 +111,7 @@ Dấu "?" hướng dẫn, ô nhập dùng chung, link từ Cấu hình chấm c�
 2. **Địa chỉ ở API địa điểm chấm công**: giữ tuỳ chọn ở backend (địa điểm cũ không có địa chỉ, client cũ), FE bắt buộc nhập.
 3. **Tên địa điểm** tạo từ form trường = tên trường; đổi tên trường sau đó không đổi tên địa điểm.
 4. **Bán kính mặc định**: 100 ở API trường (theo ticket); API địa điểm giữ 150 cho client cũ.
-5. **Dữ liệu cũ lệch địa chỉ** giữa hồ sơ và địa điểm: không sửa hàng loạt, tự khớp ở lần lưu kế tiếp.
+5. **Dữ liệu cũ lệch địa chỉ** giữa hồ sơ và địa điểm: không sửa hàng loạt. Hai bên chỉ khớp lại khi ai đó đổi địa chỉ (hoặc đổi địa điểm chính); địa chỉ không ai chạm vào thì không được chép đè.
 6. **`lms.class.manage` cũng sửa được trường** (quyền hiện có của API sửa trường), nên đổi được vị trí chấm công. Theo seed chỉ `pdt_operator` có quyền này nên đề xuất giữ.
 7. Giữ nguyên tên cache (`ERG_REDIS_CACHE_L2_NAMES` của server liệt kê tên; tên lạ làm app không khởi động). Bản cũ thiếu field không làm hỏng danh sách hay hồ sơ; tối đa hiện nhãn cũ đến khi hết hạn.
 

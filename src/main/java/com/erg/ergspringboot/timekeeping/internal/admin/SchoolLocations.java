@@ -23,18 +23,18 @@ class SchoolLocations implements SchoolLocationStore {
     /** What a location entered with the school gets; the timekeeping settings keep their own default. */
     private static final int DEFAULT_RADIUS_M = 100;
 
-    private final SiteConfigService siteShifts;
+    private final SiteConfigService siteConfigs;
     private final TkSiteRepository sites;
 
-    SchoolLocations(SiteConfigService siteShifts, TkSiteRepository sites) {
-        this.siteShifts = siteShifts;
+    SchoolLocations(SiteConfigService siteConfigs, TkSiteRepository sites) {
+        this.siteConfigs = siteConfigs;
         this.sites = sites;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<SchoolLocation> main(String tenantId, String schoolId) {
-        return siteShifts.main(tenantId, schoolId).map(s -> new SchoolLocation(s.getId(), s.getLat(), s.getLng(),
+        return siteConfigs.main(tenantId, schoolId).map(s -> new SchoolLocation(s.getId(), s.getLat(), s.getLng(),
                 s.getRadiusM(), SiteConfigService.mark(s)));
     }
 
@@ -50,7 +50,7 @@ class SchoolLocations implements SchoolLocationStore {
     @Transactional
     public void save(String tenantId, String actorId, String schoolId, String schoolName, String address,
             boolean addressChanged, SchoolLocationInput input) {
-        TkSite main = siteShifts.main(tenantId, schoolId).orElse(null);
+        TkSite main = siteConfigs.main(tenantId, schoolId).orElse(null);
         Integer radius = input.radiusM() != null ? input.radiusM() : main != null ? main.getRadiusM() : DEFAULT_RADIUS_M;
         // an address nobody touched does not replace the one the location has
         String kept = main == null || addressChanged || main.getAddress() == null ? address : main.getAddress();
@@ -65,13 +65,13 @@ class SchoolLocations implements SchoolLocationStore {
     @Override
     @Transactional
     public void copyAddress(String tenantId, String actorId, String schoolId, String address) {
-        siteShifts.main(tenantId, schoolId).filter(main -> !address.equals(main.getAddress()))
+        siteConfigs.main(tenantId, schoolId).filter(main -> !address.equals(main.getAddress()))
                 .ifPresent(main -> write(tenantId, actorId, main, new SiteCommand(schoolId, main.getName(), address,
                         main.getLat(), main.getLng(), main.getRadiusM(), true, null)));
     }
 
     private void write(String tenantId, String actorId, TkSite main, SiteCommand command) {
-        siteShifts.write(tenantId, SchoolScope.TENANT, actorId, main == null ? null : main.getId(), command);
+        siteConfigs.write(tenantId, SchoolScope.TENANT, actorId, main == null ? null : main.getId(), command);
     }
 
     /** As stored: six decimals. */
