@@ -27,10 +27,12 @@ public final class ResourceCatalog {
     private static final Set<String> HIDDEN = Set.of(
             "*", "lms.admin", "lms.manage", "lms.read",
             "lms.portal.access", "content.manage", "content.resource.read", "documents.read", "documents.manage",
-            "courses.create", "courses.update", "courses.delete", "elearning.read", "elearning.manage");
+            "courses.create", "courses.update", "courses.delete", "elearning.read", "elearning.manage",
+            "ams.read", "ams.manage", "ams.delete", "ams.finance", "ams.admin");
 
     /** Prices, monthly fees, depreciation. */
-    private static final Set<String> MONEY = Set.of("ams.finance");
+    private static final Set<String> MONEY = Set.of("ams.cost.read", "ams.cost.edit",
+            "ams.depreciation.read", "ams.depreciation.close", "ams.depreciation.export", "ams.chart.cost");
 
     /** Personal data of students, parents, staff and customers, and who did what. */
     private static final Set<String> PERSONAL = Set.of(
@@ -259,14 +261,47 @@ public final class ResourceCatalog {
                 action("manage", "Quản lý", "crawler.manage"));
         add(list, Product.CMS, "cms.disclosure", "Trang công khai thông tin",
                 action("manage", "Quản lý", "public-disclosure.manage"));
-        add(list, Product.AMS, "ams.asset", "Tài sản, lô mua, tem QR, cấp phát, sự cố, kiểm kê",
-                action("view", "Xem", "ams.read"),
-                action("manage", "Thêm, sửa", "ams.manage"),
-                action("delete", "Xoá", "ams.delete"));
-        add(list, Product.AMS, "ams.finance", "Giá trị và khấu hao",
-                action("manage", "Xem, chạy, chốt khấu hao", "ams.finance"));
-        add(list, Product.AMS, "ams.admin", "Danh mục, người dùng, nhật ký tài sản",
-                action("manage", "Quản lý", "ams.admin"));
+        add(list, Product.AMS, "ams.asset", "Tài sản",
+                action("view", "Xem sổ tài sản, chi tiết, lịch sử, ảnh, quét QR", "ams.asset.read"),
+                action("manage", "Thêm, sửa, sửa hàng loạt, tải ảnh", "ams.asset.manage"),
+                action("delete", "Xoá tài sản nhập nhầm", "ams.asset.delete"),
+                action("export", "Xuất danh sách ra file", "ams.asset.export"));
+        add(list, Product.AMS, "ams.lot", "Lô mua và nhập kho",
+                action("view", "Xem lô mua", "ams.lot.read"),
+                action("manage", "Nhập lô mua, nhập máy đang dùng, nhập số serial", "ams.lot.manage"));
+        add(list, Product.AMS, "ams.label", "Tem QR",
+                action("manage", "In tem, ghép tem với tài sản", "ams.label.manage"));
+        add(list, Product.AMS, "ams.movement", "Bàn giao, luân chuyển, thu hồi",
+                action("view", "Xem phiếu và biên bản", "ams.movement.read"),
+                action("manage", "Lập phiếu, đổi trạng thái, ký biên bản", "ams.movement.manage"));
+        add(list, Product.AMS, "ams.incident", "Sự cố và sửa chữa",
+                action("view", "Xem sự cố", "ams.incident.read"),
+                action("report", "Báo sự cố", "ams.incident.report"),
+                action("resolve", "Ghi kết quả sửa, đóng sự cố", "ams.incident.resolve"));
+        add(list, Product.AMS, "ams.inventory", "Kiểm kê",
+                action("view", "Xem đợt kiểm kê và chênh lệch", "ams.inventory.read"),
+                action("run", "Mở đợt, quét trên điện thoại, kết thúc đợt", "ams.inventory.run"));
+        add(list, Product.AMS, "ams.site", "Trường và phòng máy",
+                action("view", "Xem trường, phòng, sơ đồ phòng máy", "ams.site.read"),
+                action("manage", "Thêm, sửa phòng", "ams.site.manage"),
+                action("delete", "Xoá phòng", "ams.site.delete"));
+        add(list, Product.AMS, "ams.contract", "Hợp đồng",
+                action("view", "Xem hợp đồng (chưa gồm số tiền)", "ams.contract.read"),
+                action("manage", "Thêm, sửa, tải văn bản hợp đồng", "ams.contract.manage"),
+                action("delete", "Xoá hợp đồng", "ams.contract.delete"));
+        add(list, Product.AMS, "ams.cost", "Giá đầu tư",
+                action("view", "Xem giá mua, đơn giá, tổng tiền lô, giá trị còn lại, phí hợp đồng", "ams.cost.read"),
+                action("edit", "Sửa giá mua và các số tiền", "ams.cost.edit"));
+        add(list, Product.AMS, "ams.depreciation", "Khấu hao",
+                action("view", "Xem bảng khấu hao theo kỳ", "ams.depreciation.read"),
+                action("close", "Chốt kỳ khấu hao", "ams.depreciation.close"),
+                action("export", "Xuất file, liên kết Google Sheets", "ams.depreciation.export"));
+        add(list, Product.AMS, "ams.chart", "Biểu đồ",
+                action("status", "Tình trạng tài sản, tiến độ đưa trường vào sổ", "ams.chart.status"),
+                action("cost", "Biểu đồ tiền: giá trị còn lại, tổng đầu tư", "ams.chart.cost"));
+        add(list, Product.AMS, "ams.settings", "Thiết lập",
+                action("manage", "Danh mục, quy tắc, mẫu biên bản", "ams.settings.manage"),
+                action("activity", "Xem nhật ký hoạt động của AMS", "ams.activity.read"));
         add(list, Product.PLATFORM, "platform.account", "Tài khoản",
                 action("view", "Xem", "users.read"),
                 action("manage", "Tạo, sửa, khoá, đặt lại mật khẩu", "users.manage"));

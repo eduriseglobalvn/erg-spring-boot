@@ -24,7 +24,8 @@ class PermissionUmbrellasTest {
 
     /** Listed beside a wide name because either right opens the door, not because the wide name stands for them. */
     private static final Set<String> SEPARATE_RIGHTS = Set.of("timekeeping.manage", "timekeeping.approve",
-            "lms.assignment.submit", "content.lifecycle.manage", "content.manage", "lms.manage", "content.resource.read");
+            "lms.assignment.submit", "content.lifecycle.manage", "content.manage", "lms.manage", "content.resource.read",
+            "ams.read", "ams.manage", "ams.delete", "ams.finance", "ams.admin");
 
     @Test
     void everythingAnEndpointAcceptsAWideNameForIsCovered() throws IOException {
@@ -38,8 +39,11 @@ class PermissionUmbrellasTest {
                     Set<String> names = new HashSet<>();
                     Matcher name = NAME.matcher(lists.group());
                     while (name.find()) names.add(name.group(1));
-                    for (String wide : List.of("lms.manage", "content.manage")) {
+                    for (String wide : List.of("lms.manage", "content.manage",
+                            "ams.read", "ams.manage", "ams.delete", "ams.finance", "ams.admin")) {
                         if (!names.contains(wide)) continue;
+                        // Sheet links: closing a period opens the route, the service then asks for the export right too.
+                        if (wide.equals("ams.admin") && names.contains("ams.finance")) continue;
                         names.stream().filter(other -> !SEPARATE_RIGHTS.contains(other))
                                 .filter(other -> !PermissionUmbrellas.all().get(wide).contains(other))
                                 .forEach(other -> missing.computeIfAbsent(wide, key -> new TreeSet<>()).add(other));
@@ -65,6 +69,21 @@ class PermissionUmbrellasTest {
         assertThat(left).containsExactly("lms.grade.read");
         Set<String> training = PermissionUmbrellas.without(Set.of("lms.manage"), "lms.grade.read");
         assertThat(training).doesNotContain("lms.manage", "lms.grade.read").contains("lms.grade.write", "lms.class.read");
+    }
+
+    @Test
+    void theOlderAssetNamesStandForWhatTheirHoldersCouldAlreadyDoAndNoMore() {
+        Set<String> staff = Set.of("ams.read", "ams.manage");
+        assertThat(PermissionUmbrellas.holds(staff, "ams.movement.manage")).isTrue();
+        assertThat(PermissionUmbrellas.holds(staff, "ams.cost.read")).isFalse();
+        assertThat(PermissionUmbrellas.holds(staff, "ams.asset.delete")).isFalse();
+        Set<String> manager = Set.of("ams.read", "ams.manage", "ams.delete", "ams.finance");
+        assertThat(PermissionUmbrellas.holds(manager, "ams.cost.edit")).isTrue();
+        assertThat(PermissionUmbrellas.holds(manager, "ams.depreciation.export")).isFalse();
+        Set<String> admin = Set.of("ams.read", "ams.manage", "ams.delete", "ams.finance", "ams.admin");
+        assertThat(PermissionUmbrellas.holds(admin, "ams.asset.export")).as("a right nobody had before").isFalse();
+        assertThat(PermissionUmbrellas.without(manager, "ams.cost.read")).doesNotContain("ams.finance", "ams.cost.read")
+                .contains("ams.cost.edit", "ams.depreciation.close", "ams.manage");
     }
 
     @Test

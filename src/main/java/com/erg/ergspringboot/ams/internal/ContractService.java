@@ -136,7 +136,7 @@ public class ContractService {
 
     private Contract view(Actor actor, AmsContract c, Map<String, String> schoolNames, long assetCount) {
         return new Contract(c.getId(), c.getCode(), c.getKind(), c.getSchoolId(), schoolNames.get(c.getSchoolId()),
-                c.getStartDate(), c.getEndDate(), assetCount, actor.finance() ? c.getMonthlyFee() : null, c.getStatus(),
+                c.getStartDate(), c.getEndDate(), assetCount, actor.costRead() ? c.getMonthlyFee() : null, c.getStatus(),
                 c.getDocumentUrl(), c.getDocumentName());
     }
 

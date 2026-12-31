@@ -69,6 +69,20 @@ public final class PermissionUmbrellas {
                 "cms.categories.create", "cms.categories.update", "cms.categories.delete",
                 "cms.posts.create", "cms.posts.update", "cms.posts.delete", "media.upload", "media.delete"));
         map.put("content.resource.read", Set.of("lms.resource.read"));
+        map.put("ams.read", Set.of(
+                "ams.asset.read", "ams.lot.read", "ams.movement.read", "ams.incident.read", "ams.inventory.read",
+                "ams.site.read", "ams.contract.read", "ams.chart.status"));
+        map.put("ams.manage", Set.of(
+                "ams.asset.read", "ams.lot.read", "ams.movement.read", "ams.incident.read", "ams.inventory.read",
+                "ams.site.read", "ams.contract.read", "ams.chart.status", "ams.asset.manage", "ams.lot.manage",
+                "ams.label.manage", "ams.movement.manage", "ams.incident.report", "ams.incident.resolve",
+                "ams.inventory.run", "ams.site.manage", "ams.contract.manage"));
+        map.put("ams.delete", Set.of(
+                "ams.asset.delete", "ams.site.delete", "ams.contract.delete"));
+        map.put("ams.finance", Set.of(
+                "ams.cost.read", "ams.cost.edit", "ams.depreciation.read", "ams.depreciation.close", "ams.chart.cost"));
+        map.put("ams.admin", Set.of(
+                "ams.depreciation.export", "ams.settings.manage", "ams.activity.read"));
         return Map.copyOf(map);
     }
 }

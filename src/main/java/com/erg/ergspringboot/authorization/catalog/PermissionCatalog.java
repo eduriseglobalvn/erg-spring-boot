@@ -75,9 +75,15 @@ public final class PermissionCatalog {
         add(list, PermissionFunction.TIMEKEEPING, PermissionKind.SUA,
                 "timekeeping.manage", "timekeeping.approve");
         add(list, PermissionFunction.AMS, PermissionKind.XEM,
-                "ams.read");
+                "ams.read",
+                "ams.asset.read", "ams.lot.read", "ams.movement.read", "ams.incident.read", "ams.inventory.read", "ams.site.read",
+                "ams.contract.read", "ams.asset.export", "ams.cost.read", "ams.depreciation.read", "ams.depreciation.export", "ams.chart.status",
+                "ams.chart.cost", "ams.activity.read");
         add(list, PermissionFunction.AMS, PermissionKind.SUA,
-                "ams.manage", "ams.delete", "ams.finance", "ams.admin");
+                "ams.manage", "ams.delete", "ams.finance", "ams.admin",
+                "ams.asset.manage", "ams.lot.manage", "ams.label.manage", "ams.movement.manage", "ams.incident.report", "ams.incident.resolve",
+                "ams.inventory.run", "ams.site.manage", "ams.contract.manage", "ams.asset.delete", "ams.site.delete", "ams.contract.delete",
+                "ams.cost.edit", "ams.depreciation.close", "ams.settings.manage");
         add(list, PermissionFunction.NOTIFICATIONS, PermissionKind.XEM,
                 "notifications.read", "lms.notification.read");
         add(list, PermissionFunction.NOTIFICATIONS, PermissionKind.SUA,

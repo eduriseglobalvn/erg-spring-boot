@@ -10,6 +10,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 @Documented
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
-@PreAuthorize("@methodAuthorization.isAllowedAny(authentication, 'ams.manage', '*')")
-public @interface AmsManage {
+@PreAuthorize("@methodAuthorization.isAllowedAny(authentication, 'ams.movement.manage', 'ams.incident.resolve', 'ams.inventory.run', 'ams.manage', '*')")
+public @interface AmsTaskManage {
 }

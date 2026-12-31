@@ -37,7 +37,10 @@ public final class JobRoleCatalog {
                     "Xem tài sản, giá trị; chạy và chốt khấu hao", "Xem số liệu CRM"),
             List.of("Sửa công, chốt kỳ công", "Xem điểm, bài làm, hồ sơ học sinh", "Quản lý tài khoản"), false, Set.of(
             "account.self.password.change", "account.self.read", "account.self.recovery_email.update",
-            "account.self.sessions.read", "account.self.update", "admin.workspace.access", "ams.finance", "ams.read",
+            "account.self.sessions.read", "account.self.update", "admin.workspace.access", "ams.read",
+            "ams.asset.export", "ams.asset.read", "ams.chart.cost", "ams.chart.status", "ams.contract.read",
+            "ams.cost.read", "ams.depreciation.close", "ams.depreciation.export", "ams.depreciation.read",
+            "ams.incident.read", "ams.inventory.read", "ams.lot.read", "ams.movement.read", "ams.site.read",
             "ams.workspace.access", "crm.analytics.read", "crm.school.read", "crm.workspace.access",
             "lms.class.read", "lms.dashboard.read", "lms.report.export", "lms.report.read", "lms.schedule.read",
             "lms.school.read", "lms.scope.read", "lms.unit.read", "profile.self", "timekeeping.read",
@@ -52,7 +55,8 @@ public final class JobRoleCatalog {
             List.of("Thêm hoặc lưu trữ trường", "Nhập điểm thay giáo viên", "Sửa học liệu",
                     "Sửa công và cấu hình chấm công", "Mọi thứ ngoài trung tâm mình"), false, Set.of(
             "account.self.password.change", "account.self.read", "account.self.recovery_email.update",
-            "account.self.sessions.read", "account.self.update", "admin.workspace.access", "ams.read",
+            "account.self.sessions.read", "account.self.update", "admin.workspace.access", "ams.asset.read", "ams.chart.status", "ams.contract.read", "ams.incident.read", "ams.incident.report",
+            "ams.movement.read", "ams.site.read",
             "ams.workspace.access", "content.resource.read", "crm.analytics.read", "crm.school.read",
             "crm.workspace.access", "curriculum.read", "documents.read", "elearning.discussion.moderate",
             "elearning.leaderboard.manage", "elearning.student.preview", "learning.outcomes.read",
@@ -99,6 +103,8 @@ public final class JobRoleCatalog {
             List.of("Sửa dữ liệu đào tạo", "Cấp quyền", "Đặt lại mật khẩu, khoá tài khoản"), false, Set.of(
             "account.self.password.change", "account.self.read", "account.self.recovery_email.update",
             "account.self.sessions.read", "account.self.update", "admin.workspace.access", "ams.read",
+            "ams.activity.read", "ams.asset.read", "ams.chart.status", "ams.contract.read", "ams.incident.read",
+            "ams.inventory.read", "ams.lot.read", "ams.movement.read", "ams.site.read",
             "ams.workspace.access", "audit.read", "content.resource.read", "curriculum.read", "documents.read",
             "elearning.student.preview", "enterprise.connectors.manage", "enterprise.connectors.read",
             "enterprise.connectors.sync", "learning.outcomes.read", "lms.assignment.progress.read",

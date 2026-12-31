@@ -55,7 +55,13 @@ public final class BusinessRoleCatalog {
      * Permissions added since the access console: no role gets one by the "everything except" rules below, only by
      * being named or by a switch, so a new permission never widens a live account on its own.
      */
-    static final Set<String> NEVER_BY_RULE = Set.of("rbac.role.manage");
+    static final Set<String> NEVER_BY_RULE = Set.of("rbac.role.manage",
+            "ams.asset.read", "ams.lot.read", "ams.movement.read", "ams.incident.read", "ams.inventory.read",
+            "ams.site.read", "ams.contract.read", "ams.asset.export", "ams.cost.read", "ams.depreciation.read",
+            "ams.depreciation.export", "ams.chart.status", "ams.chart.cost", "ams.activity.read", "ams.asset.manage",
+            "ams.lot.manage", "ams.label.manage", "ams.movement.manage", "ams.incident.report",
+            "ams.incident.resolve", "ams.inventory.run", "ams.site.manage", "ams.contract.manage", "ams.asset.delete",
+            "ams.site.delete", "ams.contract.delete", "ams.cost.edit", "ams.depreciation.close", "ams.settings.manage");
 
     private static final Set<PermissionFunction> NOT_LMS = EnumSet.of(
             PermissionFunction.CRM, PermissionFunction.AUDIT, PermissionFunction.AUTHORIZATION,

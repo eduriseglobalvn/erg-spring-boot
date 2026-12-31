@@ -189,9 +189,9 @@ public class LotService {
 
     private static Lot view(AmsLot lot, List<AmsLotLine> lotLines, Actor actor) {
         List<LotLine> views = lotLines.stream().map(l -> new LotLine(l.getCategoryId(), l.getModel(), l.getQuantity(),
-                actor.finance() ? l.getUnitCost() : null, l.getWarrantyMonths())).toList();
+                actor.costRead() ? l.getUnitCost() : null, l.getWarrantyMonths())).toList();
         Long total = null;
-        if (actor.finance() && lotLines.stream().allMatch(l -> l.getUnitCost() != null)) {
+        if (actor.costRead() && lotLines.stream().allMatch(l -> l.getUnitCost() != null)) {
             total = lotLines.stream().mapToLong(l -> l.getUnitCost() * l.getQuantity()).sum();
         }
         return new Lot(lot.getId(), lot.getCode(), lot.getSupplier(), lot.getInvoiceNo(), lot.getPurchaseDate(),

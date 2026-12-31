@@ -222,16 +222,62 @@ public final class ScreenCatalog {
 
     private static void ams(List<Screen> list) {
         Portal portal = Portal.AMS;
-        add(list, portal, "Tài sản", "ams.home", "Trang chủ, danh sách tài sản, trường học", "/ams", open("ams.read"), List.of(
-                button("manage", "Thêm, sửa tài sản, lô mua, bàn giao, gắn tem", "ams.manage"),
-                button("delete", "Xoá tài sản", "ams.delete")), List.of(
-                widget("ams.home.status", "Tình trạng tài sản", "ams.read"),
-                widget("ams.home.remaining_value", "Giá trị còn lại", "ams.finance")));
-        add(list, portal, "Tài chính", "ams.depreciation", "Khấu hao, bảng tính giá trị", "/ams/depreciation",
-                open("ams.finance"), List.of(button("close", "Chạy và chốt khấu hao", "ams.finance")), List.of(
-                widget("ams.depreciation.by_period", "Khấu hao theo kỳ", "ams.finance")));
-        add(list, portal, "Hệ thống", "ams.settings", "Người dùng, danh mục, nhật ký tài sản", "/ams/catalog", open("ams.admin"),
-                List.of(button("manage", "Sửa danh mục, người dùng", "ams.admin")), List.of());
+        add(list, portal, "Tài sản", "ams.home", "Trang chủ", "/ams",
+                open("ams.chart.status"), List.of(),
+                List.of(widget("ams.home.status", "Tình trạng tài sản, tiến độ đưa trường vào sổ", "ams.chart.status"),
+                widget("ams.home.remaining_value", "Giá trị còn lại", "ams.chart.cost")));
+        add(list, portal, "Tài sản", "ams.assets", "Danh sách tài sản", "/ams/assets",
+                open("ams.asset.read"), List.of(button("manage", "Thêm, sửa, tải ảnh", "ams.asset.manage"),
+                button("delete", "Xoá tài sản", "ams.asset.delete"),
+                button("export", "Xuất danh sách", "ams.asset.export"),
+                button("cost", "Sửa giá mua", "ams.cost.edit")),
+                List.of(widget("ams.assets.cost", "Cột giá mua, giá trị còn lại", "ams.cost.read")));
+        add(list, portal, "Tài sản", "ams.lots", "Nhập lô mua", "/ams/lots/new",
+                open("ams.lot.manage"), List.of(),
+                List.of());
+        add(list, portal, "Tài sản", "ams.onboard", "Đưa máy của trường vào sổ", "/ams/onboard",
+                open("ams.lot.manage"), List.of(),
+                List.of());
+        add(list, portal, "Tài sản", "ams.labels", "Tem QR", "/ams/labels",
+                open("ams.asset.read"), List.of(button("manage", "In tem, ghép tem", "ams.label.manage")),
+                List.of());
+        add(list, portal, "Vận hành", "ams.movements", "Bàn giao, luân chuyển, thu hồi", "/ams/movements",
+                open("ams.movement.read"), List.of(button("manage", "Lập phiếu, đổi trạng thái, ký", "ams.movement.manage")),
+                List.of());
+        add(list, portal, "Vận hành", "ams.minutes", "Biên bản", "/ams/minutes",
+                open("ams.movement.read"), List.of(),
+                List.of());
+        add(list, portal, "Vận hành", "ams.maintenance", "Sự cố và sửa chữa", "/ams/maintenance",
+                open("ams.incident.read"), List.of(button("report", "Báo sự cố", "ams.incident.report"),
+                button("resolve", "Ghi kết quả, đóng sự cố", "ams.incident.resolve")),
+                List.of());
+        add(list, portal, "Vận hành", "ams.audit", "Kiểm kê", "/ams/audit",
+                open("ams.inventory.read"), List.of(button("run", "Mở đợt, quét, kết thúc đợt", "ams.inventory.run")),
+                List.of());
+        add(list, portal, "Trường học", "ams.schools", "Trường và phòng máy", "/ams/schools",
+                open("ams.site.read"), List.of(button("manage", "Thêm, sửa phòng", "ams.site.manage"),
+                button("delete", "Xoá phòng", "ams.site.delete")),
+                List.of(widget("ams.schools.value", "Giá trị còn lại theo trường", "ams.chart.cost")));
+        add(list, portal, "Trường học", "ams.contracts", "Hợp đồng", "/ams/contracts",
+                open("ams.contract.read"), List.of(button("manage", "Thêm, sửa, tải văn bản", "ams.contract.manage"),
+                button("delete", "Xoá hợp đồng", "ams.contract.delete")),
+                List.of(widget("ams.contracts.fee", "Phí hằng tháng", "ams.cost.read")));
+        add(list, portal, "Tài chính", "ams.depreciation", "Khấu hao", "/ams/depreciation",
+                open("ams.depreciation.read"), List.of(button("close", "Chốt kỳ khấu hao", "ams.depreciation.close"),
+                button("export", "Xuất file", "ams.depreciation.export")),
+                List.of(widget("ams.depreciation.by_period", "Khấu hao theo kỳ", "ams.depreciation.read")));
+        add(list, portal, "Tài chính", "ams.sheets", "Liên kết Google Sheets", "/ams/sheets",
+                open("ams.depreciation.export"), List.of(button("manage", "Thêm, xoá liên kết", "ams.depreciation.close")),
+                List.of());
+        add(list, portal, "Hệ thống", "ams.settings", "Danh mục", "/ams/catalog",
+                open("ams.settings.manage"), List.of(),
+                List.of());
+        add(list, portal, "Hệ thống", "ams.roles", "Người dùng AMS", "/ams/roles",
+                open("ams.settings.manage"), List.of(),
+                List.of());
+        add(list, portal, "Hệ thống", "ams.activity", "Nhật ký hoạt động", "/ams/activity-log",
+                open("ams.activity.read"), List.of(),
+                List.of());
         add(list, portal, "Nhân sự", "ams.timekeeping", "Chấm công của tôi", "/ams/timekeeping", open("timekeeping.self"),
                 List.of(), List.of());
     }

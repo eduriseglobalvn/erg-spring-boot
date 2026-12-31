@@ -57,14 +57,15 @@ class JobRoleCatalogTest {
     @Test
     void eachConsoleRoleKeepsItsBoundaries() {
         Set<String> accountant = role(JobRoleCatalog.ACCOUNTANT).permissions();
-        assertThat(accountant).contains("timekeeping.read", "ams.finance", "lms.report.export")
-                .doesNotContain("timekeeping.manage", "timekeeping.approve", "lms.grade.read", "lms.student.read",
+        assertThat(accountant).contains("timekeeping.read", "ams.cost.read", "ams.depreciation.close", "ams.depreciation.export",
+                        "lms.report.export")
+                .doesNotContain("ams.finance", "ams.cost.edit", "ams.asset.manage", "timekeeping.manage", "timekeeping.approve", "lms.grade.read", "lms.student.read",
                         "users.manage", "users.read");
 
         Set<String> center = role(JobRoleCatalog.CENTER_MANAGER).permissions();
         assertThat(center).contains("lms.class.manage", "lms.student.manage", "lms.grade.finalize", "timekeeping.approve",
-                        "users.manage", "rbac.role.assign")
-                .doesNotContain("lms.school.create", "lms.school.archive", "lms.grade.write", "timekeeping.manage",
+                        "users.manage", "rbac.role.assign", "ams.incident.report", "ams.asset.read")
+                .doesNotContain("ams.read", "ams.lot.read", "ams.cost.read", "ams.chart.cost", "lms.school.create", "lms.school.archive", "lms.grade.write", "timekeeping.manage",
                         "lms.schedule.manage", "curriculum.manage", "users.activity.read", "audit.read");
         assertThat(job(JobRoleCatalog.CENTER_MANAGER).scopeTypes()).containsExactly("CENTER", "SCHOOL");
 

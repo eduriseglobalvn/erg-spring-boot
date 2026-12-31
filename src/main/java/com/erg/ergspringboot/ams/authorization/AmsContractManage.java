@@ -10,6 +10,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 @Documented
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
-@PreAuthorize("@methodAuthorization.isAllowedAny(authentication, 'ams.read', 'ams.manage', '*')")
-public @interface AmsRead {
+@PreAuthorize("@methodAuthorization.isAllowedAny(authentication, 'ams.contract.manage', 'ams.manage', '*')")
+public @interface AmsContractManage {
 }
