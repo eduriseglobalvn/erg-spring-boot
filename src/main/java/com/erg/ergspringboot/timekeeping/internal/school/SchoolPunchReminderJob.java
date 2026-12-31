@@ -149,7 +149,7 @@ public class SchoolPunchReminderJob {
                     in ? "Bạn chưa chấm vào tại trường" : "Bạn chưa chấm ra tại trường",
                     school + (in ? ": tiết đầu bắt đầu lúc " : ": tiết cuối kết thúc lúc ") + at
                             + ". Bấm để chấm công.",
-                    "/teacher/timekeeping#tai-truong",
+                    "/teacher/timekeeping#tai-truong-" + day.assignment().getSchoolId(),
                     "normal",
                     "lms",
                     List.of(userId),

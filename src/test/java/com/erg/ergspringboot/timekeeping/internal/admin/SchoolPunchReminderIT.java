@@ -31,7 +31,7 @@ class SchoolPunchReminderIT extends SchoolPunchITBase {
             assertThat(r.idempotencyKey()).isEqualTo("tk-school-in:" + u + ":" + a + ":2026-11-12");
             assertThat(r.eventType()).isEqualTo("TIMEKEEPING_PUNCH_REMINDER");
             assertThat(r.title()).isEqualTo("Bạn chưa chấm vào tại trường");
-            assertThat(r.actionUrl()).isEqualTo("/teacher/timekeeping#tai-truong");
+            assertThat(r.actionUrl()).isEqualTo("/teacher/timekeeping#tai-truong-" + a);
             assertThat(r.userIds()).containsExactly(u);
             assertThat(r.data().get("pushExpiresAt")).isEqualTo(instant(THU, "15:30").toString());
         });
@@ -46,7 +46,7 @@ class SchoolPunchReminderIT extends SchoolPunchITBase {
         assertThat(sent()).singleElement().satisfies(r -> {
             assertThat(r.idempotencyKey()).isEqualTo("tk-school-out:" + u + ":" + a + ":2026-11-12");
             assertThat(r.title()).isEqualTo("Bạn chưa chấm ra tại trường");
-            assertThat(r.actionUrl()).isEqualTo("/teacher/timekeeping#tai-truong");
+            assertThat(r.actionUrl()).isEqualTo("/teacher/timekeeping#tai-truong-" + a);
         });
         punch(OUT);
         assertThat(sent()).isEmpty();

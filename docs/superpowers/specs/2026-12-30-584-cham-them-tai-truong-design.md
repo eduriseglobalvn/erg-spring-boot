@@ -292,7 +292,7 @@ vào đến trễ.
 | Tiêu đề | Bạn chưa chấm vào tại trường | Bạn chưa chấm ra tại trường |
 
 Loại sự kiện dùng lại `TIMEKEEPING_PUNCH_REMINDER` / `TIMEKEEPING_PUNCH_OUT_REMINDER`, `sourceType`
-`timekeeping_school_assignment`, mở `/teacher/timekeeping#tai-truong` (FE đề xuất `/timekeeping#tai-truong`; đường đó
+`timekeeping_school_assignment`, mở `/teacher/timekeeping#tai-truong-<schoolId>` (nhiều trường một ngày thì màn dừng đúng thẻ của trường được nhắc; FE vẫn nhận `#tai-truong` trơn; FE đề xuất `/timekeeping#tai-truong`; đường đó
 chỉ là chuyển hướng, trỏ thẳng để không mất `#`). Đã kiểm: `PunchReminderJob` hiện gửi `/teacher/timekeeping` cho
 **mọi** người, kể cả nhân sự dùng cổng AMS, không tách theo cổng; lời nhắc tại trường làm y như vậy. Đẩy bằng `PunchReminders.push(hạn)`. Popup đọc
 `schoolPunches[].reminder`, tính bằng cùng một hàm với job. Ngày lễ: tách `PunchReminders.holiday(...)` từ `dayOff` để
@@ -336,4 +336,4 @@ FE giữ nguyên tên trường, mã lỗi và `slotId`/`from`/`to`. Các điể
 | 7 | `inState`/`outState` thêm `NOT_OPEN` | FE không phải so giờ để chọn «Chưa tới giờ» hay «Đang chờ» |
 | 8 | Dòng theo dõi thêm `date`; `onLeave: true` thì hai state là `null` | Sau này thêm khoảng ngày không phải đổi |
 | 9 | Đổi tiết của lượt đã bắt đầu áp dụng từ ngày mai, trả `id` mới (`UPCOMING`); dừng thì dừng cả dòng nối tiếp | Giữ lịch sử, hôm nay không lẫn; FE tải lại danh sách và nên ghi «áp dụng từ ngày mai» |
-| 10 | Thông báo đẩy mở `/teacher/timekeeping#tai-truong` | Không qua chuyển hướng |
+| 10 | Thông báo đẩy mở `/teacher/timekeeping#tai-truong-<schoolId>` | Không qua chuyển hướng |
