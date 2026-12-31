@@ -18,7 +18,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Who may message whom: classmates and the class's teachers, nobody else. */
+/** Who may message whom: a student and their class's teachers, nobody else. */
 @Testcontainers(disabledWithoutDocker = true)
 class ChatAccessPolicyIntegrationTest {
 
@@ -134,8 +134,8 @@ class ChatAccessPolicyIntegrationTest {
     }
 
     @Test
-    void onlyClassmatesAndClassTeachersMayMessageEachOther() {
-        assertThat(policy.canDirect("t", "a", "b")).isTrue();
+    void onlyStudentsAndTheirClassTeachersMayMessageEachOther() {
+        assertThat(policy.canDirect("t", "a", "b")).as("classmates").isFalse();
         assertThat(policy.canDirect("t", "a", "c")).isFalse();
         assertThat(policy.canDirect("t", "a", "t1")).isTrue();
         assertThat(policy.canDirect("t", "t1", "a")).isTrue();
