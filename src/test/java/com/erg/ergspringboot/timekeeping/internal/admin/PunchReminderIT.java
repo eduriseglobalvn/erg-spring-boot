@@ -240,6 +240,11 @@ class PunchReminderIT extends AdminITBase {
                 + " values (?, now(), now(), ?, 'x', false)", role, role);
         jdbc.update("insert into role_permissions (role_id, permission_id) values (?, 'perm_all')", role);
         admin("-khac", role);
+        assigned("-hethan", tenant, "expires_at", "now() - interval '1 day'");
+        assigned("-thuhoi", tenant, "revoked_at", "now()");
+        assigned("-khacdv", tenant + "-khac", "expires_at", "null");
+        employed(admin("-nghiviec", "role_super_admin"), "terminated_at", THU.minusDays(1));
+        employed(admin("-chuavao", "role_super_admin"), "joined_at", THU.plusDays(1));
 
         at(THU, "09:00");
         assertThat(sent()).isEmpty();
@@ -267,6 +272,21 @@ class PunchReminderIT extends AdminITBase {
         user(id);
         jdbc.update("insert into user_roles (user_id, role_id) values (?, ?)", id, role);
         return id;
+    }
+
+    /** A super admin only through a scoped assignment of {@code assignmentTenant}, with {@code column} set. */
+    private void assigned(String suffix, String assignmentTenant, String column, String value) {
+        String id = tenant + suffix;
+        user(id);
+        jdbc.update("insert into user_role_assignments (id, user_id, role_id, tenant_id, scope_type, assigned_by, created_at, "
+                + column + ") values (?, ?, 'role_super_admin', ?, 'TENANT', 'usr_super_admin', now() - interval '2 days', "
+                + value + ")",
+                id, id, assignmentTenant);
+    }
+
+    private void employed(String userId, String column, LocalDate date) {
+        jdbc.update("insert into employee_profiles (id, tenant_id, user_id, employee_code, " + column
+                + ") values (?, ?, ?, ?, ?)", userId, tenant, userId, userId, java.sql.Date.valueOf(date));
     }
 
     private void user(String id) {

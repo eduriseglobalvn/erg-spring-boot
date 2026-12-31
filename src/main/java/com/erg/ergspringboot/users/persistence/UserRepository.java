@@ -379,18 +379,28 @@ public interface UserRepository extends JpaRepository<User, String> {
      * wins; employment dates as in {@link #findActiveUserIdsHoldingPermission}.
      */
     @Query(value = """
-            with held as (
-                select ur.user_id, ur.role_id from user_roles ur
-                union
-                select a.user_id, a.role_id from user_role_assignments a
-                where a.tenant_id = :tenantId and a.revoked_at is null and (a.expires_at is null or a.expires_at > now()))
             select u.id from users u
             where u.tenant_id = :tenantId and upper(u.status) = 'ACTIVE'
-              and u.id in (select h.user_id from held h join roles r on r.id = h.role_id
-                           where lower(r.name) = 'system.super_admin')
-              and u.id in (select h.user_id from held h
-                           join role_permissions rp on rp.role_id = h.role_id
-                           join permissions p on p.id = rp.permission_id where p.name = '*')
+              and u.id in (select ur.user_id from user_roles ur
+                           join roles r on r.id = ur.role_id
+                           where lower(r.name) = 'system.super_admin'
+                           union
+                           select a.user_id from user_role_assignments a
+                           join roles r on r.id = a.role_id
+                           where a.tenant_id = :tenantId and a.revoked_at is null
+                             and (a.expires_at is null or a.expires_at > now())
+                             and lower(r.name) = 'system.super_admin')
+              and u.id in (select ur.user_id from user_roles ur
+                           join role_permissions rp on rp.role_id = ur.role_id
+                           join permissions p on p.id = rp.permission_id
+                           where p.name = '*'
+                           union
+                           select a.user_id from user_role_assignments a
+                           join role_permissions rp on rp.role_id = a.role_id
+                           join permissions p on p.id = rp.permission_id
+                           where a.tenant_id = :tenantId and a.revoked_at is null
+                             and (a.expires_at is null or a.expires_at > now())
+                             and p.name = '*')
               and not exists (select 1 from user_permissions o
                               where o.user_id = u.id and lower(trim(o.permission)) in ('*', lower(:permission))
                                 and (o.expires_at is null or o.expires_at > now())
