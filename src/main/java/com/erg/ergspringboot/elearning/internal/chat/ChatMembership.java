@@ -47,8 +47,11 @@ final class ChatMembership {
         return identities.byAuthUser(actor.tenantId(), actor.userId()).exists() ? "STUDENT" : "TEACHER";
     }
 
-    /** Creates a group owned by the actor with at least two of their contacts; returns its id. */
+    /** Creates a group owned by the actor (never a student) with at least two of their contacts; returns its id. */
     String createGroup(ChatActor actor, String title, List<String> memberIds) {
+        if (policy.isStudent(actor.tenantId(), actor.userId())) {
+            throw new ForbiddenException("Students may not create groups.");
+        }
         String name = groupTitle(title);
         Map<String, ChatContact> mine = contactsById(actor);
         List<String> members = contactIds(actor, memberIds, mine);
@@ -163,7 +166,7 @@ final class ChatMembership {
 
     private Map<String, ChatContact> contactsById(ChatActor actor) {
         Map<String, ChatContact> byId = new LinkedHashMap<>();
-        policy.contacts(actor.tenantId(), actor.userId()).forEach(contact -> byId.putIfAbsent(contact.userId(), contact));
+        policy.messageable(actor.tenantId(), actor.userId()).forEach(contact -> byId.putIfAbsent(contact.userId(), contact));
         return byId;
     }
 
