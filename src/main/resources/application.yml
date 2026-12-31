@@ -10,6 +10,14 @@ spring:
     events:
       registry-trigger-annotation: org.springframework.modulith.events.ApplicationModuleListener
       completion-mode: delete
+      # A publication left PUBLISHED or PROCESSING (its listener died on a connection timeout, or the backend
+      # restarted with listeners queued) is not picked up by the recovery job, which only resubmits FAILED rows.
+      # After 10 minutes such a row is marked FAILED so the recovery job runs it again. Listeners finish in seconds.
+      staleness:
+        published: ${ERG_MODULE_EVENTS_STALE_PUBLISHED:10m}
+        processing: ${ERG_MODULE_EVENTS_STALE_PROCESSING:10m}
+        resubmitted: ${ERG_MODULE_EVENTS_STALE_RESUBMITTED:10m}
+        check-interval: ${ERG_MODULE_EVENTS_STALE_CHECK_INTERVAL:1m}
       jdbc:
         schema-initialization:
           enabled: false
@@ -238,7 +246,10 @@ erg:
     io:
       core-size: ${ERG_MODULE_EVENTS_IO_CORE_SIZE:8}
       max-size: ${ERG_MODULE_EVENTS_IO_MAX_SIZE:16}
-      queue-capacity: ${ERG_MODULE_EVENTS_IO_QUEUE_CAPACITY:256}
+      # A full queue runs the listener on the thread that published the event, which still holds its database
+      # connection after commit: a school handing in together (two listeners per hand-in) then needs a second
+      # connection per request and the pool jams. The queue must hold such a burst.
+      queue-capacity: ${ERG_MODULE_EVENTS_IO_QUEUE_CAPACITY:4096}
     cpu:
       parallelism: ${ERG_MODULE_EVENTS_CPU_PARALLELISM:4}
       queue-capacity: ${ERG_MODULE_EVENTS_CPU_QUEUE_CAPACITY:32}

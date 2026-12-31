@@ -36,7 +36,7 @@ class TypedConfigurationContractTest {
             assertThat(events.getRecovery().getMaxInFlight()).isEqualTo(16);
             assertThat(events.getIo().getCoreSize()).isEqualTo(8);
             assertThat(events.getIo().getMaxSize()).isEqualTo(16);
-            assertThat(events.getIo().getQueueCapacity()).isEqualTo(256);
+            assertThat(events.getIo().getQueueCapacity()).isEqualTo(4096);
             assertThat(events.getCpu().getParallelism()).isEqualTo(4);
 
             ErgHttpProperties http = context.getBean(ErgHttpProperties.class);
@@ -67,7 +67,7 @@ class TypedConfigurationContractTest {
     @Test
     void rejectsInvalidEventBounds() {
         contextRunner.withPropertyValues(
-                        "erg.module-events.io.queue-capacity=129",
+                        "erg.module-events.io.queue-capacity=16385",
                         "erg.module-events.recovery.fixed-delay=0s")
                 .run(context -> assertThat(context).hasFailed());
     }

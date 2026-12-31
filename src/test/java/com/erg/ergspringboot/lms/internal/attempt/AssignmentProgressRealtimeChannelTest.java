@@ -112,6 +112,32 @@ class AssignmentProgressRealtimeChannelTest {
     }
 
     @Test
+    void handInCountersWaitForTheCommitAndLandWithTheHandIn() throws Exception {
+        Attempt attempt = new Attempt();
+        attempt.setId("att-tx");
+        attempt.setTenantId("tenant-a");
+        attempt.setAssignmentId("asg-1");
+        attempt.setStudentId("stu-1");
+        attempt.setStatus("submitted");
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            channel.integrityReported(attempt, List.of(Map.of("type", "integrity_summary", "result", Map.of("focusLostCount", 4))));
+            channel.attemptChanged(attempt);
+            // Inside the hand-in's transaction nothing is written: that write would take a second pooled connection.
+            assertThat(activity.rows).doesNotContainKey("att-tx");
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        for (int i = 0; i < 100 && !activity.rows.containsKey("att-tx"); i++) Thread.sleep(20);
+        assertThat(activity.rows.get("att-tx").integrity()).containsEntry("focusLostCount", 4);
+        assertThat(activity.rows.get("att-tx").log()).extracting(entry -> entry.get("t")).contains("submit");
+    }
+
+    @Test
     void callerWithoutTheProgressPermissionIsRefusedBeforeAnyRead() {
         when(permissions.isAllowedAny(any(), any(String[].class))).thenReturn(false);
 
