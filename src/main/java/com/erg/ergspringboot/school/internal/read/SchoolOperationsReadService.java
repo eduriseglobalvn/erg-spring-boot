@@ -76,7 +76,7 @@ public class SchoolOperationsReadService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "lcmsSchoolDirectoryV2", key = "{#tenantId, #schoolIds, #allScope, #search, #status, #schoolType, #page, #size}")
+    @Cacheable(cacheNames = "lcmsSchoolDirectory", key = "{#tenantId, #schoolIds, #allScope, #search, #status, #schoolType, #page, #size}")
     public SchoolDirectoryWorkspace directory(String tenantId, Collection<String> schoolIds, boolean allScope,
             String search, String status, String schoolType, Integer page, Integer size) {
         int safePage = page == null ? 0 : Math.max(0, page);
@@ -123,7 +123,7 @@ public class SchoolOperationsReadService {
 
     @Transactional(readOnly = true)
     @Cacheable(
-            cacheNames = "lcmsSchoolOperationsV2",
+            cacheNames = "lcmsSchoolOperations",
             sync = true,
             key = "{#tenantId, #schoolId, #canCreate, #canUpdate, #canArchive, #canManageClasses, #selectedFields}"
     )

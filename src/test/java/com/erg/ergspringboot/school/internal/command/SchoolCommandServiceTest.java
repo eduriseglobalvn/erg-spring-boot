@@ -96,7 +96,7 @@ class SchoolCommandServiceTest {
                     .filter(candidate -> candidate.getName().equals(name)).findFirst().orElseThrow();
             var evict = method.getAnnotation(org.springframework.cache.annotation.CacheEvict.class);
             assertThat(evict).as(name).isNotNull();
-            assertThat(evict.cacheNames()).containsExactlyInAnyOrder("lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2");
+            assertThat(evict.cacheNames()).containsExactlyInAnyOrder("lcmsSchoolDirectory", "lcmsSchoolOperations");
             assertThat(evict.allEntries()).isTrue();
         }
     }

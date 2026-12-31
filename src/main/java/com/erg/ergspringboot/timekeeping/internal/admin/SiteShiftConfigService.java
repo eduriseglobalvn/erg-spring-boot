@@ -26,6 +26,7 @@ import java.util.Collection;
 import java.nio.charset.StandardCharsets;
 import java.math.RoundingMode;
 import com.erg.ergspringboot.school.SchoolAddressSync;
+import com.erg.ergspringboot.school.SchoolLocationException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
@@ -36,6 +37,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -105,10 +107,10 @@ public class SiteShiftConfigService {
     public SiteConfig saveSite(String tenantId, SchoolScope scope, String actorId, String id, SiteCommand c) {
         if (c == null) throw AdminSupport.bad("BODY_REQUIRED", "Thiếu dữ liệu");
         String from = id == null ? null : sites.findByIdAndTenantId(id, tenantId).map(TkSite::getSchoolId).orElse(null);
-        Map<String, String> before = new HashMap<>();
-        Stream.of(from, c.schoolId()).filter(Objects::nonNull).forEach(school -> before.put(school, mainMark(tenantId, school)));
+        Map<String, MainSeen> before = new HashMap<>();
+        Stream.of(from, c.schoolId()).filter(Objects::nonNull).distinct().forEach(school -> before.put(school, seen(tenantId, school)));
         SiteConfig saved = write(tenantId, scope, actorId, id, c);
-        before.forEach((school, mark) -> tellSchool(tenantId, school, actorId, mark));
+        before.forEach((school, main) -> tellSchool(tenantId, school, actorId, main, saved.id()));
         return saved;
     }
 
@@ -129,34 +131,57 @@ public class SiteShiftConfigService {
                 String.valueOf(s.getAddress())).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private String mainMark(String tenantId, String schoolId) {
-        return main(tenantId, schoolId).map(SiteShiftConfigService::mark).orElse(null);
+    /** Arithmetic on a number with an exponent in the millions takes seconds; no coordinate has one. */
+    static boolean absurd(BigDecimal value) {
+        return value != null && Math.abs((long) value.scale()) > 100;
     }
 
-    private void tellSchool(String tenantId, String schoolId, String actorId, String markBefore) {
-        Optional<TkSite> now = main(tenantId, schoolId);
-        if (Objects.equals(markBefore, now.map(SiteShiftConfigService::mark).orElse(null))) return;
-        schoolSync.mainLocationChanged(tenantId, schoolId, now.map(TkSite::getAddress).orElse(null), actorId);
+    /** A coordinate as the column keeps it. */
+    static BigDecimal stored(BigDecimal value) {
+        return value.setScale(6, RoundingMode.HALF_UP);
+    }
+
+    private static RuntimeException badLocation() {
+        return AdminSupport.bad("INVALID_LOCATION", "Toạ độ không hợp lệ");
+    }
+
+    /** The main location as it was before a write. */
+    private record MainSeen(String id, String address) {}
+
+    private MainSeen seen(String tenantId, String schoolId) {
+        return main(tenantId, schoolId).map(m -> new MainSeen(m.getId(), m.getAddress())).orElse(new MainSeen(null, null));
+    }
+
+    /**
+     * School hears of a save of its main location, or of another one taking that place. The address goes with it only
+     * when it is another than before, so one nobody touched never overwrites the school's.
+     */
+    private void tellSchool(String tenantId, String schoolId, String actorId, MainSeen before, String written) {
+        MainSeen now = seen(tenantId, schoolId);
+        if (now.equals(before) && !written.equals(now.id())) return;
+        schoolSync.mainLocationChanged(tenantId, schoolId, now.equals(before) ? null : now.address(), actorId);
     }
 
     /** The checks, audit and cache eviction of a save, without telling school: for school's own form too. */
     SiteConfig write(String tenantId, SchoolScope scope, String actorId, String id, SiteCommand c) {
-        if (c == null) throw AdminSupport.bad("BODY_REQUIRED", "Thiếu dữ liệu");
         TkSite row = id == null ? new TkSite() : sites.findByIdAndTenantId(id, tenantId).orElseThrow(siteNotFound());
         if (id != null) scope.require(row.getSchoolId());
         Map<String, Object> before = id == null ? null
                 : AdminSupport.summary(site(row, isMain(tenantId, row)));
         String movedFrom = id == null ? null : row.getSchoolId();
         support.requireSchool(tenantId, scope, c.schoolId());
+        if (id != null && c.revision() != null && !c.revision().equals(mark(row))) {
+            throw new SchoolLocationException(HttpStatus.CONFLICT, "SCHOOL_LOCATION_CHANGED",
+                    "Vị trí vừa được đổi ở nơi khác, tải lại rồi sửa");
+        }
         String name = AdminSupport.text(c.name(), 255, "NAME_REQUIRED", "Nhập tên vị trí");
-        if (c.lat() != null && c.lng() != null && c.lat().abs().compareTo(BigDecimal.valueOf(90)) > 0
-                && c.lat().abs().compareTo(BigDecimal.valueOf(180)) <= 0
+        if (c.lat() == null || c.lng() == null || absurd(c.lat()) || absurd(c.lng())) throw badLocation();
+        if (c.lat().abs().compareTo(BigDecimal.valueOf(90)) > 0 && c.lat().abs().compareTo(BigDecimal.valueOf(180)) <= 0
                 && c.lng().abs().compareTo(BigDecimal.valueOf(90)) <= 0) {
             throw AdminSupport.bad("LOCATION_SWAPPED", "Có thể bạn nhập ngược vĩ độ và kinh độ.");
         }
-        if (c.lat() == null || c.lng() == null || c.lat().abs().compareTo(BigDecimal.valueOf(90)) > 0
-                || c.lng().abs().compareTo(BigDecimal.valueOf(180)) > 0) {
-            throw AdminSupport.bad("INVALID_LOCATION", "Toạ độ không hợp lệ");
+        if (c.lat().abs().compareTo(BigDecimal.valueOf(90)) > 0 || c.lng().abs().compareTo(BigDecimal.valueOf(180)) > 0) {
+            throw badLocation();
         }
         int radius = c.radiusM() == null ? 150 : c.radiusM();
         if (radius < 50 || radius > 500) throw AdminSupport.bad("INVALID_RADIUS", "Bán kính phải từ 50 đến 500 m");
@@ -168,8 +193,8 @@ public class SiteShiftConfigService {
         row.setName(name);
         row.setAddress(c.address() == null || c.address().isBlank() ? null : c.address().strip());
         // as the column keeps them, so what is answered now is what is read later
-        row.setLat(c.lat().setScale(6, RoundingMode.HALF_UP));
-        row.setLng(c.lng().setScale(6, RoundingMode.HALF_UP));
+        row.setLat(stored(c.lat()));
+        row.setLng(stored(c.lng()));
         row.setRadiusM(radius);
         row.setActive(c.active() == null || c.active());
         TkSite kept = sites.save(row);
@@ -190,7 +215,7 @@ public class SiteShiftConfigService {
     public void deleteSite(String tenantId, SchoolScope scope, String actorId, String id) {
         TkSite row = sites.findByIdAndTenantId(id, tenantId).orElseThrow(siteNotFound());
         scope.require(row.getSchoolId());
-        String mark = mainMark(tenantId, row.getSchoolId());
+        MainSeen before = seen(tenantId, row.getSchoolId());
         boolean used = punches.existsByTenantIdAndSiteId(tenantId, id)
                 || schoolPunches.existsByTenantIdAndSiteId(tenantId, id);
         if (used) {
@@ -200,8 +225,8 @@ public class SiteShiftConfigService {
         }
         setups.evict(tenantId, row.getSchoolId());
         support.auditChange(tenantId, actorId, used ? "DEACTIVATE_SITE" : "DELETE_SITE", "SITE", id,
-                AdminSupport.summary(site(row, false)), null);
-        tellSchool(tenantId, row.getSchoolId(), actorId, mark);
+                AdminSupport.summary(site(row, id.equals(before.id()))), null);
+        tellSchool(tenantId, row.getSchoolId(), actorId, before, id);
     }
 
     private boolean isMain(String tenantId, TkSite row) {
@@ -384,7 +409,7 @@ public class SiteShiftConfigService {
 
     private static SiteConfig site(TkSite s, boolean main) {
         return new SiteConfig(s.getId(), s.getSchoolId(), s.getName(), s.getAddress(), s.getLat(), s.getLng(),
-                s.getRadiusM(), Boolean.TRUE.equals(s.getActive()), main);
+                s.getRadiusM(), Boolean.TRUE.equals(s.getActive()), main, mark(s));
     }
 
     static ShiftConfig shift(TkShift s) {

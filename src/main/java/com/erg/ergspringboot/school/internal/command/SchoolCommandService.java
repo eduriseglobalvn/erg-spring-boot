@@ -4,6 +4,7 @@ import com.erg.ergspringboot.common.request.school.SchoolRequests.SchoolLocation
 import com.erg.ergspringboot.common.response.school.SchoolResponses.SchoolLocation;
 import com.erg.ergspringboot.school.SchoolLocationException;
 import com.erg.ergspringboot.school.SchoolLocationStore;
+import java.time.OffsetDateTime;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
 
@@ -69,7 +70,7 @@ public class SchoolCommandService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"organizationEducationUnits", "organizationEducationUnitEntities", "lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"organizationEducationUnits", "organizationEducationUnitEntities", "lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public SchoolResponse create(CreateSchoolRequest request, UserAccessContext access) {
         String type = schoolType(request.schoolType());
         String schoolId = IdGenerator.newId();
@@ -108,13 +109,13 @@ public class SchoolCommandService {
 
         List<SchoolGrade> grades = createMissingDefaultGrades(access.tenantId(), schoolId, year.getId(), type);
         if (request.location() != null) {
-            locations.save(access.tenantId(), access.userId(), schoolId, unit.getName(), profile.getAddress(), request.location());
+            locations.save(access.tenantId(), access.userId(), schoolId, unit.getName(), profile.getAddress(), true, request.location());
         }
         return response(unit, profile, year, grades);
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"organizationEducationUnits", "organizationEducationUnitEntities", "lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"organizationEducationUnits", "organizationEducationUnitEntities", "lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public SchoolResponse update(String schoolId, UpdateSchoolRequest request, UserAccessContext access) {
         assertScope(access, schoolId);
         EducationUnit unit = unit(access, schoolId);
@@ -143,6 +144,7 @@ public class SchoolCommandService {
         String address = request.address() == null ? profile.getAddress() : trim(request.address());
         boolean noAddress = address == null || address.isBlank();
         if (location != null) requireAddress(address);
+        boolean addressChanged = request.address() != null && !noAddress && !address.equals(profile.getAddress());
         // a blank one does not wipe the address the location shows
         if (request.address() != null && !(noAddress && current != null)) profile.setAddress(address);
         if (request.district() != null) profile.setDistrict(trim(request.district()));
@@ -155,21 +157,23 @@ public class SchoolCommandService {
             unit.setStatus(status);
         }
         profile.setUpdatedBy(access.userId());
+        // saving the location moves the school's version, so the other of two forms saved together is refused
+        if (location != null) profile.setUpdatedAt(OffsetDateTime.now());
         unitRepository.save(unit);
         profileRepository.save(profile);
 
         SchoolAcademicYear year = currentYear(access, profile);
         List<SchoolGrade> grades = createMissingDefaultGrades(access.tenantId(), schoolId, year.getId(), nextType);
         if (location != null) {
-            locations.save(access.tenantId(), access.userId(), schoolId, unit.getName(), address, location);
-        } else if (request.address() != null && !noAddress && current != null) {
+            locations.save(access.tenantId(), access.userId(), schoolId, unit.getName(), address, addressChanged, location);
+        } else if (addressChanged && current != null) {
             locations.copyAddress(access.tenantId(), access.userId(), schoolId, address);
         }
         return response(unit, profile, year, grades);
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"organizationEducationUnits", "organizationEducationUnitEntities", "lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"organizationEducationUnits", "organizationEducationUnitEntities", "lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public CommandResult archive(String schoolId, UserAccessContext access) {
         assertScope(access, schoolId);
         EducationUnit unit = unit(access, schoolId);
@@ -185,7 +189,7 @@ public class SchoolCommandService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"organizationEducationUnits", "organizationEducationUnitEntities", "lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"organizationEducationUnits", "organizationEducationUnitEntities", "lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public CommandResult restore(String schoolId, UserAccessContext access) {
         assertScope(access, schoolId);
         EducationUnit unit = unit(access, schoolId);
@@ -200,7 +204,7 @@ public class SchoolCommandService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public AcademicYearResponse createAcademicYear(String schoolId, CreateAcademicYearRequest request, UserAccessContext access) {
         assertScope(access, schoolId);
         unit(access, schoolId);
@@ -221,7 +225,7 @@ public class SchoolCommandService {
 
     /** The class log counts school weeks from startsOn, so it has to be correctable after the year exists. */
     @Transactional
-    @CacheEvict(cacheNames = {"lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public AcademicYearResponse updateAcademicYear(String schoolId, String yearId, UpdateAcademicYearRequest request, UserAccessContext access) {
         assertScope(access, schoolId);
         SchoolAcademicYear year = year(access, schoolId, yearId);
@@ -236,7 +240,7 @@ public class SchoolCommandService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public AcademicYearResponse activateAcademicYear(String schoolId, String yearId, VersionRequest request, UserAccessContext access) {
         assertScope(access, schoolId);
         SchoolAcademicYear year = year(access, schoolId, yearId);
@@ -250,7 +254,7 @@ public class SchoolCommandService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public AcademicYearResponse closeAcademicYear(String schoolId, String yearId, VersionRequest request, UserAccessContext access) {
         assertScope(access, schoolId);
         SchoolAcademicYear year = year(access, schoolId, yearId);
@@ -268,7 +272,7 @@ public class SchoolCommandService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public GradeSyncResponse syncDefaultGrades(String schoolId, UserAccessContext access) {
         assertScope(access, schoolId);
         SchoolOperationalProfile profile = profile(access, schoolId);
@@ -280,7 +284,7 @@ public class SchoolCommandService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public GradeResponse createGrade(String schoolId, CreateGradeRequest request, UserAccessContext access) {
         assertScope(access, schoolId);
         SchoolOperationalProfile profile = profile(access, schoolId);
@@ -295,7 +299,7 @@ public class SchoolCommandService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public GradeResponse updateGrade(String schoolId, String gradeId, UpdateGradeRequest request, UserAccessContext access) {
         assertScope(access, schoolId);
         SchoolOperationalProfile profile = profile(access, schoolId);

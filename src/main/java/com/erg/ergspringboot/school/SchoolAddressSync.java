@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.school;
 
 import com.erg.ergspringboot.school.persistence.SchoolOperationalProfileRepository;
+import java.time.OffsetDateTime;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,14 +16,17 @@ public class SchoolAddressSync {
         this.profiles = profiles;
     }
 
-    /** Copies the location's address to the school; a school's version moves only when its address does. */
+    /**
+     * Moves the school's version, so a form opened before this has to reload, and copies the location's address when
+     * one is given.
+     */
     @Transactional
-    @CacheEvict(cacheNames = {"lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2"}, allEntries = true)
+    @CacheEvict(cacheNames = {"lcmsSchoolDirectory", "lcmsSchoolOperations"}, allEntries = true)
     public void mainLocationChanged(String tenantId, String schoolId, String address, String actorId) {
-        if (address == null || address.isBlank()) return;
-        profiles.findBySchoolIdAndTenantId(schoolId, tenantId).filter(p -> !address.equals(p.getAddress())).ifPresent(p -> {
-            p.setAddress(address);
+        profiles.findBySchoolIdAndTenantId(schoolId, tenantId).ifPresent(p -> {
+            if (address != null && !address.isBlank()) p.setAddress(address);
             p.setUpdatedBy(actorId);
+            p.setUpdatedAt(OffsetDateTime.now());
         });
     }
 }

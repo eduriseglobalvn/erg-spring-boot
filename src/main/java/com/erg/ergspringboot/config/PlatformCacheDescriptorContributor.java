@@ -32,11 +32,11 @@ public class PlatformCacheDescriptorContributor implements CacheDescriptorContri
                 descriptor("organizationEducationUnitEntities", untyped, Duration.ofSeconds(60), 32),
                 descriptor("authorizationRoles", untyped, Duration.ofSeconds(60), 16),
                 descriptor("authorizationPermissions", untyped, Duration.ofSeconds(60), 16),
-                descriptor("lcmsSchoolDirectoryV2", mapper.constructType(SchoolDirectoryWorkspace.class), Duration.ofSeconds(30), 64),
+                descriptor("lcmsSchoolDirectory", mapper.constructType(SchoolDirectoryWorkspace.class), Duration.ofSeconds(30), 64),
                 descriptor("calendarWorkspace", mapper.constructType(CalendarWorkspaceResponse.class), Duration.ofSeconds(30), 64),
                 descriptor("curriculumTree", mapper.constructType(CurriculumTreeResponse.class), Duration.ofMinutes(15), 32),
                 descriptor("learningResourceLibrary", mapper.constructType(LearningResourceLibraryResponse.class), Duration.ofSeconds(60), 128),
-                descriptor("lcmsSchoolOperationsV2", mapper.constructType(SchoolOperationsWorkspace.class), Duration.ofSeconds(30), 128,
+                descriptor("lcmsSchoolOperations", mapper.constructType(SchoolOperationsWorkspace.class), Duration.ofSeconds(30), 128,
                         LmsCacheDescriptorContributor.keyPart(1))
         );
     }

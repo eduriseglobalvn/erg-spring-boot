@@ -113,4 +113,12 @@ Dấu "?" hướng dẫn, ô nhập dùng chung, link từ Cấu hình chấm c�
 4. **Bán kính mặc định**: 100 ở API trường (theo ticket); API địa điểm giữ 150 cho client cũ.
 5. **Dữ liệu cũ lệch địa chỉ** giữa hồ sơ và địa điểm: không sửa hàng loạt, tự khớp ở lần lưu kế tiếp.
 6. **`lms.class.manage` cũng sửa được trường** (quyền hiện có của API sửa trường), nên đổi được vị trí chấm công. Theo seed chỉ `pdt_operator` có quyền này nên đề xuất giữ.
-7. Cache danh sách và hồ sơ trường đổi tên (`lcmsSchoolDirectoryV2`, `lcmsSchoolOperationsV2`) để sau deploy không đọc bản cũ thiếu field.
+7. Giữ nguyên tên cache (`ERG_REDIS_CACHE_L2_NAMES` của server liệt kê tên; tên lạ làm app không khởi động). Bản cũ thiếu field không làm hỏng danh sách hay hồ sơ; tối đa hiện nhãn cũ đến khi hết hạn.
+
+
+## Bổ sung sau review 1
+
+- Địa điểm chấm công có `revision`; gửi kèm khi lưu mà đã lệch thì 409 `SCHOOL_LOCATION_CHANGED`. Không gửi thì như trước.
+- Lưu vị trí chính (từ màn nào cũng vậy) luôn tăng version của trường. Không thêm khoá dòng.
+- Địa chỉ chỉ được chép sang bên kia khi chính nó đổi; địa chỉ không ai chạm vào không đè địa chỉ bên kia.
+- Toạ độ có số mũ cực lớn: `INVALID_LOCATION` ngay.

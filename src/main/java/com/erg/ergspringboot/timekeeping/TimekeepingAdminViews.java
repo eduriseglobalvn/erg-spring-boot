@@ -148,10 +148,10 @@ public final class TimekeepingAdminViews {
     // ---- A04 configuration
 
     public record SiteCommand(String schoolId, String name, String address, BigDecimal lat, BigDecimal lng,
-            Integer radiusM, Boolean active) {}
+            Integer radiusM, Boolean active, String revision) {}
 
     public record SiteConfig(String id, String schoolId, String name, String address, BigDecimal lat, BigDecimal lng,
-            int radiusM, boolean active, boolean main) {}
+            int radiusM, boolean active, boolean main, String revision) {}
 
     public record ShiftCommand(String schoolId, String name, LocalTime startTime, LocalTime endTime,
             BigDecimal workUnits, List<Integer> weekdays, Boolean active) {}

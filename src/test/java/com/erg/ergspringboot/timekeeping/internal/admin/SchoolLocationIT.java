@@ -94,7 +94,7 @@ class SchoolLocationIT extends AdminITBase {
         age(main, 2);
         assertThat(sites(school.id())).filteredOn(SiteConfig::main).extracting(SiteConfig::id).containsExactly(main);
 
-        SchoolResponse edited = update(school, "1 A", at("10.5", "106.5", 80, revision(school.id())));
+        SchoolResponse edited = update(fresh(school), "1 A", at("10.5", "106.5", 80, revision(school.id())));
 
         assertThat(edited.location().siteId()).isEqualTo(main);
         assertThat(sites(school.id())).extracting(SiteConfig::id, s -> s.lat().stripTrailingZeros().toPlainString(), SiteConfig::name)
@@ -113,7 +113,7 @@ class SchoolLocationIT extends AdminITBase {
         SiteConfig site = only(school.id());
         long version = workspace(school.id()).version();
         siteShifts.saveSite(tenant, "pdt", site.id(), new SiteCommand(school.id(), site.name(), "3 C", site.lat(),
-                site.lng(), site.radiusM(), true));
+                site.lng(), site.radiusM(), true, null));
         flush();
 
         assertThat(workspace(school.id()).address()).isEqualTo("3 C");
@@ -128,7 +128,7 @@ class SchoolLocationIT extends AdminITBase {
 
         String seen = revision(bare.id());
         siteShifts.saveSite(tenant, "pdt", added, new SiteCommand(bare.id(), "Cổng", "1 A", new BigDecimal("10.9"),
-                new BigDecimal("106.6"), 100, true));
+                new BigDecimal("106.6"), 100, true, null));
         flush();
         fails(() -> update(bare, "1 A", at("10.5", "106.5", 80, seen)), "SCHOOL_LOCATION_CHANGED");
         assertThat(only(bare.id()).lat()).isEqualByComparingTo("10.9");
@@ -159,7 +159,120 @@ class SchoolLocationIT extends AdminITBase {
         assertThat(sites(without.id())).isEmpty();
     }
 
+    @Test
+    void thePunchScreenDoesNotOverwriteWhatTheSchoolFormChanged() {
+        SchoolResponse school = create("Tab cũ", "1 A", at("10.7", "106.6", 100, null));
+        SiteConfig opened = only(school.id());
+        update(school, "2 B", at("10.8", "106.6", 100, school.location().revision()));
+
+        fails(() -> punchSave(opened, opened.address(), "10.7", 120, opened.revision()), "SCHOOL_LOCATION_CHANGED");
+        assertThat(only(school.id()).address()).isEqualTo("2 B");
+        assertThat(only(school.id()).lat()).isEqualByComparingTo("10.8");
+
+        SiteConfig now = only(school.id());
+        SiteConfig saved = punchSave(now, now.address(), "10.8", 120, now.revision());
+        assertThat(saved.revision()).isNotEqualTo(now.revision());
+        assertThat(punchSave(saved, saved.address(), "10.9", 120, null).lat()).as("an old client").isEqualByComparingTo("10.9");
+    }
+
+    @Test
+    void savingTheMainLocationAlwaysMovesTheSchoolVersion() {
+        SchoolResponse school = create("Version", "1 A", at("10.7", "106.6", 100, null));
+        SiteConfig site = only(school.id());
+        long version = workspace(school.id()).version();
+
+        siteShifts.saveSite(tenant, "pdt", site.id(), new SiteCommand(school.id(), "Tên mới", "1 A", site.lat(),
+                site.lng(), 100, true, null));
+        flush();
+        long afterPunchSave = workspace(school.id()).version();
+        assertThat(afterPunchSave).isGreaterThan(version);
+
+        fails(() -> update(school, "1 A", at("10.7", "106.6", 100, school.location().revision())), "CONFLICT");
+
+        SchoolResponse saved = update(fresh(school), "1 A", at("10.7", "106.6", 100, revision(school.id())));
+        assertThat(saved.version()).isGreaterThan(afterPunchSave).isEqualTo(workspace(school.id()).version());
+    }
+
+    @Test
+    void anAddressNobodyTouchedNeverOverwritesTheOtherOne() {
+        SchoolResponse school = create("Hai địa chỉ", "1 A", at("10.7", "106.6", 100, null));
+        jdbc.update("update tk_sites set address = 'Cổng sau' where tenant_id = ?", tenant);
+        entityManager.clear();
+
+        SchoolResponse renamed = update(school, "1 A", null);
+        assertThat(only(school.id()).address()).isEqualTo("Cổng sau");
+        update(renamed, "1 A", at("10.8", "106.6", 100, revision(school.id())));
+        assertThat(only(school.id()).address()).isEqualTo("Cổng sau");
+
+        SiteConfig site = only(school.id());
+        punchSave(site, site.address(), "10.8", 130, null);
+        assertThat(workspace(school.id()).address()).isEqualTo("1 A");
+    }
+
+    @Test
+    void switchingOffOrDeletingTheMainLocationHandsTheAddressOn() {
+        SchoolResponse school = create("Tắt xoá", "1 A", at("10.7", "106.6", 100, null));
+        SiteConfig first = only(school.id());
+        String second = siteShifts.saveSite(tenant, "pdt", null, new SiteCommand(school.id(), "Cổng 2", "3 Z",
+                new BigDecimal("10.2"), new BigDecimal("106.6"), 100, true, null)).id();
+        flush();
+        age(first.id(), 2);
+        long version = workspace(school.id()).version();
+
+        siteShifts.saveSite(tenant, "pdt", first.id(), new SiteCommand(school.id(), first.name(), "1 A", first.lat(),
+                first.lng(), 100, false, null));
+        flush();
+        assertThat(workspace(school.id()).location().siteId()).isEqualTo(second);
+        assertThat(workspace(school.id()).address()).isEqualTo("3 Z");
+        assertThat(workspace(school.id()).version()).isGreaterThan(version);
+
+        siteShifts.deleteSite(tenant, "pdt", second);
+        flush();
+        assertThat(workspace(school.id()).location()).isNull();
+        assertThat(workspace(school.id()).address()).isEqualTo("3 Z");
+        assertThat(jdbc.queryForObject("select detail::text from tk_audit_log where tenant_id = ? and action = 'DELETE_SITE'",
+                String.class, tenant)).containsPattern("\"main\":\\s*true");
+    }
+
+    @Test
+    void aPunchScreenSaveIsSeenAtOnceByTheSchoolScreen() {
+        SchoolResponse school = create("Cache", "1 A", at("10.7", "106.6", 100, null));
+        flush();
+        assertThat(queries.operations(tenant, school.id(), true, true, true, true, Set.of()).school().address()).isEqualTo("1 A");
+
+        SiteConfig site = only(school.id());
+        punchSave(site, "9 K", "10.7", 100, null);
+
+        assertThat(queries.operations(tenant, school.id(), true, true, true, true, Set.of()).school().address()).isEqualTo("9 K");
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(30)
+    void aCoordinateWithAHugeExponentIsRefusedAtOnce() {
+        SchoolResponse school = create("Số mũ", "1 A", at("10.7", "106.6", 100, null));
+        long start = System.nanoTime();
+        for (String huge : List.of("1E-20000000", "1E+20000000")) {
+            fails(() -> update(fresh(school), "1 A", at(huge, "106.6", 100, school.location().revision())), "INVALID_LOCATION");
+            fails(() -> create("Số mũ 2", "1 A", at("10.7", huge, 100, null)), "INVALID_LOCATION");
+        }
+        assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(3));
+    }
+
     // ---- helpers
+
+    /** The school as a form opened now would hold it: only the version matters to an update. */
+    private SchoolResponse fresh(SchoolResponse school) {
+        flush();
+        return new SchoolResponse(school.id(), null, null, null, null, null, null, null, null, null,
+                workspace(school.id()).version(), null, null, null);
+    }
+
+    private SiteConfig punchSave(SiteConfig site, String address, String lat, int radius, String revision) {
+        SiteConfig saved = siteShifts.saveSite(tenant, "pdt", site.id(), new SiteCommand(site.schoolId(), site.name(),
+                address, new BigDecimal(lat), site.lng(), radius, true, revision));
+        flush();
+        return saved;
+    }
 
     private SchoolResponse create(String name, String address, SchoolLocationInput location) {
         return schools.create(new CreateSchoolRequest(name, "PRIMARY", 2026, address, null, null, null, null, null,
@@ -195,7 +308,7 @@ class SchoolLocationIT extends AdminITBase {
 
     private String site(String school, String name, String lat, boolean active) {
         String id = siteShifts.saveSite(tenant, "pdt", null, new SiteCommand(school, name, "1 A", new BigDecimal(lat),
-                new BigDecimal("106.6"), 100, active)).id();
+                new BigDecimal("106.6"), 100, active, null)).id();
         flush();
         return id;
     }
@@ -211,7 +324,7 @@ class SchoolLocationIT extends AdminITBase {
     }
 
     private com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.SchoolOperationsProfile workspace(String school) {
-        cacheManager.getCache("lcmsSchoolOperationsV2").clear();
+        cacheManager.getCache("lcmsSchoolOperations").clear();
         return queries.operations(tenant, school, true, true, true, true, Set.of()).school();
     }
 }

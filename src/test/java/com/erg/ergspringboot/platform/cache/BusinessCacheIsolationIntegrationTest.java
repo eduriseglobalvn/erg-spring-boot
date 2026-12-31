@@ -13,7 +13,7 @@ class BusinessCacheIsolationIntegrationTest {
     private static final List<String> APPROVED_L2_CACHES = List.of(
             "studentDashboard", "lmsClassWorkspace", "lmsHomeworkWorkspace",
             "lmsAssignmentProgress", "lmsStudentAssignments", "lmsStudentGroups", "lcmsQuestionBankWorkspace",
-            "lcmsQuizWorkspace", "lcmsSchoolDirectoryV2", "quizRuntimePackage",
+            "lcmsQuizWorkspace", "lcmsSchoolDirectory", "quizRuntimePackage",
             "quizQuestionAnalytics", "quizAssignmentReport", "organizationEducationUnits",
             "calendarWorkspace");
 

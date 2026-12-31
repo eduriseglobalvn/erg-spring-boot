@@ -227,7 +227,7 @@ class TimekeepingConfigServiceIT extends AdminITBase {
 
     private SiteCommand site(int radius) {
         return new SiteCommand(f.school(), "Cổng chính", null, new BigDecimal("21.028500"), new BigDecimal("105.854200"),
-                radius, true);
+                radius, true, null);
     }
 
     private ShiftCommand shift(LocalTime start, LocalTime end, int weekday) {

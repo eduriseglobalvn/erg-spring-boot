@@ -8,7 +8,6 @@ import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.persistence.TkSite;
 import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
@@ -50,15 +49,17 @@ class SchoolLocations implements SchoolLocationStore {
     @Override
     @Transactional
     public void save(String tenantId, String actorId, String schoolId, String schoolName, String address,
-            SchoolLocationInput input) {
+            boolean addressChanged, SchoolLocationInput input) {
         TkSite main = siteShifts.main(tenantId, schoolId).orElse(null);
         Integer radius = input.radiusM() != null ? input.radiusM() : main != null ? main.getRadiusM() : DEFAULT_RADIUS_M;
+        // an address nobody touched does not replace the one the location has
+        String kept = main == null || addressChanged || main.getAddress() == null ? address : main.getAddress();
         if (main != null && same(main.getLat(), input.lat()) && same(main.getLng(), input.lng())
-                && radius.equals(main.getRadiusM()) && Objects.equals(main.getAddress(), address)) {
+                && radius.equals(main.getRadiusM()) && Objects.equals(main.getAddress(), kept)) {
             return;
         }
         String name = main != null ? main.getName() : schoolName.substring(0, Math.min(255, schoolName.length()));
-        write(tenantId, actorId, main, new SiteCommand(schoolId, name, address, input.lat(), input.lng(), radius, true));
+        write(tenantId, actorId, main, new SiteCommand(schoolId, name, kept, input.lat(), input.lng(), radius, true, null));
     }
 
     @Override
@@ -66,7 +67,7 @@ class SchoolLocations implements SchoolLocationStore {
     public void copyAddress(String tenantId, String actorId, String schoolId, String address) {
         siteShifts.main(tenantId, schoolId).filter(main -> !address.equals(main.getAddress()))
                 .ifPresent(main -> write(tenantId, actorId, main, new SiteCommand(schoolId, main.getName(), address,
-                        main.getLat(), main.getLng(), main.getRadiusM(), true)));
+                        main.getLat(), main.getLng(), main.getRadiusM(), true, null)));
     }
 
     private void write(String tenantId, String actorId, TkSite main, SiteCommand command) {
@@ -75,6 +76,6 @@ class SchoolLocations implements SchoolLocationStore {
 
     /** As stored: six decimals. */
     private static boolean same(BigDecimal stored, BigDecimal sent) {
-        return sent != null && stored.compareTo(sent.setScale(6, RoundingMode.HALF_UP)) == 0;
+        return sent != null && !SiteShiftConfigService.absurd(sent) && stored.compareTo(SiteShiftConfigService.stored(sent)) == 0;
     }
 }

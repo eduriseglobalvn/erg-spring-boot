@@ -18,9 +18,12 @@ public interface SchoolLocationStore {
     /** Which of {@code schoolIds} have a main location, in one query. */
     Set<String> located(String tenantId, Collection<String> schoolIds);
 
-    /** Creates or changes the main location, with the rules and audit of the timekeeping settings. */
+    /**
+     * Creates or changes the main location, with the rules and audit of the timekeeping settings. An existing one takes
+     * {@code address} only when {@code addressChanged}.
+     */
     void save(String tenantId, String actorId, String schoolId, String schoolName, String address,
-            SchoolLocationInput input);
+            boolean addressChanged, SchoolLocationInput input);
 
     /** Gives the main location, if there is one, the address of the school. */
     void copyAddress(String tenantId, String actorId, String schoolId, String address);
