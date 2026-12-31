@@ -32,8 +32,8 @@ tắc hiện "tắt" mà cửa vẫn mở.
 ## Luật khi ghi
 
 Mọi lệnh ghi khoá theo tổ chức rồi mới kiểm tra, nên hai người thao tác cùng lúc không lách được luật "quản trị cuối
-cùng". Người cấp không trao được quyền mình không có, cũng không cấp ra ngoài phạm vi của mình. Tài khoản bên ngoài chỉ
-nhận vai trò chỉ xem, phải có phạm vi và hạn dùng. Mỗi lệnh ghi một dòng nhật ký có `before` và `after`.
+cùng". Người cấp không trao được quyền mình không có, cũng không cấp ra ngoài phạm vi của mình. Tài khoản bên ngoài
+phải có hạn dùng và chỉ nhận vai trò chỉ xem, trừ khi người giữ `*` xác nhận riêng (`confirmExternalWrite`). Mỗi lệnh ghi một dòng nhật ký có `before` và `after`.
 
 ## Thêm mới thì làm gì
 
