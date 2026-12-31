@@ -51,6 +51,12 @@ public final class BusinessRoleCatalog {
             "elearning.discussion.write_self", "lms.assignment.read_self", "lms.assignment.submit",
             "lms.games.play", "lms.quiz.play", "lms.schedule.read_self", "learning.outcomes.read");
 
+    /**
+     * Permissions added since the access console: no role gets one by the "everything except" rules below, only by
+     * being named or by a switch, so a new permission never widens a live account on its own.
+     */
+    static final Set<String> NEVER_BY_RULE = Set.of("rbac.role.manage");
+
     private static final Set<PermissionFunction> NOT_LMS = EnumSet.of(
             PermissionFunction.CRM, PermissionFunction.AUDIT, PermissionFunction.AUTHORIZATION,
             PermissionFunction.WEBSITE_CONTENT, PermissionFunction.SYSTEM, PermissionFunction.AMS);
@@ -162,7 +168,7 @@ public final class BusinessRoleCatalog {
     private static Set<String> select(Predicate<PermissionDef> filter) {
         Set<String> names = new LinkedHashSet<>();
         for (PermissionDef def : PermissionCatalog.all()) {
-            if (filter.test(def)) {
+            if (!NEVER_BY_RULE.contains(def.name()) && filter.test(def)) {
                 names.add(def.name());
             }
         }

@@ -1,11 +1,10 @@
 package com.erg.ergspringboot.authorization.catalog;
 
-import com.erg.ergspringboot.authorization.catalog.JobRoleCatalog.JobRole;
 import com.erg.ergspringboot.authorization.catalog.ResourceCatalog.ActionDef;
 import com.erg.ergspringboot.authorization.catalog.ResourceCatalog.ResourceDef;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -15,7 +14,7 @@ import java.util.TreeSet;
  */
 public final class AccessCatalogViews {
 
-    public record ActionView(String code, String label, List<String> permissions) {
+    public record ActionView(String code, String label, List<String> permissions, DataClass dataClass) {
     }
 
     public record ResourceView(String code, String label, List<ActionView> actions) {
@@ -30,13 +29,18 @@ public final class AccessCatalogViews {
     public record CatalogView(List<ProductView> products, List<ScopeTypeView> scopeTypes) {
     }
 
-    /** {@code kind}: LOCKED (nobody edits it) or BUILT_IN. {@code status} is always ACTIVE. */
+    /**
+     * {@code kind}: LOCKED, BUILT_IN or CUSTOM. {@code status} is always ACTIVE. {@code adjusted}: switches that differ
+     * from the default. {@code externalAllowed}: view only, so it may go to someone outside the company.
+     */
     public record RoleSummary(String id, String code, String label, String position, String description, String kind,
                               String status, List<String> scopeTypes, boolean exclusive, int enabledActions,
-                              int totalActions) {
+                              int totalActions, int holders, int adjusted, long version, OffsetDateTime updatedAt,
+                              boolean externalAllowed, String basedOn) {
     }
 
-    public record RoleActionView(String code, String label, boolean enabled) {
+    public record RoleActionView(String code, String label, boolean enabled, boolean defaultEnabled, boolean locked,
+                                 DataClass dataClass) {
     }
 
     public record RoleResourceView(String code, String label, List<RoleActionView> actions) {
@@ -65,7 +69,8 @@ public final class AccessCatalogViews {
         for (Product product : Product.values()) {
             List<ResourceView> resources = ResourceCatalog.of(product).stream()
                     .map(resource -> new ResourceView(resource.code(), resource.label(), resource.actions().stream()
-                            .map(action -> new ActionView(action.code(), action.label(), action.permissions()))
+                            .map(action -> new ActionView(action.code(), action.label(), action.permissions(),
+                                    ResourceCatalog.dataClass(action)))
                             .toList()))
                     .toList();
             products.add(new ProductView(product.name(), product.label(), resources));
@@ -73,38 +78,15 @@ public final class AccessCatalogViews {
         return new CatalogView(List.copyOf(products), SCOPE_TYPES);
     }
 
-    public static List<RoleSummary> roles() {
-        return JobRoleCatalog.all().stream().map(AccessCatalogViews::summary).toList();
+    public static RoleSummary summary(AccessRole role, int holders) {
+        return new RoleSummary(role.id(), role.code(), role.label(), role.position(), role.description(),
+                role.kind().name(), "ACTIVE", role.scopeTypes(), role.exclusive(), role.actions().size(),
+                ResourceCatalog.actionsByRef().size(), holders, role.adjusted(), role.version(), role.updatedAt(),
+                role.viewOnly(), role.basedOn());
     }
 
-    public static Optional<RoleDetail> role(String roleId) {
-        return JobRoleCatalog.find(roleId).map(AccessCatalogViews::detail);
-    }
-
-    /** A switch is on when the role holds every permission behind it; {@code *} turns every switch on. */
-    static boolean enabled(Set<String> permissions, ActionDef action) {
-        return permissions.contains("*") || permissions.containsAll(action.permissions());
-    }
-
-    private static RoleSummary summary(JobRole job) {
-        BusinessRole role = job.role();
-        int enabled = 0;
-        int total = 0;
-        for (ResourceDef resource : ResourceCatalog.all()) {
-            for (ActionDef action : resource.actions()) {
-                total++;
-                if (enabled(role.permissions(), action)) {
-                    enabled++;
-                }
-            }
-        }
-        String kind = role.permissions().contains("*") ? "LOCKED" : "BUILT_IN";
-        return new RoleSummary(role.id(), role.code(), role.label(), job.position(), role.description(), kind,
-                "ACTIVE", job.scopeTypes(), role.exclusive(), enabled, total);
-    }
-
-    private static RoleDetail detail(JobRole job) {
-        BusinessRole role = job.role();
+    public static RoleDetail detail(AccessRole role, int holders) {
+        boolean locked = role.kind() == AccessRole.Kind.LOCKED;
         List<RoleProductView> products = new ArrayList<>();
         for (Product product : Product.values()) {
             int enabled = 0;
@@ -113,12 +95,11 @@ public final class AccessCatalogViews {
             for (ResourceDef resource : ResourceCatalog.of(product)) {
                 List<RoleActionView> actions = new ArrayList<>();
                 for (ActionDef action : resource.actions()) {
-                    boolean on = enabled(role.permissions(), action);
+                    boolean on = AccessRole.on(role.permissions(), action);
                     total++;
-                    if (on) {
-                        enabled++;
-                    }
-                    actions.add(new RoleActionView(action.code(), action.label(), on));
+                    if (on) enabled++;
+                    actions.add(new RoleActionView(action.code(), action.label(), on,
+                            AccessRole.on(role.defaults(), action), locked, ResourceCatalog.dataClass(action)));
                 }
                 resources.add(new RoleResourceView(resource.code(), resource.label(), List.copyOf(actions)));
             }
@@ -126,6 +107,6 @@ public final class AccessCatalogViews {
         }
         Set<String> listed = ResourceCatalog.listedPermissions();
         List<String> other = new TreeSet<>(role.permissions()).stream().filter(name -> !listed.contains(name)).toList();
-        return new RoleDetail(summary(job), role.canDo(), role.cannotDo(), List.copyOf(products), other);
+        return new RoleDetail(summary(role, holders), role.canDo(), role.cannotDo(), List.copyOf(products), other);
     }
 }

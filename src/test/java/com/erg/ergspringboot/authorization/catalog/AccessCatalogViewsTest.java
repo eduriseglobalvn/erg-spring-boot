@@ -26,10 +26,12 @@ class AccessCatalogViewsTest {
 
     @Test
     void rolesComeInJobTitleOrderWithTheirStatus() {
-        List<RoleSummary> roles = AccessCatalogViews.roles();
+        List<RoleSummary> roles = JobRoleCatalog.all().stream()
+                .map(job -> AccessCatalogViews.summary(AccessRole.builtIn(job), 0)).toList();
 
         assertThat(roles).extracting(RoleSummary::position).startsWith("Admin hệ thống", "Giám đốc", "Kế toán",
-                "Quản lý trung tâm", "Quản lý đào tạo", "Hiệu trưởng trường liên kết", "Giáo viên", "Học sinh", "SEO", "Quản lý SEO", "IT phần cứng",
+                "Quản lý trung tâm", "Quản lý đào tạo", "Hiệu trưởng trường liên kết", "Giáo viên", "Học sinh",
+                "SEO", "Quản lý SEO", "IT phần cứng",
                 "IT phần mềm");
         RoleSummary admin = roles.get(0);
         assertThat(admin.kind()).isEqualTo("LOCKED");
@@ -44,7 +46,7 @@ class AccessCatalogViewsTest {
 
     @Test
     void directorSeesGradesButCannotEnterOrFinaliseThem() {
-        RoleDetail director = AccessCatalogViews.role(BusinessRoleCatalog.DIRECTOR).orElseThrow();
+        RoleDetail director = detail(BusinessRoleCatalog.DIRECTOR);
 
         assertThat(action(director, "LMS", "lms.grade", "view").enabled()).isTrue();
         assertThat(action(director, "LMS", "lms.grade", "export").enabled()).isTrue();
@@ -58,7 +60,7 @@ class AccessCatalogViewsTest {
 
     @Test
     void aSwitchWithSeveralPermissionsNeedsAllOfThem() {
-        RoleDetail student = AccessCatalogViews.role(BusinessRoleCatalog.STUDENT).orElseThrow();
+        RoleDetail student = detail(BusinessRoleCatalog.STUDENT);
 
         // Students may change their password but hold neither account.self.read nor profile.self.
         assertThat(action(student, "PLATFORM", "platform.self", "password").enabled()).isTrue();
@@ -69,10 +71,13 @@ class AccessCatalogViewsTest {
 
     @Test
     void umbrellaPermissionsAreReportedBesideTheSwitches() {
-        assertThat(AccessCatalogViews.role(BusinessRoleCatalog.SUPER_ADMIN).orElseThrow().otherPermissions())
+        assertThat(detail(BusinessRoleCatalog.SUPER_ADMIN).otherPermissions())
                 .containsExactly("*");
-        assertThat(AccessCatalogViews.role(JobRoleCatalog.SEO).orElseThrow().otherPermissions()).isEmpty();
-        assertThat(AccessCatalogViews.role("role_unknown")).isEmpty();
+        assertThat(detail(JobRoleCatalog.SEO).otherPermissions()).isEmpty();
+    }
+
+    private static RoleDetail detail(String roleId) {
+        return AccessCatalogViews.detail(AccessRole.builtIn(JobRoleCatalog.find(roleId).orElseThrow()), 0);
     }
 
     private static RoleProductView product(RoleDetail role, String product) {

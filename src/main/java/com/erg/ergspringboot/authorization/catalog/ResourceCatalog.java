@@ -1,8 +1,11 @@
 package com.erg.ergspringboot.authorization.catalog;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -26,7 +29,20 @@ public final class ResourceCatalog {
             "lms.portal.access", "content.manage", "content.resource.read", "documents.read", "documents.manage",
             "courses.create", "courses.update", "courses.delete", "elearning.read", "elearning.manage");
 
+    /** Prices, monthly fees, depreciation. */
+    private static final Set<String> MONEY = Set.of("ams.finance");
+
+    /** Personal data of students, parents, staff and customers, and who did what. */
+    private static final Set<String> PERSONAL = Set.of(
+            "lms.student.read", "lms.student.manage", "lms.progress.read", "lms.attendance.read", "lms.attendance.export",
+            "lms.class_log.read", "lms.grade.read", "lms.grade.export", "lms.assignment.progress.read", "lms.attempt.grade",
+            "lms.report.export", "learning.outcomes.read", "elearning.discussion.moderate", "elearning.student.preview",
+            "timekeeping.read", "timekeeping.approve", "timekeeping.manage", "crm.contact.manage", "crm.activity.manage",
+            "users.read", "users.manage", "users.activity.read", "audit.read", "audit.export", "support.ticket.manage");
+
     private static final List<ResourceDef> ALL = build();
+    private static final Map<String, ActionDef> BY_REF = byRef();
+    private static final Map<String, String> LABELS = labels();
 
     private ResourceCatalog() {
     }
@@ -52,6 +68,52 @@ public final class ResourceCatalog {
             }
         }
         return names;
+    }
+
+    /** How a switch is written everywhere: {@code "lms.grade:view"}. */
+    public static String ref(ResourceDef resource, ActionDef action) {
+        return resource.code() + ":" + action.code();
+    }
+
+    /** Every switch by its reference, in catalog order. */
+    public static Map<String, ActionDef> actionsByRef() {
+        return BY_REF;
+    }
+
+    /** {@code null} when the reference names no switch. */
+    public static String labelOf(String ref) {
+        return LABELS.get(ref);
+    }
+
+    /** One switch may show several kinds of data; money wins over personal, both over normal. */
+    public static DataClass dataClass(ActionDef action) {
+        if (action.permissions().stream().anyMatch(MONEY::contains)) return DataClass.MONEY;
+        return action.permissions().stream().anyMatch(PERSONAL::contains) ? DataClass.PERSONAL : DataClass.NORMAL;
+    }
+
+    /** The class of what one permission opens; used for charts and buttons, which name a permission. */
+    public static DataClass dataClass(String permission) {
+        return dataClass(new ActionDef("", "", List.of(permission)));
+    }
+
+    private static Map<String, String> labels() {
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (ResourceDef resource : ALL) {
+            for (ActionDef action : resource.actions()) {
+                labels.put(ref(resource, action), resource.label() + ": " + action.label());
+            }
+        }
+        return Collections.unmodifiableMap(labels);
+    }
+
+    private static Map<String, ActionDef> byRef() {
+        Map<String, ActionDef> actions = new LinkedHashMap<>();
+        for (ResourceDef resource : ALL) {
+            for (ActionDef action : resource.actions()) {
+                actions.put(ref(resource, action), action);
+            }
+        }
+        return Collections.unmodifiableMap(actions);
     }
 
     private static List<ResourceDef> build() {
@@ -212,7 +274,8 @@ public final class ResourceCatalog {
                 action("view", "Xem", "users.activity.read"));
         add(list, Product.PLATFORM, "platform.role", "Vai trò và quyền",
                 action("view", "Xem", "rbac.role.read", "rbac.permission.read", "rbac.assignment.read"),
-                action("assign", "Cấp, thu hồi vai trò", "rbac.role.assign"));
+                action("assign", "Cấp, thu hồi vai trò", "rbac.role.assign"),
+                action("manage", "Tạo, sửa vai trò và nhóm", "rbac.role.manage"));
         add(list, Product.PLATFORM, "platform.audit", "Nhật ký hệ thống",
                 action("view", "Xem", "audit.read"),
                 action("export", "Xuất file", "audit.export"),

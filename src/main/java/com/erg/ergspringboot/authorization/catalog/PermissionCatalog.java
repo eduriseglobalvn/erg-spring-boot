@@ -89,7 +89,7 @@ public final class PermissionCatalog {
         add(list, PermissionFunction.AUTHORIZATION, PermissionKind.XEM,
                 "rbac.role.read", "rbac.permission.read", "rbac.assignment.read");
         add(list, PermissionFunction.AUTHORIZATION, PermissionKind.SUA,
-                "rbac.role.assign");
+                "rbac.role.assign", "rbac.role.manage");
         add(list, PermissionFunction.CRM, PermissionKind.XEM,
                 "crm.analytics.read", "crm.school.read");
         add(list, PermissionFunction.CRM, PermissionKind.SUA,
