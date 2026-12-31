@@ -85,6 +85,20 @@ class SchoolAssignmentChangeIT extends SchoolAssignmentITBase {
     }
 
     @Test
+    void stoppingTheNewRowLeavesAnOlderOneWhoseEndWasMovedOn() {
+        SchoolAssignment old = create(TODAY, TODAY.plusDays(30), THU);
+        SchoolAssignment next = service.update(T, SchoolScope.TENANT, ADMIN, old.id(),
+                command(TODAY, TODAY.plusDays(30), WED));
+        service.update(T, SchoolScope.TENANT, ADMIN, next.id(), command(TODAY.plusDays(3), TODAY.plusDays(30), WED));
+        service.update(T, SchoolScope.TENANT, ADMIN, old.id(), command(TODAY, TODAY.plusDays(2), THU));
+
+        service.stop(T, SchoolScope.TENANT, ADMIN, next.id());
+
+        assertThat(service.list(T, SchoolScope.TENANT, A, U, SchoolAssignmentStatus.ACTIVE))
+                .extracting(SchoolAssignment::id).containsExactly(old.id());
+    }
+
+    @Test
     void stoppingLeavesASeparateLaterAssignmentAlone() {
         SchoolAssignment now = create(TODAY, TODAY.plusDays(10), THU);
         SchoolAssignment separate = create(TODAY.plusDays(40), TODAY.plusDays(50), THU);

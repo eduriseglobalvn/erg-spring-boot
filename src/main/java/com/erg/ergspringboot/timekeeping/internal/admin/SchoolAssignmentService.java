@@ -159,8 +159,8 @@ public class SchoolAssignmentService {
     }
 
     /**
-     * At once, together with the rows its slot changes opened and the row it continues, which still asks until the day
-     * ends. Locks rows first (the older one before the newer), then the person, as update does.
+     * At once, with the rows its slot changes opened and, on the day of the split, the row it continues (not one whose
+     * end was moved on since). Locks rows first (the older one before the newer), then the person, as update does.
      */
     @Transactional
     public SchoolAssignment stop(String tenantId, SchoolScope scope, String actorId, String id) {
@@ -172,7 +172,7 @@ public class SchoolAssignmentService {
         for (int i = 0; i < chain.size(); i++) {
             chain.addAll(assignments.findByTenantIdAndContinuesId(tenantId, chain.get(i).getId()));
         }
-        before.filter(a -> !a.getEndsOn().isBefore(today)).ifPresent(chain::add);
+        before.filter(a -> a.getId().equals(row.getContinuesId()) && a.getEndsOn().equals(today)).ifPresent(chain::add);
         requests.advisoryLock(lockKey(row));
         OffsetDateTime now = now();
         List<TkSchoolAssignment> ending = chain.stream().filter(a -> a.getStoppedAt() == null).toList();

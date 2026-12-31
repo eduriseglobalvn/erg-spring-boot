@@ -107,9 +107,9 @@ vai trò quản lý một trường; quản lý một trường có đọc đư�
   - Cần sửa ngay hôm nay thì dừng rồi tạo mới.
 - **Sửa** lượt chưa bắt đầu: sửa tại chỗ, `from` mới phải từ hôm nay.
 - **Dừng**: hiệu lực ngay, gồm cả dòng do đổi tiết mở ra (dòng «từ ngày mai», nối bằng `continues_id`). Lượt gán tạo
-  riêng cho thời gian sau không bị dừng theo. Dừng dòng mới cũng dừng dòng nó nối tiếp nếu dòng đó còn chạy hôm nay. Sửa và dừng cùng một dòng khoá dòng đó, nên sửa không thể huỷ việc dừng.
+  riêng cho thời gian sau không bị dừng theo. Dừng dòng mới cũng dừng dòng nó nối tiếp nếu dòng đó vẫn kết thúc đúng hôm nay (ngày đổi tiết); dòng cũ đã được dời ngày kết thúc thì giữ nguyên. Sửa và dừng cùng một dòng khoá dòng đó, nên sửa không thể huỷ việc dừng.
 
-`GET /school-punches` (người đã nghỉ việc hoặc hết quyền chấm công không có dòng nào chưa chấm; dòng đã chấm vẫn giữ):
+`GET /school-punches` (người đã nghỉ việc hoặc hết quyền chấm công không có dòng nào chưa chấm; dòng đã chấm vẫn giữ, chiều chưa chấm trả state `null`):
 ```json
 {"rows":[{"date":"2027-01-06","userId":"u1","name":"Nguyễn Văn A","schoolId":"s1","schoolName":"THCS A",
  "periodStart":"2027-01-06T07:00:00Z","periodEnd":"2027-01-06T08:30:00Z","inAt":"2027-01-06T07:05:00Z","outAt":null,

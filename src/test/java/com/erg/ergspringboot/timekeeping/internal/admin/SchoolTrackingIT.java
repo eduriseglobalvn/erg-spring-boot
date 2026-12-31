@@ -94,7 +94,24 @@ class SchoolTrackingIT extends SchoolPunchITBase {
         jdbc.update("delete from user_roles where user_id = ?", u);
         entityManager.clear();
         at(THU, "23:00");
-        assertThat(rows()).singleElement().satisfies(r -> assertThat(r.inState()).isEqualTo(SchoolInState.ON_TIME));
+        assertThat(rows()).singleElement().satisfies(r -> {
+            assertThat(r.inState()).isEqualTo(SchoolInState.ON_TIME);
+            assertThat(r.outState()).isNull();
+        });
+    }
+
+    @Test
+    void someoneWhoNoLongerPunchesIsNotAskedForTheInTheyNeverMade() {
+        assign();
+        at(THU, "15:35");
+        punch(OUT);
+        jdbc.update("delete from user_roles where user_id = ?", u);
+        entityManager.clear();
+        at(THU, "23:00");
+        assertThat(rows()).singleElement().satisfies(r -> {
+            assertThat(r.inState()).isNull();
+            assertThat(r.outState()).isEqualTo(SchoolOutState.DONE);
+        });
     }
 
     @Test

@@ -77,12 +77,13 @@ public class SchoolTrackingService {
                 .findByTenantIdAndIdInAnyStatus(tenantId, keys.stream().map(PersonSchool::userId).collect(Collectors.toSet()))
                 .stream().collect(Collectors.toMap(u -> u.getId(), u -> u.getFullName() == null ? "" : u.getFullName(), (a, b) -> a));
         Map<String, String> schools = context.schoolNames(tenantId);
-        // the reminder job's own check: whoever it would not remind is not shown as missing
+        // the reminder job's own check: nothing is asked of whoever it would not remind, punches made still show
         Set<String> punching = Set.copyOf(users.findActiveUserIdsHoldingPermission(tenantId,
                 DayAggregationService.SELF_PERMISSION, date));
         Collator vietnamese = Collator.getInstance(Locale.forLanguageTag("vi"));
         return keys.stream().map(k -> row(k, date, byKey.get(k), done, people.get(k.userId()),
-                        schools.get(k.schoolId()), context.activeSites(tenantId, k.schoolId()).isEmpty(), now))
+                        schools.get(k.schoolId()),
+                        !punching.contains(k.userId()) || context.activeSites(tenantId, k.schoolId()).isEmpty(), now))
                 .filter(Objects::nonNull)
                 .filter(r -> r.inAt() != null || r.outAt() != null || punching.contains(r.userId()))
                 .sorted(Comparator.comparing(SchoolPunchRow::schoolName, Comparator.nullsLast(vietnamese))
@@ -95,7 +96,7 @@ public class SchoolTrackingService {
     }
 
     private static SchoolPunchRow row(PersonSchool key, LocalDate date, SchoolDay day, List<TkSchoolPunch> done, String name,
-            String schoolName, boolean noSite, Instant now) {
+            String schoolName, boolean asksNothing, Instant now) {
         List<TkSchoolPunch> own = done.stream().filter(p -> p.getUserId().equals(key.userId())).toList();
         TkSchoolPunch in = SchoolPunchService.find(own, key.schoolId(), IN).orElse(null);
         TkSchoolPunch out = SchoolPunchService.find(own, key.schoolId(), OUT).orElse(null);
@@ -108,13 +109,13 @@ public class SchoolTrackingService {
         if (!onLeave) {
             if (in != null) {
                 inState = in.getLateMinutes() > 0 ? SchoolInState.LATE : SchoolInState.ON_TIME;
-            } else if (day != null && day.requires(IN) && !noSite) {
+            } else if (day != null && day.requires(IN) && !asksNothing) {
                 inState = now.isBefore(day.opens(IN)) ? SchoolInState.NOT_OPEN
                         : now.isAfter(day.closes(IN)) ? SchoolInState.MISSING : SchoolInState.PENDING;
             }
             if (out != null) {
                 outState = SchoolOutState.DONE;
-            } else if (day != null && day.requires(OUT) && !noSite) {
+            } else if (day != null && day.requires(OUT) && !asksNothing) {
                 outState = now.isBefore(day.opens(OUT)) ? SchoolOutState.NOT_OPEN
                         : now.isAfter(day.closes(OUT)) ? SchoolOutState.MISSING : SchoolOutState.PENDING;
             }
