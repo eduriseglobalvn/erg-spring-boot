@@ -17011,6 +17011,9 @@
             },
             "type": "array"
           },
+          "routes": {
+            "$ref": "#/components/schemas/MyRoutes"
+          },
           "screens": {
             "items": {
               "type": "string"
@@ -17087,6 +17090,23 @@
           },
           "title": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MyRoutes": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "$ref": "#/components/schemas/OpenRoute"
+            },
+            "type": "array"
+          },
+          "known": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -17389,6 +17409,20 @@
           },
           "isProfileCompleted": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "OpenRoute": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "portal": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -20731,6 +20765,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "shortLabel": {
+            "type": "string"
           },
           "status": {
             "type": "string"
@@ -32337,6 +32374,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dormantDays",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
             }
           },
           {

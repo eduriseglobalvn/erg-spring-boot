@@ -29,6 +29,25 @@ tra quyền đều đọc từ đó. Viết đường đọc quyền thứ hai l
 Tắt một công tắc mà vai trò đang có nhờ tên rộng: hệ thống thay tên rộng bằng những tên nhỏ còn lại. Nếu không, công
 tắc hiện "tắt" mà cửa vẫn mở.
 
+Tên hiện ra (`label`) luôn là chức danh trong `JobRoleCatalog`: «Quản lý đào tạo», không phải «Phòng đào tạo». Tên ngắn
+đời cũ nằm ở `shortLabel`; API cũ `/api/v1/roles` vẫn dùng tên đó.
+
+## Các cổng tự khoá trang bằng gì
+
+`GET /api/v1/iam/me/access` chỉ cần đăng nhập và trả `routes`:
+
+- `allowed`: các màn hình người này mở được, mỗi dòng có `code`, `portal`, `path`.
+- `known`: mọi đường dẫn mà `ScreenCatalog` quyết định, của mọi cổng.
+
+Đường dẫn có trong `known` thì chỉ mở khi có trong `allowed`. Đường dẫn không có trong `known` thì cổng dùng luật cũ của
+nó. Trang của cổng khác mà màn hình mượn dùng (`/student` khi giáo viên xem như học sinh) không nằm trong `known`, vì học
+sinh không có dòng nào trong danh mục và sẽ mất trang chủ. `ScreenCatalogTest.knownPathsAreTheFrontendRoutes` ghim danh
+sách này; đổi đường dẫn ở frontend thì đổi cả hai bên cùng lúc.
+
+## Số liệu nhật ký ở trang tổng quan
+
+`activity` và `denied14Days` lấy từ nhật ký hệ thống, nên người không có `audit.read` nhận danh sách rỗng và `null`.
+
 ## Luật khi ghi
 
 Mọi lệnh ghi khoá theo tổ chức rồi mới kiểm tra, nên hai người thao tác cùng lúc không lách được luật "quản trị cuối
@@ -52,7 +71,7 @@ phẩm viết thường (`crm.lead`). Mã công tắc đã phát hành không đ
 **Vai trò.** Thêm vào `JobRoleCatalog` với danh sách quyền tường minh và các loại phạm vi được cấp, rồi cập nhật
 `console-role-permissions.snapshot.txt`. Quyền mới không tự vào vai trò nào ở đây.
 
-**Màn hình, nút, biểu đồ.** Thêm một dòng vào `ScreenCatalog`; mã biểu đồ bắt đầu bằng mã màn hình
+**Màn hình, nút, biểu đồ.** Thêm một dòng vào `ScreenCatalog`, `path` đúng từng chữ với đường dẫn của frontend; mã biểu đồ bắt đầu bằng mã màn hình
 (`ams.home.remaining_value`). Danh mục chỉ để hiển thị: API trả số liệu của biểu đồ phải tự kiểm tra đúng quyền đó.
 
 **Dữ liệu tiền hoặc cá nhân.** Thêm tên quyền vào `MONEY` hoặc `PERSONAL` trong `ResourceCatalog` để màn hình gắn nhãn.
