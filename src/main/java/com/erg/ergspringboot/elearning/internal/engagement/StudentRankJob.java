@@ -53,6 +53,7 @@ public class StudentRankJob {
     static final int SWEEP_DAYS = 7;
     /** In school hours the sweep looks at the last day only (erg-system#655); all of {@link #SWEEP_DAYS} after a start and each night. */
     static final int DAY_SWEEP_DAYS = 1;
+    private static final long SLOW_SWEEP_MS = 1_000;
     private static final Logger log = LoggerFactory.getLogger(StudentRankJob.class);
 
     private final StudentRankService ranks;
@@ -132,8 +133,11 @@ public class StudentRankJob {
         // After the pending appends, so the make-up row starts from an up-to-date rank.
         for (String tenantId : redoOwed) makeUp(tenantId, REDO_BACKFILL, seasonOf(tenantId, now), now, ranks::backfillRedos);
         for (String tenantId : rushedOwed) makeUp(tenantId, RUSHED_REFUND, seasonOf(tenantId, now), now, ranks::refundRushed);
-        if (done > 0) log.info("STUDENT_RANK_SWEEP replayedTenants={} students={} days={} ms={}", unreplayed.size(), done, days,
-                java.time.Duration.between(now, Instant.now()).toMillis());
+        long ms = java.time.Duration.between(now, Instant.now()).toMillis();
+        // A slow sweep is logged even when it found nothing to append: it is what a regression of the query looks like.
+        if (done > 0 || ms >= SLOW_SWEEP_MS) {
+            log.info("STUDENT_RANK_SWEEP replayedTenants={} students={} days={} ms={}", unreplayed.size(), done, days, ms);
+        }
         return done;
     }
 
