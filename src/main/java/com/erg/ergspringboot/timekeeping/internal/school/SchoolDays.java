@@ -7,6 +7,8 @@ import com.erg.ergspringboot.timekeeping.PunchDirection;
 import com.erg.ergspringboot.timekeeping.RequestType;
 import com.erg.ergspringboot.timekeeping.internal.schedule.PunchReminders;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
+import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
+import com.erg.ergspringboot.timekeeping.persistence.TkPolicyRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequest;
 import com.erg.ergspringboot.timekeeping.persistence.TkRequestRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolAssignment;
@@ -30,9 +32,19 @@ class SchoolDays {
     private final PunchReminders reminders;
     private final TkRequestRepository requests;
 
-    SchoolDays(PunchReminders reminders, TkRequestRepository requests) {
+    private final TkPolicyRepository policies;
+
+    SchoolDays(PunchReminders reminders, TkRequestRepository requests, TkPolicyRepository policies) {
         this.reminders = reminders;
         this.requests = requests;
+        this.policies = policies;
+    }
+
+    /** The company row in force on that date (not today's), so a later change leaves past days as they were. */
+    SchoolDay.Times times(String tenantId, LocalDate date) {
+        return SchoolDay.Times.of(policies
+                .findFirstByTenantIdAndSchoolIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(tenantId, null, date)
+                .orElseGet(TkPolicy::new));
     }
 
     /** At most one per person and school; {@code periods} may hold more people, schools and days than asked for. */
@@ -46,6 +58,7 @@ class SchoolDays {
         Map<String, List<TkRequest>> leave = approved.stream()
                 .filter(r -> r.getType() == RequestType.LEAVE || r.getType() == RequestType.BUSINESS)
                 .collect(Collectors.groupingBy(TkRequest::getUserId));
+        SchoolDay.Times times = times(tenantId, date);
         Map<String, Boolean> holiday = new HashMap<>();
         Map<String, SchoolDay> days = new LinkedHashMap<>();
         for (TkSchoolAssignment a : assignments) {
@@ -68,7 +81,7 @@ class SchoolDays {
             Instant start = counted.stream().map(TeachingPeriod::start).min(Comparator.naturalOrder()).orElseThrow();
             Instant end = counted.stream().map(TeachingPeriod::end).max(Comparator.naturalOrder()).orElseThrow();
             // stopped and assigned again on one day: one row, from the assignment that still asks for something
-            days.merge(a.getUserId() + "|" + a.getSchoolId(), new SchoolDay(a, date, start, end, left.isEmpty()),
+            days.merge(a.getUserId() + "|" + a.getSchoolId(), new SchoolDay(a, date, start, end, left.isEmpty(), times),
                     BinaryOperator.maxBy(Comparator
                             .comparing((SchoolDay d) -> d.requires(PunchDirection.IN) || d.requires(PunchDirection.OUT))
                             .thenComparing(d -> d.assignment().getStoppedAt() == null)));

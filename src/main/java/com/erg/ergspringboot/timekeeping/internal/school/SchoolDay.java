@@ -1,6 +1,8 @@
 package com.erg.ergspringboot.timekeeping.internal.school;
 
 import com.erg.ergspringboot.timekeeping.PunchDirection;
+import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
+import com.erg.ergspringboot.timekeeping.persistence.TkPolicy;
 import com.erg.ergspringboot.timekeeping.persistence.TkSchoolAssignment;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,18 +13,41 @@ import java.util.Optional;
  * One person at one school on one day: {@code start} of the first assigned period to {@code end} of the last one. Every
  * window and reminder of the school punch is derived here, so the button, the tracking and the job cannot disagree.
  */
-record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, Instant end, boolean onLeave) {
+record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, Instant end, boolean onLeave,
+        Times times) {
 
-    static final Duration MARGIN = Duration.ofMinutes(30);
+    /** The company's three settings in force on the day, in minutes. */
+    record Times(int inOpensBefore, int inRemindBefore, int outClosesAfter) {
+        static Times of(TkPolicy company) {
+            return new Times(company.getSchoolInOpensBeforeMin(), company.getSchoolInRemindBeforeMin(),
+                    company.getSchoolOutClosesAfterMin());
+        }
+    }
+
     /** An IN reminder older than this is stale (as the daily rule's). */
     private static final Duration IN_REMINDER_LIFETIME = Duration.ofHours(2);
 
     Instant opens(PunchDirection direction) {
-        return direction == PunchDirection.IN ? start.minus(MARGIN) : end;
+        return direction == PunchDirection.IN ? beforeStart(times.inOpensBefore()) : end;
     }
 
     Instant closes(PunchDirection direction) {
-        return direction == PunchDirection.IN ? end : end.plus(MARGIN);
+        if (direction == PunchDirection.IN) return end;
+        // a punch belongs to the day it is made on, so no window reaches into the next one
+        Instant closes = end.plus(Duration.ofMinutes(times.outClosesAfter()));
+        Instant last = date.plusDays(1).atStartOfDay(WorkContextResolver.ZONE).toInstant().minusSeconds(1);
+        return closes.isAfter(last) ? last : closes;
+    }
+
+    /** When the reminder of that side starts. */
+    private Instant remindsAt(PunchDirection direction) {
+        return direction == PunchDirection.IN ? beforeStart(times.inRemindBefore()) : end;
+    }
+
+    private Instant beforeStart(int minutes) {
+        Instant at = start.minus(Duration.ofMinutes(minutes));
+        Instant midnight = date.atStartOfDay(WorkContextResolver.ZONE).toInstant();
+        return at.isBefore(midnight) ? midnight : at;
     }
 
     boolean open(PunchDirection direction, Instant now) {
@@ -50,7 +75,7 @@ record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, I
     Optional<PunchDirection> due(boolean in, boolean out, Instant now) {
         if (out) return Optional.empty();
         PunchDirection direction = in ? PunchDirection.OUT : PunchDirection.IN;
-        boolean due = requires(direction) && !now.isBefore(opens(direction))
+        boolean due = requires(direction) && !now.isBefore(remindsAt(direction))
                 && (in ? !now.isAfter(expiry(direction)) : now.isBefore(expiry(direction)));
         return due ? Optional.of(direction) : Optional.empty();
     }
@@ -58,7 +83,7 @@ record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, I
     /** When the reminder of that side is no longer worth delivering. */
     Instant expiry(PunchDirection direction) {
         if (direction == PunchDirection.OUT) return closes(direction);
-        Instant stale = opens(direction).plus(IN_REMINDER_LIFETIME);
+        Instant stale = remindsAt(direction).plus(IN_REMINDER_LIFETIME);
         return stale.isBefore(end) ? stale : end;
     }
 }

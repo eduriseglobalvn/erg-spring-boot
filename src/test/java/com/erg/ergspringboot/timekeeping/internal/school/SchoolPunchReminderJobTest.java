@@ -47,8 +47,10 @@ class SchoolPunchReminderJobTest {
         when(users.findActiveUserIdsHoldingPermission(eq("good"), anyString(), any())).thenReturn(List.of("u1"));
         when(assignments.findByTenantIdAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual("good", date, date))
                 .thenReturn(List.of(row));
+        SchoolDay.Times times = new SchoolDay.Times(60, 30, 60);
+        when(days.times("good", date)).thenReturn(times);
         when(days.on(eq("good"), eq(date), any(), any()))
-                .thenReturn(List.of(new SchoolDay(row, date, start, start.plusSeconds(5400), false)));
+                .thenReturn(List.of(new SchoolDay(row, date, start, start.plusSeconds(5400), false, times)));
         when(context.activeSites("good", "s1")).thenReturn(List.of(new TkSite()));
         var job = new SchoolPunchReminderJob(assignments, mock(TkSchoolPunchRepository.class), days,
                 mock(TeacherPeriodReader.class), context, users, notifications, null,

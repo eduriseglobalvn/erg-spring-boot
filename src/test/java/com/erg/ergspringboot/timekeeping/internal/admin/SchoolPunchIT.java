@@ -27,6 +27,7 @@ import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchCommand;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchResult;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchRow;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchToday;
+import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.CompanySettingsCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingException;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PunchCommand;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
@@ -57,6 +58,7 @@ class SchoolPunchIT extends AdminITBase {
     @Autowired SchoolAssignmentService assignments;
     @Autowired SchoolPunchService punches;
     @Autowired SchoolPunchReminderJob job;
+    @Autowired CompanySettingsService companySettings;
     @Autowired SelfViewService self;
     @Autowired PunchService dayPunches;
     @Autowired org.springframework.test.web.servlet.MockMvc mvc;
@@ -169,10 +171,10 @@ class SchoolPunchIT extends AdminITBase {
             assertThat(s.schoolId()).isEqualTo(a);
             assertThat(s.sites()).hasSize(1);
             assertThat(s.periodStart()).isEqualTo(instant(THU, "14:00"));
-            assertThat(s.inOpensAt()).isEqualTo(instant(THU, "13:30"));
+            assertThat(s.inOpensAt()).isEqualTo(instant(THU, "13:00"));
             assertThat(s.inClosesAt()).isEqualTo(instant(THU, "15:30"));
             assertThat(s.outOpensAt()).isEqualTo(instant(THU, "15:30"));
-            assertThat(s.outClosesAt()).isEqualTo(instant(THU, "16:00"));
+            assertThat(s.outClosesAt()).isEqualTo(instant(THU, "16:30"));
             assertThat(s.nextDirection()).isEqualTo(IN);
             assertThat(s.blockCode()).isEqualTo("NOT_OPEN_YET");
             assertThat(s.reminder()).isNull();
@@ -243,7 +245,7 @@ class SchoolPunchIT extends AdminITBase {
     void refusesOutsideTheWindowTheAssignmentTheSchoolAndTheTenant() {
         refused("ASSIGNMENT_NOT_FOUND", () -> punches.punch(t, u, "n", command(a, IN, 0, 10)));
         assign();
-        at(THU, "13:29");
+        at(THU, "12:59");
         refused("OUTSIDE_PUNCH_WINDOW", () -> punches.punch(t, u, "w1", command(a, IN, 0, 10)));
         at(THU, "15:29");
         refused("OUTSIDE_PUNCH_WINDOW", () -> punches.punch(t, u, "w2", command(a, OUT, 0, 10)));
@@ -298,7 +300,7 @@ class SchoolPunchIT extends AdminITBase {
             assertThat(r.lateMinutes()).isEqualTo(5);
             assertThat(r.outState()).isEqualTo(SchoolOutState.PENDING);
         });
-        at(THU, "16:01");
+        at(THU, "16:31");
         assertThat(rows().getFirst().outState()).isEqualTo(SchoolOutState.MISSING);
         assertThat(tracking.tracking(t, new SchoolScope(java.util.Set.of(b)), THU, null)).isEmpty();
         refused("SCHOOL_SCOPE_FORBIDDEN",
@@ -422,6 +424,8 @@ class SchoolPunchIT extends AdminITBase {
                 t + "-shift", t, a);
         forgetCachedSchoolSetup();
         assign();
+        at(THU, "07:00");
+        saveTimes(240, 240, 240);
         at(THU, "08:30");
         dayPunches.punch(t, u, "d-in", new PunchCommand(IN, null, null, null, false, null, null));
         flush();
@@ -615,6 +619,132 @@ class SchoolPunchIT extends AdminITBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.direction").value("IN"))
                 .andExpect(jsonPath("$.data.siteName").value("Cổng"));
+    }
+
+    private void saveTimes(String tenant, Integer opens, Integer remind, Integer closes) {
+        // the test is one transaction: forget what a refused save left changed in memory, as its rollback would
+        entityManager.clear();
+        var expected = companySettings.companySettings(tenant, SchoolScope.TENANT).policy().updatedAt();
+        companySettings.saveCompanySettings(tenant, SchoolScope.TENANT, admin, new CompanySettingsCommand(null, null,
+                null, null, null, null, null, null, null, null, null, opens, remind, closes, expected));
+        flush();
+    }
+
+    private void saveTimes(Integer opens, Integer remind, Integer closes) {
+        saveTimes(t, opens, remind, closes);
+    }
+
+    private void assertTimes(int opens, int remind, int closes) {
+        entityManager.clear();
+        var policy = companySettings.companySettings(t, SchoolScope.TENANT).policy();
+        assertThat(List.of(policy.schoolInOpensBeforeMin(), policy.schoolInRemindBeforeMin(),
+                policy.schoolOutClosesAfterMin())).containsExactly(opens, remind, closes);
+    }
+
+    @Test
+    void theThreeTimesDefaultToSixtyThirtySixtyAndKeepWithinTheirLimits() {
+        assertTimes(60, 30, 60);
+        saveTimes(5, 0, 5);
+        assertTimes(5, 0, 5);
+        saveTimes(240, 240, 240);
+        assertTimes(240, 240, 240);
+
+        refused("OUT_OF_RANGE", () -> saveTimes(4, 0, null));
+        refused("OUT_OF_RANGE", () -> saveTimes(241, null, null));
+        refused("OUT_OF_RANGE", () -> saveTimes(null, -1, null));
+        refused("OUT_OF_RANGE", () -> saveTimes(null, null, 4));
+        refused("OUT_OF_RANGE", () -> saveTimes(null, null, 241));
+        assertTimes(240, 240, 240);
+    }
+
+    @Test
+    void aReminderEarlierThanTheOpeningIsRefusedAndAnOldClientKeepsTheStoredTimes() {
+        saveTimes(90, 45, 120);
+        saveTimes(null, null, null);
+        assertTimes(90, 45, 120);
+
+        assertThatThrownBy(() -> saveTimes(null, 91, null)).hasMessageContaining("không được sớm hơn giờ mở");
+        assertThatThrownBy(() -> saveTimes(44, null, null)).hasMessageContaining("không được sớm hơn giờ mở");
+        saveTimes(null, 90, null);
+        assertTimes(90, 90, 120);
+    }
+
+    @Test
+    void theButtonTheTrackingThePopupAndTheJobFollowTheSettingsAtBothSchools() {
+        site(b, t + "-siteB", 100);
+        events.add(period(u, b, THU, "14:30", "15:15", 7, 1));
+        assign();
+        assign(b, "4-PM-7");
+        saveTimes(90, 10, 120);
+
+        assertThat(today()).extracting(SchoolPunchToday::schoolId, SchoolPunchToday::inOpensAt,
+                        SchoolPunchToday::outClosesAt)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(a, instant(THU, "12:30"), instant(THU, "17:30")),
+                        org.assertj.core.groups.Tuple.tuple(b, instant(THU, "13:00"), instant(THU, "17:15")));
+        at(THU, "12:29");
+        refused("OUTSIDE_PUNCH_WINDOW", () -> punches.punch(t, u, "e1", command(a, IN, 0, 10)));
+        at(THU, "13:49");
+        assertThat(today()).extracting(SchoolPunchToday::reminder).containsExactly(null, null);
+        assertThat(sent()).isEmpty();
+
+        at(THU, "13:50");
+        assertThat(today()).extracting(SchoolPunchToday::reminder).containsExactly(IN, null);
+        assertThat(sent()).singleElement().satisfies(r -> {
+            assertThat(r.idempotencyKey()).isEqualTo("tk-school-in:" + u + ":" + a + ":2026-11-12");
+            assertThat(r.data().get("pushExpiresAt")).isEqualTo(instant(THU, "15:30").toString());
+        });
+        at(THU, "14:20");
+        assertThat(today()).extracting(SchoolPunchToday::reminder).containsExactly(IN, IN);
+        assertThat(sent()).extracting(AdminSendRequest::idempotencyKey).containsExactlyInAnyOrder(
+                "tk-school-in:" + u + ":" + a + ":2026-11-12", "tk-school-in:" + u + ":" + b + ":2026-11-12");
+
+        punch(IN);
+        at(THU, "17:30");
+        assertThat(rows()).filteredOn(r -> r.schoolId().equals(a)).singleElement()
+                .satisfies(r -> assertThat(r.outState()).isEqualTo(SchoolOutState.PENDING));
+        punch(OUT);
+    }
+
+    @Test
+    void theJobStillReadsTheTimetableInTimeForAFourHourOpening() {
+        assign();
+        saveTimes(240, 240, null);
+        at(THU, "07:59");
+        org.mockito.Mockito.clearInvocations(timetable);
+        job.remindDue();
+        org.mockito.Mockito.verifyNoInteractions(timetable);
+
+        at(THU, "10:00");
+        assertThat(sent()).hasSize(1);
+    }
+
+    @Test
+    void aChangeLeavesThePastDaysAsTheyWere() {
+        SchoolAssignment running = assign();
+        saveTimes(null, null, 60);
+        at(THU, "16:00");
+        assignments.stop(t, SchoolScope.TENANT, admin, running.id());
+        flush();
+        assertThat(rows()).singleElement().satisfies(r -> assertThat(r.outState()).isNull());
+
+        at(THU.plusDays(1), "08:00");
+        saveTimes(null, null, 5);
+
+        // with 5 minutes that OUT would have closed before the stop and turned into a missing one
+        assertThat(rows()).singleElement().satisfies(r -> {
+            assertThat(r.inState()).isEqualTo(SchoolInState.MISSING);
+            assertThat(r.outState()).isNull();
+        });
+    }
+
+    @Test
+    void anotherTenantsSettingsChangeNothingHere() {
+        assign();
+        saveTimes(t + "-other", 240, 240, 240);
+
+        assertTimes(60, 30, 60);
+        assertThat(today().getFirst().inOpensAt()).isEqualTo(instant(THU, "13:00"));
+        assertThat(today().getFirst().outClosesAt()).isEqualTo(instant(THU, "16:30"));
     }
 
     private List<AdminSendRequest> sent() {

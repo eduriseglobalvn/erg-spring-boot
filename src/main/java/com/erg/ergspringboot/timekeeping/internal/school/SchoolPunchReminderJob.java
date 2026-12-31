@@ -96,7 +96,9 @@ public class SchoolPunchReminderJob {
                 .findByTenantIdAndStartsOnLessThanEqualAndEndsOnGreaterThanEqual(tenantId, date, date).stream()
                 .filter(a -> a.getStoppedAt() == null && punching.contains(a.getUserId())).toList();
         // nights and days without a slot: stop before reading the timetable
-        if (running.stream().noneMatch(a -> mayBeOpen(a, date, now))) return 0;
+        if (running.isEmpty()) return 0;
+        int opensBefore = schoolDays.times(tenantId, date).inOpensBefore();
+        if (running.stream().noneMatch(a -> mayBeOpen(a, date, now, opensBefore))) return 0;
         List<TeachingPeriod> periods = timetable.published(tenantId, date, date, null, null).orElse(List.of());
         List<TkSchoolPunch> done = punches.findByTenantIdAndWorkDate(tenantId, date);
         Map<String, String> schools = context.schoolNames(tenantId);
@@ -119,12 +121,12 @@ public class SchoolPunchReminderJob {
     }
 
     /**
-     * A slot of today whose stored start is no more than the margin plus two hours ahead (the slack covers a period moved
+     * A slot of today whose stored start is no more than the IN opening plus two hours ahead (the slack covers a period moved
      * within its slot since it was picked).
      */
-    private static boolean mayBeOpen(TkSchoolAssignment a, LocalDate date, Instant now) {
+    private static boolean mayBeOpen(TkSchoolAssignment a, LocalDate date, Instant now, int opensBefore) {
         int minute = LocalTime.ofInstant(now, WorkContextResolver.ZONE).toSecondOfDay() / 60;
-        int lead = (int) SchoolDay.MARGIN.plusHours(2).toMinutes();
+        int lead = opensBefore + 120;
         return a.getSlots().stream().anyMatch(s -> s.weekday() == date.getDayOfWeek().getValue()
                 && LocalTime.parse(s.start()).toSecondOfDay() / 60 - lead <= minute);
     }

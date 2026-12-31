@@ -19,7 +19,7 @@ mỗi ngày có tiết được gán. Không cộng, không trừ công; thiếu
   **không lọc theo trường** quản lý.
 
 ## 2. Dữ liệu
-Một migration mới `V275__timekeeping_school_punches.sql` (V274 đã do erg-spring-boot#402 giữ). Chỉ thêm bảng. Ngay trước khi mở PR kiểm lại mọi nhánh remote, nhánh khác đã merge V274 thì đổi sang số trống kế tiếp.
+Một migration mới `V275__timekeeping_school_punches.sql` (V274 đã do erg-spring-boot#402 giữ). Chỉ thêm bảng; ba cột cài đặt ở mục 4 là `V276`. Ngay trước khi mở PR kiểm lại mọi nhánh remote, nhánh khác đã merge V274 thì đổi sang số trống kế tiếp.
 
 **`tk_school_assignments`**: `id`, `tenant_id`, `school_id`, `user_id`, `slots jsonb`, `starts_on date`, `ends_on date`
 (`ends_on >= starts_on`), `stopped_at timestamptz`, `stopped_by`, `continues_id` (dòng đã đổi tiết), `created_by`, `created_at`, `updated_at`.
@@ -129,14 +129,14 @@ thì không có dòng.
 | Dừng lúc (tiết 14:00–15:30) | Chưa chấm gì | Đã chấm vào |
 |---|---|---|
 | Trước 15:30 | Không có dòng | Vào: theo lượt chấm; ra: `null` |
-| 15:30 – 16:00 | Vào `MISSING`, ra `null` | Vào: theo lượt chấm; ra: `null` |
-| Sau 16:00 | Vào `MISSING`, ra `MISSING` | Ra `MISSING` như ngày thường |
+| 15:30 – 16:30 | Vào `MISSING`, ra `null` | Vào: theo lượt chấm; ra: `null` |
+| Sau 16:30 | Vào `MISSING`, ra `MISSING` | Ra `MISSING` như ngày thường |
 
 **Giới hạn đã biết:** dòng chưa chấm tính theo lịch **hiện tại**, nên ai sửa hoặc huỷ buổi trong quá khứ thì kết quả
 "thiếu" của ngày đó đổi theo. Cách sửa nhỏ nhất nếu cần: thêm bảng ghi lại khung giờ bắt buộc của mỗi ngày, do job
 nhắc ghi (một bảng, một migration, làm sau được, chỉ đúng từ ngày bật). Đợt này chấp nhận giới hạn.
 
-**Hai giới hạn nữa, không làm đợt này:** tiết kết thúc sau 23:30 (chưa trường nào có) thì giờ chấm ra bị cắt ở nửa đêm;
+**Hai giới hạn nữa, không làm đợt này:** khung giờ chấm ra chạm nửa đêm thì bị cắt ở 23:59:59;
 dừng riêng một dòng nối tiếp còn `UPCOMING` không đụng dòng của hôm nay.
 
 **Hai admin cùng sửa một lượt gán chưa bắt đầu:** lần lưu sau cùng thắng; nhật ký thao tác giữ cả hai. Chấp nhận, hiếm gặp.
@@ -176,8 +176,8 @@ không hiện nhầm.
   "schoolId":"s1","schoolName":"THCS A",
   "sites":[{"id":"st1","name":"Cổng chính","lat":10.7,"lng":106.6,"radiusM":150}],
   "periodStart":"2027-01-06T07:00:00Z","periodEnd":"2027-01-06T08:30:00Z",
-  "inOpensAt":"2027-01-06T06:30:00Z","inClosesAt":"2027-01-06T08:30:00Z",
-  "outOpensAt":"2027-01-06T08:30:00Z","outClosesAt":"2027-01-06T09:00:00Z",
+  "inOpensAt":"2027-01-06T06:00:00Z","inClosesAt":"2027-01-06T08:30:00Z",
+  "outOpensAt":"2027-01-06T08:30:00Z","outClosesAt":"2027-01-06T09:30:00Z",
   "in":null,"out":null,"nextDirection":"IN","blockCode":null,"blockReason":null,
   "lateMinutesIfNow":0,"reminder":"IN"}]}
 ```
@@ -223,22 +223,36 @@ khớp cả hai. `slotId` = số tiết đầu khối, không trùng nhau trong 
 lựa chọn. Số tiết đánh lại theo buổi (nhập hàng loạt) có thể làm tiết chiều 1 và tối 1 trùng khoá: chấp nhận. Vai trò dạy chính hay
 trợ giảng đều tính.
 
-Ví dụ tiết 14:00–15:30:
+**Ba mốc cài đặt chung** (chủ dự án chốt 31/12/2026; màn cài đặt chấm công, API `company-settings`, cột trên dòng
+chính sách công ty của `tk_policies`, `V276`). Trường riêng không có giá trị riêng.
+
+| Field | Mặc định | Khoảng |
+|---|---|---|
+| `schoolInOpensBeforeMin`: mở chấm vào trước tiết đầu | 60 | 5 – 240 |
+| `schoolInRemindBeforeMin`: nhắc chấm vào trước tiết đầu | 30 | 0 – giá trị mở |
+| `schoolOutClosesAfterMin`: đóng chấm ra sau tiết cuối | 60 | 5 – 240 |
+
+Field không gửi thì giữ giá trị đã lưu; nhắc sớm hơn mở bị từ chối (`OUT_OF_RANGE`). Mỗi ngày dùng dòng chính sách
+đang hiệu lực **của ngày đó**, nên đổi cài đặt không đổi kết quả ngày đã qua. Khung giờ không vượt ra ngoài ngày:
+mở từ 00:00, đóng muộn nhất 23:59:59. Chỉ `SchoolDay` tính khung giờ, nên nút, trang theo dõi, popup và job như nhau.
+
+Ví dụ tiết 14:00–15:30, giá trị mặc định:
 
 | Bấm lúc | Lượt | Kết quả |
 |---|---|---|
-| 13:29:59 | vào | Từ chối, mở lúc 13:30 |
-| 13:30:00 | vào | Nhận, đúng giờ |
+| 12:59:59 | vào | Từ chối, mở lúc 13:00 |
+| 13:00:00 | vào | Nhận, đúng giờ (chưa nhắc) |
+| 13:30:00 | vào | Nhận, đúng giờ; bắt đầu nhắc nếu chưa chấm |
 | 14:00:59 | vào | Nhận, đúng giờ (tính phút tròn) |
 | 14:01:00 | vào | Nhận, trễ 1 phút |
 | 14:05:00 | vào | Nhận, trễ 5 phút |
 | 15:30:00 | vào | Nhận, trễ 90 phút |
 | 15:30:01 | vào | Từ chối, đã hết giờ chấm vào |
 | 15:29:59 | ra | Từ chối, mở lúc 15:30 |
-| 15:30:00 – 16:00:00 | ra | Nhận |
-| 16:00:01 | ra | Từ chối |
+| 15:30:00 – 16:30:00 | ra | Nhận |
+| 16:30:01 | ra | Từ chối |
 
-- Nhiều tiết cùng trường (8:00–8:45 và 14:00–15:30): vào 7:30–15:30, ra 15:30–16:00.
+- Nhiều tiết cùng trường (8:00–8:45 và 14:00–15:30): vào 7:00–15:30, ra 15:30–16:30.
 - Hai trường một ngày: hai cặp độc lập, khung giờ có thể chồng nhau.
 - Chưa chấm vào vẫn chấm ra được; admin thấy "thiếu vào".
 
@@ -265,13 +279,14 @@ khác thì tiết cũ coi như huỷ, admin thấy `missing: true` để gán l�
 ## 6. Nhắc
 Một job mới `SchoolPunchReminderJob` (`PunchReminderJob` giữ nguyên, không đổi một dòng hành vi): cùng cron 5 phút,
 `ClusterJobLock` riêng `timekeeping-school-punch-reminder`, chỉ người đang hoạt động có `timekeeping.self` và có lượt gán.
-Job không đọc lịch dạy khi hôm nay không tiết nào đã gán bắt đầu (theo giờ lưu lúc gán) trong vòng 2 giờ 30 tới: 30 phút
-mở giờ vào, cộng 2 giờ chừa cho tiết bị đổi giờ trong cùng ô. Tiết dời sớm hơn thế thì lời nhắc vào đến trễ.
+Job không đọc lịch dạy khi hôm nay không tiết nào đã gán bắt đầu (theo giờ lưu lúc gán) trong vòng
+`schoolInOpensBeforeMin` + 2 giờ tới (2 giờ chừa cho tiết bị đổi giờ trong cùng ô). Tiết dời sớm hơn thế thì lời nhắc
+vào đến trễ.
 
 | | Nhắc vào | Nhắc ra |
 |---|---|---|
-| Khi nào | Từ `S − 30'` nếu chưa chấm vào | Từ `E` nếu **đã chấm vào** và chưa chấm ra (như `PunchReminders.due`) |
-| Hết hạn | Sớm hơn trong hai mốc: `S − 30' + 2 giờ`, `E` | `E + 30'` |
+| Khi nào | Từ `S − nhắc` nếu chưa chấm vào | Từ `E` nếu **đã chấm vào** và chưa chấm ra (như `PunchReminders.due`) |
+| Hết hạn | Sớm hơn trong hai mốc: `S − nhắc + 2 giờ`, `E` | `E + đóng` |
 | Khoá chống trùng | `tk-school-in:{userId}:{schoolId}:{date}` | `tk-school-out:{userId}:{schoolId}:{date}` |
 | Tiêu đề | Bạn chưa chấm vào tại trường | Bạn chưa chấm ra tại trường |
 
