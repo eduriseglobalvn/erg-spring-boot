@@ -68,6 +68,17 @@ public class CompanySettingsService {
                 "Số phút nhắc chấm vào sau giờ vào ca"));
         row.setOutRemindAfterEndMin(AdminSupport.range(c.outRemindAfterEndMin(), before.outRemindAfterEndMin(), 0, 720,
                 "Số phút nhắc chấm ra sau giờ tan ca"));
+        row.setSchoolInOpensBeforeMin(AdminSupport.range(c.schoolInOpensBeforeMin(), before.schoolInOpensBeforeMin(), 5,
+                240, "Số phút mở chấm vào tại trường trước tiết đầu"));
+        row.setSchoolInRemindBeforeMin(AdminSupport.range(c.schoolInRemindBeforeMin(), before.schoolInRemindBeforeMin(),
+                0, 240, "Số phút nhắc chấm vào tại trường trước tiết đầu"));
+        row.setSchoolOutClosesAfterMin(AdminSupport.range(c.schoolOutClosesAfterMin(), before.schoolOutClosesAfterMin(),
+                5, 240, "Số phút đóng chấm ra tại trường sau tiết cuối"));
+        if (row.getSchoolInRemindBeforeMin() > row.getSchoolInOpensBeforeMin()) {
+            throw AdminSupport.bad("OUT_OF_RANGE", "Giờ nhắc chấm vào tại trường (trước tiết đầu "
+                    + row.getSchoolInRemindBeforeMin() + " phút) không được sớm hơn giờ mở chấm vào (trước "
+                    + row.getSchoolInOpensBeforeMin() + " phút)");
+        }
         for (TkShift shift : shifts.findByTenantIdAndSchoolIdAndActiveTrueOrderByStartTimeAsc(tenantId, null)) {
             int start = shift.getStartTime().toSecondOfDay() / 60;
             int end = shift.getEndTime().toSecondOfDay() / 60;
@@ -109,6 +120,7 @@ public class CompanySettingsService {
         return new CompanyPolicy(p.getLateToleranceMin(), p.getLateBlockMin(), p.getExplanationsPerMonth(),
                 p.getExplanationWindowDays(), p.getAnnualLeaveDays(), p.getSeniorityStepYears(), p.getLockDayOfMonth(),
                 p.getInOpensBeforeMin(), p.getOutClosesAtMin(), p.getInRemindAfterStartMin(),
-                p.getOutRemindAfterEndMin(), p.getEffectiveFrom(), p.getUpdatedAt());
+                p.getOutRemindAfterEndMin(), p.getSchoolInOpensBeforeMin(), p.getSchoolInRemindBeforeMin(),
+                p.getSchoolOutClosesAfterMin(), p.getEffectiveFrom(), p.getUpdatedAt());
     }
 }

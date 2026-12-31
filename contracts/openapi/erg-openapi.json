@@ -10936,6 +10936,18 @@
             "format": "int32",
             "type": "integer"
           },
+          "schoolInOpensBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolInRemindBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolOutClosesAfterMin": {
+            "format": "int32",
+            "type": "integer"
+          },
           "seniorityStepYears": {
             "format": "int32",
             "type": "integer"
@@ -11004,6 +11016,18 @@
             "type": "integer"
           },
           "outRemindAfterEndMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolInOpensBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolInRemindBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolOutClosesAfterMin": {
             "format": "int32",
             "type": "integer"
           },
