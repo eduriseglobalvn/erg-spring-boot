@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -166,15 +167,21 @@ public class SchoolAssignmentService {
         return saved(tenantId, actorId, "UPDATE_SCHOOL_ASSIGNMENT", before, assignments.saveAndFlush(next));
     }
 
-    /** At once, together with the rows its slot changes opened. Locks rows first, then the person, as update does. */
+    /**
+     * At once, together with the rows its slot changes opened and the row it continues, which still asks until the day
+     * ends. Locks rows first (the older one before the newer), then the person, as update does.
+     */
     @Transactional
     public SchoolAssignment stop(String tenantId, SchoolScope scope, String actorId, String id) {
         LocalDate today = support.today();
+        Optional<TkSchoolAssignment> before = assignments.findContinuedId(id, tenantId)
+                .flatMap(older -> assignments.lockByIdAndTenantId(older, tenantId));
         TkSchoolAssignment row = running(tenantId, scope, id, today);
         List<TkSchoolAssignment> chain = new ArrayList<>(List.of(row));
         for (int i = 0; i < chain.size(); i++) {
             chain.addAll(assignments.findByTenantIdAndContinuesId(tenantId, chain.get(i).getId()));
         }
+        before.filter(a -> !a.getEndsOn().isBefore(today)).ifPresent(chain::add);
         requests.advisoryLock(lockKey(row));
         OffsetDateTime now = now();
         List<TkSchoolAssignment> ending = chain.stream().filter(a -> a.getStoppedAt() == null).toList();

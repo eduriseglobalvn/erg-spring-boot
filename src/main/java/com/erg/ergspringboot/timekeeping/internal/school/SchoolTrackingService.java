@@ -4,6 +4,7 @@ import static com.erg.ergspringboot.timekeeping.PunchDirection.IN;
 import static com.erg.ergspringboot.timekeeping.PunchDirection.OUT;
 
 import com.erg.ergspringboot.calendar.TeachingPeriodReadPort.TeachingPeriod;
+import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolInState;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolOutState;
 import com.erg.ergspringboot.timekeeping.SchoolPunchViews.SchoolPunchRow;
@@ -79,10 +80,14 @@ public class SchoolTrackingService {
                 .findByTenantIdAndIdInAnyStatus(tenantId, keys.stream().map(Key::userId).collect(Collectors.toSet()))
                 .stream().collect(Collectors.toMap(u -> u.getId(), u -> u.getFullName() == null ? "" : u.getFullName(), (a, b) -> a));
         Map<String, String> schools = context.schoolNames(tenantId);
+        // the reminder job's own check: whoever it would not remind is not shown as missing
+        Set<String> punching = Set.copyOf(users.findActiveUserIdsHoldingPermission(tenantId,
+                DayAggregationService.SELF_PERMISSION, date));
         Collator vietnamese = Collator.getInstance(Locale.forLanguageTag("vi"));
         return keys.stream().map(k -> row(k, date, byKey.get(k), done, people.get(k.userId()),
                         schools.get(k.schoolId()), context.activeSites(tenantId, k.schoolId()).isEmpty(), now))
                 .filter(Objects::nonNull)
+                .filter(r -> r.inAt() != null || r.outAt() != null || punching.contains(r.userId()))
                 .sorted(Comparator.comparing(SchoolPunchRow::schoolName, Comparator.nullsLast(vietnamese))
                         .thenComparing(SchoolPunchRow::name, Comparator.nullsLast(vietnamese)))
                 .toList();

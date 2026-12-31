@@ -202,6 +202,19 @@ class SchoolAssignmentServiceIT extends AdminITBase {
     }
 
     @Test
+    void stoppingTheNewRowAlsoStopsTheOneStillRunningToday() {
+        SchoolAssignment old = create(TODAY, TODAY.plusDays(30), THU);
+        SchoolAssignment next = service.update(T, SchoolScope.TENANT, ADMIN, old.id(),
+                command(TODAY, TODAY.plusDays(30), WED));
+
+        service.stop(T, SchoolScope.TENANT, ADMIN, next.id());
+
+        assertThat(service.list(T, SchoolScope.TENANT, A, U, SchoolAssignmentStatus.STOPPED))
+                .extracting(SchoolAssignment::id).containsExactlyInAnyOrder(old.id(), next.id());
+        assertThat(service.list(T, SchoolScope.TENANT, A, U, SchoolAssignmentStatus.ACTIVE)).isEmpty();
+    }
+
+    @Test
     void stoppingLeavesASeparateLaterAssignmentAlone() {
         SchoolAssignment now = create(TODAY, TODAY.plusDays(10), THU);
         SchoolAssignment separate = create(TODAY.plusDays(40), TODAY.plusDays(50), THU);

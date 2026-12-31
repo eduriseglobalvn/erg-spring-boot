@@ -57,7 +57,7 @@ ngày `yyyy-MM-dd`, `weekday` 1 = thứ 2. Field không có giá trị trả `nu
 
 ### 3.1 Admin (`/api/v1/timekeeping/admin`)
 Đọc: `timekeeping.read` hoặc `manage`. Ghi: `timekeeping.manage`. Mọi lần ghi có `tk_audit_log`
-(`CREATE_/UPDATE_/STOP_SCHOOL_ASSIGNMENT`).
+(`CREATE_/UPDATE_/STOP_SCHOOL_ASSIGNMENT`). Các GET giữ quyền đọc **hoặc** quản lý.
 
 **Phạm vi (máy chủ tự chặn, không tin FE):** trường phải trong `SchoolScope` của admin, người phải có
 `timekeeping.self` và **có tiết đã công bố tại chính trường đó**. Người chỉ dạy ở trường khác thì bị từ chối.
@@ -107,9 +107,9 @@ vai trò quản lý một trường; quản lý một trường có đọc đư�
   - Cần sửa ngay hôm nay thì dừng rồi tạo mới.
 - **Sửa** lượt chưa bắt đầu: sửa tại chỗ, `from` mới phải từ hôm nay.
 - **Dừng**: hiệu lực ngay, gồm cả dòng do đổi tiết mở ra (dòng «từ ngày mai», nối bằng `continues_id`). Lượt gán tạo
-  riêng cho thời gian sau không bị dừng theo. Sửa và dừng cùng một dòng khoá dòng đó, nên sửa không thể huỷ việc dừng.
+  riêng cho thời gian sau không bị dừng theo. Dừng dòng mới cũng dừng dòng nó nối tiếp nếu dòng đó còn chạy hôm nay. Sửa và dừng cùng một dòng khoá dòng đó, nên sửa không thể huỷ việc dừng.
 
-`GET /school-punches`:
+`GET /school-punches` (người đã nghỉ việc hoặc hết quyền chấm công không có dòng nào chưa chấm; dòng đã chấm vẫn giữ):
 ```json
 {"rows":[{"date":"2027-01-06","userId":"u1","name":"Nguyễn Văn A","schoolId":"s1","schoolName":"THCS A",
  "periodStart":"2027-01-06T07:00:00Z","periodEnd":"2027-01-06T08:30:00Z","inAt":"2027-01-06T07:05:00Z","outAt":null,
@@ -217,7 +217,8 @@ Không nhận chấm tại trường khi offline: giờ luôn là giờ máy ch�
 
 ## 4. Luật giờ
 `S` = giờ bắt đầu tiết được gán đầu tiên, `E` = giờ hết tiết được gán cuối, tại **một trường trong một ngày**.
-Một tiết khớp khi cùng trường, cùng thứ, cùng buổi và khoảng số tiết của nó **giao** với khối tiết đã công bố.
+Một tiết khớp khi cùng trường, cùng thứ, cùng buổi và khoảng số tiết của nó **giao** với khối tiết đã công bố
+(tiết 6–7 dời sang 7–8 cùng buổi vẫn đi theo: người đó vẫn dạy ở trường buổi ấy, và khối tách đôi cần luật này).
 `slots` giữ thêm `periodCount`: khối 6–7 bị tách thành 6 và 7 thì cả hai vẫn bắt buộc; hai khối gộp lại thì một khối
 khớp cả hai. `slotId` = số tiết đầu khối, không trùng nhau trong một lượt gán; hai sự kiện cùng tiết đầu gộp làm một
 lựa chọn. Số tiết đánh lại theo buổi (nhập hàng loạt) có thể làm tiết chiều 1 và tối 1 trùng khoá: chấp nhận. Vai trò dạy chính hay

@@ -385,6 +385,81 @@ class SchoolPunchIT extends AdminITBase {
         assertThat(sent()).isEmpty();
     }
 
+    @Test
+    void trackingAsksNothingOfSomeoneWhoNoLongerPunchesButKeepsTheirPunches() {
+        assign();
+        at(THU, "14:00");
+        jdbc.update("update users set status = 'disabled' where id = ?", u);
+        entityManager.clear();
+        assertThat(rows()).isEmpty();
+
+        jdbc.update("update users set status = 'active' where id = ?", u);
+        entityManager.clear();
+        punch(IN);
+        jdbc.update("delete from user_roles where user_id = ?", u);
+        entityManager.clear();
+        at(THU, "23:00");
+        assertThat(rows()).singleElement().satisfies(r -> assertThat(r.inState()).isEqualTo(SchoolInState.ON_TIME));
+    }
+
+    @Test
+    void anApprovedBusinessTripAsksNothing() {
+        assign();
+        String id = request(t, a, u, "BUSINESS", null, THU, THU, "APPROVED");
+        jdbc.update("update tk_requests set part = 'FULL' where id = ?", id);
+        at(THU, "14:00");
+
+        assertThat(today()).isEmpty();
+        assertThat(rows()).singleElement().satisfies(r -> assertThat(r.onLeave()).isTrue());
+        assertThat(sent()).isEmpty();
+    }
+
+    @Test
+    void severalPeriodsAtOneSchoolAreOnePairFromTheFirstToTheLast() {
+        events.add(period(u, a, THU, "08:00", "08:45", 2, 1));
+        assign(a, "4-AM-2", THU_SLOT);
+
+        assertThat(today()).singleElement().satisfies(s -> {
+            assertThat(s.periodStart()).isEqualTo(instant(THU, "08:00"));
+            assertThat(s.periodEnd()).isEqualTo(instant(THU, "15:30"));
+        });
+        assertThat(rows()).hasSize(1);
+    }
+
+    @Test
+    void afternoonLeaveFreesOnlyTheAfternoon() {
+        events.add(period(u, a, THU, "08:00", "08:45", 2, 1));
+        assign(a, "4-AM-2", THU_SLOT);
+        leave("PM");
+
+        assertThat(today()).singleElement()
+                .satisfies(s -> assertThat(s.periodEnd()).isEqualTo(instant(THU, "08:45")));
+    }
+
+    @Test
+    void theOutsideRadiusMessageSaysHowFar() {
+        assign();
+        at(THU, "14:00");
+
+        assertThatThrownBy(() -> punches.punch(t, u, "far", command(a, IN, 250, 10)))
+                .hasMessage("Bạn đang ở ngoài vùng chấm (cách 250 m)");
+    }
+
+    @Test
+    void thePunchAndTrackingRoutesRefuseWhoHasNoRight() throws Exception {
+        mvc.perform(post("/api/v1/timekeeping/me/school-punches").header("X-Tenant-ID", t).header("X-User-ID", u)
+                        .header("X-Roles", "lms.instructor").header("X-Permissions", "timekeeping.read")
+                        .header("Idempotency-Key", "route-403").contentType(APPLICATION_JSON)
+                        .content("{\"schoolId\":\"" + a + "\",\"direction\":\"IN\",\"lat\":10.7,\"lng\":106.6,"
+                                + "\"accuracyM\":10,\"mockReported\":false}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/timekeeping/admin/school-punches?date=" + THU).header("X-Tenant-ID", t)
+                        .header("X-User-ID", u).header("X-Roles", "lms.instructor")
+                        .header("X-Permissions", "timekeeping.self"))
+                .andExpect(status().isForbidden());
+    }
+
     private void leave(String part) {
         String id = request(t, a, u, "LEAVE", "ANNUAL", THU, THU, "APPROVED");
         jdbc.update("update tk_requests set part = ? where id = ?", part, id);

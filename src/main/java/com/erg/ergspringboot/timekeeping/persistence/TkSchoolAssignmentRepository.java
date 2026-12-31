@@ -26,6 +26,10 @@ public interface TkSchoolAssignmentRepository extends JpaRepository<TkSchoolAssi
     @Query("select a from TkSchoolAssignment a where a.id = :id and a.tenantId = :tenantId")
     Optional<TkSchoolAssignment> lockByIdAndTenantId(@Param("id") String id, @Param("tenantId") String tenantId);
 
+    /** The id alone: reading the row here would leave a stale copy in the persistence context. */
+    @Query("select a.continuesId from TkSchoolAssignment a where a.id = :id and a.tenantId = :tenantId")
+    Optional<String> findContinuedId(@Param("id") String id, @Param("tenantId") String tenantId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<TkSchoolAssignment> findByTenantIdAndContinuesId(String tenantId, String continuesId);
 
