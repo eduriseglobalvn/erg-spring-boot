@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.erg.ergspringboot.authorization.catalog.AccessRole;
 import com.erg.ergspringboot.authorization.catalog.BusinessRoleCatalog;
 import com.erg.ergspringboot.authorization.catalog.JobRoleCatalog;
+import com.erg.ergspringboot.authorization.catalog.ResourceCatalog;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -83,6 +84,9 @@ class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
         actions.add("lms.class:manage");
         long version = get("/roles/" + operations.id(), admin).<Number>read("$.data.role.version").longValue();
 
+        Answer preview = call(POST, "/roles/" + operations.id() + "/preview", admin, body(actions, version));
+        assertThat(preview.<List<String>>read("$.data.added[*].label")).containsExactly(ResourceCatalog.labelOf("lms.class:manage"))
+                .allMatch(label -> label.contains(" · "));
         Answer changed = call(PUT, "/roles/" + operations.id(), admin, body(actions, version));
         assertThat(changed.status()).as(changed.body()).isEqualTo(200);
         try {
@@ -138,6 +142,8 @@ class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
         assertThat(call(DELETE, "/roles/role_director", admin, null).code()).isEqualTo("ROLE_NOT_CUSTOM");
         assertThat(call(POST, "/roles", admin, "{\"label\":\"X\",\"scopeTypes\":[\"TENANT\"],\"actions\":[\"no.such:thing\"]}").code())
                 .isEqualTo("UNKNOWN_ACTION");
+        assertThat(call(POST, "/roles", admin, "{\"label\":\"quản lý ĐÀO TẠO\",\"scopeTypes\":[\"TENANT\"],\"actions\":[]}").code())
+                .as("a job title is taken").isEqualTo("ROLE_LABEL_TAKEN");
         assertThat(call(POST, "/roles", admin, "{\"label\":\"X\",\"scopeTypes\":[\"PLANET\"],\"actions\":[]}").code())
                 .isEqualTo("SCOPE_TYPE_INVALID");
         assertThat(call(PUT, "/roles/role_nope", admin, "{\"actions\":[],\"version\":0}").status()).isEqualTo(404);

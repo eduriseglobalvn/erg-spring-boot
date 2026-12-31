@@ -30,10 +30,11 @@ public final class AccessCatalogViews {
     }
 
     /**
+     * {@code label} and {@code position} are both the job title; {@code shortLabel} is the older screens' name for it.
      * {@code kind}: LOCKED, BUILT_IN or CUSTOM. {@code status} is always ACTIVE. {@code adjusted}: switches that differ
      * from the default. {@code externalAllowed}: view only, so it may go to someone outside the company.
      */
-    public record RoleSummary(String id, String code, String label, String position, String description, String kind,
+    public record RoleSummary(String id, String code, String label, String shortLabel, String position, String description, String kind,
                               String status, List<String> scopeTypes, boolean exclusive, int enabledActions,
                               int totalActions, int holders, int adjusted, long version, OffsetDateTime updatedAt,
                               boolean externalAllowed, String basedOn) {
@@ -79,8 +80,8 @@ public final class AccessCatalogViews {
     }
 
     public static RoleSummary summary(AccessRole role, int holders) {
-        return new RoleSummary(role.id(), role.code(), role.label(), role.position(), role.description(),
-                role.kind().name(), "ACTIVE", role.scopeTypes(), role.exclusive(), role.actions().size(),
+        return new RoleSummary(role.id(), role.code(), role.label(), role.shortLabel(), role.label(),
+                role.description(), role.kind().name(), "ACTIVE", role.scopeTypes(), role.exclusive(), role.actions().size(),
                 ResourceCatalog.actionsByRef().size(), holders, role.adjusted(), role.version(), role.updatedAt(),
                 role.viewOnly(), role.basedOn());
     }

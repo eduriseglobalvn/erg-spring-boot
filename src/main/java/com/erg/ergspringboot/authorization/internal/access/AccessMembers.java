@@ -43,14 +43,15 @@ public class AccessMembers {
         this.effective = effective;
     }
 
-    public record MemberQuery(String query, String roleId, String scopeType, String scopeId, Boolean external) {
+    public record MemberQuery(String query, String roleId, String scopeType, String scopeId, Boolean external,
+                              Integer dormantDays) {
     }
 
     @Transactional(readOnly = true)
     public PageView<MemberView> page(String tenantId, MemberQuery query, int page, int size) {
         String scopeType = text(query.scopeType());
         MemberFilter filter = new MemberFilter(text(query.query()), text(query.roleId()),
-                scopeType == null ? null : scopeType.toUpperCase(Locale.ROOT), text(query.scopeId()), query.external());
+                scopeType == null ? null : scopeType.toUpperCase(Locale.ROOT), text(query.scopeId()), query.external(), MemberFilter.since(query.dormantDays()));
         Set<String> internal = ExternalAccounts.internalTypes();
         List<PersonRow> people = store.members(tenantId, filter, internal, page * size, size);
         Map<String, List<GrantView>> held = grants.ofPeople(tenantId, people.stream().map(PersonRow::id).toList());

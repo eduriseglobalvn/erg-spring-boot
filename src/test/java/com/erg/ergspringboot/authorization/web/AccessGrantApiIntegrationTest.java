@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.erg.ergspringboot.authorization.catalog.BusinessRoleCatalog;
 import com.erg.ergspringboot.authorization.catalog.JobRoleCatalog;
+import com.erg.ergspringboot.authorization.catalog.ScreenCatalog;
 import com.erg.ergspringboot.platform.security.AccessScopeAssembler;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.ErgPrincipalService;
@@ -282,6 +283,88 @@ class AccessGrantApiIntegrationTest extends AccessConsoleTestSupport {
         assertThat(get("/grants?principalId=" + person, otherAdmin).<Integer>read("$.data.total")).isZero();
         assertThat(call(DELETE, "/grants/" + grantId, otherAdmin, null).status()).isEqualTo(404);
         assertThat(grant(otherAdmin, "USER", person, JobRoleCatalog.SEO, "TENANT", null, null).status()).isEqualTo(404);
+    }
+
+    /** The daily figures come from the audit log; reading roles is not enough to see them. */
+    @Test
+    void theOverviewKeepsTheAuditFiguresFromWhoeverMayNotReadTheAuditLog() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String person = staff(null);
+        assertThat(grant(admin, "USER", person, JobRoleCatalog.CENTER_MANAGER, "CENTER", unit("erg", "center", null), null).status())
+                .isEqualTo(201);
+        String manager = token(person);
+
+        Answer overview = get("/overview", manager);
+        assertThat(overview.status()).isEqualTo(200);
+        assertThat(overview.<List<Object>>read("$.data.activity")).isEmpty();
+        assertThat(overview.<Object>read("$.data.denied14Days")).isNull();
+        assertThat(get("/me/access", manager).<List<String>>read("$.data.widgets")).contains("admin.access.holders")
+                .doesNotContain("admin.access.activity");
+        assertThat(get("/overview", admin).<Object>read("$.data.denied14Days")).isNotNull();
+    }
+
+    @Test
+    void theDormantListIsThePeopleTheOverviewCounts() throws Exception {
+        String tenant = "tenant-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        String admin = token(user(tenant, "erg", "role_super_admin"));
+        String away = user(tenant, "erg", BusinessRoleCatalog.TEACHER);
+        String neverSignedIn = user(tenant, "erg", BusinessRoleCatalog.TEACHER);
+        String viaGroup = user(tenant, "erg", null);
+        String newcomer = user(tenant, "erg", BusinessRoleCatalog.TEACHER);
+        String noGrant = user(tenant, "erg", null);
+        String locked = user(tenant, "erg", BusinessRoleCatalog.TEACHER);
+        String student = user(tenant, "lms", BusinessRoleCatalog.STUDENT);
+        String groupId = group(admin, "Nhóm ngủ quên");
+        call(POST, "/groups/" + groupId + "/members", admin, "{\"userIds\":[\"" + viaGroup + "\"]}");
+        assertThat(grant(admin, "GROUP", groupId, JobRoleCatalog.SEO, "TENANT", null, null).status()).isEqualTo(201);
+        commit(() -> {
+            for (String id : List.of(away, neverSignedIn, viaGroup, noGrant, locked, student)) {
+                jdbc.update("update users set created_at = now() - interval '200 days' where id = ?", id);
+            }
+            jdbc.update("update users set last_login_at = now() - interval '100 days' where id = ?", away);
+            jdbc.update("update users set status = 'LOCKED' where id = ?", locked);
+        });
+
+        Answer dormant = get("/members?dormantDays=90", admin);
+        assertThat(dormant.<List<String>>read("$.data.items[*].userId")).containsExactlyInAnyOrder(away, neverSignedIn, viaGroup)
+                .doesNotContain(newcomer);
+        assertThat(get("/overview", admin).<List<Integer>>read("$.data.review[?(@.code == 'DORMANT_WITH_ACCESS')].count"))
+                .containsExactly(dormant.<Integer>read("$.data.total"));
+        assertThat(get("/members?dormantDays=120", admin).<List<String>>read("$.data.items[*].userId"))
+                .containsExactlyInAnyOrder(neverSignedIn, viaGroup);
+    }
+
+    @Test
+    void readersSeeJobTitlesNotTheOlderShortNames() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String person = staff(null);
+        Answer made = grant(admin, "USER", person, BusinessRoleCatalog.PDT, "TENANT", null, null);
+
+        assertThat(made.<String>read("$.data.roleLabel")).isEqualTo("Quản lý đào tạo");
+        assertThat(get("/explain?userId=" + person + "&action=lms.grade:view", admin).<List<String>>read("$.data.reasons[*].roleLabel"))
+                .containsExactly("Quản lý đào tạo");
+        Answer overview = get("/overview", admin);
+        assertThat(overview.<List<String>>read("$.data.holders[*].label")).contains("Admin hệ thống", "IT phần cứng")
+                .doesNotContain("Quản trị", "Phòng đào tạo");
+        assertThat(overview.<List<String>>read("$.data.matrix.roles[*].label")).contains("Admin hệ thống", "Quản lý đào tạo");
+        assertThat(get("/screens", admin).<List<String>>read("$.data[?(@.code == 'admin.schools')].roles[*]"))
+                .contains("Admin hệ thống", "Quản lý đào tạo").doesNotContain("Quản trị");
+        assertThat(jdbc.queryForList("select details::text from audit_events where resource_id = ?", String.class,
+                made.<String>read("$.data.id"))).anyMatch(text -> text.contains("Quản lý đào tạo"));
+    }
+
+    @Test
+    void theCallersOpenRoutesComeWithEveryPathTheCatalogDecides() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String person = user("erg", "external", null);
+        grant(admin, "USER", person, PARTNER, "SCHOOL", unit("erg", "school", null), expiry(10));
+
+        Answer mine = get("/me/access", token(person));
+        assertThat(mine.<List<String>>read("$.data.routes.allowed[*].code")).isEqualTo(mine.<List<String>>read("$.data.screens"));
+        assertThat(mine.<List<String>>read("$.data.routes.allowed[*].path")).contains("/admin", "/admin/schools/list")
+                .doesNotContain("/admin/employees", "/admin/access");
+        assertThat(mine.<List<String>>read("$.data.routes.allowed[*].portal")).containsOnly("ADMIN");
+        assertThat(mine.<List<String>>read("$.data.routes.known")).isEqualTo(ScreenCatalog.knownPaths());
     }
 
     @Test

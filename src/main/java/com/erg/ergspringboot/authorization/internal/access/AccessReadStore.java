@@ -159,7 +159,20 @@ class AccessReadStore {
                 new MapSqlParameterSource("tenant", tenantId).addValue("ids", userIds), AccessReadStore::person);
     }
 
-    record MemberFilter(String query, String roleId, String scopeType, String scopeId, Boolean external) {
+    /** {@code notSignedInSince}: ACTIVE accounts with a grant whose last sign-in, or creation if none, is older. */
+    record MemberFilter(String query, String roleId, String scopeType, String scopeId, Boolean external,
+                        OffsetDateTime notSignedInSince) {
+
+        static final MemberFilter EVERYONE = new MemberFilter(null, null, null, null, null, null);
+
+        /** The people the overview's DORMANT_WITH_ACCESS counts. */
+        static MemberFilter dormantFor(int days) {
+            return new MemberFilter(null, null, null, null, null, since(days));
+        }
+
+        static OffsetDateTime since(Integer days) {
+            return days == null ? null : OffsetDateTime.now().minusDays(days);
+        }
     }
 
     List<PersonRow> members(String tenantId, MemberFilter filter, Collection<String> internalTypes, int offset, int limit) {
@@ -172,17 +185,6 @@ class AccessReadStore {
     long countMembers(String tenantId, MemberFilter filter, Collection<String> internalTypes) {
         Long count = jdbc.queryForObject("select count(*) from users u where" + memberWhere(filter),
                 memberParams(tenantId, filter, internalTypes), Long.class);
-        return count == null ? 0 : count;
-    }
-
-    /** People who hold a role, have an ACTIVE account and have not signed in since {@code before}. */
-    int dormant(String tenantId, OffsetDateTime before) {
-        Integer count = jdbc.queryForObject("select count(distinct u.id) from (" + REACHED + ") x join users u on u.id = x.user_id"
-                        + " where u.tenant_id = :tenant and upper(coalesce(u.status, '')) = 'ACTIVE'"
-                        + " and x.role_id <> :student and coalesce(u.last_login_at, u.created_at) < :before",
-                now(tenantId).addValue("before", before)
-                        .addValue("student", com.erg.ergspringboot.authorization.catalog.BusinessRoleCatalog.STUDENT),
-                Integer.class);
         return count == null ? 0 : count;
     }
 
@@ -202,6 +204,10 @@ class AccessReadStore {
             if (filter.scopeId() != null) sql.append(" and x.scope_id = :scopeId");
             sql.append(')');
         }
+        if (filter.notSignedInSince() != null) {
+            sql.append(" and upper(coalesce(u.status, '')) = 'ACTIVE' and coalesce(u.last_login_at, u.created_at) < :since"
+                    + " and u.id in (select x.user_id from (").append(REACHED).append(") x where x.role_id <> :student)");
+        }
         // Students have their own screens; here they appear only when asked for by role.
         if (filter.roleId() == null) {
             sql.append(" and (lower(coalesce(u.account_type, '')) not in ('lms', 'student') or u.id in (select x.user_id from (")
@@ -213,7 +219,7 @@ class AccessReadStore {
     private static MapSqlParameterSource memberParams(String tenantId, MemberFilter filter, Collection<String> internal) {
         return now(tenantId).addValue("internal", internal).addValue("role", filter.roleId())
                 .addValue("student", com.erg.ergspringboot.authorization.catalog.BusinessRoleCatalog.STUDENT)
-                .addValue("scopeType", filter.scopeType()).addValue("scopeId", filter.scopeId())
+                .addValue("since", filter.notSignedInSince()).addValue("scopeType", filter.scopeType()).addValue("scopeId", filter.scopeId())
                 .addValue("query", filter.query() == null ? null : "%" + escape(filter.query()) + "%");
     }
 

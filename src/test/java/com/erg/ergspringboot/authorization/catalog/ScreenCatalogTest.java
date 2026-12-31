@@ -36,6 +36,38 @@ class ScreenCatalogTest {
         }
     }
 
+    /**
+     * The portals shut a page that is known here and not open to the caller, so these must be the frontend's own route
+     * paths, letter by letter (erg-system: src/routes/portals). Change both sides together.
+     */
+    @Test
+    void knownPathsAreTheFrontendRoutes() {
+        assertThat(ScreenCatalog.knownPaths()).containsExactly(
+                "/admin", "/admin/access", "/admin/calendar", "/admin/content/quiz-bank", "/admin/content/resources",
+                "/admin/discussion", "/admin/employees", "/admin/employees/access-logs",
+                "/admin/employees/teaching-hours", "/admin/employees/timekeeping",
+                "/admin/employees/timekeeping-settings", "/admin/employees/timesheet",
+                "/admin/integrations/enterprise-connectors", "/admin/leaderboard", "/admin/learning-outcomes",
+                "/admin/notifications", "/admin/schools/class-teachers", "/admin/schools/list",
+                "/admin/schools/reports", "/admin/schools/scores", "/admin/schools/students", "/admin/self-practice",
+                "/admin/settings/audit-log", "/admin/support", "/admin/training/lesson-reports", "/ams",
+                "/ams/activity-log", "/ams/assets", "/ams/audit", "/ams/catalog", "/ams/contracts",
+                "/ams/depreciation", "/ams/labels", "/ams/lots/new", "/ams/maintenance", "/ams/minutes",
+                "/ams/movements", "/ams/onboard", "/ams/roles", "/ams/schools", "/ams/sheets", "/ams/timekeeping",
+                "/teacher/attendance", "/teacher/calendar", "/teacher/class-log", "/teacher/discussion",
+                "/teacher/games", "/teacher/home", "/teacher/homework/assign", "/teacher/homework/class",
+                "/teacher/homework/exercise-bank", "/teacher/homework/progress", "/teacher/homework/student-groups",
+                "/teacher/leaderboard", "/teacher/notifications", "/teacher/reports", "/teacher/score",
+                "/teacher/timekeeping");
+    }
+
+    /** /student is the students' own home; the teacher screen that borrows it must not close it to them. */
+    @Test
+    void aPageOfAPortalWithoutScreensIsNotDecidedHere() {
+        assertThat(ScreenCatalog.all()).extracting(Screen::path).contains("/student");
+        assertThat(ScreenCatalog.knownPaths()).doesNotContain("/student");
+    }
+
     @Test
     void thePartnerPrincipalOpensOnlyReadScreensOfTheAdminPortal() {
         var principal = JobRoleCatalog.find(JobRoleCatalog.PARTNER_PRINCIPAL).orElseThrow().role().permissions();

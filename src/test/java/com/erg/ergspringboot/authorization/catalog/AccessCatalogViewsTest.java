@@ -29,6 +29,9 @@ class AccessCatalogViewsTest {
         List<RoleSummary> roles = JobRoleCatalog.all().stream()
                 .map(job -> AccessCatalogViews.summary(AccessRole.builtIn(job), 0)).toList();
 
+        assertThat(roles).extracting(RoleSummary::label).isEqualTo(roles.stream().map(RoleSummary::position).toList())
+                .contains("Admin hệ thống", "Quản lý đào tạo", "IT phần cứng").doesNotContain("Quản trị", "Phòng đào tạo", "Nhân viên IT");
+        assertThat(roles).extracting(RoleSummary::shortLabel).contains("Quản trị", "Nhân viên IT");
         assertThat(roles).extracting(RoleSummary::position).startsWith("Admin hệ thống", "Giám đốc", "Kế toán",
                 "Quản lý trung tâm", "Quản lý đào tạo", "Hiệu trưởng trường liên kết", "Giáo viên", "Học sinh",
                 "SEO", "Quản lý SEO", "IT phần cứng",

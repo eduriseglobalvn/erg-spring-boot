@@ -102,7 +102,7 @@ public final class ResourceCatalog {
         Map<String, String> labels = new LinkedHashMap<>();
         for (ResourceDef resource : ALL) {
             for (ActionDef action : resource.actions()) {
-                labels.put(ref(resource, action), resource.label() + ": " + action.label());
+                labels.put(ref(resource, action), resource.label() + " · " + action.label());
             }
         }
         return Collections.unmodifiableMap(labels);

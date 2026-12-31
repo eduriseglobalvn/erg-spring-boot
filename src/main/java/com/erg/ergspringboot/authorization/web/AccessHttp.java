@@ -25,6 +25,11 @@ final class AccessHttp {
         return Math.clamp(size, 1, 100);
     }
 
+    /** At most a hundred years, so a silly number stays a valid date. */
+    static Integer days(Integer days) {
+        return days == null ? null : Integer.valueOf(Math.clamp(days, 0, 36500));
+    }
+
     static <T> ApiResponse<T> ok(T data, HttpServletRequest request) {
         return ApiResponse.success(200, "Success", data, request.getRequestURI(), RequestCorrelation.current(request));
     }

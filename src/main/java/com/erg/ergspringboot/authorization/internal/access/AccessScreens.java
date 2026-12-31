@@ -8,6 +8,8 @@ import com.erg.ergspringboot.authorization.catalog.ScreenCatalog.Screen;
 import com.erg.ergspringboot.authorization.catalog.ScreenCatalog.Widget;
 import com.erg.ergspringboot.authorization.internal.access.AccessViews.ButtonView;
 import com.erg.ergspringboot.authorization.internal.access.AccessViews.MyAccess;
+import com.erg.ergspringboot.authorization.internal.access.AccessViews.MyRoutes;
+import com.erg.ergspringboot.authorization.internal.access.AccessViews.OpenRoute;
 import com.erg.ergspringboot.authorization.internal.access.AccessViews.ScreenView;
 import com.erg.ergspringboot.authorization.internal.access.AccessViews.WidgetView;
 import java.util.ArrayList;
@@ -49,14 +51,17 @@ public class AccessScreens {
         List<String> screens = new ArrayList<>();
         Map<String, List<String>> buttons = new LinkedHashMap<>();
         List<String> widgets = new ArrayList<>();
+        List<OpenRoute> allowed = new ArrayList<>();
         for (Screen screen : ScreenCatalog.openTo(permissions)) {
             screens.add(screen.code());
+            allowed.add(new OpenRoute(screen.code(), screen.portal().name(), screen.path()));
             buttons.put(screen.code(), screen.buttons().stream()
                     .filter(button -> PermissionUmbrellas.holds(permissions, button.permission())).map(Button::code).toList());
             screen.widgets().stream().filter(widget -> PermissionUmbrellas.holds(permissions, widget.permission()))
                     .map(Widget::code).forEach(widgets::add);
         }
-        return new MyAccess(List.copyOf(permissions), screens, buttons, widgets);
+        return new MyAccess(List.copyOf(permissions), screens, buttons, widgets,
+                new MyRoutes(allowed, ScreenCatalog.knownPaths()));
     }
 
     private static boolean reaches(AccessRole role, Screen screen, String permission) {

@@ -41,6 +41,11 @@ public record AccessCaller(ErgPrincipal principal, UserAuditContext audit) {
         return POLICY.isPlatformWide(principal);
     }
 
+    /** Whether the caller holds a permission by name, through a wider one, or as {@code *}. */
+    public boolean holds(String permission) {
+        return PermissionUmbrellas.holds(Set.copyOf(principal.permissions()), permission);
+    }
+
     /** Nobody hands out a permission they do not have; {@code *} can only come from someone who holds it. */
     public boolean covers(Collection<String> permissions) {
         if (platformWide()) return true;

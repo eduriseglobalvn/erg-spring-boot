@@ -106,31 +106,36 @@ public class AccessInsight {
         return List.of(permission.trim());
     }
 
+    /** {@code withActivity}: the caller may read the audit log, where the daily figures come from. */
     @Transactional(readOnly = true)
-    public OverviewView overview(String tenantId) {
+    public OverviewView overview(String tenantId, boolean withActivity) {
         List<AccessRole> all = roles.list(tenantId);
         Map<String, Integer> holders = store.holders(tenantId);
-        LocalDate today = LocalDate.now(VIETNAM);
-        LocalDate first = today.minusDays(ACTIVITY_DAYS - 1L);
-        Map<LocalDate, DayCount> counted = audit.dailyCounts(tenantId, first).stream()
-                .collect(Collectors.toMap(DayCount::day, Function.identity()));
-        List<ActivityDay> activity = first.datesUntil(today.plusDays(1)).map(day -> {
-            DayCount count = counted.get(day);
-            return new ActivityDay(day, count == null ? 0 : count.events(), count == null ? 0 : count.denied());
-        }).toList();
+        List<ActivityDay> activity = withActivity ? activity(tenantId) : List.of();
         int expiring = count(tenantId, null, EXPIRY_DAYS);
         GrantCounts grantCounts = new GrantCounts(
                 count(tenantId, null, null) - count(tenantId, BusinessRoleCatalog.STUDENT, null),
                 count(tenantId, null, 365 * 100), expiring);
         return new OverviewView(
-                (int) store.countMembers(tenantId, new MemberFilter(null, null, null, null, null), ExternalAccounts.internalTypes()),
+                (int) store.countMembers(tenantId, MemberFilter.EVERYONE, ExternalAccounts.internalTypes()),
                 groups.findByTenantIdAndDeletedAtIsNullOrderByNameAsc(tenantId).size(),
                 new RoleCounts(all.size(), ofKind(all, AccessRole.Kind.LOCKED), ofKind(all, AccessRole.Kind.BUILT_IN),
                         ofKind(all, AccessRole.Kind.CUSTOM)),
-                grantCounts, activity.stream().mapToLong(ActivityDay::denied).sum(),
+                grantCounts, withActivity ? activity.stream().mapToLong(ActivityDay::denied).sum() : null,
                 all.stream().map(role -> new HolderCount(role.id(), role.label(), holders.getOrDefault(role.id(), 0)))
                         .sorted((a, b) -> Integer.compare(b.count(), a.count())).toList(),
                 activity, matrix(all), review(tenantId, all, holders, expiring));
+    }
+
+    private List<ActivityDay> activity(String tenantId) {
+        LocalDate today = LocalDate.now(VIETNAM);
+        LocalDate first = today.minusDays(ACTIVITY_DAYS - 1L);
+        Map<LocalDate, DayCount> counted = audit.dailyCounts(tenantId, first).stream()
+                .collect(Collectors.toMap(DayCount::day, Function.identity()));
+        return first.datesUntil(today.plusDays(1)).map(day -> {
+            DayCount count = counted.get(day);
+            return new ActivityDay(day, count == null ? 0 : count.events(), count == null ? 0 : count.denied());
+        }).toList();
     }
 
     /** Active grants: of one role when given, ending within the days when given. */
@@ -158,7 +163,7 @@ public class AccessInsight {
             items.add(new ReviewItem("GRANTS_EXPIRING", Severity.WARN, "Quyền sắp hết hạn",
                     "Hết hạn trong " + EXPIRY_DAYS + " ngày tới; gia hạn nếu vẫn cần", expiring));
         }
-        int dormant = store.dormant(tenantId, OffsetDateTime.now().minusDays(DORMANT_DAYS));
+        int dormant = (int) store.countMembers(tenantId, MemberFilter.dormantFor(DORMANT_DAYS), ExternalAccounts.internalTypes());
         if (dormant > 0) {
             items.add(new ReviewItem("DORMANT_WITH_ACCESS", Severity.RISK, "Lâu không đăng nhập mà vẫn còn quyền",
                     "Không đăng nhập " + DORMANT_DAYS + " ngày; nên thu hồi quyền hoặc khoá tài khoản", dormant));

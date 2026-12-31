@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.authorization.web;
 
 import com.erg.ergspringboot.authorization.authorization.RbacRoleRead;
+import com.erg.ergspringboot.authorization.internal.access.AccessCaller;
 import com.erg.ergspringboot.authorization.internal.access.AccessInsight;
 import com.erg.ergspringboot.authorization.internal.access.AccessMembers;
 import com.erg.ergspringboot.authorization.internal.access.AccessMembers.MemberQuery;
@@ -43,17 +44,21 @@ public class AccessInsightController {
     @GetMapping("/overview")
     @RbacRoleRead
     public ApiResponse<OverviewView> overview(HttpServletRequest request) {
-        return AccessHttp.ok(insight.overview(AccessHttp.caller(request).tenantId()), request);
+        AccessCaller caller = AccessHttp.caller(request);
+        return AccessHttp.ok(insight.overview(caller.tenantId(), caller.holds("audit.read")), request);
     }
 
+    /** {@code dormantDays}: only accounts that hold a grant and have not signed in for that many days. */
     @GetMapping("/members")
     @RbacRoleRead
     public ApiResponse<PageView<MemberView>> members(@RequestParam(required = false) String query,
             @RequestParam(required = false) String roleId, @RequestParam(required = false) String scopeType,
             @RequestParam(required = false) String scopeId, @RequestParam(required = false) Boolean external,
+            @RequestParam(required = false) Integer dormantDays,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size, HttpServletRequest request) {
         return AccessHttp.ok(members.page(AccessHttp.caller(request).tenantId(),
-                new MemberQuery(query, roleId, scopeType, scopeId, external), AccessHttp.page(page), AccessHttp.size(size)), request);
+                new MemberQuery(query, roleId, scopeType, scopeId, external, AccessHttp.days(dormantDays)),
+                AccessHttp.page(page), AccessHttp.size(size)), request);
     }
 
     @GetMapping("/members/{userId}")

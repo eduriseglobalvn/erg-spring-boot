@@ -70,7 +70,7 @@ public class RoleAdminService {
         String text = query == null ? "" : plain(query);
         return accessRoles.list(tenantId).stream()
                 .filter(role -> wanted == null || role.kind().name().equals(wanted))
-                .filter(role -> plain(role.label() + " " + role.position()).contains(text))
+                .filter(role -> plain(role.label() + " " + role.shortLabel()).contains(text))
                 .map(role -> AccessCatalogViews.summary(role, holders.getOrDefault(role.id(), 0))).toList();
     }
 
@@ -291,7 +291,7 @@ public class RoleAdminService {
 
     private void requireFreeLabel(String tenantId, String label, String ownId) {
         boolean taken = accessRoles.list(tenantId).stream().filter(role -> !role.id().equals(ownId))
-                .anyMatch(role -> role.label().equalsIgnoreCase(label) || role.position().equalsIgnoreCase(label));
+                .anyMatch(role -> role.label().equalsIgnoreCase(label));
         if (taken) throw new AccessException(Code.ROLE_LABEL_TAKEN);
     }
 

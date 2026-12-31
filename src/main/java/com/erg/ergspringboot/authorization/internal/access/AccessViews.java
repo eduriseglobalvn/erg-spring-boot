@@ -76,7 +76,17 @@ public final class AccessViews {
 
     /** {@code buttons}: screen code to the buttons the caller may press on it. */
     public record MyAccess(List<String> permissions, List<String> screens, Map<String, List<String>> buttons,
-                           List<String> widgets) {
+                           List<String> widgets, MyRoutes routes) {
+    }
+
+    /**
+     * What the portals gate their pages with: a path in {@code known} is open only when {@code allowed} has it; a path
+     * that is not in {@code known} is not decided here.
+     */
+    public record MyRoutes(List<OpenRoute> allowed, List<String> known) {
+    }
+
+    public record OpenRoute(String code, String portal, String path) {
     }
 
     public record ExplainReason(String grantId, String roleLabel, String scopeLabel, GrantSource source,
@@ -115,7 +125,8 @@ public final class AccessViews {
     public record ReviewItem(String code, Severity severity, String title, String detail, int count) {
     }
 
-    public record OverviewView(int members, int groups, RoleCounts roles, GrantCounts grants, long denied14Days,
+    /** {@code activity} is empty and {@code denied14Days} null for a caller who may not read the audit log. */
+    public record OverviewView(int members, int groups, RoleCounts roles, GrantCounts grants, Long denied14Days,
                                List<HolderCount> holders, List<ActivityDay> activity, AccessMatrix matrix,
                                List<ReviewItem> review) {
     }

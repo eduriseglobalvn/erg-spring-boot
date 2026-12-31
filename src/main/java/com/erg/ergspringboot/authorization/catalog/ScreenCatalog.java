@@ -2,6 +2,7 @@ package com.erg.ergspringboot.authorization.catalog;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -65,6 +66,19 @@ public final class ScreenCatalog {
 
     public static List<Screen> openTo(Set<String> permissions) {
         return ALL.stream().filter(screen -> screen.openTo(permissions)).toList();
+    }
+
+    /**
+     * Every path this catalog decides about, sorted. A screen that borrows a page of another portal (a teacher looking
+     * as a student) does not claim that page: its own users, the students, have no screens here and would be shut out.
+     */
+    public static List<String> knownPaths() {
+        return ALL.stream().filter(ScreenCatalog::inOwnPortal).map(Screen::path).distinct().sorted().toList();
+    }
+
+    private static boolean inOwnPortal(Screen screen) {
+        String root = "/" + screen.portal().name().toLowerCase(Locale.ROOT);
+        return screen.path().equals(root) || screen.path().startsWith(root + "/");
     }
 
     private static List<Screen> build() {
@@ -160,7 +174,7 @@ public final class ScreenCatalog {
                 button("assign", "Cấp, thu hồi vai trò", "rbac.role.assign"),
                 button("manage", "Tạo, sửa vai trò, nhóm", "rbac.role.manage")), List.of(
                 widget("admin.access.holders", "Số người giữ mỗi vai trò", "rbac.role.read"),
-                widget("admin.access.activity", "Thao tác và lần bị từ chối 14 ngày", "rbac.role.read"),
+                widget("admin.access.activity", "Thao tác và lần bị từ chối 14 ngày", "audit.read"),
                 widget("admin.access.matrix", "Vai trò theo sản phẩm", "rbac.role.read"),
                 widget("admin.access.review", "Việc cần rà soát", "rbac.role.read")));
         add(list, portal, "Hệ thống", "admin.login_log", "Nhật ký đăng nhập", "/admin/employees/access-logs",
