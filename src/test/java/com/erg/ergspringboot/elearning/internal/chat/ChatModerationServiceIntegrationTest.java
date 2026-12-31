@@ -130,7 +130,7 @@ class ChatModerationServiceIntegrationTest {
     void supportQueueFiltersByStatusAssigneeAndCursor() {
         String older = chat.createSupport(A, "một", null, null, "s1").id();
         String newer = chat.createSupport(B, "hai", null, null, "s2").id();
-        chat.openDirect(A, "b");
+        chat.openDirect(A, "t1");
         chat.send(IT, older, "Đang xem", null, null, "r1");
 
         assertThat(moderation.supportQueue(IT, null, null, null)).extracting(ConversationView::id)
@@ -160,7 +160,7 @@ class ChatModerationServiceIntegrationTest {
 
         assertThatThrownBy(() -> moderation.updateSupport(IT, id, "CLOSED", null)).isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> moderation.updateSupport(IT, id, null, "ghost")).isInstanceOf(BadRequestException.class);
-        String direct = chat.openDirect(A, "b").id();
+        String direct = chat.openDirect(A, "t1").id();
         assertThatThrownBy(() -> moderation.updateSupport(IT, direct, "DONE", null))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
@@ -189,7 +189,7 @@ class ChatModerationServiceIntegrationTest {
         assertThatThrownBy(() -> moderation.supportContext(A, id)).isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> moderation.supportContext(new ChatActor("other", "it", true), id))
                 .isInstanceOf(ResourceNotFoundException.class);
-        String direct = chat.openDirect(A, "b").id();
+        String direct = chat.openDirect(A, "t1").id();
         assertThatThrownBy(() -> moderation.supportContext(IT, direct)).isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -329,7 +329,7 @@ class ChatModerationServiceIntegrationTest {
 
     @Test
     void reportDetailReturnsTenBeforeAndAfter() {
-        String id = chat.openDirect(A, "b").id();
+        String id = oldPeerChat();
         String other = chat.openDirect(A, "t1").id();
         send(A, other, "hội thoại khác");
         OffsetDateTime start = OffsetDateTime.now().minusHours(1);
@@ -338,7 +338,7 @@ class ChatModerationServiceIntegrationTest {
                     + " created_at) values ('t', ?, ?, 'a', ?, ?, ?)",
                     "m" + i, id, String.valueOf(i), "seed" + i, start.plusSeconds(i));
         }
-        chat.report(B, "m13", "x");
+        oldReport("m13", "x");
 
         ReportDetail detail = moderation.reportDetail(IT, moderation.reports(IT, true).getFirst().id());
 
@@ -349,8 +349,8 @@ class ChatModerationServiceIntegrationTest {
 
     @Test
     void staffCannotReadUnreportedDirect() {
-        String id = chat.openDirect(A, "b").id();
-        send(A, id, "riêng");
+        String id = oldPeerChat();
+        oldMessage(id, "riêng");
 
         assertThatThrownBy(() -> chat.messages(IT, id, null, 30)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(moderation.supportQueue(IT, null, null, null)).isEmpty();
@@ -358,10 +358,31 @@ class ChatModerationServiceIntegrationTest {
     }
 
     private static String reportedDirect() {
-        String id = chat.openDirect(A, "b").id();
-        String messageId = send(A, id, "xấu");
-        chat.report(B, messageId, "nói tục");
+        String id = oldPeerChat();
+        String messageId = oldMessage(id, "xấu");
+        oldReport(messageId, "nói tục");
         return messageId;
+    }
+
+    /** B's report of a message in a chat B no longer sees. */
+    private static void oldReport(String messageId, String reason) {
+        jdbc.update("insert into chat_message_reports (tenant_id, id, message_id, reporter_id, reason)"
+                + " values ('t', ?, ?, 'b', ?)", "report-" + messageId, messageId, reason);
+    }
+
+    /** A private chat of two students, made before they were stopped from messaging each other. */
+    private static String oldPeerChat() {
+        jdbc.update("insert into chat_conversations (tenant_id, id, kind, academic_class_id, direct_key, created_by)"
+                + " values ('t', 'peers', 'DIRECT', '9A1', 'a:b', 'a')");
+        jdbc.update("insert into chat_participants (tenant_id, conversation_id, user_id, role)"
+                + " values ('t', 'peers', 'a', 'STUDENT'), ('t', 'peers', 'b', 'STUDENT')");
+        return "peers";
+    }
+
+    private static String oldMessage(String conversationId, String body) {
+        jdbc.update("insert into chat_messages (tenant_id, id, conversation_id, sender_id, body, idempotency_key, created_at)"
+                + " values ('t', 'old', ?, 'a', ?, 'old', now())", conversationId, body);
+        return "old";
     }
 
     private static String send(ChatActor actor, String conversationId, String body) {
