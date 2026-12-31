@@ -206,8 +206,8 @@ public class StudentRollService {
 
     private void evictSchool(String tenantId, String schoolId) {
         caches.evictScopesAfterCommit(tenantId, Map.of(
-                "lmsClassesBySchool", List.of(schoolId), "lcmsSchoolOperations", List.of(schoolId)));
-        caches.evictAfterCommit(tenantId, List.of("lcmsSchoolDirectory"));
+                "lmsClassesBySchool", List.of(schoolId), "lcmsSchoolOperationsV2", List.of(schoolId)));
+        caches.evictAfterCommit(tenantId, List.of("lcmsSchoolDirectoryV2"));
     }
 
     private void audit(UserAccessContext access, String action, String resourceId, Map<String, Object> metadata) {

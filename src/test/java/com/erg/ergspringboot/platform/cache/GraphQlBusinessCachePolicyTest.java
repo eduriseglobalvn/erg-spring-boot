@@ -19,10 +19,10 @@ class GraphQlBusinessCachePolicyTest {
 
         assertThat(learning).contains("cacheNames = \"learningResourceLibrary\"");
         assertThat(learning).contains("#tenantId", "#educationUnitId", "#userId", "#page", "#size");
-        assertThat(school).contains("cacheNames = \"lcmsSchoolOperations\"");
+        assertThat(school).contains("cacheNames = \"lcmsSchoolOperationsV2\"");
         assertThat(school).contains("#tenantId", "#schoolId", "#selectedFields", "#canManageClasses");
         assertThat(config).contains("descriptor(\"learningResourceLibrary\"");
-        assertThat(config).contains("descriptor(\"lcmsSchoolOperations\"");
+        assertThat(config).contains("descriptor(\"lcmsSchoolOperationsV2\"");
     }
 
     @Test

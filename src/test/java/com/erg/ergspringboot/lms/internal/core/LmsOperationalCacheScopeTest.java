@@ -68,7 +68,7 @@ class LmsOperationalCacheScopeTest {
         when(schools.findByIdAndTenantId("school-a", TENANT)).thenReturn(Optional.of(school("school-a")));
         when(classrooms.save(any(Classroom.class))).thenAnswer(call -> call.getArgument(0));
         currentTenant = "tenant-2";
-        cache("lcmsSchoolOperations").put(operationsKey("school-a"), OPERATIONS);
+        cache("lcmsSchoolOperationsV2").put(operationsKey("school-a"), OPERATIONS);
         currentTenant = TENANT;
         fillBothSchools();
 
@@ -76,7 +76,7 @@ class LmsOperationalCacheScopeTest {
 
         assertSchoolAGoneAndSchoolBKept();
         currentTenant = "tenant-2";
-        assertThat(cache("lcmsSchoolOperations").get(operationsKey("school-a"))).as("another tenant's same school id").isNotNull();
+        assertThat(cache("lcmsSchoolOperationsV2").get(operationsKey("school-a"))).as("another tenant's same school id").isNotNull();
     }
 
     @Test
@@ -172,22 +172,22 @@ class LmsOperationalCacheScopeTest {
 
     private void fillBothSchools() {
         for (String school : List.of("school-a", "school-b")) {
-            cache("lcmsSchoolOperations").put(operationsKey(school), OPERATIONS);
+            cache("lcmsSchoolOperationsV2").put(operationsKey(school), OPERATIONS);
             cache("lmsClassesBySchool").put(classesKey(school), "classes-" + school);
         }
-        cache("lcmsSchoolDirectory").put(List.of(TENANT, "page-0"), new SchoolDirectoryWorkspace(List.of(), 0, 20, 0, 0, false, false));
+        cache("lcmsSchoolDirectoryV2").put(List.of(TENANT, "page-0"), new SchoolDirectoryWorkspace(List.of(), 0, 20, 0, 0, false, false));
     }
 
     private void assertSchoolAGoneAndSchoolBKept() {
-        assertThat(cache("lcmsSchoolOperations").get(operationsKey("school-a"))).as("own school is not served stale").isNull();
+        assertThat(cache("lcmsSchoolOperationsV2").get(operationsKey("school-a"))).as("own school is not served stale").isNull();
         assertThat(cache("lmsClassesBySchool").get(classesKey("school-a"))).as("own school is not served stale").isNull();
-        assertThat(cache("lcmsSchoolDirectory").get(List.of(TENANT, "page-0"))).as("directory spans schools").isNull();
-        assertThat(cache("lcmsSchoolOperations").get(operationsKey("school-b")).get()).isEqualTo(OPERATIONS);
+        assertThat(cache("lcmsSchoolDirectoryV2").get(List.of(TENANT, "page-0"))).as("directory spans schools").isNull();
+        assertThat(cache("lcmsSchoolOperationsV2").get(operationsKey("school-b")).get()).isEqualTo(OPERATIONS);
         assertThat(cache("lmsClassesBySchool").get(classesKey("school-b")).get()).isEqualTo("classes-school-b");
         // L2: only school-a's keys move to a new generation; the tenant-wide generation (all schools) stays put.
-        assertThat(generations.current(TENANT, "lcmsSchoolOperations")).isZero();
-        assertThat(generations.current(TENANT, ErgTieredCache.scopeGenerationName("lcmsSchoolOperations", "school-a"))).isPositive();
-        assertThat(generations.current(TENANT, ErgTieredCache.scopeGenerationName("lcmsSchoolOperations", "school-b"))).isZero();
+        assertThat(generations.current(TENANT, "lcmsSchoolOperationsV2")).isZero();
+        assertThat(generations.current(TENANT, ErgTieredCache.scopeGenerationName("lcmsSchoolOperationsV2", "school-a"))).isPositive();
+        assertThat(generations.current(TENANT, ErgTieredCache.scopeGenerationName("lcmsSchoolOperationsV2", "school-b"))).isZero();
     }
 
     private static List<Object> operationsKey(String school) {

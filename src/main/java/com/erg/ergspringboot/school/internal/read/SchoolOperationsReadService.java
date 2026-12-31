@@ -1,5 +1,7 @@
 package com.erg.ergspringboot.school.internal.read;
 
+import com.erg.ergspringboot.school.SchoolLocationStore;
+
 import static com.erg.ergspringboot.common.response.school.SchoolOperationsResponses.*;
 import static com.erg.ergspringboot.common.response.school.SchoolResponses.*;
 
@@ -56,13 +58,15 @@ public class SchoolOperationsReadService {
     private final CurriculumClassSubjectAllocationRepository allocationRepository;
     private final ClassTeacherRepository classTeacherRepository;
     private final UserDirectoryPort users;
+    private final SchoolLocationStore locations;
 
     public SchoolOperationsReadService(SchoolOperationsReadRepository readRepository, EducationUnitRepository unitRepository,
             SchoolOperationalProfileRepository profileRepository, SchoolAcademicYearRepository yearRepository,
             SchoolGradeRepository gradeRepository, ClassroomRepository classroomRepository, StudentRepository studentRepository,
             CurriculumSubjectRepository subjectRepository,
             CurriculumClassSubjectAllocationRepository allocationRepository,
-            ClassTeacherRepository classTeacherRepository, UserDirectoryPort users) {
+            ClassTeacherRepository classTeacherRepository, UserDirectoryPort users, SchoolLocationStore locations) {
+        this.locations = locations;
         this.readRepository = readRepository; this.unitRepository = unitRepository; this.profileRepository = profileRepository;
         this.yearRepository = yearRepository; this.gradeRepository = gradeRepository;
         this.classroomRepository = classroomRepository; this.studentRepository = studentRepository;
@@ -72,7 +76,7 @@ public class SchoolOperationsReadService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "lcmsSchoolDirectory", key = "{#tenantId, #schoolIds, #allScope, #search, #status, #schoolType, #page, #size}")
+    @Cacheable(cacheNames = "lcmsSchoolDirectoryV2", key = "{#tenantId, #schoolIds, #allScope, #search, #status, #schoolType, #page, #size}")
     public SchoolDirectoryWorkspace directory(String tenantId, Collection<String> schoolIds, boolean allScope,
             String search, String status, String schoolType, Integer page, Integer size) {
         int safePage = page == null ? 0 : Math.max(0, page);
@@ -80,7 +84,8 @@ public class SchoolOperationsReadService {
         Collection<String> safeIds = schoolIds == null || schoolIds.isEmpty() ? List.of("__none__") : schoolIds;
         Page<SchoolDirectoryRowProjection> result = readRepository.findDirectory(
                 tenantId, safeIds, allScope, lower(search), lower(status), upper(schoolType), PageRequest.of(safePage, safeSize));
-        return new SchoolDirectoryWorkspace(result.getContent().stream().map(this::directoryItem).toList(),
+        java.util.Set<String> located = locations.located(tenantId, result.getContent().stream().map(SchoolDirectoryRowProjection::getId).toList());
+        return new SchoolDirectoryWorkspace(result.getContent().stream().map(row -> directoryItem(row, located)).toList(),
                 safePage, safeSize, result.getTotalElements(), result.getTotalPages(), result.hasNext(), result.hasPrevious());
     }
 
@@ -118,7 +123,7 @@ public class SchoolOperationsReadService {
 
     @Transactional(readOnly = true)
     @Cacheable(
-            cacheNames = "lcmsSchoolOperations",
+            cacheNames = "lcmsSchoolOperationsV2",
             sync = true,
             key = "{#tenantId, #schoolId, #canCreate, #canUpdate, #canArchive, #canManageClasses, #selectedFields}"
     )
@@ -173,7 +178,8 @@ public class SchoolOperationsReadService {
         return new SchoolOperationsWorkspace(
                 new SchoolOperationsProfile(unit.getId(), unit.getName(), unit.getSlug(), profile.getSchoolType(),
                         profile.getOnboardingStatus(), profile.getAddress(), profile.getDistrict(), profile.getPrincipalName(),
-                        profile.getContactPhone(), profile.getContactEmail(), profile.getCurrentAcademicYearId(), profile.getVersion()),
+                        profile.getContactPhone(), profile.getContactEmail(), profile.getCurrentAcademicYearId(), profile.getVersion(),
+                        locations.main(tenantId, schoolId).orElse(null)),
                 new SchoolOperationsSummary(classCount, activeClasses, studentStats.total(), Math.toIntExact(gradeCount),
                         studentStats, value((Number) score[0]), score[1] == null ? null : ((Number) score[1]).doubleValue()),
                 years.stream().map(this::yearResponse).toList(), grades.stream().map(this::gradeResponse).toList(),
@@ -234,11 +240,11 @@ public class SchoolOperationsReadService {
                 value(row.profileComplete()), value(row.assigned()));
     }
 
-    private SchoolDirectoryItem directoryItem(SchoolDirectoryRowProjection row) {
+    private SchoolDirectoryItem directoryItem(SchoolDirectoryRowProjection row, java.util.Set<String> located) {
         String academicYear = row.getAcademicYearStart() == null ? null : row.getAcademicYearStart() + "–" + row.getAcademicYearEnd();
         return new SchoolDirectoryItem(row.getId(), row.getName(), row.getSlug(), row.getSchoolType(), row.getStatus(),
                 row.getDistrict(), academicYear, value(row.getClassCount()), value(row.getScheduledClassCount()),
-                value(row.getStudentCount()), value(row.getVersion()));
+                value(row.getStudentCount()), value(row.getVersion()), located.contains(row.getId()));
     }
 
     private AcademicYearResponse yearResponse(SchoolAcademicYear year) {

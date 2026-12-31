@@ -496,8 +496,8 @@ public class LmsOperationalCommandService {
     /** PERF-05: writes here stay in one school (guards reject cross-school classes); directory pages span schools. */
     private void evictSchool(String tenantId, String schoolId) {
         caches.evictScopesAfterCommit(tenantId, Map.of(
-                "lmsClassesBySchool", List.of(schoolId), "lcmsSchoolOperations", List.of(schoolId)));
-        caches.evictAfterCommit(tenantId, List.of("lcmsSchoolDirectory"));
+                "lmsClassesBySchool", List.of(schoolId), "lcmsSchoolOperationsV2", List.of(schoolId)));
+        caches.evictAfterCommit(tenantId, List.of("lcmsSchoolDirectoryV2"));
     }
 
     /** lmsClassWorkspace shows roster, counts and class info per class: a write drops just those classes (null ids ignored). */

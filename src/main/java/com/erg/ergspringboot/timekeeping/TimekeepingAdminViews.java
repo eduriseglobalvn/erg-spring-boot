@@ -151,7 +151,7 @@ public final class TimekeepingAdminViews {
             Integer radiusM, Boolean active) {}
 
     public record SiteConfig(String id, String schoolId, String name, String address, BigDecimal lat, BigDecimal lng,
-            int radiusM, boolean active) {}
+            int radiusM, boolean active, boolean main) {}
 
     public record ShiftCommand(String schoolId, String name, LocalTime startTime, LocalTime endTime,
             BigDecimal workUnits, List<Integer> weekdays, Boolean active) {}

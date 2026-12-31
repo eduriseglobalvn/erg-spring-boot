@@ -39,7 +39,8 @@ class SchoolCommandServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SchoolCommandService(unitRepository, profileRepository, yearRepository, gradeRepository, classroomRepository, archiveHolds);
+        service = new SchoolCommandService(unitRepository, profileRepository, yearRepository, gradeRepository, classroomRepository, archiveHolds,
+                org.mockito.Mockito.mock(com.erg.ergspringboot.school.SchoolLocationStore.class));
         org.mockito.Mockito.lenient().when(gradeRepository.findByTenantIdAndSchoolIdAndAcademicYearIdOrderBySortOrderAsc(any(), any(), any()))
                 .thenReturn(List.of());
     }
@@ -95,7 +96,7 @@ class SchoolCommandServiceTest {
                     .filter(candidate -> candidate.getName().equals(name)).findFirst().orElseThrow();
             var evict = method.getAnnotation(org.springframework.cache.annotation.CacheEvict.class);
             assertThat(evict).as(name).isNotNull();
-            assertThat(evict.cacheNames()).containsExactlyInAnyOrder("lcmsSchoolDirectory", "lcmsSchoolOperations");
+            assertThat(evict.cacheNames()).containsExactlyInAnyOrder("lcmsSchoolDirectoryV2", "lcmsSchoolOperationsV2");
             assertThat(evict.allEntries()).isTrue();
         }
     }
@@ -153,6 +154,6 @@ class SchoolCommandServiceTest {
 
     private CreateSchoolRequest request(String type, int startYear) {
         return new CreateSchoolRequest("Trường kiểm thử", type, startYear, "1 Đường A", "Quận 1",
-                "Hiệu trưởng", "0900000000", "school@example.com", "ONBOARDING");
+                "Hiệu trưởng", "0900000000", "school@example.com", "ONBOARDING", null);
     }
 }

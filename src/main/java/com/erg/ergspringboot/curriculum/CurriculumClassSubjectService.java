@@ -60,7 +60,7 @@ public class CurriculumClassSubjectService {
      * the set resets it to 0; upgrade to a header row if ABA after a full clear ever matters.
      */
     // The school workspace lists its subjects from these rows.
-    @CacheEvict(cacheNames = "lcmsSchoolOperations", allEntries = true)
+    @CacheEvict(cacheNames = "lcmsSchoolOperationsV2", allEntries = true)
     @Transactional
     public CurriculumClassSubjectsResponse replace(String schoolId, String academicYear,
                                                    CurriculumClassSubjectsRequest request, UserAccessContext access,

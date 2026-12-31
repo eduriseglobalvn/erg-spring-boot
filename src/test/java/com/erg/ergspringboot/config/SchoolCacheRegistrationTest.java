@@ -10,6 +10,6 @@ class SchoolCacheRegistrationTest {
     void registersSchoolDirectoryCacheUsedByReadAndCommandServices() {
         CacheManager cacheManager = new CacheConfig().cacheManager();
 
-        assertThat(cacheManager.getCache("lcmsSchoolDirectory")).isNotNull();
+        assertThat(cacheManager.getCache("lcmsSchoolDirectoryV2")).isNotNull();
     }
 }

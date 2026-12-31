@@ -61,7 +61,7 @@ class SchoolOperationsReadServiceTest {
     void setUp() {
         service = new SchoolOperationsReadService(readRepository, unitRepository, profileRepository,
                 yearRepository, gradeRepository, classroomRepository, studentRepository, subjectRepository, allocationRepository,
-                classTeacherRepository, users);
+                classTeacherRepository, users, org.mockito.Mockito.mock(com.erg.ergspringboot.school.SchoolLocationStore.class));
         EducationUnit unit = new EducationUnit();
         unit.setId("school-a");
         unit.setTenantId("tenant-a");
