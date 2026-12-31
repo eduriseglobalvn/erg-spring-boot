@@ -19,10 +19,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Who may message whom: a student their classmates and the class's teachers, a teacher the students of those classes.
+ * Who may message whom: a student the class's teachers, a teacher the students of those classes. Students never message
+ * each other in private (owner decision 31/12/2026): they meet in the class room and in groups a teacher owns.
  * Nothing else — students reach IT through bug reports only. Archived classes grant nothing; inactive teachers,
  * inactive students and preview (test) students are on neither side.
- * While a class is locked ({@link ChatPeerLocks}) its students reach their teachers and IT only, never each other.
+ * While a class is locked ({@link ChatPeerLocks}) that room and those groups are closed to its students as well.
  */
 @Component
 @Transactional(readOnly = true)
@@ -78,7 +79,8 @@ public class ChatAccessPolicy {
             """;
 
     /**
-     * The conversations (of :ids) where student :userId would be writing to other students under a lock. A group is
+     * The conversations (of :ids) where student :userId may not write to other students: private chats and groups a
+     * student owns (made before 31/12/2026) always (with no teacher in it, ChatService hides it as well); the class room and a teacher's group under a lock. A group is
      * locked as soon as one of its students is in a locked class. Teachers and tickets are never locked.
      */
     private static final String LOCKED_FOR_STUDENT = """
@@ -91,10 +93,13 @@ public class ChatAccessPolicy {
               or (v.kind in ('DIRECT', 'GROUP')
                 and exists (select 1 from chat_participants o where o.tenant_id = v.tenant_id
                    and o.conversation_id = v.id and o.role = 'STUDENT' and o.user_id <> me.user_id)
-                and exists (select 1 from chat_participants p
+                and (v.kind = 'DIRECT' or exists (select 1 from chat_participants owner
+                   where owner.tenant_id = v.tenant_id and owner.conversation_id = v.id
+                     and owner.user_id = v.created_by and owner.role = 'STUDENT')
+                 or exists (select 1 from chat_participants p
                    join lms_students s on s.tenant_id = p.tenant_id and s.auth_user_id = p.user_id
                    join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
-                   where p.tenant_id = v.tenant_id and p.conversation_id = v.id and p.role = 'STUDENT' and %1$s)))
+                   where p.tenant_id = v.tenant_id and p.conversation_id = v.id and p.role = 'STUDENT' and %1$s))))
             """.formatted(LOCKED_CLASS);
 
     private static final String CLASSMATES = """
@@ -149,9 +154,23 @@ public class ChatAccessPolicy {
         this.roomPeople = caches == null ? null : caches.getCache(ROOM_PEOPLE_CACHE);
     }
 
-    /** Whom the user may message now, one entry per person and shared class: no classmates while the class is locked. */
+    /**
+     * Whom the user may see and name now (presence, "@" in discussions), one entry per person and shared class: no
+     * classmates while the class is locked. Whom they may message: {@link #messageable}.
+     */
     public List<ChatContact> contacts(String tenantId, String userId) {
         return people(tenantId, userId, UNLOCKED_CLASSMATES);
+    }
+
+    /** The {@link #contacts} the user may message or put in a group: for a student only teachers. */
+    List<ChatContact> messageable(String tenantId, String userId) {
+        List<ChatContact> contacts = contacts(tenantId, userId);
+        return isStudent(tenantId, userId)
+                ? contacts.stream().filter(contact -> !"STUDENT".equals(contact.role())).toList() : contacts;
+    }
+
+    boolean isStudent(String tenantId, String userId) {
+        return identities.byAuthUser(tenantId, userId).exists();
     }
 
     /** The same people whether locked or not: class rooms and the reading of reports do not depend on a lock. */
@@ -163,7 +182,7 @@ public class ChatAccessPolicy {
      * {@link #classPeople} as it was at most a few minutes ago, for keeping class rooms in step when a chat list opens: on
      * production that read ran about 3,800 times a day at 28 ms. Only to tell that nothing changed: the caller reads
      * {@link #classPeople} again before it adds or removes anyone. Who may message whom
-     * ({@link #contacts}, {@link #canDirect}, {@link #sharedClassId}) always reads the database.
+     * ({@link #messageable}, {@link #canDirect}, {@link #sharedClassId}) always reads the database.
      */
     @SuppressWarnings("unchecked")
     List<ChatContact> roomPeople(String tenantId, String userId) {
@@ -188,7 +207,7 @@ public class ChatAccessPolicy {
     }
 
     public boolean canDirect(String tenantId, String fromUserId, String toUserId) {
-        return contacts(tenantId, fromUserId).stream().anyMatch(contact -> contact.userId().equals(toUserId));
+        return messageable(tenantId, fromUserId).stream().anyMatch(contact -> contact.userId().equals(toUserId));
     }
 
     /** The class {@code a} and {@code b} share, locked or not; empty when there is none. */
