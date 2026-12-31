@@ -286,7 +286,7 @@ vào đến trễ.
 | | Nhắc vào | Nhắc ra |
 |---|---|---|
 | Khi nào | Từ `S − nhắc` nếu chưa chấm vào | Từ `E` nếu **đã chấm vào** và chưa chấm ra (như `PunchReminders.due`) |
-| Hết hạn | Sớm hơn trong hai mốc: `S − nhắc + 2 giờ`, `E` | `E + đóng` |
+| Hết hạn | Sớm hơn trong hai mốc: `S + 90'`, `E` | `E + đóng` |
 | Khoá chống trùng | `tk-school-in:{userId}:{schoolId}:{date}` | `tk-school-out:{userId}:{schoolId}:{date}` |
 | Tiêu đề | Bạn chưa chấm vào tại trường | Bạn chưa chấm ra tại trường |
 
@@ -313,7 +313,7 @@ service mới để điền `schoolPunches`; `month` và `day` không đổi.
 | 4 | Nghỉ phép nửa ngày | Chỉ miễn tiết của buổi nghỉ |
 | 5 | Thứ 7 công ty đặt là nghỉ | Vẫn chấm nếu lịch đã công bố có tiết được gán |
 | 6 | Theo dõi | Đợt này xem theo từng ngày |
-| 7 | Giờ nhắc (lead chốt) | Vào: lúc mở chấm vào; ra: lúc hết tiết cuối. Mỗi trường, mỗi loại một lần/ngày |
+| 7 | Giờ nhắc (lead chốt) | Vào: trước tiết đầu đúng số phút cài đặt (`schoolInRemindBeforeMin`, mặc định 30), hết hạn 90 phút sau khi tiết đầu bắt đầu hoặc khi hết tiết cuối; ra: lúc hết tiết cuối. Mỗi trường, mỗi loại một lần/ngày |
 | 8 | Ảnh khuôn mặt (lead chốt) | Không, chỉ vị trí |
 
 ## 9. Kiểm tra (giai đoạn 2, viết test trước)

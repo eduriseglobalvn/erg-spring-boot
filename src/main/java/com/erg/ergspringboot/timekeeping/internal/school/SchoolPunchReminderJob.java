@@ -30,8 +30,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Reminds of a missing punch at the school: IN when it opens, OUT (only after an IN) when the last period ends. The
- * outbox key keeps it to one message per person, school, day and side. The daily reminder job is separate.
+ * Reminds of a missing punch at the school: IN at the configured time before the first period, OUT (only after an IN)
+ * when the last period ends. The outbox key keeps it to one message per person, school, day and side. The daily
+ * reminder job is separate.
  */
 @Component
 public class SchoolPunchReminderJob {

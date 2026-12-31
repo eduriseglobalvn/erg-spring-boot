@@ -24,8 +24,8 @@ record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, I
         }
     }
 
-    /** An IN reminder older than this is stale (as the daily rule's). */
-    private static final Duration IN_REMINDER_LIFETIME = Duration.ofHours(2);
+    /** How far into the first period the IN reminder is still worth showing; counted from the lesson, not the reminder. */
+    private static final Duration IN_REMINDER_AFTER_START = Duration.ofMinutes(90);
 
     Instant opens(PunchDirection direction) {
         return direction == PunchDirection.IN ? beforeStart(times.inOpensBefore()) : end;
@@ -83,7 +83,7 @@ record SchoolDay(TkSchoolAssignment assignment, LocalDate date, Instant start, I
     /** When the reminder of that side is no longer worth delivering. */
     Instant expiry(PunchDirection direction) {
         if (direction == PunchDirection.OUT) return closes(direction);
-        Instant stale = remindsAt(direction).plus(IN_REMINDER_LIFETIME);
+        Instant stale = start.plus(IN_REMINDER_AFTER_START);
         return stale.isBefore(end) ? stale : end;
     }
 }

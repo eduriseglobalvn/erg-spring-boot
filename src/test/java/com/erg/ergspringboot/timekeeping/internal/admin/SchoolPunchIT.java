@@ -705,6 +705,42 @@ class SchoolPunchIT extends AdminITBase {
         punch(OUT);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {30, 120, 240})
+    void theInReminderLastsNinetyMinutesIntoTheFirstPeriodWhateverItsStart(int remind) {
+        events.clear();
+        events.add(period(u, a, THU, "14:00", "16:30", 6, 2));
+        assign();
+        saveTimes(240, remind, null);
+        java.time.Instant starts = instant(THU, "14:00").minus(java.time.Duration.ofMinutes(remind));
+
+        setClock(clock, starts);
+        assertThat(today().getFirst().reminder()).isEqualTo(IN);
+        assertThat(sent()).singleElement().satisfies(
+                r -> assertThat(r.data().get("pushExpiresAt")).isEqualTo(instant(THU, "15:30").toString()));
+        at(THU, "15:29");
+        assertThat(today().getFirst().reminder()).isEqualTo(IN);
+        assertThat(sent()).hasSize(1);
+        at(THU, "15:30");
+        assertThat(today().getFirst().reminder()).isNull();
+        assertThat(sent()).isEmpty();
+    }
+
+    @Test
+    void aChangeOfTheTimesIsAuditedWithTheOldAndNewValues() {
+        saveTimes(90, 45, 120);
+        saveTimes(100, 50, 130);
+
+        assertThat(jdbc.queryForList("select (detail->'before'->>'schoolInOpensBeforeMin') || '/'"
+                + " || (detail->'before'->>'schoolInRemindBeforeMin') || '/'"
+                + " || (detail->'before'->>'schoolOutClosesAfterMin') || ' > '"
+                + " || (detail->'after'->>'schoolInOpensBeforeMin') || '/'"
+                + " || (detail->'after'->>'schoolInRemindBeforeMin') || '/'"
+                + " || (detail->'after'->>'schoolOutClosesAfterMin') from tk_audit_log"
+                + " where tenant_id = ? and action = 'UPDATE_POLICY'", String.class, t))
+                .containsExactlyInAnyOrder("60/30/60 > 90/45/120", "90/45/120 > 100/50/130");
+    }
+
     @Test
     void theJobStillReadsTheTimetableInTimeForAFourHourOpening() {
         assign();

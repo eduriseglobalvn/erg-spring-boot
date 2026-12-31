@@ -102,7 +102,8 @@ class SchoolDayTest {
         assertThat(wide.open(IN, at("10:00:00"))).isTrue();
         assertThat(wide.due(false, false, at("13:14:59"))).isEmpty();
         assertThat(wide.due(false, false, at("13:15:00"))).contains(IN);
-        assertThat(wide.expiry(IN)).isEqualTo(at("15:15"));
+        assertThat(wide.expiry(IN)).isEqualTo(at("15:30"));
+        assertThat(with(240, 240, 60, "14:00", "17:00").expiry(IN)).isEqualTo(at("15:30"));
         assertThat(wide.open(OUT, at("15:35:00"))).isTrue();
         assertThat(wide.open(OUT, at("15:35:01"))).isFalse();
     }
