@@ -288,27 +288,29 @@ public class StudentRankService {
     List<String> pending(String tenantId, Season season, Instant now, int days) {
         Instant from = season.countedFrom().toInstant().isAfter(now.minus(java.time.Duration.ofDays(days)))
                 ? season.countedFrom().toInstant() : now.minus(java.time.Duration.ofDays(days));
+        // coalesce(assignment_id, ''): the expression of uq_student_rank_lp_change_fact, else each fact reads the student's whole ledger
         return jdbc.queryForList("""
                 select distinct f.student_id from (""" + RankFacts.of(RankFacts.FACTS, null) + """
                 ) f
                 where """ + notPaused("f") + """
                   and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = f.tenant_id and c.student_id = f.student_id and c.season_key = :k
-                                    and c.assignment_id = f.assignment_id and c.kind in (f.kind, 'SUBMIT'))
+                                    and coalesce(c.assignment_id, '') = f.assignment_id and c.kind in (f.kind, 'SUBMIT'))
                 union
-                select r.student_id from (""" + RankFacts.of(RankFacts.ofRecentStudents(RankFacts.REDOS), null) + """
+                select r.student_id from (""" + RankFacts.redosOfRecent() + """
                 ) r
                 where """ + notPaused("r") + """
                   and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = r.tenant_id and c.student_id = r.student_id and c.season_key = :k
-                                    and c.assignment_id = r.assignment_id and c.kind = 'REDO' and c.attempt_id = r.attempt_id)
+                                    and coalesce(c.assignment_id, '') = r.assignment_id and c.kind = 'REDO'
+                                    and coalesce(c.attempt_id, '') = r.attempt_id)
                 union
-                select x.student_id from (""" + RankFacts.of(RankFacts.ofRecentStudents(RankFacts.PRACTICES), null) + """
+                select x.student_id from (""" + RankFacts.practicesOfRecent() + """
                 ) x
                 where """ + notPaused("x") + """
                   and not exists (select 1 from student_rank_lp_change c
                                   where c.tenant_id = x.tenant_id and c.student_id = x.student_id and c.season_key = :k
-                                    and c.assignment_id = x.assignment_id and c.kind = 'PRACTICE')
+                                    and coalesce(c.assignment_id, '') = x.assignment_id and c.kind = 'PRACTICE')
                 union
                 select p.student_id from student_rank p
                 where p.tenant_id = :tenantId and p.season_key = :prev and p.tier_key is not null

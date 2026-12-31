@@ -29,13 +29,31 @@ final class RankFacts {
     }
 
     /**
-     * {@code facts} for every student who handed something in from :from on, not for one: REDOS and PRACTICES number the hand-ins of the
-     * whole season before they keep the window, which for a whole tenant is only needed for those students.
+     * {@link #REDOS} for the whole tenant from :from on. Its window functions number the hand-ins of one student and assignment, so only
+     * the pairs with a hand-in since :from are read, each through its index.
      */
-    static String ofRecentStudents(String facts) {
-        return facts.replace(ONE_OR_ALL, """
-                a.student_id in (select w.student_id from lms_attempts w where w.tenant_id = :tenantId
-                    and w.submitted_at >= cast(:from as timestamptz) and w.submitted_at < cast(:to as timestamptz))""");
+    static String redosOfRecent() {
+        return ofRecent(REDOS, "student_id, w.assignment_id", "s.student_id = r.student_id and s.assignment_id = r.assignment_id");
+    }
+
+    /** {@link #PRACTICES} for the whole tenant from :from on: only the self-study of the students who handed some in since then. */
+    static String practicesOfRecent() {
+        return ofRecent(PRACTICES, "student_id", "s.assignment_id is null and s.student_id = r.student_id");
+    }
+
+    /**
+     * {@code offset 0} keeps the planner on this order. The hand-ins of the last hours are newer than the table's statistics, which then
+     * promise one row, so with a plain "student_id in (...)" the reads depended on the plan of the moment (erg-system#655: 377,000 blocks
+     * a sweep on production before it, 3.1 million after).
+     */
+    private static String ofRecent(String facts, String keys, String match) {
+        String table = "from lms_attempts a\n";
+        if (!facts.contains(table)) throw new IllegalStateException("No hand-ins to narrow down");
+        return of(facts.replace(table, """
+                from (select distinct w.%s from lms_attempts w where w.tenant_id = :tenantId
+                        and w.submitted_at >= cast(:from as timestamptz) and w.submitted_at < cast(:to as timestamptz)) r
+                cross join lateral (select * from lms_attempts s where s.tenant_id = :tenantId and %s offset 0) a
+                """.formatted(keys, match)), null);
     }
 
     /**

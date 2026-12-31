@@ -423,6 +423,26 @@ class StudentRankIntegrationTest {
     }
 
     @Test
+    void theSweepFindsARedoOfOldWorkAndAPracticeRunTheHooksMissed() {
+        practiceQuiz();
+        assignment("old", NOW.plusDays(10));
+        attempt("s-a", "old", 4, NOW.minusDays(4));
+        String redo = attempt("s-a", "old", 9, NOW.minusHours(1)); // the first run is outside the day the sweep looks at
+        practice("s-b", 1, 4, NOW.minusDays(4));
+        practice("s-b", 1, 9, NOW.minusHours(1));
+        Season season = Season.at(NOW.toInstant());
+        for (String student : List.of("s-a", "s-b", "s-h")) ranks.recompute(TENANT, student, NOW.toInstant());
+        assertThat(ranks.pending(TENANT, season, NOW.toInstant(), StudentRankJob.DAY_SWEEP_DAYS)).isEmpty();
+
+        assertThat(jdbc.update("delete from student_rank_lp_change where tenant_id = ? and attempt_id = ?", TENANT, redo)).isOne();
+        assertThat(ranks.pending(TENANT, season, NOW.toInstant(), StudentRankJob.DAY_SWEEP_DAYS)).containsExactly("s-a");
+
+        assertThat(jdbc.update("delete from student_rank_lp_change where tenant_id = ? and student_id = 's-b' and kind = 'PRACTICE' and at > ?",
+                TENANT, NOW.minusDays(1))).isOne();
+        assertThat(ranks.pending(TENANT, season, NOW.toInstant(), StudentRankJob.DAY_SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b");
+    }
+
+    @Test
     void aStudentAssignedAfterTheDeadlineIsNotMissed() {
         student("s-n", "Nam");
         entityManager.flush();
