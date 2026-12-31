@@ -1,5 +1,8 @@
 package com.erg.ergspringboot.platform.security;
 
+import com.erg.ergspringboot.authorization.persistence.IamGroupGrant;
+import com.erg.ergspringboot.authorization.persistence.IamGroupMember;
+import com.erg.ergspringboot.authorization.persistence.IamRoleAdjustment;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.authorization.Permission;
@@ -95,6 +98,10 @@ class PrincipalCacheInvalidationListener implements PostInsertEventListener, Pos
             case UserRoleAssignment assignment -> cache.evictUser(assignment.getUserId());
             case UserPermissionOverride override -> cache.evictUser(override.getUserId());
             case UserAccessScope scope -> cache.evictUser(scope.getUserId());
+            case IamGroupMember member -> cache.evictUser(member.getUserId());
+            // A group grant reaches every member and a switch every holder of the role.
+            case IamGroupGrant ignored -> cache.evictAll();
+            case IamRoleAdjustment ignored -> cache.evictAll();
             case Role ignored -> cache.evictAll();
             case Permission ignored -> cache.evictAll();
             case null, default -> { }

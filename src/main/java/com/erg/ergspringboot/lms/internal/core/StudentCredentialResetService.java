@@ -12,7 +12,7 @@ import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
 import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
 import com.erg.ergspringboot.platform.security.ErgAuthProperties;
-import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.users.CredentialHasher;
 import com.erg.ergspringboot.users.persistence.User;
@@ -49,7 +49,7 @@ public class StudentCredentialResetService {
     private final ClassroomRepository classrooms;
     private final StudentRepository students;
     private final UserRepository users;
-    private final UserRoleAssignmentRepository assignments;
+    private EffectiveGrants grants;
     private final AuthSessionRepository sessions;
     private final UserActivityRepository activities;
     private final CredentialHasher passwords;
@@ -69,10 +69,15 @@ public class StudentCredentialResetService {
         this.classrooms = classrooms;
         this.students = students;
         this.users = users;
-        this.assignments = assignments;
+        this.grants = new EffectiveGrants(assignments);
         this.sessions = sessions;
         this.activities = activities;
         this.passwords = passwords;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants grants) {
+        this.grants = grants;
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -296,7 +301,7 @@ public class StudentCredentialResetService {
                 .orElseThrow(() -> new ResourceNotFoundException("Student has no login account."));
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         // Never let this route rotate a staff login that happens to be linked to a student record.
-        if (!StudentAccountPolicy.isStudentOnly(user, assignments.findActiveForUser(user.getId(), tenantId, now), now)) {
+        if (!grants.isStudentOnly(user, now)) {
             throw new ForbiddenException("Only student accounts can be reset here.");
         }
         return new StudentLogin(student, user);

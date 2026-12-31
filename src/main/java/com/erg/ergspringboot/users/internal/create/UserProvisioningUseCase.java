@@ -17,7 +17,7 @@ import com.erg.ergspringboot.users.persistence.UserActivity;
 import com.erg.ergspringboot.platform.security.ErgAuthProperties;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.ProtectedRolePolicy;
-import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
@@ -49,7 +49,7 @@ public class UserProvisioningUseCase {
     private final RoleRepository roles; private final UserAccessScopeRepository scopes;
     private final UserActivityRepository activities; private final CredentialHasher passwords;
     private final AccountMailSender mail; private final ProtectedRolePolicy rolePolicy = new ProtectedRolePolicy();
-    private final UserRoleAssignmentRepository assignments;
+    private EffectiveGrants grants;
     private final AuthLoginAttemptRepository loginAttempts;
     private final ErgAuthProperties authProperties;
 
@@ -60,7 +60,12 @@ public class UserProvisioningUseCase {
             ErgAuthProperties authProperties) {
         this.loginAttempts = loginAttempts; this.authProperties = authProperties;
         this.users = users; this.sessions = sessions; this.roles = roles; this.scopes = scopes;
-        this.activities = activities; this.passwords = passwords; this.mail = mail; this.assignments = assignments;
+        this.activities = activities; this.passwords = passwords; this.mail = mail; this.grants = new EffectiveGrants(assignments);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants grants) {
+        this.grants = grants;
     }
 
     @Transactional
@@ -78,6 +83,8 @@ public class UserProvisioningUseCase {
         if (assignedRoles.size() != requestedRoles.size())
             throw new BadRequestException("one or more role groups were not found");
         rolePolicy.assertCanGrant(actor, assignedRoles);
+        com.erg.ergspringboot.platform.security.AccountActionGuard.assertNotConsoleOnly(
+                assignedRoles.stream().map(Role::getId).toList());
         com.erg.ergspringboot.platform.security.AccountActionGuard.assertRoleCombination(
                 assignedRoles.stream().map(Role::getId).toList());
         Set<String> requestedSet = new LinkedHashSet<>(requestedRoles);
@@ -116,8 +123,7 @@ public class UserProvisioningUseCase {
         String credential = IdGenerator.newId() + "Aa1!";
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         // STU-01: a student account is never forced to change its password.
-        boolean forceChange = !StudentAccountPolicy.isStudentOnly(user,
-                assignments.findActiveForUser(user.getId(), tenant(tenantId), now), now);
+        boolean forceChange = !grants.isStudentOnly(user, now);
         user.setPasswordHash(passwords.hash(credential)); if (forceChange) user.setMustChangePassword(true); users.save(user);
         List<AuthSession> active = sessions.findByUserIdAndTenantIdAndRevokedAtIsNull(userId, tenant(tenantId));
         active.forEach(session -> { session.setRevokedAt(now); session.setRevokedReason("credential_reset"); });

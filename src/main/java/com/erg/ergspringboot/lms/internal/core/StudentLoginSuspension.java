@@ -3,7 +3,7 @@ package com.erg.ergspringboot.lms.internal.core;
 import com.erg.ergspringboot.lms.LmsReadCacheInvalidator;
 import com.erg.ergspringboot.lms.persistence.Student;
 import com.erg.ergspringboot.lms.persistence.StudentRepository;
-import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserRepository;
@@ -29,7 +29,7 @@ class StudentLoginSuspension {
 
     private final StudentRepository students;
     private final UserRepository users;
-    private final UserRoleAssignmentRepository assignments;
+    private EffectiveGrants grants;
     private final AuthSessionRepository sessions;
     private final ClassAssignmentBackfill backfill;
     private final LmsReadCacheInvalidator caches;
@@ -39,10 +39,15 @@ class StudentLoginSuspension {
             LmsReadCacheInvalidator caches) {
         this.students = students;
         this.users = users;
-        this.assignments = assignments;
+        this.grants = new EffectiveGrants(assignments);
         this.sessions = sessions;
         this.backfill = backfill;
         this.caches = caches;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants grants) {
+        this.grants = grants;
     }
 
     /** Call after the new status is set: suspending closes the login, coming back opens it and grants work given meanwhile. */
@@ -87,7 +92,6 @@ class StudentLoginSuspension {
     private Optional<User> studentLogin(UserAccessContext access, Student student, OffsetDateTime now) {
         if (student.getAuthUserId() == null) return Optional.empty();
         return users.findByIdAndTenantId(student.getAuthUserId(), access.tenantId())
-                .filter(user -> StudentAccountPolicy.isStudentOnly(user,
-                        assignments.findActiveForUser(user.getId(), access.tenantId(), now), now));
+                .filter(user -> grants.isStudentOnly(user, now));
     }
 }

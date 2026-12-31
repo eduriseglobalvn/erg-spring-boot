@@ -147,6 +147,11 @@ public class AuthLoginUseCase {
         sessionIssuer.setUserRoleAssignmentRepository(roleAssignments);
     }
 
+    @Autowired(required = false)
+    void setEffectiveGrants(com.erg.ergspringboot.platform.security.EffectiveGrants grants) {
+        sessionIssuer.setEffectiveGrants(grants);
+    }
+
     public AuthResponse login(LoginRequest request, AuthClientContext context) {
         String identifier = normalizeIdentifier(request.identifier());
         String portal = normalizePortal(request.portal());

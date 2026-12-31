@@ -14,11 +14,11 @@ import com.erg.ergspringboot.common.response.users.UserResponses.AccountLifecycl
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.exception.UnauthorizedException;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
-import com.erg.ergspringboot.users.persistence.authorization.UserPermissionOverride;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignment;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
 import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.platform.security.EffectivePermissionResolver;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.platform.security.WorkspaceCapabilityMapper;
@@ -28,7 +28,6 @@ import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentR
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import java.time.OffsetDateTime;
-import java.util.Collection;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -45,6 +44,7 @@ public class SessionService {
     private final UserPermissionOverrideRepository userPermissionOverrideRepository;
     private final UserRoleAssignmentRepository userRoleAssignmentRepository;
     private final SessionUnitScopeResolver unitScopes;
+    private EffectiveGrants grants;
 
     @Autowired
     public SessionService(
@@ -59,6 +59,12 @@ public class SessionService {
         this.userRoleAssignmentRepository = userRoleAssignmentRepository;
         this.unitScopes = new SessionUnitScopeResolver(
                 educationUnitRepository, classroomRepository, userRoleAssignmentRepository);
+        this.grants = new EffectiveGrants(userRoleAssignmentRepository);
+    }
+
+    @Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants grants) {
+        this.grants = grants;
     }
 
     @Transactional(readOnly = true)
@@ -70,7 +76,7 @@ public class SessionService {
         // Same role sources as currentBootstrap: direct roles plus active role assignments.
         List<String> roles = user == null
                 ? List.of()
-                : EffectivePermissionResolver.roleNames(user, userRoleAssignmentRepository.findActiveForUser(
+                : EffectivePermissionResolver.roleNames(user, grants.of(
                         user.getId(), normalizeTenant(tenantId), OffsetDateTime.now()));
         return new SessionContextResponse(
                 session.getSessionId(),
@@ -181,11 +187,11 @@ public class SessionService {
         // Same grant sources as the request principal (ErgPrincipalService) and login (SessionIssuer).
         // The principal path leaves assignments empty: only the identity endpoint uses it, and it never reads them.
         List<UserRoleAssignment> assignments = fromPrincipal ? List.of()
-                : userRoleAssignmentRepository.findActiveForUser(user.getId(), tenant, now);
+                : grants.of(user.getId(), tenant, now);
         List<String> roles = fromPrincipal ? principal.roles() : EffectivePermissionResolver.roleNames(user, assignments);
         PermissionEnvelope envelope = fromPrincipal
                 ? new PermissionEnvelope(principal.permissions(), principal.deniedPermissions())
-                : permissionEnvelope(user, assignments, now);
+                : permissionEnvelope(user, assignments);
         List<String> granted = envelope.grantedPermissions();
         boolean studentOnly = StudentAccountPolicy.isStudentOnly(roles, granted, envelope.deniedPermissions());
         boolean canAccessGlobalErg = granted.contains("*");
@@ -243,12 +249,9 @@ public class SessionService {
                 && "ACTIVE".equalsIgnoreCase(user.getStatus());
     }
 
-    private PermissionEnvelope permissionEnvelope(User user, List<UserRoleAssignment> assignments, OffsetDateTime now) {
-        Collection<UserPermissionOverride> overrides = user.getPermissionOverrides() == null
-                ? userPermissionOverrideRepository.findByUserId(user.getId())
-                : user.getPermissionOverrides();
-        EffectivePermissionResolver.Result resolved =
-                EffectivePermissionResolver.resolve(user.getRoles(), overrides, assignments, now);
+    private PermissionEnvelope permissionEnvelope(User user, List<UserRoleAssignment> assignments) {
+        // Per-user overrides are retired: roles and grants are the only sources.
+        EffectivePermissionResolver.Result resolved = grants.resolve(user, assignments);
         return new PermissionEnvelope(resolved.granted(), resolved.denied());
     }
 

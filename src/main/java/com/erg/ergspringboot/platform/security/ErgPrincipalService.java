@@ -29,6 +29,7 @@ public class ErgPrincipalService {
     private final AuthTokenService tokenService;
     private final AuthSessionTenantResolver tenantResolver;
     private UserRoleAssignmentRepository userRoleAssignmentRepository;
+    private EffectiveGrants effectiveGrants;
     private PrincipalCache principalCache;
     // Token hashes with a definite "no active session" answer; stops a retrying client from re-running the DB path.
     private final Cache<String, Boolean> unknownTokens = Caffeine.newBuilder()
@@ -197,6 +198,15 @@ public class ErgPrincipalService {
         this.userRoleAssignmentRepository = userRoleAssignmentRepository;
     }
 
+    @Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants effectiveGrants) {
+        this.effectiveGrants = effectiveGrants;
+    }
+
+    private EffectiveGrants grants() {
+        return effectiveGrants == null ? new EffectiveGrants(userRoleAssignmentRepository) : effectiveGrants;
+    }
+
     @Transactional(readOnly = true)
     public Optional<String> authenticationFailureCode(String bearerToken, String tenantId) {
         if (bearerToken == null || bearerToken.isBlank()) {
@@ -284,8 +294,7 @@ public class ErgPrincipalService {
         User user = session.getUser();
         List<UserRoleAssignment> assignments = activeAssignments(user);
         List<String> roles = EffectivePermissionResolver.roleNames(user, assignments);
-        EffectivePermissionResolver.Result resolved =
-                EffectivePermissionResolver.resolve(user, assignments, OffsetDateTime.now());
+        EffectivePermissionResolver.Result resolved = grants().resolve(user, assignments);
         PermissionEnvelope permissions = new PermissionEnvelope(resolved.granted(), resolved.denied());
         List<String> managedEducationUnitIds = managedEducationUnitIds(user, roles, permissions, assignments);
         // Whoever runs every school also acts in every class of it, teaching or not: the training office assigns work
@@ -324,8 +333,10 @@ public class ErgPrincipalService {
 
 
     private List<UserRoleAssignment> activeAssignments(User user) {
-        if (userRoleAssignmentRepository == null || user == null || user.getId() == null) return List.of();
-        return userRoleAssignmentRepository.findActiveForUser(
+        if (user == null || user.getId() == null || (effectiveGrants == null && userRoleAssignmentRepository == null)) {
+            return List.of();
+        }
+        return grants().of(
                 user.getId(), AuthenticatedTenant.require(user.getTenantId()), OffsetDateTime.now());
     }
 
