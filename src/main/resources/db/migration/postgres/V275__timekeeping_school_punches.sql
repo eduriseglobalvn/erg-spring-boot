@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS tk_school_punches (
     CONSTRAINT uq_tk_school_punches_day UNIQUE (tenant_id, user_id, school_id, work_date, direction)
 );
 CREATE INDEX IF NOT EXISTS idx_tk_school_punches_school_date ON tk_school_punches(tenant_id, school_id, work_date);
+-- one day of every school: the reminder job and the tracking screen
+CREATE INDEX IF NOT EXISTS idx_tk_school_punches_date ON tk_school_punches(tenant_id, work_date);
 CREATE INDEX IF NOT EXISTS idx_tk_school_punches_site ON tk_school_punches(site_id);
 CREATE INDEX IF NOT EXISTS idx_tk_school_punches_assignment ON tk_school_punches(assignment_id);
 
