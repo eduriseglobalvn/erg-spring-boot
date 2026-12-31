@@ -38,6 +38,7 @@ func TestIssueList(t *testing.T) {
 			issue(5, bugTitle+"báo hôm qua", "2026-12-26T01:00:00Z", "closed", "completed", "2026-12-28T03:00:00Z", nil),
 		},
 	}
+	gameBugAt := "2026-12-28T01:00:00Z"
 	fail := false
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if fail {
@@ -54,7 +55,7 @@ func TestIssueList(t *testing.T) {
 			}
 		case strings.HasSuffix(r.URL.Path, "/issues"):
 			if q.Get("state") != "closed" {
-				out = []any{issue(3, "[BUG][Game] kẹt", "2026-12-28T01:00:00Z", "open", "", "", nil)}
+				out = []any{issue(3, "[BUG][Game] kẹt", gameBugAt, "open", "", "", nil)}
 			}
 		case strings.HasSuffix(r.URL.Path, "/commits"):
 			out = []map[string]any{{"sha": map[bool]string{true: "new", false: "old"}[q.Get("until") == "2026-12-28T04:00:00Z"]}}
@@ -147,6 +148,7 @@ Tồn từ các tháng trước: 1. Gõ /issue open để xem hết.`
 		b.handleZalo(context.Background(), u)
 		return said
 	}
+	gameBugAt = time.Now().UTC().Format(time.RFC3339) // the command reads the real clock and lists only this month's issues
 	for _, chat := range []string{"lms", "main", "new group", "private"} {
 		if got := send("anyone", chat, "GROUP", "@Bot ERG Edtech /issue", ""); !strings.Contains(got, "DANH SÁCH ISSUE") || !strings.Contains(got, "BE#3 |") {
 			t.Errorf("/issue in %s: %q", chat, got)
