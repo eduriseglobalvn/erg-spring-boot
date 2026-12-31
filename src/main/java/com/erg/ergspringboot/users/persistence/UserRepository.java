@@ -5,6 +5,7 @@ import com.erg.ergspringboot.users.persistence.UserAccessRowProjection;
 import com.erg.ergspringboot.users.persistence.UserEffectivePermissionProjection;
 import com.erg.ergspringboot.users.persistence.UserListItemProjection;
 import com.erg.ergspringboot.users.persistence.UserRoleNameProjection;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -370,6 +371,37 @@ public interface UserRepository extends JpaRepository<User, String> {
             """, nativeQuery = true)
     List<String> findActiveUserIdsHoldingPermission(@Param("tenantId") String tenantId,
             @Param("permission") String permission, @Param("date") java.time.LocalDate date);
+
+    /**
+     * Ids of ACTIVE users of the tenant whose {@code *} counts: they hold the {@code system.super_admin} role and the
+     * {@code *} permission, each directly or through an active scoped assignment, as
+     * {@code AuthorizationCapabilityPolicy.isPlatformWide} requires. A deny of {@code *} or of {@code permission}
+     * wins; employment dates as in {@link #findActiveUserIdsHoldingPermission}.
+     */
+    @Query(value = """
+            with held as (
+                select ur.user_id, ur.role_id from user_roles ur
+                union
+                select a.user_id, a.role_id from user_role_assignments a
+                where a.tenant_id = :tenantId and a.revoked_at is null and (a.expires_at is null or a.expires_at > now()))
+            select u.id from users u
+            where u.tenant_id = :tenantId and upper(u.status) = 'ACTIVE'
+              and u.id in (select h.user_id from held h join roles r on r.id = h.role_id
+                           where lower(r.name) = 'system.super_admin')
+              and u.id in (select h.user_id from held h
+                           join role_permissions rp on rp.role_id = h.role_id
+                           join permissions p on p.id = rp.permission_id where p.name = '*')
+              and not exists (select 1 from user_permissions o
+                              where o.user_id = u.id and lower(trim(o.permission)) in ('*', lower(:permission))
+                                and (o.expires_at is null or o.expires_at > now())
+                                and lower(trim(coalesce(o.grant_type, ''))) not in ('', 'grant', 'allow'))
+              and not exists (select 1 from employee_profiles ep
+                              where ep.user_id = u.id and ep.tenant_id = u.tenant_id
+                                and (ep.terminated_at < :date or ep.joined_at > :date))
+            order by u.id
+            """, nativeQuery = true)
+    List<String> findActiveWildcardUserIds(@Param("tenantId") String tenantId,
+            @Param("permission") String permission, @Param("date") LocalDate date);
 
     /**
      * Ids of ACTIVE users of the tenant holding the role named {@code roleName} directly or by an active assignment. The holders are
