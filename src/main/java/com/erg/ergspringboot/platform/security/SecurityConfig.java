@@ -133,6 +133,10 @@ public class SecurityConfig {
                         .access((auth, context) -> permissions.require("rbac.role.read", auth, context))
                         .requestMatchers(HttpMethod.GET, "/api/v1/rbac/catalog")
                         .access((auth, context) -> permissions.require("rbac.role.read", auth, context))
+                        // Access console, read side: switch catalog and roles as switches. Read only for now.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/iam/catalog", "/api/v1/iam/roles", "/api/v1/iam/roles/*")
+                        .access((auth, context) -> permissions.require("rbac.role.read", auth, context))
+                        .requestMatchers("/api/v1/iam/**").denyAll()
                         // The use case filters the list to roles within the caller's own permissions.
                         .requestMatchers(HttpMethod.GET, "/api/v1/rbac/assignable-roles").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/*/roles/**", "/api/v1/users/*/role-assignments/**")

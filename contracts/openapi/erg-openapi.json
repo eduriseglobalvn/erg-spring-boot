@@ -175,6 +175,23 @@
         },
         "type": "object"
       },
+      "ActionView": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ActivityEntry": {
         "properties": {
           "action": {
@@ -1613,6 +1630,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/CaptureSession"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseCatalogView": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogView"
           },
           "errors": {},
           "message": {
@@ -4386,6 +4429,35 @@
         },
         "type": "object"
       },
+      "ApiResponseListRoleSummary": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RoleSummary"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListRoleUser": {
         "properties": {
           "data": {
@@ -6412,6 +6484,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/RevokeSessionResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseRoleDetail": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RoleDetail"
           },
           "errors": {},
           "message": {
@@ -10693,6 +10791,23 @@
           },
           "schoolName": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CatalogView": {
+        "properties": {
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductView"
+            },
+            "type": "array"
+          },
+          "scopeTypes": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeTypeView"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -17797,6 +17912,23 @@
         },
         "type": "object"
       },
+      "ProductView": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ProfileResponse": {
         "properties": {
           "address": {
@@ -19159,6 +19291,23 @@
         },
         "type": "object"
       },
+      "ResourceView": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionView"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RetakeGrant": {
         "properties": {
           "assignmentId": {
@@ -19305,6 +19454,94 @@
         },
         "type": "object"
       },
+      "RoleActionView": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RoleDetail": {
+        "properties": {
+          "canDo": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cannotDo": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "otherPermissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/RoleProductView"
+            },
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleSummary"
+          }
+        },
+        "type": "object"
+      },
+      "RoleProductView": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "enabledActions": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/RoleResourceView"
+            },
+            "type": "array"
+          },
+          "totalActions": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RoleResourceView": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/RoleActionView"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RoleResponse": {
         "properties": {
           "createdAt": {
@@ -19349,6 +19586,49 @@
             "type": "string"
           },
           "userCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RoleSummary": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabledActions": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "exclusive": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "scopeTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          },
+          "totalActions": {
             "format": "int32",
             "type": "integer"
           }
@@ -20270,6 +20550,17 @@
           "weekday": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ScopeTypeView": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -30235,6 +30526,76 @@
         },
         "tags": [
           "help-faq-controller"
+        ]
+      }
+    },
+    "/api/v1/iam/catalog": {
+      "get": {
+        "operationId": "catalog_1",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCatalogView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "access-catalog-controller"
+        ]
+      }
+    },
+    "/api/v1/iam/roles": {
+      "get": {
+        "operationId": "roles",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListRoleSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "access-catalog-controller"
+        ]
+      }
+    },
+    "/api/v1/iam/roles/{roleId}": {
+      "get": {
+        "operationId": "role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRoleDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "access-catalog-controller"
         ]
       }
     },
