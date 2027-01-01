@@ -37,12 +37,12 @@ public class AccessScreens {
     public List<ScreenView> all(String tenantId) {
         List<AccessRole> all = roles.list(tenantId);
         return ScreenCatalog.all().stream().map(screen -> new ScreenView(screen.portal().name(), screen.portal().label(),
-                screen.group(), screen.code(), screen.label(), screen.path(), screen.open(),
+                screen.group(), screen.code(), screen.label(), screen.path(), screen.open(), screen.requires(),
                 labels(all, role -> screen.openTo(role.permissions())),
                 screen.buttons().stream().map(button -> new ButtonView(button.code(), button.label(), button.permission(),
-                        labels(all, role -> reaches(role, screen, button.permission())))).toList(),
+                        button.also(), labels(all, role -> reaches(role, screen, button::openTo)))).toList(),
                 screen.widgets().stream().map(widget -> new WidgetView(widget.code(), widget.label(), widget.permission(),
-                        widget.dataClass(), labels(all, role -> reaches(role, screen, widget.permission())))).toList())).toList();
+                        widget.dataClass(), labels(all, role -> reaches(role, screen, widget::openTo)))).toList())).toList();
     }
 
     /** {@code held}: the caller's own permissions; names covered by a wider one are listed too, so the client compares names only. */
@@ -56,16 +56,16 @@ public class AccessScreens {
             screens.add(screen.code());
             allowed.add(new OpenRoute(screen.code(), screen.portal().name(), screen.path()));
             buttons.put(screen.code(), screen.buttons().stream()
-                    .filter(button -> PermissionUmbrellas.holds(permissions, button.permission())).map(Button::code).toList());
-            screen.widgets().stream().filter(widget -> PermissionUmbrellas.holds(permissions, widget.permission()))
+                    .filter(button -> button.openTo(permissions)).map(Button::code).toList());
+            screen.widgets().stream().filter(widget -> widget.openTo(permissions))
                     .map(Widget::code).forEach(widgets::add);
         }
         return new MyAccess(List.copyOf(permissions), screens, buttons, widgets,
                 new MyRoutes(allowed, ScreenCatalog.knownPaths()));
     }
 
-    private static boolean reaches(AccessRole role, Screen screen, String permission) {
-        return screen.openTo(role.permissions()) && PermissionUmbrellas.holds(role.permissions(), permission);
+    private static boolean reaches(AccessRole role, Screen screen, Predicate<Set<String>> part) {
+        return screen.openTo(role.permissions()) && part.test(role.permissions());
     }
 
     private static List<String> labels(List<AccessRole> roles, Predicate<AccessRole> reach) {

@@ -44,6 +44,19 @@ nó. Trang của cổng khác mà màn hình mượn dùng (`/student` khi giáo
 sinh không có dòng nào trong danh mục và sẽ mất trang chủ. `ScreenCatalogTest.knownPathsAreTheFrontendRoutes` ghim danh
 sách này; đổi đường dẫn ở frontend thì đổi cả hai bên cùng lúc.
 
+## Màn hình đã mở thì phải tải được
+
+Mỗi màn hình có `open` (quyền vào) và `reads` (`ScreenRead`): các lệnh đọc mà thiếu một lệnh là trang báo «Thử lại», kèm
+đúng quyền endpoint đó kiểm tra. Màn hình chỉ mở khi có cổng, có `open` và đủ mọi `reads`. `GET /iam/screens` trả thêm
+`requires` (phải có một tên trong mỗi danh sách) và `also` ở nút (một lần bấm ghi hai thứ, ví dụ lưu điểm danh cũng ghi sổ
+đầu bài). Lệnh mà trang vẫn chạy được khi bị từ chối thì không ghi vào `reads`.
+
+`ScreenAccessIntegrationTest` đăng nhập từng vai trò chức danh và vài vai trò tự tạo, gọi mọi `reads`: màn hình đang mở mà
+API từ chối là fail, và quyền catalog nói «không» mà API vẫn trả lời cũng là fail.
+
+Ba quyền chỉ xem, chỉ cấp cho vai trò mới: `lms.class_teacher.read` (giáo viên phụ trách), `lms.class_log.report.read`
+(tổng hợp sổ đầu bài), `timekeeping.teaching.read` (công tiết dạy). Chúng không mở nút nhắc, duyệt, phân công hay chốt tháng.
+
 ## Số liệu nhật ký ở trang tổng quan
 
 `activity` và `denied14Days` lấy từ nhật ký hệ thống, nên người không có `audit.read` nhận danh sách rỗng và `null`.
@@ -71,7 +84,7 @@ phẩm viết thường (`crm.lead`). Mã công tắc đã phát hành không đ
 **Vai trò.** Thêm vào `JobRoleCatalog` với danh sách quyền tường minh và các loại phạm vi được cấp, rồi cập nhật
 `console-role-permissions.snapshot.txt`. Quyền mới không tự vào vai trò nào ở đây.
 
-**Màn hình, nút, biểu đồ.** Thêm một dòng vào `ScreenCatalog`, `path` đúng từng chữ với đường dẫn của frontend; mã biểu đồ bắt đầu bằng mã màn hình
+**Màn hình, nút, biểu đồ.** Ghi đủ `reads`, và với lệnh đọc mới thì viết cách gọi trong `ScreenAccessIntegrationTest`. Thêm một dòng vào `ScreenCatalog`, `path` đúng từng chữ với đường dẫn của frontend; mã biểu đồ bắt đầu bằng mã màn hình
 (`ams.home.remaining_value`). Danh mục chỉ để hiển thị: API trả số liệu của biểu đồ phải tự kiểm tra đúng quyền đó.
 
 **Dữ liệu tiền hoặc cá nhân.** Thêm tên quyền vào `MONEY` hoặc `PERSONAL` trong `ResourceCatalog` để màn hình gắn nhãn.

@@ -6,6 +6,7 @@ import com.erg.ergspringboot.authorization.catalog.ScreenCatalog.Portal;
 import com.erg.ergspringboot.authorization.catalog.ScreenCatalog.Screen;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ScreenCatalogTest {
@@ -16,7 +17,11 @@ class ScreenCatalogTest {
         for (Screen screen : ScreenCatalog.all()) {
             assertThat(screen.open()).as(screen.code()).isNotEmpty();
             screen.open().forEach(name -> assertKnown(screen.code(), name));
-            screen.buttons().forEach(button -> assertKnown(screen.code() + "/" + button.code(), button.permission()));
+            screen.requires().forEach(names -> names.forEach(name -> assertKnown(screen.code(), name)));
+            screen.buttons().forEach(button -> {
+                assertKnown(screen.code() + "/" + button.code(), button.permission());
+                button.also().forEach(name -> assertKnown(screen.code() + "/" + button.code(), name));
+            });
             screen.widgets().forEach(widget -> assertKnown(widget.code(), widget.permission()));
         }
     }
@@ -78,6 +83,43 @@ class ScreenCatalogTest {
                 "admin.lesson_reports", "admin.outcomes");
         assertThat(open.stream().flatMap(screen -> screen.buttons().stream()).map(ScreenCatalog.Button::permission)
                 .filter(principal::contains)).containsExactlyInAnyOrder("lms.report.export", "lms.grade.export");
+    }
+
+    /** The endpoint takes the attendance right since every older role that holds it read the same periods through the class log. */
+    @Test
+    void readingAttendanceGaveTheDaysPeriodsToNobodyNew() {
+        for (BusinessRole role : BusinessRoleCatalog.all()) {
+            if (!PermissionUmbrellas.holds(role.permissions(), "lms.attendance.read")) continue;
+            assertThat(PermissionUmbrellas.holds(role.permissions(), "lms.class_log.read")).as(role.id()).isTrue();
+        }
+    }
+
+    @Test
+    void rolesThatOnlyLookSeeTheScreenWithoutItsButtons() {
+        Set<String> principal = JobRoleCatalog.find(JobRoleCatalog.PARTNER_PRINCIPAL).orElseThrow().role().permissions();
+        Set<String> accountant = JobRoleCatalog.find(JobRoleCatalog.ACCOUNTANT).orElseThrow().role().permissions();
+
+        assertThat(screen("admin.class_teachers").openTo(principal)).isTrue();
+        assertThat(screen("admin.class_teachers").buttons()).noneMatch(button -> button.openTo(principal));
+        assertThat(screen("admin.lesson_reports").openTo(principal)).isTrue();
+        assertThat(screen("admin.lesson_reports").buttons()).noneMatch(button -> button.openTo(principal));
+        assertThat(screen("admin.teaching_hours").openTo(accountant)).isTrue();
+        assertThat(screen("admin.teaching_hours").buttons()).noneMatch(button -> button.openTo(accountant));
+        assertThat(screen("admin.home").widgets()).as("the activity read refuses the accountant").noneMatch(widget -> widget.openTo(accountant));
+        assertThat(screen("admin.home").widgets()).allMatch(widget -> widget.openTo(principal));
+    }
+
+    @Test
+    void savingAttendanceNeedsTheClassLogToo() {
+        Set<String> marks = Set.of("teacher.workspace.access", "lms.class.read", "lms.attendance.read", "lms.attendance.write");
+        Set<String> both = Set.of("teacher.workspace.access", "lms.class.read", "lms.attendance.read", "lms.attendance.write",
+                "lms.class_log.read", "lms.class_log.write");
+        assertThat(screen("teacher.attendance").openTo(marks)).isTrue();
+        assertThat(screen("teacher.attendance").buttons()).noneMatch(button -> button.openTo(marks)).allMatch(button -> button.openTo(both));
+    }
+
+    private static Screen screen(String code) {
+        return ScreenCatalog.all().stream().filter(screen -> screen.code().equals(code)).findFirst().orElseThrow();
     }
 
     private static void assertKnown(String where, String permission) {

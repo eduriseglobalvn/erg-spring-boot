@@ -27,12 +27,12 @@ class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
 
         Answer created = call(POST, "/roles", admin, """
                 {"label":"Trợ lý học vụ","description":"Xem lớp và điểm","basedOn":"role_lms_teacher",
-                 "scopeTypes":["SCHOOL"],"actions":["lms.class:view","lms.grade:view","platform.portal:admin"]}""");
+                 "scopeTypes":["SCHOOL"],"actions":["lms.school:view","lms.class:view","lms.grade:view","platform.portal:admin"]}""");
         assertThat(created.status()).as(created.body()).isEqualTo(201);
         String id = created.read("$.data.role.id");
         assertThat(id).startsWith("role_c_");
         assertThat(created.<String>read("$.data.role.kind")).isEqualTo("CUSTOM");
-        assertThat(created.<Integer>read("$.data.role.enabledActions")).isEqualTo(3);
+        assertThat(created.<Integer>read("$.data.role.enabledActions")).isEqualTo(4);
         assertThat(created.<String>read("$.data.role.basedOn")).isEqualTo("role_lms_teacher");
         assertThat(created.<Boolean>read("$.data.role.externalAllowed")).isTrue();
         assertThat(audited("ACCESS_ROLE_CREATED", id)).isEqualTo(1);
@@ -44,11 +44,11 @@ class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
         Answer grant = grant(admin, "USER", person, id, "SCHOOL", school, null);
         assertThat(grant.status()).as(grant.body()).isEqualTo(201);
         String holder = token(person);
-        assertThat(permissionsOf(holder)).containsExactlyInAnyOrder("lms.class.read", "lms.grade.read", "admin.workspace.access");
+        assertThat(permissionsOf(holder)).containsExactlyInAnyOrder("lms.school.read", "lms.class.read", "lms.grade.read", "admin.workspace.access");
         assertThat(call(DELETE, "/roles/" + id, admin, null).code()).isEqualTo("ROLE_IN_USE");
 
         Answer preview = call(POST, "/roles/" + id + "/preview", admin,
-                "{\"actions\":[\"lms.class:view\",\"platform.portal:admin\",\"lms.student:view\"]}");
+                "{\"actions\":[\"lms.school:view\",\"lms.class:view\",\"platform.portal:admin\",\"lms.student:view\"]}");
         assertThat(preview.<List<String>>read("$.data.added[*].ref")).containsExactly("lms.student:view");
         assertThat(preview.<List<String>>read("$.data.removed[*].ref")).containsExactly("lms.grade:view");
         assertThat(preview.<Integer>read("$.data.affectedUsers")).isEqualTo(1);
@@ -57,11 +57,11 @@ class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
         assertThat(permissionsOf(holder)).as("a preview writes nothing").contains("lms.grade.read");
 
         Answer updated = call(PUT, "/roles/" + id, admin,
-                "{\"label\":\"Trợ lý\",\"actions\":[\"lms.class:view\",\"platform.portal:admin\",\"lms.student:view\"],\"version\":1}");
+                "{\"label\":\"Trợ lý\",\"actions\":[\"lms.school:view\",\"lms.class:view\",\"platform.portal:admin\",\"lms.student:view\"],\"version\":1}");
         assertThat(updated.<Integer>read("$.data.role.version")).isEqualTo(2);
         assertThat(updated.<String>read("$.data.role.label")).isEqualTo("Trợ lý");
         assertThat(updated.<List<String>>read("$.data.role.scopeTypes")).containsExactly("SCHOOL");
-        assertThat(permissionsOf(holder)).containsExactlyInAnyOrder("lms.class.read", "lms.student.read", "admin.workspace.access");
+        assertThat(permissionsOf(holder)).containsExactlyInAnyOrder("lms.school.read", "lms.class.read", "lms.student.read", "admin.workspace.access");
         Answer stale = call(PUT, "/roles/" + id, admin, "{\"actions\":[],\"version\":1}");
         assertThat(stale.status()).isEqualTo(409);
         assertThat(stale.code()).isEqualTo("ROLE_VERSION_CONFLICT");

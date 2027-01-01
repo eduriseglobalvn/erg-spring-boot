@@ -64,14 +64,16 @@ public final class AccessViews {
     public record ScopeOption(String id, String type, String label, String parentLabel) {
     }
 
-    public record ButtonView(String code, String label, String permission, List<String> roles) {
+    /** {@code also}: permissions the click needs besides {@code permission}; usually empty. */
+    public record ButtonView(String code, String label, String permission, List<String> also, List<String> roles) {
     }
 
     public record WidgetView(String code, String label, String permission, DataClass dataClass, List<String> roles) {
     }
 
+    /** {@code requires}: one name of each list must be held, {@code open} being the first list; the portal's gate comes on top. */
     public record ScreenView(String portal, String portalLabel, String group, String code, String label, String path,
-                             List<String> open, List<String> roles, List<ButtonView> buttons, List<WidgetView> widgets) {
+                             List<String> open, List<List<String>> requires, List<String> roles, List<ButtonView> buttons, List<WidgetView> widgets) {
     }
 
     /** {@code buttons}: screen code to the buttons the caller may press on it. */
