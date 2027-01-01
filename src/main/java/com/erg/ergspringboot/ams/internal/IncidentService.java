@@ -109,15 +109,25 @@ public class IncidentService {
         AmsIncident incident = find(actor, id);
         AmsAsset asset = assets.findForUpdate(incident.getAssetId(), actor.tenantId()).orElseThrow();
         String status = p.status() == null ? null : Wire.of(p.status(), STATUSES);
+        // A repair cost is money: only who may edit costs enters it, the technician closing the incident does not.
+        if (p.repairCost() != null) {
+            AssetService.requireFinance(actor);
+            if (p.repairCost() < 0) throw AmsException.invalid("Chi phí sửa không được âm");
+        }
         if (RESOLVED.equals(incident.getStatus())) {
-            if (status == null || RESOLVED.equals(status)) return get(actor, id);
-            throw AmsException.conflict("AMS_INCIDENT_CLOSED", "Sự cố đã xử lý xong, hãy báo sự cố mới");
+            if (status != null && !RESOLVED.equals(status)) {
+                throw AmsException.conflict("AMS_INCIDENT_CLOSED", "Sự cố đã xử lý xong, hãy báo sự cố mới");
+            }
+            // The cost is often known after the technician closed the incident, so it can still be entered then.
+            if (p.repairCost() != null && !p.repairCost().equals(incident.getRepairCost())) {
+                incident.setRepairCost(p.repairCost());
+                incidents.save(incident);
+                activity.record(actor, "incident.cost", "incident", id, "Ghi chi phí sửa " + asset.getCode());
+            }
+            return get(actor, id);
         }
         if (p.severity() != null) incident.setSeverity(Wire.of(p.severity(), SEVERITIES));
-        if (p.repairCost() != null) {
-            if (p.repairCost() < 0) throw AmsException.invalid("Chi phí sửa không được âm");
-            incident.setRepairCost(p.repairCost());
-        }
+        if (p.repairCost() != null) incident.setRepairCost(p.repairCost());
         if (p.resolution() != null) {
             incident.setResolution(AssetService.blankToNull(AssetService.limit(p.resolution(), 1000, "Cách xử lý")));
         }
