@@ -16,7 +16,7 @@ class SchoolPunchStaysOutOfDayPayTest {
                 .and().haveSimpleNameNotStartingWith("SchoolAssignmentService")
                 // the service's read half: admin views of assignments, nothing of pay
                 .and().haveSimpleNameNotStartingWith("SchoolAssignmentViews")
-                .and().haveSimpleNameNotStartingWith("SiteShiftConfigService")
+                .and().haveSimpleNameNotStartingWith("SiteConfigService")
                 .should().dependOnClassesThat().haveSimpleNameStartingWith("TkSchool")
                 .check(new ClassFileImporter()
                         .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)

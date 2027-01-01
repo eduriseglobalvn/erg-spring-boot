@@ -181,7 +181,7 @@ public class SchoolOperationsDemoSeedService {
 
     private CreateSchoolRequest school(String name, String type, String district) {
         return new CreateSchoolRequest(name, type, ACADEMIC_YEAR_START, "Thành phố Hồ Chí Minh", district,
-                null, null, null, "ACTIVE");
+                null, null, null, "ACTIVE", null);
     }
 
     private static final String[] TEACHERS = { "Nguyễn Minh Anh", "Trần Thu Hà", "Lê Mạnh Hùng", "Vũ Thanh Mai", "Phạm Quốc Bảo" };
