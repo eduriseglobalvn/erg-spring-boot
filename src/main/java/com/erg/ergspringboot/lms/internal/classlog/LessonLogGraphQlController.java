@@ -29,7 +29,10 @@ public class LessonLogGraphQlController {
     private static final String[] READ = {"lms.class_log.read", "lms.manage", "*"};
     private static final String[] WRITE = {"lms.class_log.write", "lms.manage", "*"};
     private static final String[] APPROVE = {"lms.class_log.approve", "*"};
-    private static final String[] REPORT = {"timekeeping.approve", "lms.manage", "*"};
+    /** The day's periods are the attendance screen as well as the log. */
+    private static final String[] DAY_READ = {"lms.attendance.read", "lms.class_log.read", "lms.manage", "*"};
+    private static final String[] REPORT_READ = {"lms.class_log.report.read", "timekeeping.approve", "lms.manage", "*"};
+    private static final String[] REMIND = {"timekeeping.approve", "lms.manage", "*"};
 
     private final LessonLogQueryUseCase queries;
     private final LessonLogCommandUseCase commands;
@@ -87,7 +90,7 @@ public class LessonLogGraphQlController {
 
     @SchemaMapping(typeName = "LmsQuery", field = "teacherDayPeriods")
     public List<LessonLogPeriod> teacherDayPeriods(@Argument String date) {
-        ErgPrincipal principal = principal(READ);
+        ErgPrincipal principal = principal(DAY_READ);
         return queries.teacherDayPeriods(tenant(principal), principal.userId(), date);
     }
 
@@ -99,28 +102,28 @@ public class LessonLogGraphQlController {
 
     @SchemaMapping(typeName = "LmsQuery", field = "lessonReportMatrix")
     public LessonReportMatrix lessonReportMatrix(@Argument String weekStart, @Argument String schoolId, @Argument String subjectId) {
-        ErgPrincipal principal = principal(REPORT);
+        ErgPrincipal principal = principal(REPORT_READ);
         if (schoolId != null) access.assertEducationUnitScope(principal, schoolId);
         return reports.matrix(tenant(principal), weekStart, schoolId, subjectId, access.restrictedEducationUnitIds(principal));
     }
 
     @SchemaMapping(typeName = "LmsQuery", field = "lessonLogReview")
     public List<LessonLogReview> lessonLogReview(@Argument String weekStart, @Argument String schoolId, @Argument String teacherId) {
-        ErgPrincipal principal = principal(REPORT);
+        ErgPrincipal principal = principal(REPORT_READ);
         if (schoolId != null) access.assertEducationUnitScope(principal, schoolId);
         return reviews.review(tenant(principal), weekStart, schoolId, teacherId, access.restrictedEducationUnitIds(principal));
     }
 
     @SchemaMapping(typeName = "LmsQuery", field = "lessonLogReviewChanges")
     public List<LessonLogChange> lessonLogReviewChanges(@Argument String weekStart, @Argument String schoolId, @Argument String teacherId) {
-        ErgPrincipal principal = principal(REPORT);
+        ErgPrincipal principal = principal(REPORT_READ);
         access.assertEducationUnitScope(principal, schoolId);
         return queries.reviewChanges(tenant(principal), teacherId, schoolId, weekStart);
     }
 
     @SchemaMapping(typeName = "LmsQuery", field = "lessonLogReopenRequests")
     public List<LessonLogReopenRequest> lessonLogReopenRequests() {
-        ErgPrincipal principal = principal(REPORT);
+        ErgPrincipal principal = principal(REPORT_READ);
         return reviews.openRequests(tenant(principal), access.restrictedEducationUnitIds(principal));
     }
 
@@ -179,7 +182,7 @@ public class LessonLogGraphQlController {
 
     @MutationMapping
     public int remindLessonReport(@Argument List<String> teacherIds) {
-        ErgPrincipal principal = principal(REPORT);
+        ErgPrincipal principal = principal(REMIND);
         return reports.remind(tenant(principal), principal.userId(), teacherIds, access.restrictedEducationUnitIds(principal));
     }
 

@@ -25,6 +25,7 @@ crm.analytics.read
 crm.school.read
 crm.workspace.access
 lms.class.read
+lms.class_teacher.read
 lms.dashboard.read
 lms.report.export
 lms.report.read
@@ -35,6 +36,7 @@ lms.unit.read
 profile.self
 timekeeping.read
 timekeeping.self
+timekeeping.teaching.read
 
 ## role_job_center_manager
 account.self.password.change
@@ -70,6 +72,8 @@ lms.class.manage
 lms.class.read
 lms.class_log.approve
 lms.class_log.read
+lms.class_log.report.read
+lms.class_teacher.read
 lms.dashboard.read
 lms.enrollment.manage
 lms.exercise.read
@@ -111,6 +115,7 @@ support.ticket.manage
 timekeeping.approve
 timekeeping.read
 timekeeping.self
+timekeeping.teaching.read
 users.manage
 users.read
 
@@ -126,6 +131,8 @@ lms.assignment.read
 lms.attendance.read
 lms.class.read
 lms.class_log.read
+lms.class_log.report.read
+lms.class_teacher.read
 lms.dashboard.read
 lms.grade.export
 lms.grade.read
@@ -221,6 +228,8 @@ lms.assignment.read
 lms.attendance.read
 lms.class.read
 lms.class_log.read
+lms.class_log.report.read
+lms.class_teacher.read
 lms.dashboard.read
 lms.exercise.read
 lms.grade.read

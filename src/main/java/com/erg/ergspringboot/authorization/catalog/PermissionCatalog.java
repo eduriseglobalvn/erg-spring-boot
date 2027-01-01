@@ -39,7 +39,7 @@ public final class PermissionCatalog {
     private static List<PermissionDef> build() {
         List<PermissionDef> list = new ArrayList<>();
         add(list, PermissionFunction.SCHOOL_CLASS, PermissionKind.XEM,
-                "lms.school.read", "lms.class.read", "lms.scope.read", "lms.unit.read", "lms.student_group.read", "lms.read", "lms.dashboard.read", "lms.report.read", "lms.report.export");
+                "lms.school.read", "lms.class.read", "lms.class_teacher.read", "lms.scope.read", "lms.unit.read", "lms.student_group.read", "lms.read", "lms.dashboard.read", "lms.report.read", "lms.report.export");
         add(list, PermissionFunction.SCHOOL_CLASS, PermissionKind.SUA,
                 "lms.school.create", "lms.school.update", "lms.school.archive", "organization.school.activate", "lms.class.manage", "lms.enrollment.manage", "lms.student_group.create", "lms.student_group.update", "lms.student_group.delete", "lms.manage");
         add(list, PermissionFunction.STUDENT, PermissionKind.XEM,
@@ -51,7 +51,7 @@ public final class PermissionCatalog {
         add(list, PermissionFunction.SCHEDULE, PermissionKind.SUA,
                 "lms.schedule.create", "lms.schedule.update", "lms.schedule.delete", "lms.schedule.import", "lms.schedule.publish", "lms.schedule.manage");
         add(list, PermissionFunction.ATTENDANCE_LOG, PermissionKind.XEM,
-                "lms.attendance.read", "lms.attendance.export", "lms.class_log.read");
+                "lms.attendance.read", "lms.attendance.export", "lms.class_log.read", "lms.class_log.report.read");
         add(list, PermissionFunction.ATTENDANCE_LOG, PermissionKind.SUA,
                 "lms.attendance.write", "lms.class_log.write", "lms.class_log.approve");
         add(list, PermissionFunction.GRADES_ASSIGNMENTS, PermissionKind.XEM,
@@ -71,7 +71,7 @@ public final class PermissionCatalog {
         add(list, PermissionFunction.ELEARNING, PermissionKind.SUA,
                 "elearning.manage", "elearning.discussion.moderate", "elearning.leaderboard.manage", "learning.outcomes.manage", "learning.outcomes.issue_certificate", "learning.standards.manage", "learning.standards.launch", "courses.create", "courses.update", "courses.delete");
         add(list, PermissionFunction.TIMEKEEPING, PermissionKind.XEM,
-                "timekeeping.read");
+                "timekeeping.read", "timekeeping.teaching.read");
         add(list, PermissionFunction.TIMEKEEPING, PermissionKind.SUA,
                 "timekeeping.manage", "timekeeping.approve");
         add(list, PermissionFunction.AMS, PermissionKind.XEM,

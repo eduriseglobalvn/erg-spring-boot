@@ -55,7 +55,7 @@ public final class PermissionUmbrellas {
         Map<String, Set<String>> map = new LinkedHashMap<>();
         map.put("lms.manage", Set.of(
                 "lms.school.read", "lms.school.update", "lms.class.read", "lms.attendance.read", "lms.attendance.write",
-                "lms.class_log.read", "lms.class_log.write", "lms.grade.read", "lms.grade.write", "lms.attempt.grade",
+                "lms.class_log.read", "lms.class_log.report.read", "lms.class_log.write", "lms.grade.read", "lms.grade.write", "lms.attempt.grade",
                 "lms.assignment.read", "lms.assignment.progress.read", "lms.report.read",
                 "lms.progress.read",
                 "lms.schedule.read", "lms.schedule.read_self", "lms.schedule.create", "lms.schedule.update",

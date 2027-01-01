@@ -37,9 +37,9 @@ public final class ResourceCatalog {
     /** Personal data of students, parents, staff and customers, and who did what. */
     private static final Set<String> PERSONAL = Set.of(
             "lms.student.read", "lms.student.manage", "lms.progress.read", "lms.attendance.read", "lms.attendance.export",
-            "lms.class_log.read", "lms.grade.read", "lms.grade.export", "lms.assignment.progress.read", "lms.attempt.grade",
+            "lms.class_log.read", "lms.class_log.report.read", "lms.grade.read", "lms.grade.export", "lms.assignment.progress.read", "lms.attempt.grade",
             "lms.report.export", "learning.outcomes.read", "elearning.discussion.moderate", "elearning.student.preview",
-            "timekeeping.read", "timekeeping.approve", "timekeeping.manage", "crm.contact.manage", "crm.activity.manage",
+            "timekeeping.read", "timekeeping.teaching.read", "timekeeping.approve", "timekeeping.manage", "crm.contact.manage", "crm.activity.manage",
             "users.read", "users.manage", "users.activity.read", "audit.read", "audit.export", "support.ticket.manage");
 
     private static final List<ResourceDef> ALL = build();
@@ -128,6 +128,7 @@ public final class ResourceCatalog {
                 action("activate", "Kích hoạt", "organization.school.activate"));
         add(list, Product.LMS, "lms.class", "Lớp",
                 action("view", "Xem", "lms.class.read"),
+                action("teachers", "Xem giáo viên phụ trách", "lms.class_teacher.read"),
                 action("manage", "Thêm, sửa, gộp, xoá", "lms.class.manage"),
                 action("enroll", "Xếp học sinh vào lớp", "lms.enrollment.manage"));
         add(list, Product.LMS, "lms.student_group", "Nhóm học sinh",
@@ -153,6 +154,7 @@ public final class ResourceCatalog {
                 action("export", "Xuất file", "lms.attendance.export"));
         add(list, Product.LMS, "lms.class_log", "Sổ đầu bài",
                 action("view", "Xem", "lms.class_log.read"),
+                action("report", "Xem bảng tổng hợp và yêu cầu mở lại", "lms.class_log.report.read"),
                 action("write", "Ghi", "lms.class_log.write"),
                 action("approve", "Duyệt", "lms.class_log.approve"));
         add(list, Product.LMS, "lms.grade", "Điểm",
@@ -221,6 +223,7 @@ public final class ResourceCatalog {
                 action("use", "Chấm công, xem công, gửi đơn", "timekeeping.self"));
         add(list, Product.HRM, "hrm.timekeeping", "Chấm công của nhân sự",
                 action("view", "Xem", "timekeeping.read"),
+                action("teaching", "Xem công tiết dạy", "timekeeping.teaching.read"),
                 action("approve", "Duyệt đơn và công tiết dạy", "timekeeping.approve"),
                 action("manage", "Sửa công, chốt kỳ, ngày nghỉ, cấu hình", "timekeeping.manage"));
         add(list, Product.CRM, "crm.school", "Trường tiềm năng",

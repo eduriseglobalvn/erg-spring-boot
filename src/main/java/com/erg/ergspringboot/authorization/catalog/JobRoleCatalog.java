@@ -42,9 +42,9 @@ public final class JobRoleCatalog {
             "ams.cost.read", "ams.depreciation.close", "ams.depreciation.export", "ams.depreciation.read",
             "ams.incident.read", "ams.inventory.read", "ams.lot.read", "ams.movement.read", "ams.site.read",
             "ams.workspace.access", "crm.analytics.read", "crm.school.read", "crm.workspace.access",
-            "lms.class.read", "lms.dashboard.read", "lms.report.export", "lms.report.read", "lms.schedule.read",
+            "lms.class.read", "lms.class_teacher.read", "lms.dashboard.read", "lms.report.export", "lms.report.read", "lms.schedule.read",
             "lms.school.read", "lms.scope.read", "lms.unit.read", "profile.self", "timekeeping.read",
-            "timekeeping.self"));
+            "timekeeping.self", "timekeeping.teaching.read"));
 
     private static final BusinessRole CENTER_MANAGER_ROLE = new BusinessRole(CENTER_MANAGER, "center.manager",
             "Quản lý trung tâm",
@@ -62,8 +62,8 @@ public final class JobRoleCatalog {
             "crm.workspace.access", "curriculum.read", "documents.read", "elearning.discussion.moderate",
             "elearning.leaderboard.manage", "elearning.student.preview", "learning.outcomes.read",
             "lms.assignment.progress.read", "lms.assignment.read", "lms.attendance.export", "lms.attendance.read",
-            "lms.attendance.write", "lms.class.manage", "lms.class.read", "lms.class_log.approve",
-            "lms.class_log.read", "lms.dashboard.read", "lms.enrollment.manage", "lms.exercise.read",
+            "lms.attendance.write", "lms.class.manage", "lms.class.read", "lms.class_teacher.read", "lms.class_log.approve",
+            "lms.class_log.read", "lms.class_log.report.read", "lms.dashboard.read", "lms.enrollment.manage", "lms.exercise.read",
             "lms.grade.export", "lms.grade.finalize", "lms.grade.read", "lms.notification.read", "lms.progress.read",
             "lms.quiz.read", "lms.report.export", "lms.report.read", "lms.resource.read", "lms.schedule.create",
             "lms.schedule.delete", "lms.schedule.import", "lms.schedule.publish", "lms.schedule.read",
@@ -72,7 +72,7 @@ public final class JobRoleCatalog {
             "lms.student_group.delete", "lms.student_group.read", "lms.student_group.update", "lms.subject.read",
             "lms.unit.read", "notification.campaign.send", "notifications.read", "profile.self",
             "rbac.assignment.read", "rbac.permission.read", "rbac.role.assign", "rbac.role.read",
-            "support.ticket.manage", "timekeeping.approve", "timekeeping.read", "timekeeping.self", "users.manage",
+            "support.ticket.manage", "timekeeping.approve", "timekeeping.read", "timekeeping.self", "timekeeping.teaching.read", "users.manage",
             "users.read"));
 
     private static final BusinessRole SEO_ROLE = new BusinessRole(SEO, "seo.editor", "SEO",
@@ -109,7 +109,7 @@ public final class JobRoleCatalog {
             "ams.workspace.access", "audit.read", "content.resource.read", "curriculum.read", "documents.read",
             "elearning.student.preview", "enterprise.connectors.manage", "enterprise.connectors.read",
             "enterprise.connectors.sync", "learning.outcomes.read", "lms.assignment.progress.read",
-            "lms.assignment.read", "lms.attendance.read", "lms.class.read", "lms.class_log.read",
+            "lms.assignment.read", "lms.attendance.read", "lms.class.read", "lms.class_teacher.read", "lms.class_log.read", "lms.class_log.report.read",
             "lms.dashboard.read", "lms.exercise.read", "lms.grade.read", "lms.notification.read",
             "lms.progress.read", "lms.quiz.read", "lms.report.read", "lms.resource.read", "lms.schedule.read",
             "lms.schedule.read_self", "lms.school.read", "lms.scope.read", "lms.student.read",
@@ -126,7 +126,7 @@ public final class JobRoleCatalog {
                     "Xem trường khác, CRM, website, tài sản IT"), false, Set.of(
             "account.self.password.change", "account.self.read", "account.self.sessions.read", "account.self.update",
             "admin.workspace.access", "learning.outcomes.read", "lms.assignment.progress.read", "lms.assignment.read",
-            "lms.attendance.read", "lms.class.read", "lms.class_log.read", "lms.dashboard.read", "lms.grade.export",
+            "lms.attendance.read", "lms.class.read", "lms.class_teacher.read", "lms.class_log.read", "lms.class_log.report.read", "lms.dashboard.read", "lms.grade.export",
             "lms.grade.read", "lms.notification.read", "lms.progress.read", "lms.report.export", "lms.report.read",
             "lms.schedule.read", "lms.school.read", "lms.scope.read", "lms.student.read", "lms.student_group.read",
             "lms.subject.read", "lms.unit.read", "notifications.read", "profile.self"));

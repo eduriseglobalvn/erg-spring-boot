@@ -99,7 +99,7 @@ class JobRoleCatalogTest {
     void thePartnerPrincipalOnlyReadsOneSchool() {
         JobRole principal = job(JobRoleCatalog.PARTNER_PRINCIPAL);
         assertThat(principal.scopeTypes()).containsExactly("SCHOOL");
-        assertThat(principal.role().permissions()).hasSize(27);
+        assertThat(principal.role().permissions()).hasSize(29);
         for (String name : principal.role().permissions()) {
             assertThat(PermissionCatalog.kindOf(name).orElseThrow()).as(name).isNotEqualTo(PermissionKind.SUA);
             assertThat(name).doesNotStartWith("users.").doesNotStartWith("timekeeping.").doesNotStartWith("rbac.")
