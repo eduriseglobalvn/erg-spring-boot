@@ -9,6 +9,7 @@ import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_CONTRAC
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_DASHBOARD;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_DEPRECIATION;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_INCIDENTS;
+import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_INVESTMENT;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_LOTS;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_MINUTES;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_MOVEMENTS;
@@ -406,13 +407,17 @@ public final class ScreenCatalog {
                 reads(AMS_DEPRECIATION), List.of(button("close", "Chốt kỳ khấu hao", "ams.depreciation.close"),
                 button("export", "Xuất file", "ams.depreciation.export")),
                 List.of(widget("ams.depreciation.by_period", "Khấu hao theo kỳ", "ams.depreciation.read")));
+        add(list, portal, "Tài chính", "ams.investment", "Đầu tư theo trường", "/ams/investment",
+                open("ams.chart.cost"),
+                reads(AMS_INVESTMENT), List.of(),
+                List.of(widget("ams.investment.by_school", "Tiền đầu tư, khấu hao, chi phí sửa theo trường", "ams.chart.cost")));
         add(list, portal, "Tài chính", "ams.sheets", "Liên kết Google Sheets", "/ams/sheets",
                 open("ams.depreciation.export"),
                 reads(AMS_SHEETS), List.of(button("manage", "Thêm, xoá liên kết", "ams.depreciation.close")),
                 List.of());
         add(list, portal, "Hệ thống", "ams.settings", "Danh mục", "/ams/catalog",
                 open("ams.settings.manage"),
-                reads(AMS_CATEGORIES), List.of(),
+                reads(AMS_CATEGORIES), List.of(button("manage", "Thêm, sửa loại thiết bị", "ams.settings.manage")),
                 List.of());
         add(list, portal, "Hệ thống", "ams.roles", "Người dùng AMS", "/ams/roles",
                 open("ams.settings.manage"),

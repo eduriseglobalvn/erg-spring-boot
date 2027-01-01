@@ -57,7 +57,7 @@ class ScreenCatalogTest {
                 "/admin/schools/reports", "/admin/schools/scores", "/admin/schools/students", "/admin/self-practice",
                 "/admin/settings/audit-log", "/admin/support", "/admin/training/lesson-reports", "/ams",
                 "/ams/activity-log", "/ams/assets", "/ams/audit", "/ams/catalog", "/ams/contracts",
-                "/ams/depreciation", "/ams/labels", "/ams/lots/new", "/ams/maintenance", "/ams/minutes",
+                "/ams/depreciation", "/ams/investment", "/ams/labels", "/ams/lots/new", "/ams/maintenance", "/ams/minutes",
                 "/ams/movements", "/ams/onboard", "/ams/roles", "/ams/schools", "/ams/sheets", "/ams/timekeeping",
                 "/teacher/attendance", "/teacher/calendar", "/teacher/class-log", "/teacher/discussion",
                 "/teacher/games", "/teacher/home", "/teacher/homework/assign", "/teacher/homework/class",

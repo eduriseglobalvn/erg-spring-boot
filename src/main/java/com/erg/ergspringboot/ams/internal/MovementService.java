@@ -132,6 +132,7 @@ public class MovementService {
         if (contract != null && (school == null || !contract.getSchoolId().equals(school.getId()))) {
             throw AmsException.invalid("Hợp đồng không thuộc trường đã chọn");
         }
+        requireLive(contract);
         String toName = AssetService.blankToNull(AssetService.limit(in.toName(), 255, "Người nhận"));
         requireShape(kind, school, toName);
         for (AmsAsset a : found) requireAssetFits(kind, a, school);
@@ -219,8 +220,13 @@ public class MovementService {
         String signatureKey = photos.putObject(actor.tenantId(), signature);
         OffsetDateTime now = OffsetDateTime.now(clock);
         LocalDate today = now.atZoneSameInstant(AssetMapper.VIETNAM).toLocalDate();
-        AmsContract contract = m.getContractId() == null ? null : contracts.findByIdAndTenantId(m.getContractId(), actor.tenantId()).orElse(null);
-        for (AmsAsset a : found) applyMove(m, a, contract, today);
+        AmsContract contract = m.getContractId() == null ? null
+                : contracts.findByIdAndTenantId(m.getContractId(), actor.tenantId()).orElse(null);
+        requireLive(contract);
+        for (AmsAsset a : found) {
+            applyMove(m, a, contract, today);
+            Books.syncDisposal(a, today);
+        }
         assets.saveAll(found);
         recorder.recordAll(actor, found, EventKind.MOVED, moveTitle(m), m.getCode());
 
@@ -248,6 +254,13 @@ public class MovementService {
         tasks.close(actor.tenantId(), "install", m.getId());
         activity.record(actor, "movement.sign", "movement", id, "Ký phiếu " + m.getCode() + ", " + found.size() + " thiết bị");
         return get(actor, id);
+    }
+
+    /** Nothing is handed over under a contract that has ended. */
+    private static void requireLive(AmsContract contract) {
+        if (contract != null && "ended".equals(contract.getStatus())) {
+            throw AmsException.conflict("AMS_CONTRACT_ENDED", "Hợp đồng " + contract.getCode() + " đã kết thúc");
+        }
     }
 
     private static void requireShape(String kind, EducationUnit school, String toName) {
@@ -294,6 +307,7 @@ public class MovementService {
                 a.setSeatNo(null);
                 a.setContractId(null);
                 a.setOwnerUserName(null);
+                releaseOwnership(a);
             }
             case "transfer" -> {
                 a.setSchoolId(m.getSchoolId());
@@ -301,12 +315,18 @@ public class MovementService {
                 a.setSeatNo(null);
                 a.setContractId(m.getContractId());
                 if (contract != null) a.setOwnership(ownership(contract.getKind()));
+                else releaseOwnership(a);
             }
             default -> {
                 a.setStatus(AssetStatus.LENT.wire());
                 a.setOwnerUserName(m.getToName());
             }
         }
+    }
+
+    /** Back without a contract, a machine is no longer under partnership or rental; a sold one stays sold. */
+    private static void releaseOwnership(AmsAsset a) {
+        if (!AssetOwnership.SOLD.wire().equals(a.getOwnership())) a.setOwnership(AssetOwnership.UNASSIGNED.wire());
     }
 
     private static String ownership(String contractKind) {

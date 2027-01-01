@@ -104,6 +104,7 @@ public record ScreenRead(String api, List<String> anyOf, List<String> also) {
     static final ScreenRead AMS_AUDIT_ROUNDS = read("GET /api/v1/ams/audit-rounds", "ams.inventory.read");
     static final ScreenRead AMS_CONTRACTS = read("GET /api/v1/ams/contracts", "ams.contract.read");
     static final ScreenRead AMS_DEPRECIATION = read("GET /api/v1/ams/depreciation/{month}", "ams.depreciation.read");
+    static final ScreenRead AMS_INVESTMENT = read("GET /api/v1/ams/investment", "ams.chart.cost");
     static final ScreenRead AMS_SHEETS = read("GET /api/v1/ams/sheet-links", "ams.depreciation.export");
     static final ScreenRead AMS_ROLE_USERS = read("GET /api/v1/ams/role-users", "ams.settings.manage");
     static final ScreenRead AMS_ACTIVITY = read("GET /api/v1/ams/activity-log", "ams.activity.read");

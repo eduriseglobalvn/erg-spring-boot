@@ -7,6 +7,7 @@ import com.erg.ergspringboot.ams.AmsViews.AuditScanInput;
 import com.erg.ergspringboot.ams.AmsViews.Contract;
 import com.erg.ergspringboot.ams.AmsViews.ContractInput;
 import com.erg.ergspringboot.ams.AmsViews.DepreciationReport;
+import com.erg.ergspringboot.ams.AmsViews.Investment;
 import com.erg.ergspringboot.ams.AmsViews.Incident;
 import com.erg.ergspringboot.ams.AmsViews.IncidentInput;
 import com.erg.ergspringboot.ams.AmsViews.IncidentPatch;
@@ -21,6 +22,7 @@ import com.erg.ergspringboot.ams.AmsViews.SheetLink;
 import com.erg.ergspringboot.ams.AmsViews.SheetLinkInput;
 import com.erg.ergspringboot.ams.AmsViews.Task;
 import com.erg.ergspringboot.ams.internal.AdminService;
+import com.erg.ergspringboot.ams.internal.InvestmentService;
 import com.erg.ergspringboot.ams.internal.AmsActors;
 import com.erg.ergspringboot.ams.internal.AuditService;
 import com.erg.ergspringboot.ams.internal.ContractService;
@@ -50,10 +52,12 @@ public class AmsFieldOperations {
     private final TaskService tasks;
     private final DepreciationService depreciation;
     private final AdminService admin;
+    private final InvestmentService investment;
 
     AmsFieldOperations(AmsActors actors, SiteService sites, ContractService contracts, MovementService movements,
             IncidentService incidents, AuditService audits, TaskService tasks, DepreciationService depreciation,
-            AdminService admin) {
+            AdminService admin, InvestmentService investment) {
+        this.investment = investment;
         this.actors = actors;
         this.sites = sites;
         this.contracts = contracts;
@@ -195,6 +199,10 @@ public class AmsFieldOperations {
 
     public DepreciationReport closeDepreciation(ErgPrincipal p, String period) {
         return depreciation.close(actors.of(p), period);
+    }
+
+    public Investment investment(ErgPrincipal p) {
+        return investment.report(actors.of(p));
     }
 
     public List<SheetLink> sheetLinks(ErgPrincipal p) {

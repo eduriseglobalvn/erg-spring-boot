@@ -27,6 +27,10 @@ public interface AmsAssetRepository extends JpaRepository<AmsAsset, String>, Jpa
 
     List<AmsAsset> findByTenantIdAndCostIsNotNull(String tenantId);
 
+    List<AmsAsset> findByTenantId(String tenantId);
+
+    List<AmsAsset> findByTenantIdAndContractIdIsNotNull(String tenantId);
+
     long countByTenantId(String tenantId);
 
     long countByTenantIdAndStatus(String tenantId, String status);

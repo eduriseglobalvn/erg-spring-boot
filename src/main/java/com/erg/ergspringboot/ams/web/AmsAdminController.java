@@ -6,12 +6,14 @@ import static com.erg.ergspringboot.ams.web.AmsWeb.principal;
 import com.erg.ergspringboot.ams.AmsFieldOperations;
 import com.erg.ergspringboot.ams.AmsViews.ActivityPage;
 import com.erg.ergspringboot.ams.AmsViews.DepreciationReport;
+import com.erg.ergspringboot.ams.AmsViews.Investment;
 import com.erg.ergspringboot.ams.AmsViews.RoleUser;
 import com.erg.ergspringboot.ams.AmsViews.SheetLink;
 import com.erg.ergspringboot.ams.AmsViews.SheetLinkInput;
 import com.erg.ergspringboot.ams.authorization.AmsActivityRead;
 import com.erg.ergspringboot.ams.authorization.AmsDepreciationClose;
 import com.erg.ergspringboot.ams.authorization.AmsDepreciationRead;
+import com.erg.ergspringboot.ams.authorization.AmsInvestmentRead;
 import com.erg.ergspringboot.ams.authorization.AmsSettingsManage;
 import com.erg.ergspringboot.ams.authorization.AmsSheetManage;
 import com.erg.ergspringboot.ams.authorization.AmsSheetRead;
@@ -51,6 +53,13 @@ public class AmsAdminController {
     @AmsDepreciationClose
     public ApiResponse<DepreciationReport> closeDepreciation(@PathVariable String period, HttpServletRequest request) {
         return ok("Period closed", ams.closeDepreciation(principal(), period), request);
+    }
+
+    /** What was invested per school, category and year, with repairs and the monthly fees of running contracts. */
+    @GetMapping("/investment")
+    @AmsInvestmentRead
+    public ApiResponse<Investment> getInvestment(HttpServletRequest request) {
+        return ok("Investment loaded", ams.investment(principal()), request);
     }
 
     @GetMapping("/sheet-links")

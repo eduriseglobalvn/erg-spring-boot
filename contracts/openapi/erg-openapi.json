@@ -1740,6 +1740,32 @@
         },
         "type": "object"
       },
+      "ApiResponseCategory": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseCertificateResponse": {
         "properties": {
           "data": {
@@ -3330,6 +3356,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Incident"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseInvestment": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Investment"
           },
           "errors": {},
           "message": {
@@ -8704,6 +8756,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "depreciationMonths": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "disposedOn": {
+            "format": "date",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -11265,6 +11325,35 @@
         },
         "type": "object"
       },
+      "CategoryInput": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "depreciationMonths": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CategoryInvestment": {
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/InvestmentLine"
+          }
+        },
+        "type": "object"
+      },
       "CertificateResponse": {
         "properties": {
           "certificateNumber": {
@@ -11888,6 +11977,14 @@
       },
       "Contract": {
         "properties": {
+          "assetBookValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "assetCost": {
+            "format": "int64",
+            "type": "integer"
+          },
           "assetCount": {
             "format": "int64",
             "type": "integer"
@@ -13684,6 +13781,10 @@
             "type": "integer"
           },
           "bookValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cost": {
             "format": "int64",
             "type": "integer"
           },
@@ -15571,11 +15672,25 @@
           "id": {
             "type": "string"
           },
+          "repairCost": {
+            "format": "int64",
+            "type": "integer"
+          },
           "reportedAt": {
             "format": "date-time",
             "type": "string"
           },
           "reporterName": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "schoolId": {
             "type": "string"
           },
           "schoolName": {
@@ -15622,11 +15737,83 @@
           "assigneeName": {
             "type": "string"
           },
+          "repairCost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "resolution": {
+            "type": "string"
+          },
           "severity": {
             "type": "string"
           },
           "status": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Investment": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryInvestment"
+            },
+            "type": "array"
+          },
+          "disposed": {
+            "$ref": "#/components/schemas/InvestmentLine"
+          },
+          "monthlyFee": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schools": {
+            "items": {
+              "$ref": "#/components/schemas/SchoolInvestment"
+            },
+            "type": "array"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/InvestmentLine"
+          },
+          "total": {
+            "$ref": "#/components/schemas/InvestmentLine"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/YearInvestment"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "InvestmentLine": {
+        "properties": {
+          "accumulated": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "assetCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bookValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "repairCost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uncostedCount": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -21308,8 +21495,16 @@
             "format": "int32",
             "type": "integer"
           },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
+          },
+          "monthlyFee": {
+            "format": "int64",
+            "type": "integer"
           },
           "name": {
             "type": "string"
@@ -21423,6 +21618,32 @@
           },
           "primary": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolInvestment": {
+        "properties": {
+          "contractCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/InvestmentLine"
+          },
+          "monthlyFee": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paybackMonths": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -25400,6 +25621,23 @@
           }
         },
         "type": "object"
+      },
+      "YearInvestment": {
+        "properties": {
+          "assetCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -27295,6 +27533,74 @@
         "tags": [
           "ams-stock-controller"
         ]
+      },
+      "post": {
+        "operationId": "createCategory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCategory"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/categories/{id}": {
+      "patch": {
+        "operationId": "patchCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCategory"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-stock-controller"
+        ]
       }
     },
     "/api/v1/ams/contracts": {
@@ -27685,6 +27991,26 @@
         },
         "tags": [
           "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/investment": {
+      "get": {
+        "operationId": "getInvestment",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseInvestment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-admin-controller"
         ]
       }
     },

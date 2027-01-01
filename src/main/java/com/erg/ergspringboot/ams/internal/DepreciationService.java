@@ -30,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Monthly depreciation per asset. An open period is computed from the current assets every time it is read; closing
  * stores exactly what was computed, and a closed period is only ever read back, so later edits to an asset's cost or
- * dates cannot change a closed month. Assets start the month after their first handover (see {@link Depreciation}).
+ * dates cannot change a closed month. Assets start the month after their first handover (see {@link Depreciation})
+ * and stop after the month they were lost, retired or sold (see {@link Books}).
  */
 @Service
 public class DepreciationService {
@@ -119,10 +120,11 @@ public class DepreciationService {
         long thisMonth = 0;
         for (AmsAsset a : assets.findByTenantIdAndCostIsNotNull(actor.tenantId())) {
             AmsCategory cat = cats.get(a.getCategoryId());
-            int life = a.getDepreciationMonths() != null ? a.getDepreciationMonths()
-                    : cat != null ? cat.getUsefulLifeMonths() : 36;
+            int life = Books.life(a, cat);
             YearMonth start = Depreciation.startMonth(a.getAcceptanceDate(), a.getPurchaseDate());
             if (start == null || start.isAfter(month)) continue;
+            // Lost, retired or sold: on the report through the month it went, gone from the books after.
+            if (!Books.owned(a) && (a.getDisposedOn() == null || YearMonth.from(a.getDisposedOn()).isBefore(month))) continue;
             long accumulated = Depreciation.accumulated(a.getCost(), life, start, month);
             long charge = accumulated - Depreciation.accumulated(a.getCost(), life, start, month.minusMonths(1));
             rows.add(new DepreciationRow(a.getId(), a.getCode(), cat == null ? null : cat.getName(), a.getCost(),

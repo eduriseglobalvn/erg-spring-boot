@@ -32,7 +32,6 @@ import org.springframework.stereotype.Component;
 class AssetMapper {
 
     static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final int DEFAULT_LIFE_MONTHS = 36;
 
     private final AmsCategoryRepository categories;
     private final AmsRoomRepository rooms;
@@ -83,17 +82,15 @@ class AssetMapper {
                     contractCodes.get(a.getContractId()), a.getLotId(), lotCodes.get(a.getLotId()),
                     a.getOwnerUserName(), a.getPurchaseDate(), a.getAcceptanceDate(),
                     actor.costRead() ? a.getCost() : null, actor.costRead() ? bookValue(a, category, now) : null,
-                    a.getWarrantyUntil(), a.getLabelState(), a.getNote(), accessoryByAsset.getOrDefault(a.getId(), List.of()));
+                    a.getWarrantyUntil(), a.getLabelState(), a.getNote(), accessoryByAsset.getOrDefault(a.getId(), List.of()),
+                    a.getDisposedOn(), a.getDepreciationMonths() != null ? a.getDepreciationMonths()
+                            : category == null ? null : category.getUsefulLifeMonths());
         }).toList();
     }
 
     /** Book value as of the current month; closed periods are frozen by the finance part, not here. */
     static Long bookValue(AmsAsset asset, AmsCategory category, YearMonth now) {
-        if (asset.getCost() == null) return null;
-        int life = asset.getDepreciationMonths() != null ? asset.getDepreciationMonths()
-                : category != null ? category.getUsefulLifeMonths() : DEFAULT_LIFE_MONTHS;
-        return Depreciation.bookValue(asset.getCost(), life,
-                Depreciation.startMonth(asset.getAcceptanceDate(), asset.getPurchaseDate()), now);
+        return Books.bookValue(asset, category, now);
     }
 
     Map<String, String> schoolNames(String tenant, Collection<String> ids) {

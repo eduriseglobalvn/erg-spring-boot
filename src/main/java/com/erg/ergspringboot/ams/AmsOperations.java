@@ -12,6 +12,7 @@ import com.erg.ergspringboot.ams.AmsViews.BulkUpdate;
 import com.erg.ergspringboot.ams.AmsViews.CaptureRowInput;
 import com.erg.ergspringboot.ams.AmsViews.CaptureSession;
 import com.erg.ergspringboot.ams.AmsViews.Category;
+import com.erg.ergspringboot.ams.AmsViews.CategoryInput;
 import com.erg.ergspringboot.ams.AmsViews.CreateCaptureSession;
 import com.erg.ergspringboot.ams.AmsViews.CreateLot;
 import com.erg.ergspringboot.ams.AmsViews.CreatePrintJob;
@@ -74,6 +75,14 @@ public class AmsOperations {
 
     public List<Category> categories(ErgPrincipal p) {
         return overview.categories(actors.of(p));
+    }
+
+    public Category createCategory(ErgPrincipal p, CategoryInput input) {
+        return overview.createCategory(actors.of(p), input);
+    }
+
+    public Category patchCategory(ErgPrincipal p, String id, CategoryInput input) {
+        return overview.patchCategory(actors.of(p), id, input);
     }
 
     public Page<Asset> listAssets(ErgPrincipal p, AssetFilter filter) {

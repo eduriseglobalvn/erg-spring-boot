@@ -77,6 +77,10 @@ public class AmsAsset extends BaseEntity {
     @Column(name = "warranty_until")
     private LocalDate warrantyUntil;
 
+    /** The day the asset left the books: lost, retired or sold. Null while it is still ours. */
+    @Column(name = "disposed_on")
+    private LocalDate disposedOn;
+
     @Column(name = "label_state", nullable = false)
     private String labelState;
 
