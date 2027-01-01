@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.ams.internal;
 
 import com.erg.ergspringboot.ams.AmsException;
+import com.erg.ergspringboot.ams.AmsViews.StaffRef;
 import com.erg.ergspringboot.ams.AmsViews.Asset;
 import com.erg.ergspringboot.ams.AmsViews.AssetEvent;
 import com.erg.ergspringboot.ams.AmsViews.AssetFilter;
@@ -47,6 +48,7 @@ public class AssetService {
     private final AmsAssetEventRepository events;
     private final AmsCategoryRepository categories;
     private final AmsContractRepository contracts;
+    private final StaffDirectory staff;
     private final AmsMovementItemRepository movementItems;
     private final AmsDepreciationRowRepository closedRows;
     private final EducationUnitRepository schools;
@@ -59,7 +61,8 @@ public class AssetService {
     AssetService(AmsAssetRepository assets, AmsAssetEventRepository events, AmsCategoryRepository categories,
             AmsContractRepository contracts, AmsMovementItemRepository movementItems,
             AmsDepreciationRowRepository closedRows, EducationUnitRepository schools, AssetMapper mapper,
-            EventRecorder recorder, PhotoService photos, ActivityLog activity, Clock clock) {
+            EventRecorder recorder, PhotoService photos, ActivityLog activity, Clock clock, StaffDirectory staff) {
+        this.staff = staff;
         this.movementItems = movementItems;
         this.closedRows = closedRows;
         this.assets = assets;
@@ -150,8 +153,8 @@ public class AssetService {
         }
         // A retired machine keeps no holder and no contract, whatever else the same request carries.
         boolean retired = AssetStatus.RETIRED.wire().equals(asset.getStatus());
-        applyShared(actor, asset, p.ownership(), retired ? null : p.ownerUserName(), retired ? null : p.contractId(),
-                p.warrantyUntil(), p.cost(), p.depreciationMonths(), p.note(), changed);
+        applyShared(actor, asset, p.ownership(), retired ? null : p.ownerUserName(), retired ? null : p.ownerUserId(),
+                retired ? null : p.contractId(), p.warrantyUntil(), p.cost(), p.depreciationMonths(), p.note(), changed);
         if (p.purchaseDate() != null && !p.purchaseDate().equals(asset.getPurchaseDate())) {
             requireFinanceForDates(actor, asset);
             asset.setPurchaseDate(p.purchaseDate());
@@ -205,7 +208,7 @@ public class AssetService {
         LocalDate today = LocalDate.now(clock.withZone(AssetMapper.VIETNAM));
         for (AmsAsset asset : found.values()) {
             changed.clear();
-            applyShared(actor, asset, c.ownership(), c.ownerUserName(), c.contractId(), c.warrantyUntil(), c.cost(),
+            applyShared(actor, asset, c.ownership(), c.ownerUserName(), c.ownerUserId(), c.contractId(), c.warrantyUntil(), c.cost(),
                     c.depreciationMonths(), c.note(), changed);
             Books.syncDisposal(asset, today);
         }
@@ -216,14 +219,19 @@ public class AssetService {
     }
 
     /** Fields editable one by one and in bulk. Money fields need ams.cost.edit (or the older ams.finance). */
-    private void applyShared(Actor actor, AmsAsset asset, String ownership, String ownerUserName, String contractId,
-            LocalDate warrantyUntil, Long cost, Integer depreciationMonths, String note, List<String> changed) {
+    private void applyShared(Actor actor, AmsAsset asset, String ownership, String ownerUserName, String ownerUserId,
+            String contractId, LocalDate warrantyUntil, Long cost, Integer depreciationMonths, String note, List<String> changed) {
         if (ownership != null) {
             asset.setOwnership(AssetOwnership.parse(ownership).wire());
             changed.add("ownership");
         }
-        if (ownerUserName != null) {
-            asset.setOwnerUserName(blankToNull(limit(ownerUserName, 255, "Người giữ")));
+        // A staff account wins over a typed name; a typed name alone drops the link to an account.
+        if (blankToNull(ownerUserId) != null) {
+            StaffRef holder = staff.require(actor, ownerUserId.trim());
+            StaffDirectory.hold(asset, holder.id(), holder.fullName());
+            changed.add("ownerUserName");
+        } else if (ownerUserName != null) {
+            StaffDirectory.hold(asset, null, blankToNull(limit(ownerUserName, 255, "Người giữ")));
             changed.add("ownerUserName");
         }
         if (contractId != null) {
@@ -283,7 +291,7 @@ public class AssetService {
             asset.setSchoolId(null);
             asset.setRoomId(null);
             asset.setContractId(null);
-            asset.setOwnerUserName(null);
+            StaffDirectory.hold(asset, null, null);
         }
     }
 

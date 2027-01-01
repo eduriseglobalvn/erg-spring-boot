@@ -62,6 +62,10 @@ public class AmsAsset extends BaseEntity {
     @Column(name = "owner_user_name")
     private String ownerUserName;
 
+    /** The staff account behind {@link #ownerUserName}, when the holder was picked from the accounts. */
+    @Column(name = "owner_user_id")
+    private String ownerUserId;
+
     @Column(name = "purchase_date")
     private LocalDate purchaseDate;
 

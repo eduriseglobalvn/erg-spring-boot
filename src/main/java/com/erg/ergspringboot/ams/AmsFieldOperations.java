@@ -4,6 +4,9 @@ import com.erg.ergspringboot.ams.AmsViews.ActivityPage;
 import com.erg.ergspringboot.ams.AmsViews.AuditRound;
 import com.erg.ergspringboot.ams.AmsViews.AuditRoundInput;
 import com.erg.ergspringboot.ams.AmsViews.AuditScanInput;
+import com.erg.ergspringboot.ams.AmsViews.StaffRef;
+import com.erg.ergspringboot.ams.AmsViews.AuditLostInput;
+import com.erg.ergspringboot.ams.AmsViews.AuditMissing;
 import com.erg.ergspringboot.ams.AmsViews.Contract;
 import com.erg.ergspringboot.ams.AmsViews.ContractInput;
 import com.erg.ergspringboot.ams.AmsViews.DepreciationReport;
@@ -25,6 +28,8 @@ import com.erg.ergspringboot.ams.internal.AdminService;
 import com.erg.ergspringboot.ams.internal.InvestmentService;
 import com.erg.ergspringboot.ams.internal.AmsActors;
 import com.erg.ergspringboot.ams.internal.AuditService;
+import com.erg.ergspringboot.ams.internal.StaffDirectory;
+import com.erg.ergspringboot.ams.internal.AuditGapService;
 import com.erg.ergspringboot.ams.internal.ContractService;
 import com.erg.ergspringboot.ams.internal.DepreciationService;
 import com.erg.ergspringboot.ams.internal.IncidentService;
@@ -53,10 +58,14 @@ public class AmsFieldOperations {
     private final DepreciationService depreciation;
     private final AdminService admin;
     private final InvestmentService investment;
+    private final AuditGapService auditGaps;
+    private final StaffDirectory staff;
 
     AmsFieldOperations(AmsActors actors, SiteService sites, ContractService contracts, MovementService movements,
             IncidentService incidents, AuditService audits, TaskService tasks, DepreciationService depreciation,
-            AdminService admin, InvestmentService investment) {
+            AdminService admin, InvestmentService investment, AuditGapService auditGaps, StaffDirectory staff) {
+        this.auditGaps = auditGaps;
+        this.staff = staff;
         this.investment = investment;
         this.actors = actors;
         this.sites = sites;
@@ -181,6 +190,19 @@ public class AmsFieldOperations {
 
     public AuditRound recordAuditScan(ErgPrincipal p, AuditScanInput input) {
         return audits.scan(actors.of(p), input);
+    }
+
+    /** Staff accounts a machine can be held or borrowed by. */
+    public List<StaffRef> staff(ErgPrincipal p, String query) {
+        return staff.search(actors.of(p), query);
+    }
+
+    public List<AuditMissing> auditMissing(ErgPrincipal p, String roundId) {
+        return auditGaps.missing(actors.of(p), roundId);
+    }
+
+    public List<AuditMissing> markAuditLost(ErgPrincipal p, String roundId, AuditLostInput input) {
+        return auditGaps.markLost(actors.of(p), roundId, input);
     }
 
     public List<Task> tasks(ErgPrincipal p) {

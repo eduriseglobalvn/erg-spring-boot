@@ -308,4 +308,68 @@ class AmsInvestmentIT extends AdminITBase {
         mvc.perform(as(get(BASE + "/assets/" + asset), MANAGER)).andExpect(jsonPath("$.data.code").value(startsWith("ERG-IN-")))
                 .andExpect(jsonPath("$.data.depreciationMonths").value(48));
     }
+
+    @Test
+    void aFinishedStockCheckListsWhatIsMissingAndWritesItOffAsLost() throws Exception {
+        List<String> ids = stock("K-1", "PC", 3, 10_000_000);
+        move("handover", ids, ",\"schoolId\":\"%s\",\"roomId\":\"%s\"".formatted(school, room));
+        String round = JsonPath.read(mvc.perform(json(as(post(BASE + "/audit-rounds"), STAFF),
+                "{\"schoolId\":\"%s\",\"dueDate\":\"2026-12-05\"}".formatted(school))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.data.id");
+        String code = JsonPath.read(mvc.perform(as(get(BASE + "/assets/" + ids.get(0)), STAFF)).andReturn().getResponse()
+                .getContentAsString(), "$.data.code");
+        mvc.perform(json(as(post(BASE + "/audit-scans"), STAFF), "{\"roundId\":\"%s\",\"assetCode\":\"%s\"}".formatted(round, code)))
+                .andExpect(status().isOk());
+
+        // Two machines not scanned yet; nothing is written off while the round is still open.
+        mvc.perform(as(get(BASE + "/audit-rounds/" + round + "/missing"), STAFF)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2)).andExpect(jsonPath("$.data[0].roomName").value("Phòng máy 1"));
+        String lost = "{\"assetIds\":[\"%s\"]}".formatted(ids.get(1));
+        mvc.perform(json(as(post(BASE + "/audit-rounds/" + round + "/lost"), STAFF), lost)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errors").value("AMS_AUDIT_ROUND_OPEN"));
+        mvc.perform(as(post(BASE + "/audit-rounds/" + round + "/finish"), STAFF)).andExpect(jsonPath("$.data.missing").value(2));
+
+        // A machine the round found is not on the list; a missing one leaves the books and the list.
+        mvc.perform(json(as(post(BASE + "/audit-rounds/" + round + "/lost"), STAFF), "{\"assetIds\":[\"%s\"]}".formatted(ids.get(0))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.errors").value("AMS_AUDIT_NOT_MISSING"));
+        mvc.perform(json(as(post(BASE + "/audit-rounds/" + round + "/lost"), STAFF), lost)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+        mvc.perform(as(get(BASE + "/assets/" + ids.get(1)), STAFF)).andExpect(jsonPath("$.data.status").value("lost"))
+                .andExpect(jsonPath("$.data.disposedOn").value(notNullValue()));
+        mvc.perform(as(get(BASE + "/investment"), MANAGER)).andExpect(jsonPath("$.data.total.assetCount").value(2))
+                .andExpect(jsonPath("$.data.disposed.assetCount").value(1));
+    }
+
+    @Test
+    void aHolderOrBorrowerIsAStaffAccountOfTheTenant() throws Exception {
+        sql("insert into roles (id, created_at, updated_at, name) values ('r_ams_teacher', now(), now(), 'TEACHER'),"
+                + " ('r_ams_student', now(), now(), 'STUDENT')");
+        sql("insert into users (id, created_at, updated_at, email, full_name, status, tenant_id, job_title) values"
+                + " ('u_lan', now(), now(), 'lan@example.test', 'Nguyễn Thị Lan', 'active', ?, 'Giáo viên Tin học'),"
+                + " ('u_hs', now(), now(), 'hs@example.test', 'Nguyễn Văn Học Sinh', 'active', ?, null),"
+                + " ('u_other', now(), now(), 'x@example.test', 'Nguyễn Người Ngoài', 'active', 'another-tenant', null)", T, T);
+        sql("insert into user_roles (user_id, role_id) values ('u_lan', 'r_ams_teacher'), ('u_hs', 'r_ams_student'),"
+                + " ('u_other', 'r_ams_teacher')");
+
+        // Staff only, this tenant only, and no e-mail in the answer.
+        mvc.perform(as(get(BASE + "/staff").param("q", "nguyễn"), STAFF)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1)).andExpect(jsonPath("$.data[0].id").value("u_lan"))
+                .andExpect(jsonPath("$.data[0].jobTitle").value("Giáo viên Tin học")).andExpect(jsonPath("$.data[0].email").doesNotExist());
+
+        List<String> ids = stock("H-1", "PC", 2, 9_000_000);
+        mvc.perform(json(as(patch(BASE + "/assets/" + ids.get(0)), STAFF), "{\"ownerUserId\":\"u_lan\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ownerUserId").value("u_lan")).andExpect(jsonPath("$.data.ownerUserName").value("Nguyễn Thị Lan"));
+        mvc.perform(json(as(patch(BASE + "/assets/" + ids.get(0)), STAFF), "{\"ownerUserId\":\"u_other\"}")).andExpect(status().isBadRequest());
+        // A typed name drops the link to the account.
+        mvc.perform(json(as(patch(BASE + "/assets/" + ids.get(0)), STAFF), "{\"ownerUserName\":\"Kho tầng 2\"}"))
+                .andExpect(jsonPath("$.data.ownerUserId").value(nullValue())).andExpect(jsonPath("$.data.ownerUserName").value("Kho tầng 2"));
+
+        // A loan to an account puts that person on the machine; taking it back clears both.
+        move("lend", List.of(ids.get(1)), ",\"toUserId\":\"u_lan\"");
+        mvc.perform(as(get(BASE + "/assets/" + ids.get(1)), STAFF)).andExpect(jsonPath("$.data.status").value("lent"))
+                .andExpect(jsonPath("$.data.ownerUserId").value("u_lan")).andExpect(jsonPath("$.data.ownerUserName").value("Nguyễn Thị Lan"));
+        move("recall", List.of(ids.get(1)), "");
+        mvc.perform(as(get(BASE + "/assets/" + ids.get(1)), STAFF)).andExpect(jsonPath("$.data.ownerUserId").value(nullValue()))
+                .andExpect(jsonPath("$.data.ownerUserName").value(nullValue()));
+    }
 }

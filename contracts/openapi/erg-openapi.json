@@ -3806,6 +3806,35 @@
         },
         "type": "object"
       },
+      "ApiResponseListAuditMissing": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AuditMissing"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListAuditRound": {
         "properties": {
           "data": {
@@ -5058,6 +5087,35 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/SourceItem"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListStaffRef": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/StaffRef"
             },
             "type": "array"
           },
@@ -8782,6 +8840,9 @@
           "note": {
             "type": "string"
           },
+          "ownerUserId": {
+            "type": "string"
+          },
           "ownerUserName": {
             "type": "string"
           },
@@ -8908,6 +8969,9 @@
             "type": "string"
           },
           "note": {
+            "type": "string"
+          },
+          "ownerUserId": {
             "type": "string"
           },
           "ownerUserName": {
@@ -9678,6 +9742,50 @@
         },
         "type": "object"
       },
+      "AuditLostInput": {
+        "properties": {
+          "assetIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AuditMissing": {
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "roomName": {
+            "type": "string"
+          },
+          "seatNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AuditPage": {
         "properties": {
           "hasNext": {
@@ -9922,6 +10030,9 @@
             "type": "integer"
           },
           "note": {
+            "type": "string"
+          },
+          "ownerUserId": {
             "type": "string"
           },
           "ownerUserName": {
@@ -17226,6 +17337,9 @@
           },
           "toName": {
             "type": "string"
+          },
+          "toUserId": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -23031,6 +23145,20 @@
         },
         "type": "object"
       },
+      "StaffRef": {
+        "properties": {
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StartAttemptRequest": {
         "properties": {
           "assignmentId": {
@@ -27385,6 +27513,76 @@
         ]
       }
     },
+    "/api/v1/ams/audit-rounds/{id}/lost": {
+      "post": {
+        "operationId": "markAuditLost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditLostInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListAuditMissing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/audit-rounds/{id}/missing": {
+      "get": {
+        "operationId": "auditMissing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListAuditMissing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
+        ]
+      }
+    },
     "/api/v1/ams/audit-scans": {
       "post": {
         "operationId": "recordAuditScan",
@@ -28894,6 +29092,36 @@
         },
         "tags": [
           "ams-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/ams/staff": {
+      "get": {
+        "operationId": "staff",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListStaffRef"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ams-operations-controller"
         ]
       }
     },

@@ -7,6 +7,9 @@ import com.erg.ergspringboot.ams.AmsFieldOperations;
 import com.erg.ergspringboot.ams.AmsViews.AuditRound;
 import com.erg.ergspringboot.ams.AmsViews.AuditRoundInput;
 import com.erg.ergspringboot.ams.AmsViews.AuditScanInput;
+import com.erg.ergspringboot.ams.AmsViews.StaffRef;
+import com.erg.ergspringboot.ams.AmsViews.AuditLostInput;
+import com.erg.ergspringboot.ams.AmsViews.AuditMissing;
 import com.erg.ergspringboot.ams.AmsViews.Incident;
 import com.erg.ergspringboot.ams.AmsViews.IncidentInput;
 import com.erg.ergspringboot.ams.AmsViews.IncidentPatch;
@@ -21,6 +24,8 @@ import com.erg.ergspringboot.ams.authorization.AmsIncidentReport;
 import com.erg.ergspringboot.ams.authorization.AmsIncidentResolve;
 import com.erg.ergspringboot.ams.authorization.AmsInventoryRead;
 import com.erg.ergspringboot.ams.authorization.AmsInventoryRun;
+import com.erg.ergspringboot.ams.authorization.AmsAssetRead;
+import com.erg.ergspringboot.ams.authorization.AmsAssetManage;
 import com.erg.ergspringboot.ams.authorization.AmsMovementManage;
 import com.erg.ergspringboot.ams.authorization.AmsMovementRead;
 import com.erg.ergspringboot.ams.authorization.AmsTaskManage;
@@ -134,6 +139,28 @@ public class AmsOperationsController {
     @AmsInventoryRun
     public ApiResponse<AuditRound> finishAuditRound(@PathVariable String id, HttpServletRequest request) {
         return ok("Audit round finished", ams.finishAuditRound(principal(), id), request);
+    }
+
+    /** Staff accounts to pick a holder or a borrower from: name and job title, at most 20 for a search text. */
+    @GetMapping("/staff")
+    @AmsAssetRead
+    public ApiResponse<List<StaffRef>> staff(@RequestParam(required = false) String q, HttpServletRequest request) {
+        return ok("Staff loaded", ams.staff(principal(), q), request);
+    }
+
+    /** Machines booked at the round's school that it has not scanned: still to scan, or missing once it is done. */
+    @GetMapping("/audit-rounds/{id}/missing")
+    @AmsInventoryRead
+    public ApiResponse<List<AuditMissing>> auditMissing(@PathVariable String id, HttpServletRequest request) {
+        return ok("Missing machines loaded", ams.auditMissing(principal(), id), request);
+    }
+
+    /** Writes missing machines of a finished round off as lost; it changes assets, so it needs the asset right. */
+    @PostMapping("/audit-rounds/{id}/lost")
+    @AmsAssetManage
+    public ApiResponse<List<AuditMissing>> markAuditLost(@PathVariable String id, @RequestBody AuditLostInput input,
+            HttpServletRequest request) {
+        return ok("Machines marked lost", ams.markAuditLost(principal(), id, input), request);
     }
 
     /** One scan per code and round: a resend answers the round unchanged. */

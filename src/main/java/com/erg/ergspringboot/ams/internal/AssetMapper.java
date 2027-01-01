@@ -84,7 +84,7 @@ class AssetMapper {
                     actor.costRead() ? a.getCost() : null, actor.costRead() ? bookValue(a, category, now) : null,
                     a.getWarrantyUntil(), a.getLabelState(), a.getNote(), accessoryByAsset.getOrDefault(a.getId(), List.of()),
                     a.getDisposedOn(), a.getDepreciationMonths() != null ? a.getDepreciationMonths()
-                            : category == null ? null : category.getUsefulLifeMonths());
+                            : category == null ? null : category.getUsefulLifeMonths(), a.getOwnerUserId());
         }).toList();
     }
 

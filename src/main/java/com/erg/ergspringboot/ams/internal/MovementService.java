@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.ams.internal;
 
 import com.erg.ergspringboot.ams.AmsException;
+import com.erg.ergspringboot.ams.AmsViews.StaffRef;
 import com.erg.ergspringboot.ams.AmsViews.Minutes;
 import com.erg.ergspringboot.ams.AmsViews.Movement;
 import com.erg.ergspringboot.ams.AmsViews.MovementInput;
@@ -52,6 +53,7 @@ public class MovementService {
 
     private final AmsMovementRepository movements;
     private final AmsMovementItemRepository items;
+    private final StaffDirectory staff;
     private final AmsMinutesRepository minutes;
     private final AmsAssetRepository assets;
     private final AmsRoomRepository rooms;
@@ -69,7 +71,9 @@ public class MovementService {
     MovementService(AmsMovementRepository movements, AmsMovementItemRepository items, AmsMinutesRepository minutes,
             AmsAssetRepository assets, AmsRoomRepository rooms, AmsContractRepository contracts,
             EducationUnitRepository schools, CodeGenerator codes, EventRecorder recorder, TaskService tasks,
-            ActivityLog activity, PhotoService photos, DriveFiles drive, AmsActors actors, Clock clock) {
+            ActivityLog activity, PhotoService photos, DriveFiles drive, AmsActors actors, Clock clock,
+            StaffDirectory staff) {
+        this.staff = staff;
         this.movements = movements;
         this.items = items;
         this.minutes = minutes;
@@ -133,7 +137,10 @@ public class MovementService {
             throw AmsException.invalid("Hợp đồng không thuộc trường đã chọn");
         }
         requireLive(kind, contract);
-        String toName = AssetService.blankToNull(AssetService.limit(in.toName(), 255, "Người nhận"));
+        StaffRef borrower = "lend".equals(kind) && AssetService.blankToNull(in.toUserId()) != null
+                ? staff.require(actor, in.toUserId().trim()) : null;
+        String toName = borrower != null ? borrower.fullName()
+                : AssetService.blankToNull(AssetService.limit(in.toName(), 255, "Người nhận"));
         requireShape(kind, school, toName);
         for (AmsAsset a : found) requireAssetFits(kind, a, school);
 
@@ -153,6 +160,7 @@ public class MovementService {
         m.setRoomId(room == null ? null : room.getId());
         m.setContractId(contract == null ? null : contract.getId());
         m.setToName(toName);
+        m.setToUserId(borrower == null ? null : borrower.id());
         m.setFromLabel(from);
         m.setToLabel(to);
         m.setNote(AssetService.blankToNull(in.note()));
@@ -298,7 +306,7 @@ public class MovementService {
                 a.setRoomId(m.getRoomId());
                 a.setSeatNo(null);
                 a.setContractId(m.getContractId());
-                a.setOwnerUserName(null);
+                StaffDirectory.hold(a, null, null);
                 if (a.getAcceptanceDate() == null) a.setAcceptanceDate(today);
                 if (contract != null) a.setOwnership(ownership(contract.getKind()));
             }
@@ -308,7 +316,7 @@ public class MovementService {
                 a.setRoomId(null);
                 a.setSeatNo(null);
                 a.setContractId(null);
-                a.setOwnerUserName(null);
+                StaffDirectory.hold(a, null, null);
                 releaseOwnership(a);
             }
             case "transfer" -> {
@@ -321,7 +329,7 @@ public class MovementService {
             }
             default -> {
                 a.setStatus(AssetStatus.LENT.wire());
-                a.setOwnerUserName(m.getToName());
+                StaffDirectory.hold(a, m.getToUserId(), m.getToName());
             }
         }
     }

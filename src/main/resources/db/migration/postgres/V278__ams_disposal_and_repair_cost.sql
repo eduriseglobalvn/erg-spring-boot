@@ -2,6 +2,10 @@
 -- it was fixed; and the school an incident happened at (the asset may move afterwards).
 ALTER TABLE ams_assets ADD COLUMN IF NOT EXISTS disposed_on date;
 
+-- The staff account behind a holder's or a borrower's name, when it was picked from the accounts.
+ALTER TABLE ams_assets ADD COLUMN IF NOT EXISTS owner_user_id varchar(255);
+ALTER TABLE ams_movements ADD COLUMN IF NOT EXISTS to_user_id varchar(255);
+
 ALTER TABLE ams_incidents ADD COLUMN IF NOT EXISTS school_id varchar(255);
 ALTER TABLE ams_incidents ADD COLUMN IF NOT EXISTS repair_cost bigint CHECK (repair_cost >= 0);
 ALTER TABLE ams_incidents ADD COLUMN IF NOT EXISTS resolution varchar(1000);

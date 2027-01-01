@@ -21,7 +21,10 @@ public final class AmsViews {
             String contractId, String contractCode, String lotId, String lotCode, String ownerUserName,
             LocalDate purchaseDate, LocalDate acceptanceDate, Long cost, Long bookValue, LocalDate warrantyUntil,
             String labelState, String note, List<Accessory> accessories, LocalDate disposedOn,
-            Integer depreciationMonths) {}
+            Integer depreciationMonths, String ownerUserId) {}
+
+    /** A staff account a machine can be held or borrowed by. */
+    public record StaffRef(String id, String fullName, String jobTitle) {}
 
     public record Accessory(String kind, String serial) {}
 
@@ -85,11 +88,11 @@ public final class AmsViews {
     public record AssetPatch(
             String model, String serial, String boardUuid, String status, String ownership, String ownerUserName,
             String contractId, LocalDate purchaseDate, LocalDate acceptanceDate, Long cost,
-            Integer depreciationMonths, LocalDate warrantyUntil, String note) {}
+            Integer depreciationMonths, LocalDate warrantyUntil, String note, String ownerUserId) {}
 
     public record BulkChanges(
             String ownership, String contractId, String ownerUserName, LocalDate warrantyUntil, Long cost, String note,
-            Integer depreciationMonths) {}
+            Integer depreciationMonths, String ownerUserId) {}
 
     public record BulkUpdate(List<String> assetIds, BulkChanges changes) {}
 
@@ -140,10 +143,13 @@ public final class AmsViews {
             String id, String code, String kind, String status, String fromLabel, String toLabel, String schoolId,
             int assetCount, OffsetDateTime createdAt, String createdByName, String minutesId, String signatureUrl) {}
 
-    /** {@code toName} is the borrower of a lend; {@code roomId} the room a handover or transfer lands in. */
+    /**
+     * {@code toUserId} is the staff account that borrows (a lend); {@code toName} a borrower without an account;
+     * {@code roomId} the room a handover or transfer lands in.
+     */
     public record MovementInput(
             String kind, String schoolId, List<String> assetIds, String contractId, String roomId, String note,
-            String toName) {}
+            String toName, String toUserId) {}
 
     public record MovementStatusChange(String status) {}
 
@@ -172,6 +178,13 @@ public final class AmsViews {
     public record AuditRoundInput(String schoolId, LocalDate dueDate) {}
 
     public record AuditScanInput(String roundId, String roomId, String assetCode) {}
+
+    /** A machine booked at the school that the round has not scanned. */
+    public record AuditMissing(
+            String assetId, String code, String categoryName, String model, String serial, String roomId,
+            String roomName, Integer seatNo, String status) {}
+
+    public record AuditLostInput(List<String> assetIds) {}
 
     public record Task(
             String id, String kind, String title, String schoolName, OffsetDateTime dueAt, String status, String refId) {}
