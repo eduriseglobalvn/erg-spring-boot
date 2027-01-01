@@ -216,6 +216,56 @@ class ChatServiceIntegrationTest {
     }
 
     @Test
+    void anOldChatBetweenStudentsAnswersNotFoundToEveryActionAndKeepsItsRows() {
+        String peers = oldPeerChat();
+        jdbc.update("insert into chat_messages (tenant_id, id, conversation_id, sender_id, body, idempotency_key,"
+                + " created_at) values ('t', 'old', ?, 'a', 'cũ', 'old', now())", peers);
+
+        for (ChatActor student : List.of(A, B)) {
+            assertThatThrownBy(() -> chat.requireReadable(student, peers)).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> chat.markRead(student, peers, "old")).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> chat.react(student, "old", "\uD83D\uDC4D"))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> chat.report(student, "old", "x")).isInstanceOf(ResourceNotFoundException.class);
+        }
+        assertThat(count("chat_conversations where id = 'peers'")).isEqualTo(1);
+        assertThat(count("chat_participants where conversation_id = 'peers'")).isEqualTo(2);
+        assertThat(count("chat_messages")).isEqualTo(1);
+    }
+
+    @Test
+    void anOldStudentGroupWithATeacherIsStillReadAndStudentsCannotWrite() {
+        String group = chat.createGroup(T2, "Nhóm Toán", List.of("a", "b")).id();
+        String messageId = send(T2, group, "bài cũ").id();
+        jdbc.update("update chat_conversations set created_by = 'b' where id = ?", group);
+
+        for (ChatActor student : List.of(A, B)) {
+            assertThat(chat.list(student, "GROUP", null, 30)).singleElement().satisfies(row -> {
+                assertThat(row.id()).isEqualTo(group);
+                assertThat(row.peerLocked()).isTrue();
+                assertThat(row.readOnly()).isTrue();
+                assertThat(row.lastMessage().body()).isEqualTo("bài cũ");
+            });
+            assertThat(chat.messages(student, group, null, 30)).extracting(MessageView::body).containsExactly("bài cũ");
+            assertThatThrownBy(() -> send(student, group, "x")).hasMessage("CHAT_LOCKED");
+            assertThatThrownBy(() -> chat.react(student, messageId, "\uD83D\uDC4D")).hasMessage("CHAT_LOCKED");
+        }
+        assertThat(send(T2, group, "cô nhắn").body()).isEqualTo("cô nhắn");
+    }
+
+    @Test
+    void aSentLinkComesBackOnEveryRead() {
+        String id = chat.openDirect(A, "t2").id();
+        var link = JsonMapper.builder().build().createObjectNode().put("path", "/learn/1");
+
+        MessageView sent = chat.send(A, id, "xem", null, link, "link");
+
+        assertThat(sent.link()).isEqualTo(link);
+        assertThat(chat.messages(T2, id, null, 30)).extracting(MessageView::link).containsExactly(link);
+        assertThat(chat.list(T2, "DIRECT", null, 30).getFirst().lastMessage().link()).isEqualTo(link);
+    }
+
+    @Test
     void sendWithSameIdempotencyKeyReturnsSameMessage() {
         String id = chat.openDirect(A, "t2").id();
         MessageView first = chat.send(A, id, "  chào  ", null, null, "k1");
