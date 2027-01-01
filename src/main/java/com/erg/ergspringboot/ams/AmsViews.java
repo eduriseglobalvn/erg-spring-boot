@@ -85,10 +85,11 @@ public final class AmsViews {
             String ownership, String warranty, Integer page, Integer size) {}
 
     /** Null means unchanged; a blank string clears a text field. Location changes only through movements. */
+    /** A field left out stays as it is; {@code clear} names the ones to empty (dates, months, cost). */
     public record AssetPatch(
             String model, String serial, String boardUuid, String status, String ownership, String ownerUserName,
             String contractId, LocalDate purchaseDate, LocalDate acceptanceDate, Long cost,
-            Integer depreciationMonths, LocalDate warrantyUntil, String note, String ownerUserId) {}
+            Integer depreciationMonths, LocalDate warrantyUntil, String note, String ownerUserId, List<String> clear) {}
 
     public record BulkChanges(
             String ownership, String contractId, String ownerUserName, LocalDate warrantyUntil, Long cost, String note,
@@ -133,8 +134,10 @@ public final class AmsViews {
             String documentName, Long assetCost, Long assetBookValue) {}
 
     /** Create needs kind, schoolId and startDate; on edit a null field stays as it is. */
+    /** On an update a field left out stays as it is; {@code clear} names the ones to empty (endDate, monthlyFee). */
     public record ContractInput(
-            String kind, String schoolId, LocalDate startDate, LocalDate endDate, Long monthlyFee, String status) {}
+            String kind, String schoolId, LocalDate startDate, LocalDate endDate, Long monthlyFee, String status,
+            List<String> clear) {}
 
     // ---- movements ----
 

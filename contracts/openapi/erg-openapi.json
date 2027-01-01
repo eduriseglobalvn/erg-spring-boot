@@ -8954,6 +8954,12 @@
           "boardUuid": {
             "type": "string"
           },
+          "clear": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "contractId": {
             "type": "string"
           },
@@ -12141,6 +12147,12 @@
       },
       "ContractInput": {
         "properties": {
+          "clear": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "endDate": {
             "format": "date",
             "type": "string"

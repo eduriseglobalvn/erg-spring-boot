@@ -372,4 +372,36 @@ class AmsInvestmentIT extends AdminITBase {
         mvc.perform(as(get(BASE + "/assets/" + ids.get(1)), STAFF)).andExpect(jsonPath("$.data.ownerUserId").value(nullValue()))
                 .andExpect(jsonPath("$.data.ownerUserName").value(nullValue()));
     }
+
+    @Test
+    void aFieldIsEmptiedOnlyWhenTheRequestNamesIt() throws Exception {
+        String asset = stock("S-9", "PC", 1, 12_000_000).get(0);
+        String path = BASE + "/assets/" + asset;
+        mvc.perform(json(as(patch(path), MANAGER),
+                "{\"warrantyUntil\":\"2028-01-01\",\"acceptanceDate\":\"2026-02-01\",\"depreciationMonths\":48}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.warrantyUntil").value("2028-01-01"))
+                .andExpect(jsonPath("$.data.depreciationMonths").value(48));
+
+        // Leaving a field out keeps it; naming it in "clear" empties it.
+        mvc.perform(json(as(patch(path), MANAGER), "{\"note\":\"x\"}"))
+                .andExpect(jsonPath("$.data.warrantyUntil").value("2028-01-01"));
+        mvc.perform(json(as(patch(path), STAFF), "{\"clear\":[\"warrantyUntil\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.warrantyUntil").value(nullValue()));
+        // Dates and months that drive depreciation need the finance right, cleared or changed.
+        mvc.perform(json(as(patch(path), STAFF), "{\"clear\":[\"acceptanceDate\"]}")).andExpect(status().isForbidden());
+        mvc.perform(json(as(patch(path), MANAGER), "{\"clear\":[\"acceptanceDate\",\"depreciationMonths\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.acceptanceDate").value(nullValue()))
+                // The view then answers the months of the category again, not the 48 set by hand.
+                .andExpect(jsonPath("$.data.depreciationMonths").value(org.hamcrest.Matchers.not(48)));
+        mvc.perform(json(as(patch(path), MANAGER), "{\"clear\":[\"model\"]}")).andExpect(status().isBadRequest());
+
+        String rental = contract("rental", "active", 6_500_000);
+        mvc.perform(json(as(patch(BASE + "/contracts/" + rental), MANAGER), "{\"endDate\":\"2026-12-31\"}"))
+                .andExpect(jsonPath("$.data.endDate").value("2026-12-31"));
+        mvc.perform(json(as(patch(BASE + "/contracts/" + rental), STAFF), "{\"clear\":[\"monthlyFee\"]}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(as(patch(BASE + "/contracts/" + rental), MANAGER), "{\"clear\":[\"endDate\",\"monthlyFee\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.endDate").value(nullValue()))
+                .andExpect(jsonPath("$.data.monthlyFee").value(nullValue()));
+    }
 }

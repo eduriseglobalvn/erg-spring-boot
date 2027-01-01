@@ -165,6 +165,7 @@ public class AssetService {
             asset.setAcceptanceDate(p.acceptanceDate());
             changed.add("acceptanceDate");
         }
+        clear(actor, asset, p.clear(), changed);
         Books.syncDisposal(asset, today);
         if (!changed.isEmpty()) {
             assets.save(asset);
@@ -302,6 +303,34 @@ public class AssetService {
     }
 
     /** The two dates drive depreciation, so on a costed asset they are money fields. */
+    /** Empties the fields a request names on purpose; a field merely left out never reaches here. */
+    private static void clear(Actor actor, AmsAsset asset, List<String> fields, List<String> changed) {
+        if (fields == null) return;
+        for (String field : fields) {
+            switch (field) {
+                case "warrantyUntil" -> asset.setWarrantyUntil(null);
+                case "purchaseDate" -> {
+                    requireFinanceForDates(actor, asset);
+                    asset.setPurchaseDate(null);
+                }
+                case "acceptanceDate" -> {
+                    requireFinanceForDates(actor, asset);
+                    asset.setAcceptanceDate(null);
+                }
+                case "depreciationMonths" -> {
+                    requireFinance(actor);
+                    asset.setDepreciationMonths(null);
+                }
+                case "cost" -> {
+                    requireFinance(actor);
+                    asset.setCost(null);
+                }
+                default -> throw AmsException.invalid("Không xoá trống được trường " + field);
+            }
+            changed.add(field);
+        }
+    }
+
     private static void requireFinanceForDates(Actor actor, AmsAsset asset) {
         if (asset.getCost() != null) requireFinance(actor);
     }

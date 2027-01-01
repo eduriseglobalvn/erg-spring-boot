@@ -110,6 +110,16 @@ public class ContractService {
         checkDates(c.getStartDate(), c.getEndDate());
         if (in.status() != null) c.setStatus(Wire.of(in.status(), STATUSES));
         if (in.monthlyFee() != null) c.setMonthlyFee(fee(actor, in.monthlyFee()));
+        for (String field : in.clear() == null ? List.<String>of() : in.clear()) {
+            switch (field) {
+                case "endDate" -> c.setEndDate(null);
+                case "monthlyFee" -> {
+                    AssetService.requireFinance(actor);
+                    c.setMonthlyFee(null);
+                }
+                default -> throw AmsException.invalid("Không xoá trống được trường " + field);
+            }
+        }
         contracts.save(c);
         activity.record(actor, "contract.update", "contract", id, "Sửa hợp đồng " + c.getCode());
         return get(actor, id);
