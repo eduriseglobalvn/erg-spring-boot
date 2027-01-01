@@ -78,7 +78,7 @@ class SchoolAssignmentViewIT extends SchoolAssignmentITBase {
                 + " idempotency_key) values ('p1', ?, ?, ?, ?, ?, 'IN', now(), ?, 10.7, 106.6, 10, 5, now(), now(), 'k')",
                 T, a.id(), A, U, java.sql.Date.valueOf(TODAY), "site-" + T);
 
-        sitesShifts.deleteSite(T, ADMIN, "site-" + T);
+        siteConfigs.deleteSite(T, ADMIN, "site-" + T);
         flush();
 
         assertThat(jdbc.queryForObject("select active from tk_sites where id = ?", Boolean.class, "site-" + T))

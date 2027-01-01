@@ -1,5 +1,13 @@
 package com.erg.ergspringboot.school.internal.command;
 
+import com.erg.ergspringboot.common.request.school.SchoolRequests.SchoolLocationInput;
+import com.erg.ergspringboot.common.response.school.SchoolResponses.SchoolLocation;
+import com.erg.ergspringboot.school.SchoolLocationException;
+import com.erg.ergspringboot.school.SchoolLocationStore;
+import java.time.OffsetDateTime;
+import java.util.Objects;
+import org.springframework.http.HttpStatus;
+
 import static com.erg.ergspringboot.common.request.school.SchoolRequests.*;
 import static com.erg.ergspringboot.common.response.school.SchoolResponses.*;
 
@@ -41,6 +49,7 @@ public class SchoolCommandService {
     private final SchoolGradeRepository gradeRepository;
     private final ClassroomRepository classroomRepository;
     private final SchoolArchiveHolds archiveHolds;
+    private final SchoolLocationStore locations;
 
     public SchoolCommandService(
             EducationUnitRepository unitRepository,
@@ -48,8 +57,10 @@ public class SchoolCommandService {
             SchoolAcademicYearRepository yearRepository,
             SchoolGradeRepository gradeRepository,
             ClassroomRepository classroomRepository,
-            SchoolArchiveHolds archiveHolds
+            SchoolArchiveHolds archiveHolds,
+            SchoolLocationStore locations
     ) {
+        this.locations = locations;
         this.archiveHolds = archiveHolds;
         this.unitRepository = unitRepository;
         this.profileRepository = profileRepository;
@@ -65,6 +76,7 @@ public class SchoolCommandService {
         String schoolId = IdGenerator.newId();
         assertNameFree(access.tenantId(), request.name(), schoolId);
         String slug = uniqueSlug(access.tenantId(), request.name(), schoolId);
+        if (request.location() != null) requireAddress(trim(request.address()));
 
         EducationUnit unit = new EducationUnit();
         unit.setId(schoolId);
@@ -96,6 +108,9 @@ public class SchoolCommandService {
         profileRepository.save(profile);
 
         List<SchoolGrade> grades = createMissingDefaultGrades(access.tenantId(), schoolId, year.getId(), type);
+        if (request.location() != null) {
+            locations.save(access.tenantId(), access.userId(), schoolId, unit.getName(), profile.getAddress(), true, request.location());
+        }
         return response(unit, profile, year, grades);
     }
 
@@ -105,6 +120,13 @@ public class SchoolCommandService {
         assertScope(access, schoolId);
         EducationUnit unit = unit(access, schoolId);
         SchoolOperationalProfile profile = profile(access, schoolId);
+        SchoolLocationInput location = request.location();
+        SchoolLocation current = locations.main(access.tenantId(), schoolId).orElse(null);
+        // before the version check: a moved location often bumps the version too, and the form has to know which it was
+        if (location != null && !Objects.equals(current == null ? null : current.revision(), trim(location.revision()))) {
+            throw new SchoolLocationException(HttpStatus.CONFLICT, "SCHOOL_LOCATION_CHANGED",
+                    "Vị trí trường vừa được đổi ở nơi khác, tải lại rồi sửa");
+        }
         if (profile.getVersion() != request.version()) throw new ConflictException("School profile has been updated by another request.");
 
         String previousType = profile.getSchoolType();
@@ -119,7 +141,12 @@ public class SchoolCommandService {
         }
         unit.setType(nextType);
         profile.setSchoolType(nextType);
-        if (request.address() != null) profile.setAddress(trim(request.address()));
+        String address = request.address() == null ? profile.getAddress() : trim(request.address());
+        boolean noAddress = address == null || address.isBlank();
+        if (location != null) requireAddress(address);
+        boolean addressChanged = request.address() != null && !noAddress && !address.equals(profile.getAddress());
+        // a blank one does not wipe the address the location shows
+        if (request.address() != null && !(noAddress && current != null)) profile.setAddress(address);
         if (request.district() != null) profile.setDistrict(trim(request.district()));
         if (request.principalName() != null) profile.setPrincipalName(trim(request.principalName()));
         if (request.contactPhone() != null) profile.setContactPhone(trim(request.contactPhone()));
@@ -130,11 +157,18 @@ public class SchoolCommandService {
             unit.setStatus(status);
         }
         profile.setUpdatedBy(access.userId());
+        // saving the location moves the school's version, so the other of two forms saved together is refused
+        if (location != null) profile.setUpdatedAt(OffsetDateTime.now());
         unitRepository.save(unit);
         profileRepository.save(profile);
 
         SchoolAcademicYear year = currentYear(access, profile);
         List<SchoolGrade> grades = createMissingDefaultGrades(access.tenantId(), schoolId, year.getId(), nextType);
+        if (location != null) {
+            locations.save(access.tenantId(), access.userId(), schoolId, unit.getName(), address, addressChanged, location);
+        } else if (addressChanged && current != null) {
+            locations.copyAddress(access.tenantId(), access.userId(), schoolId, address);
+        }
         return response(unit, profile, year, grades);
     }
 
@@ -344,6 +378,12 @@ public class SchoolCommandService {
                 .orElseThrow(() -> new ResourceNotFoundException("School operational profile not found."));
     }
 
+    private static void requireAddress(String address) {
+        if (address == null || address.isBlank()) {
+            throw new SchoolLocationException(HttpStatus.BAD_REQUEST, "ADDRESS_REQUIRED", "Nhập địa chỉ");
+        }
+    }
+
     private void assertScope(UserAccessContext access, String schoolId) {
         if (!access.canAccessEducationUnit(schoolId)) throw new ForbiddenException("School scope is not allowed for the authenticated principal.");
     }
@@ -351,7 +391,8 @@ public class SchoolCommandService {
     private SchoolResponse response(EducationUnit unit, SchoolOperationalProfile profile, SchoolAcademicYear year, List<SchoolGrade> grades) {
         return new SchoolResponse(unit.getId(), unit.getName(), unit.getSlug(), profile.getSchoolType(), profile.getOnboardingStatus(),
                 profile.getAddress(), profile.getDistrict(), profile.getPrincipalName(), profile.getContactPhone(), profile.getContactEmail(),
-                profile.getVersion(), yearResponse(year), grades.stream().map(this::gradeResponse).toList());
+                profile.getVersion(), yearResponse(year), grades.stream().map(this::gradeResponse).toList(),
+                locations.main(unit.getTenantId(), unit.getId()).orElse(null));
     }
 
     private AcademicYearResponse yearResponse(SchoolAcademicYear year) {

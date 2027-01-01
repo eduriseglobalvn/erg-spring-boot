@@ -2,20 +2,15 @@ package com.erg.ergspringboot.timekeeping.internal.admin;
 
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ShiftCommand;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.ShiftConfig;
-import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteCommand;
-import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.SiteConfig;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
 import com.erg.ergspringboot.timekeeping.internal.schedule.SchoolSetupCache;
 import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
-import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRemoteRuleRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
 import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
-import com.erg.ergspringboot.timekeeping.persistence.TkSite;
-import com.erg.ergspringboot.timekeeping.persistence.TkSiteRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -31,9 +26,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * A04 punch sites and shifts. Rows are read with the caller's tenant, school ids are checked against it, every
- * write is audited (before/after), and a site or shift already used by punches/days/rules is deactivated instead
- * of deleted (a company shift, one without a school, is never deleted). One active shift per weekday within the company
+ * A04 shifts (punch sites: {@link SiteConfigService}). Rows are read with the caller's tenant, school ids are checked
+ * against it, every write is audited (before/after), and a shift already used by punches/days/rules is deactivated
+ * instead of deleted (a company shift, one without a school, is never deleted). One active shift per weekday within the company
  * and within a school; no overnight shifts (02:00–23:00).
  */
 @Service
@@ -43,104 +38,23 @@ public class SiteShiftConfigService {
     private static final LocalTime LATEST_END = LocalTime.of(23, 0);
     private static final Set<BigDecimal> UNITS = Set.of(new BigDecimal("0.5"), new BigDecimal("1.0"));
 
-    private final TkSiteRepository sites;
     private final TkShiftRepository shifts;
     private final TkRemoteRuleRepository remoteRules;
     private final TkPunchRepository punches;
     private final TkDayRepository days;
-    private final TkSchoolPunchRepository schoolPunches;
     private final AdminSupport support;
     private final SchoolSetupCache setups;
     private final CompanySettingsService companySettings;
 
-    SiteShiftConfigService(TkSiteRepository sites, TkShiftRepository shifts, TkRemoteRuleRepository remoteRules,
-            TkPunchRepository punches, TkDayRepository days, AdminSupport support, SchoolSetupCache setups,
-            CompanySettingsService companySettings, TkSchoolPunchRepository schoolPunches) {
-        this.schoolPunches = schoolPunches;
+    SiteShiftConfigService(TkShiftRepository shifts, TkRemoteRuleRepository remoteRules, TkPunchRepository punches,
+            TkDayRepository days, AdminSupport support, SchoolSetupCache setups, CompanySettingsService companySettings) {
         this.companySettings = companySettings;
         this.setups = setups;
-        this.sites = sites;
         this.shifts = shifts;
         this.remoteRules = remoteRules;
         this.punches = punches;
         this.days = days;
         this.support = support;
-    }
-
-    // ---- sites
-
-    @Transactional(readOnly = true)
-    public List<SiteConfig> sites(String tenantId, String schoolId) {
-        return sites(tenantId, SchoolScope.TENANT, schoolId);
-    }
-
-    @Transactional(readOnly = true)
-    public List<SiteConfig> sites(String tenantId, SchoolScope scope, String schoolId) {
-        List<TkSite> rows = schoolId == null
-                ? sites.findByTenantIdOrderByNameAsc(tenantId).stream().filter(s -> scope.allows(s.getSchoolId())).toList()
-                : sites.findByTenantIdAndSchoolIdOrderByNameAsc(tenantId,
-                        support.requireSchool(tenantId, scope, schoolId).getId());
-        return rows.stream().map(SiteShiftConfigService::site).toList();
-    }
-
-    @Transactional
-    public SiteConfig saveSite(String tenantId, String actorId, String id, SiteCommand c) {
-        return saveSite(tenantId, SchoolScope.TENANT, actorId, id, c);
-    }
-
-    @Transactional
-    public SiteConfig saveSite(String tenantId, SchoolScope scope, String actorId, String id, SiteCommand c) {
-        if (c == null) throw AdminSupport.bad("BODY_REQUIRED", "Thiếu dữ liệu");
-        TkSite row = id == null ? new TkSite() : sites.findByIdAndTenantId(id, tenantId).orElseThrow(siteNotFound());
-        if (id != null) scope.require(row.getSchoolId());
-        Map<String, Object> before = id == null ? null : AdminSupport.summary(site(row));
-        String movedFrom = id == null ? null : row.getSchoolId();
-        support.requireSchool(tenantId, scope, c.schoolId());
-        String name = AdminSupport.text(c.name(), 255, "NAME_REQUIRED", "Nhập tên vị trí");
-        if (c.lat() == null || c.lng() == null || c.lat().abs().compareTo(BigDecimal.valueOf(90)) > 0
-                || c.lng().abs().compareTo(BigDecimal.valueOf(180)) > 0) {
-            throw AdminSupport.bad("INVALID_LOCATION", "Toạ độ không hợp lệ");
-        }
-        int radius = c.radiusM() == null ? 150 : c.radiusM();
-        if (radius < 50 || radius > 500) throw AdminSupport.bad("INVALID_RADIUS", "Bán kính phải từ 50 đến 500 m");
-        if (c.address() != null && c.address().length() > 500) {
-            throw AdminSupport.bad("ADDRESS_TOO_LONG", "Địa chỉ tối đa 500 ký tự");
-        }
-        row.setTenantId(tenantId);
-        row.setSchoolId(c.schoolId());
-        row.setName(name);
-        row.setAddress(c.address() == null || c.address().isBlank() ? null : c.address().strip());
-        row.setLat(c.lat());
-        row.setLng(c.lng());
-        row.setRadiusM(radius);
-        row.setActive(c.active() == null || c.active());
-        SiteConfig saved = site(sites.save(row));
-        setups.evict(tenantId, c.schoolId());
-        setups.evict(tenantId, movedFrom);
-        support.auditChange(tenantId, actorId, id == null ? "CREATE_SITE" : "UPDATE_SITE", "SITE", saved.id(), before,
-                AdminSupport.summary(saved));
-        return saved;
-    }
-
-    @Transactional
-    public void deleteSite(String tenantId, String actorId, String id) {
-        deleteSite(tenantId, SchoolScope.TENANT, actorId, id);
-    }
-
-    @Transactional
-    public void deleteSite(String tenantId, SchoolScope scope, String actorId, String id) {
-        TkSite row = sites.findByIdAndTenantId(id, tenantId).orElseThrow(siteNotFound());
-        scope.require(row.getSchoolId());
-        boolean used = punches.existsByTenantIdAndSiteId(tenantId, id)
-                || schoolPunches.existsByTenantIdAndSiteId(tenantId, id);
-        if (used) {
-            row.setActive(false);
-        } else {
-            sites.delete(row);
-        }
-        setups.evict(tenantId, row.getSchoolId());
-        support.auditChange(tenantId, actorId, used ? "DEACTIVATE_SITE" : "DELETE_SITE", "SITE", id,
-                AdminSupport.summary(site(row)), null);
     }
 
     // ---- shifts
@@ -317,19 +231,10 @@ public class SiteShiftConfigService {
         setups.evict(tenantId, schoolId == null ? SchoolSetupCache.COMPANY : schoolId);
     }
 
-    private static SiteConfig site(TkSite s) {
-        return new SiteConfig(s.getId(), s.getSchoolId(), s.getName(), s.getAddress(), s.getLat(), s.getLng(),
-                s.getRadiusM(), Boolean.TRUE.equals(s.getActive()));
-    }
-
     static ShiftConfig shift(TkShift s) {
         return new ShiftConfig(s.getId(), s.getSchoolId(), s.getName(), s.getStartTime(), s.getEndTime(),
                 s.getWorkUnits(), s.getWeekdays() == null ? List.of() : List.of(s.getWeekdays()),
                 Boolean.TRUE.equals(s.getActive()));
-    }
-
-    private static Supplier<RuntimeException> siteNotFound() {
-        return () -> AdminSupport.notFound("Không tìm thấy vị trí chấm công");
     }
 
     private static Supplier<RuntimeException> shiftNotFound() {
