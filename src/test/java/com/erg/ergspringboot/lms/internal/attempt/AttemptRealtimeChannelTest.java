@@ -1,13 +1,17 @@
 package com.erg.ergspringboot.lms.internal.attempt;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy;
+import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.Attempt;
 import com.erg.ergspringboot.lms.persistence.AttemptRepository;
 import com.erg.ergspringboot.platform.realtime.RealtimeChannel.Caller;
@@ -18,6 +22,7 @@ import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -29,8 +34,9 @@ class AttemptRealtimeChannelTest {
     private final LmsAssignmentAccessPolicy policy = mock(LmsAssignmentAccessPolicy.class);
     private final AssignmentProgressRealtimeChannel progress = mock(AssignmentProgressRealtimeChannel.class);
     private final RealtimeSubscription inner = mock(RealtimeSubscription.class);
+    private final RealtimeHub hub = mock(RealtimeHub.class);
     private final AttemptRealtimeChannel channel = new AttemptRealtimeChannel(
-            attempts, policy, mock(RealtimeHub.class), new ObjectMapper(), progress);
+            attempts, policy, hub, new ObjectMapper(), progress);
     private final Attempt attempt = new Attempt();
 
     @BeforeEach
@@ -80,6 +86,55 @@ class AttemptRealtimeChannelTest {
         channel.subscribe(caller("session-2"), "a1", null, mock(RealtimeSink.class));
 
         verify(progress, never()).otherDeviceOpened(any());
+    }
+
+    @Test
+    void theDeadlineFrameCarriesTheAssignmentsOwnMinutes() {
+        attempt.setAssignmentId("asg");
+        for (Integer minutes : new Integer[] {45, null, 0}) {
+            when(policy.assignment("t1", "asg")).thenReturn(assignment(minutes));
+
+            assertThat(frameOnSubscribe()).contains("\"durationMinutes\":" + minutes);
+        }
+    }
+
+    @Test
+    void selfPracticeHasNoMinutesOfItsOwn() {
+        assertThat(frameOnSubscribe()).contains("\"durationMinutes\":null").contains("\"deadlineAt\":null");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void changingTheMinutesToNoneAndBackIsPushed() {
+        when(attempts.findInProgressByAssignment("t1", "asg")).thenReturn(List.of(attempt));
+        Assignment assignment = assignment(45);
+
+        for (Integer minutes : new Integer[] {45, null, 45}) {
+            assignment.setMaxDurationMinutes(minutes);
+            channel.timingChanged("t1", assignment);
+        }
+
+        ArgumentCaptor<Object> pushed = ArgumentCaptor.forClass(Object.class);
+        verify(hub, times(3)).publishAfterCommit(eq("attempt:a1"), eq("timing"), pushed.capture());
+        verify(hub, never()).publishAfterCommit(any(), eq("deadline"), any());
+        assertThat(pushed.getAllValues()).extracting(data -> ((Map<String, Object>) data).get("durationMinutes"))
+                .containsExactly(45, null, 45);
+    }
+
+    private String frameOnSubscribe() {
+        RealtimeSink sink = mock(RealtimeSink.class);
+        channel.subscribe(caller("session-1"), "a1", null, sink);
+        ArgumentCaptor<String> frame = ArgumentCaptor.forClass(String.class);
+        verify(sink).send(frame.capture());
+        assertThat(frame.getValue()).contains("\"type\":\"timing\"").doesNotContain("\"type\":\"deadline\"");
+        return frame.getValue();
+    }
+
+    private static Assignment assignment(Integer minutes) {
+        Assignment assignment = new Assignment();
+        assignment.setId("asg");
+        assignment.setMaxDurationMinutes(minutes);
+        return assignment;
     }
 
     private static Caller caller(String sessionId) {
