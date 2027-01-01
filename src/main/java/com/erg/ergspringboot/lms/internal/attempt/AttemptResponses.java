@@ -30,13 +30,13 @@ final class AttemptResponses {
                 AttemptPolicySnapshotResponse.from(a.getPolicySnapshot()));
     }
 
-    /** {@link #of(Attempt)} with {@code policySnapshot.deadlineAt} set to the deadline in force now, for the countdown. */
-    static AttemptResponse of(Attempt a, OffsetDateTime deadline) {
+    /** {@link #of(Attempt)} for a resume: the snapshot also carries the timing in force now, for the countdown. */
+    static AttemptResponse resumed(Attempt a, OffsetDateTime deadline, Integer minutesNow) {
         AttemptResponse r = of(a);
         if (r.policySnapshot() == null) return r;
         return new AttemptResponse(r.id(), r.assignmentId(), r.quizId(), r.studentId(), r.packageId(), r.packageHash(),
                 r.status(), r.answers(), r.score(), r.maxScore(), r.percent(), r.passed(), r.startedAt(), r.submittedAt(),
-                r.updatedAt(), r.policySnapshot().withDeadlineAt(deadline));
+                r.updatedAt(), r.policySnapshot().resumed(deadline, minutesNow));
     }
 
     /** A learner response while the test result is held back until {@code until} (BUG-098); null leaves it as is. */

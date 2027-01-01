@@ -8826,6 +8826,10 @@
             "format": "int32",
             "type": "integer"
           },
+          "currentDurationMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
           "deadlineAt": {
             "format": "date-time",
             "type": "string"

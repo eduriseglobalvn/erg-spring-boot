@@ -96,7 +96,7 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
         return RealtimeSubscription.NONE;
     }
 
-    /** Pushes {@code timing} (deadline in force, own minutes) to every running attempt of {@code assignment}, after commit. */
+    /** Pushes {@code timing} (deadline in force, own minutes) to the running attempts of {@code assignment} after commit. */
     public void timingChanged(String tenantId, Assignment assignment) {
         for (Attempt attempt : attempts.findInProgressByAssignment(tenantId, assignment.getId())) {
             hub.publishAfterCommit(PREFIX + ":" + attempt.getId(), TIMING, timing(attempt, assignment));
@@ -105,7 +105,8 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
 
     /**
      * One attempt open on two signed-in devices is someone else doing it (BUG-056): the newest open wins, the older one
-     * is told why and its live subscription ends (the exam itself stays open there), and the teacher's progress view gets the flag. Tabs of one session are one device.
+     * is told why and its live subscription ends (the exam itself stays open there),
+     * and the teacher's progress view gets the flag. Tabs of one session are one device.
      */
     private RealtimeSubscription hold(Attempt attempt, String sessionId, RealtimeSink sink, RealtimeSubscription inner) {
         Holder mine = new Holder(sessionId, sink, inner);
