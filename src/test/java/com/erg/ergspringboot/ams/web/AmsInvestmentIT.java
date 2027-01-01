@@ -154,10 +154,18 @@ class AmsInvestmentIT extends AdminITBase {
         String lost = ids.get(0);
         String incident = JsonPath.read(mvc.perform(json(as(post(BASE + "/incidents"), STAFF),
                 "{\"assetId\":\"%s\",\"title\":\"Hỏng nguồn\"}".formatted(lost))).andReturn().getResponse().getContentAsString(), "$.data.id");
+        // The technician closes the incident but may not enter what it cost; the manager adds that, also afterwards.
         mvc.perform(json(as(patch(BASE + "/incidents/" + incident), STAFF),
                 "{\"status\":\"resolved\",\"repairCost\":500000,\"resolution\":\"Thay nguồn mới\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.errors").value("AMS_FINANCE_REQUIRED"));
+        mvc.perform(json(as(patch(BASE + "/incidents/" + incident), STAFF),
+                "{\"status\":\"resolved\",\"resolution\":\"Thay nguồn mới\"}"))
                 .andExpect(jsonPath("$.data.resolution").value("Thay nguồn mới")).andExpect(jsonPath("$.data.schoolId").value(school))
                 .andExpect(jsonPath("$.data.repairCost").value(nullValue()));
+        mvc.perform(json(as(patch(BASE + "/incidents/" + incident), STAFF), "{\"repairCost\":500000}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(json(as(patch(BASE + "/incidents/" + incident), MANAGER), "{\"repairCost\":500000}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.repairCost").value(500_000));
         mvc.perform(as(get(BASE + "/incidents/" + incident), MANAGER)).andExpect(jsonPath("$.data.repairCost").value(500_000));
         mvc.perform(as(get(BASE + "/investment"), MANAGER)).andExpect(jsonPath("$.data.schools[0].figures.repairCost").value(500_000))
                 .andExpect(jsonPath("$.data.total.repairCost").value(500_000));
@@ -280,7 +288,7 @@ class AmsInvestmentIT extends AdminITBase {
         }
         mvc.perform(json(as(patch(BASE + "/incidents/" + first), STAFF), "{\"status\":\"resolved\"}")).andExpect(status().isOk());
         mvc.perform(as(get(BASE + "/assets/" + asset), STAFF)).andExpect(jsonPath("$.data.status").value("in_repair"));
-        mvc.perform(json(as(patch(BASE + "/incidents/" + second), STAFF), "{\"status\":\"resolved\",\"repairCost\":-1}"))
+        mvc.perform(json(as(patch(BASE + "/incidents/" + second), MANAGER), "{\"status\":\"resolved\",\"repairCost\":-1}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(json(as(patch(BASE + "/incidents/" + second), STAFF), "{\"status\":\"resolved\"}")).andExpect(status().isOk());
         mvc.perform(as(get(BASE + "/assets/" + asset), STAFF)).andExpect(jsonPath("$.data.status").value("in_stock"));
