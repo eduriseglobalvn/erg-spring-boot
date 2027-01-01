@@ -300,7 +300,7 @@ public class ErgPrincipalService {
         // Whoever runs every school also acts in every class of it, teaching or not: the training office assigns work
         // for a teacher who forgot (owner decision 24/11/2026, replaces the teacher-only rule of 16/11).
         List<String> managedClassIds = managedEducationUnitIds.contains("*")
-                ? List.of("*") : classIds(user, session.getTenantId(), permissions, assignments);
+                ? List.of("*") : classIds(user, session.getTenantId(), permissions, assignments, managedEducationUnitIds);
         return ErgPrincipal.authenticated(
                 user.getId(),
                 session.getSessionId(),
@@ -350,15 +350,22 @@ public class ErgPrincipalService {
 
     /**
      * Standing CLASS assignments plus, for a teacher, the classes they actually teach. Without the second part a
-     * teacher who only has a published timetable could open none of their own classes (BUG-A-028).
+     * teacher who only has a published timetable could open none of their own classes (BUG-A-028). A role of the access
+     * console on a school or centre adds the classes of its schools.
      */
-    private List<String> classIds(User user, String tenantId, PermissionEnvelope permissions, List<UserRoleAssignment> assignments) {
+    private List<String> classIds(User user, String tenantId, PermissionEnvelope permissions, List<UserRoleAssignment> assignments,
+            List<String> schoolIds) {
         List<String> assigned = assignedClassIds(assignments);
-        if (teacherClassScopes == null || user == null || !permissions.granted().contains("teacher.workspace.access")) {
+        if (teacherClassScopes == null || user == null) {
             return assigned;
         }
         Set<String> ids = new LinkedHashSet<>(assigned);
-        ids.addAll(teacherClassScopes.classIds(tenantId, user.getId()));
+        if (permissions.granted().contains("teacher.workspace.access")) {
+            ids.addAll(teacherClassScopes.classIds(tenantId, user.getId()));
+        }
+        if (!schoolIds.isEmpty() && grants().onlyConsoleOpensLms(user, assignments)) {
+            ids.addAll(teacherClassScopes.classIdsOfSchools(tenantId, schoolIds));
+        }
         return List.copyOf(ids);
     }
 

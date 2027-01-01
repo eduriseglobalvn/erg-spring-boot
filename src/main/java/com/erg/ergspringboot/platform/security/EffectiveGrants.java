@@ -80,6 +80,19 @@ public class EffectiveGrants {
         return !lms.isEmpty() && lms.stream().allMatch(EffectiveGrants::consoleTenantWide);
     }
 
+    /**
+     * True when everything that opens LMS data for this account came from the access console. Its schools then count with
+     * their classes, because some LMS reads (assignments, hand-ins) ask for the class and not for its school. An account
+     * with an older LMS role keeps the class list it always had.
+     */
+    public boolean onlyConsoleOpensLms(User user, Collection<UserRoleAssignment> grants) {
+        if (user == null) return false;
+        if (user.getRoles() != null && user.getRoles().stream().anyMatch(role -> opensLms(role, user.getTenantId()))) return false;
+        List<UserRoleAssignment> lms = grants.stream()
+                .filter(grant -> grant.getRole() != null && opensLms(grant.getRole(), user.getTenantId())).toList();
+        return !lms.isEmpty() && lms.stream().allMatch(grant -> JobRoleCatalog.isConsoleOnly(grant.getRoleId()));
+    }
+
     private static boolean consoleTenantWide(UserRoleAssignment grant) {
         return "TENANT".equals(grant.getScopeType()) && JobRoleCatalog.isConsoleOnly(grant.getRoleId());
     }
