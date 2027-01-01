@@ -27,7 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-/** BUG-056: one attempt open on two signed-in devices keeps only the newest and flags the teacher. */
+/** BUG-056: one attempt open on two signed-in devices keeps only the newest live and flags the teacher. */
 class AttemptRealtimeChannelTest {
 
     private final AttemptRepository attempts = mock(AttemptRepository.class);
@@ -58,7 +58,9 @@ class AttemptRealtimeChannelTest {
 
         channel.subscribe(caller("session-laptop"), "a1", null, laptop);
 
-        verify(phone).send(argThat(frame -> frame.contains("\"taken_over\"")));
+        verify(phone).send(argThat(frame -> frame.contains("\"taken_over\"") && frame.contains(
+                "Bài này vừa được mở trên một thiết bị khác. Em chỉ nên làm tiếp trên một máy, "
+                        + "nộp ở máy nào thì tính bài ở máy đó. Giáo viên sẽ thấy cảnh báo làm hộ.")));
         verify(phone).close();
         verify(inner).onClose();
         verify(progress).otherDeviceOpened(attempt);

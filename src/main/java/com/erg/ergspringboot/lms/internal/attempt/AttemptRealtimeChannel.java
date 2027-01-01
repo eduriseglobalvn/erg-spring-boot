@@ -39,7 +39,8 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
     // Not "deadline": apps already installed replace a test's quiz clock with any deadline frame (#697).
     static final String TIMING = "timing";
     static final String TAKEN_OVER = "taken_over";
-    static final String TAKEN_OVER_MESSAGE = "Bài này vừa được mở trên một thiết bị khác, nên đã đóng ở thiết bị này. "
+    static final String TAKEN_OVER_MESSAGE = "Bài này vừa được mở trên một thiết bị khác. "
+            + "Em chỉ nên làm tiếp trên một máy, nộp ở máy nào thì tính bài ở máy đó. "
             + "Giáo viên sẽ thấy cảnh báo làm hộ.";
 
     private final AttemptRepository attempts;
@@ -104,7 +105,7 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
 
     /**
      * One attempt open on two signed-in devices is someone else doing it (BUG-056): the newest open wins, the older one
-     * is told why and closed, and the teacher's progress view gets the flag. Tabs of one session are one device.
+     * is told why and its live subscription ends (the exam itself stays open there), and the teacher's progress view gets the flag. Tabs of one session are one device.
      */
     private RealtimeSubscription hold(Attempt attempt, String sessionId, RealtimeSink sink, RealtimeSubscription inner) {
         Holder mine = new Holder(sessionId, sink, inner);
