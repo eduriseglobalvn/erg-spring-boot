@@ -183,6 +183,7 @@ class AccessGrantApiIntegrationTest extends AccessConsoleTestSupport {
 
         Answer joined = call(POST, "/groups/" + groupId + "/members", admin, "{\"userIds\":[\"" + member + "\"]}");
         assertThat(joined.<List<String>>read("$.data.members[*].userId")).containsExactly(member);
+        assertThat(joined.<List<Boolean>>read("$.data.members[*].external")).containsExactly(false);
         assertThat(permissionsOf(token)).isEmpty();
         Answer grant = grant(admin, "GROUP", groupId, JobRoleCatalog.SEO, "TENANT", null, null);
         assertThat(grant.status()).as(grant.body()).isEqualTo(201);
@@ -405,6 +406,11 @@ class AccessGrantApiIntegrationTest extends AccessConsoleTestSupport {
 
         assertThat(get("/members?query=" + student, admin).<Integer>read("$.data.total")).isZero();
         assertThat(get("/members?query=" + student + "&roleId=" + BusinessRoleCatalog.STUDENT, admin).<Integer>read("$.data.total")).isEqualTo(1);
+        // A pupil whose account is not of the student kind stays out too; a system account shows only once it holds a role.
+        assertThat(get("/members?query=" + user("erg", "erg", BusinessRoleCatalog.STUDENT), admin).<Integer>read("$.data.total")).isZero();
+        assertThat(get("/members?query=" + user("erg", "lms", BusinessRoleCatalog.TEACHER), admin).<Integer>read("$.data.total")).isEqualTo(1);
+        assertThat(get("/members?query=" + user("erg", "seed", null), admin).<Integer>read("$.data.total")).isZero();
+        assertThat(get("/members?query=" + user("erg", "seed", JobRoleCatalog.SEO), admin).<Integer>read("$.data.total")).isEqualTo(1);
         assertThat(get("/members?roleId=" + BusinessRoleCatalog.TEACHER + "&query=" + teacher, admin)
                 .<List<String>>read("$.data.items[0].grants[*].roleLabel")).containsExactly("Giáo viên");
         Answer detail = get("/members/" + teacher, admin);

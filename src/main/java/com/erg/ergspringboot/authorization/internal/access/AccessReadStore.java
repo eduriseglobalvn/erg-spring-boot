@@ -65,7 +65,7 @@ class AccessReadStore {
                    null, null, u.created_at, null, null,
                    (select string_agg(e.name, ', ' order by e.name) from user_access_scopes s
                     join education_units e on e.id = s.education_unit_id and e.tenant_id = :tenant
-                    where s.user_id = r.user_id)
+                    where s.user_id = r.user_id and lower(coalesce(e.type, '')) <> 'system')
             from user_roles r join users u on u.id = r.user_id and u.tenant_id = :tenant
             union all
             select g.id, 'GROUP', g.group_id, g.role_id, g.scope_type, g.scope_id, g.expires_at, g.granted_by,
@@ -216,10 +216,15 @@ class AccessReadStore {
             sql.append(" and upper(coalesce(u.status, '')) = 'ACTIVE' and coalesce(u.last_login_at, u.created_at) < :since"
                     + " and u.id in (select x.user_id from (").append(REACHED).append(") x where x.role_id <> :student)");
         }
-        // Students have their own screens; here they appear only when asked for by role.
+        // Accounts the system keeps for itself are left out, unless one holds a role: then it must be seen.
+        sql.append(" and (lower(trim(coalesce(u.account_type, ''))) not in ('seed', 'system') or u.id in (select x.user_id from (")
+                .append(REACHED).append(") x))");
+        // Students have their own screens; here they appear only when asked for by role. A student is an account of the
+        // student kind, or one whose every role is Học sinh.
         if (filter.roleId() == null) {
-            sql.append(" and (lower(coalesce(u.account_type, '')) not in ('lms', 'student') or u.id in (select x.user_id from (")
-                    .append(REACHED).append(") x where x.role_id <> :student))");
+            sql.append(" and (u.id in (select x.user_id from (").append(REACHED).append(") x where x.role_id <> :student)")
+                    .append(" or (lower(coalesce(u.account_type, '')) not in ('lms', 'student') and u.id not in (select x.user_id from (")
+                    .append(REACHED).append(") x where x.role_id = :student)))");
         }
         return sql.toString();
     }

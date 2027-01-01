@@ -16,6 +16,7 @@ import com.erg.ergspringboot.authorization.persistence.IamGroupMemberRepository;
 import com.erg.ergspringboot.authorization.persistence.IamGroupRepository;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.platform.security.AccountActionGuard;
+import com.erg.ergspringboot.platform.security.ExternalAccounts;
 import com.erg.ergspringboot.users.persistence.User;
 import com.erg.ergspringboot.users.persistence.UserRepository;
 import java.time.OffsetDateTime;
@@ -192,7 +193,8 @@ public class GroupAdminService {
 
     private GroupDetail detail(String tenantId, IamGroup group) {
         List<GroupMember> people = access.people(tenantId, group.getId()).stream()
-                .map(user -> new GroupMember(user.getId(), user.getFullName(), user.getEmail()))
+                .map(user -> new GroupMember(user.getId(), user.getFullName(), user.getEmail(),
+                        ExternalAccounts.isExternal(user.getAccountType())))
                 .sorted(java.util.Comparator.comparing(person -> person.fullName() == null ? "" : person.fullName())).toList();
         return new GroupDetail(group.getId(), group.getName(), group.getDescription(), people,
                 grants.ofGroups(tenantId, List.of(group.getId())).getOrDefault(group.getId(), List.of()));

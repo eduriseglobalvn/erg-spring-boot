@@ -54,7 +54,7 @@ public final class AccessViews {
     public record GroupSummary(String id, String name, String description, int memberCount, List<GrantView> grants) {
     }
 
-    public record GroupMember(String userId, String fullName, String email) {
+    public record GroupMember(String userId, String fullName, String email, boolean external) {
     }
 
     public record GroupDetail(String id, String name, String description, List<GroupMember> members,
