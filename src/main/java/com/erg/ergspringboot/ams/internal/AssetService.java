@@ -148,8 +148,10 @@ public class AssetService {
             changeStatus(actor, asset, AssetStatus.parse(p.status()));
             changed.add("status");
         }
-        applyShared(actor, asset, p.ownership(), p.ownerUserName(), p.contractId(), p.warrantyUntil(), p.cost(),
-                p.depreciationMonths(), p.note(), changed);
+        // A retired machine keeps no holder and no contract, whatever else the same request carries.
+        boolean retired = AssetStatus.RETIRED.wire().equals(asset.getStatus());
+        applyShared(actor, asset, p.ownership(), retired ? null : p.ownerUserName(), retired ? null : p.contractId(),
+                p.warrantyUntil(), p.cost(), p.depreciationMonths(), p.note(), changed);
         if (p.purchaseDate() != null && !p.purchaseDate().equals(asset.getPurchaseDate())) {
             requireFinanceForDates(actor, asset);
             asset.setPurchaseDate(p.purchaseDate());

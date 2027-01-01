@@ -213,6 +213,10 @@ class AmsInvestmentIT extends AdminITBase {
                 .andExpect(jsonPath("$.data.roomId").value(nullValue())).andExpect(jsonPath("$.data.disposedOn").value(notNullValue()));
         setStatus(placed, "in_repair", 409);
         setStatus(placed, "in_stock", 200);
+        // Retiring wins over a holder sent in the same request.
+        mvc.perform(json(as(patch(BASE + "/assets/" + placed), STAFF), "{\"status\":\"retired\",\"ownerUserName\":\"Cô Lan\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.ownerUserName").value(nullValue()));
+        setStatus(placed, "in_stock", 200);
         mvc.perform(as(get(BASE + "/assets/" + placed), STAFF)).andExpect(jsonPath("$.data.disposedOn").value(nullValue()));
 
         // Recall clears the contract's ownership; a second open movement and status changes are blocked meanwhile.
@@ -228,8 +232,12 @@ class AmsInvestmentIT extends AdminITBase {
         mvc.perform(as(get(BASE + "/assets/" + ids.get(1)), STAFF)).andExpect(jsonPath("$.data.status").value("in_stock"))
                 .andExpect(jsonPath("$.data.ownership").value("unassigned")).andExpect(jsonPath("$.data.contractId").value(nullValue()));
 
-        // Nothing is handed over under an ended contract.
+        // Nothing is handed over under an ended contract, but its machines can still be taken back.
+        move("handover", List.of(ids.get(2)), ",\"schoolId\":\"%s\",\"contractId\":\"%s\"".formatted(school, partnership));
         mvc.perform(json(as(patch(BASE + "/contracts/" + partnership), STAFF), "{\"status\":\"ended\"}")).andExpect(status().isOk());
+        move("recall", List.of(ids.get(2)), ",\"schoolId\":\"%s\",\"contractId\":\"%s\"".formatted(school, partnership));
+        mvc.perform(as(get(BASE + "/assets/" + ids.get(2)), STAFF)).andExpect(jsonPath("$.data.status").value("in_stock"))
+                .andExpect(jsonPath("$.data.contractId").value(nullValue()));
         mvc.perform(json(as(post(BASE + "/movements"), STAFF), "{\"kind\":\"handover\",\"assetIds\":[\"%s\"],\"schoolId\":\"%s\",\"contractId\":\"%s\"}"
                 .formatted(ids.get(1), school, partnership))).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errors").value("AMS_CONTRACT_ENDED"));

@@ -107,7 +107,7 @@ public class IncidentService {
     @Transactional
     public Incident patch(Actor actor, String id, IncidentPatch p) {
         AmsIncident incident = find(actor, id);
-        AmsAsset asset = assets.findByIdAndTenantId(incident.getAssetId(), actor.tenantId()).orElseThrow();
+        AmsAsset asset = assets.findForUpdate(incident.getAssetId(), actor.tenantId()).orElseThrow();
         String status = p.status() == null ? null : Wire.of(p.status(), STATUSES);
         if (RESOLVED.equals(incident.getStatus())) {
             if (status == null || RESOLVED.equals(status)) return get(actor, id);
@@ -159,10 +159,12 @@ public class IncidentService {
         schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> schoolNames.put(s.getId(), s.getName()));
         return rows.stream().map(i -> {
             AmsAsset a = byId.get(i.getAssetId());
+            // An incident from before the school was stored answers with where the machine is now, id and name alike.
+            String schoolId = i.getSchoolId() != null || a == null ? i.getSchoolId() : a.getSchoolId();
             return new Incident(i.getId(), i.getCode(), i.getAssetId(), a == null ? null : a.getCode(),
-                    schoolNames.get(i.getSchoolId() != null || a == null ? i.getSchoolId() : a.getSchoolId()),
+                    schoolNames.get(schoolId),
                     i.getTitle(), i.getSeverity(), i.getStatus(), i.getReportedAt(), i.getReporterName(),
-                    i.getAssigneeName(), i.getSource(), i.getSchoolId(), i.getResolvedAt(), i.getResolution(),
+                    i.getAssigneeName(), i.getSource(), schoolId, i.getResolvedAt(), i.getResolution(),
                     actor.costRead() ? i.getRepairCost() : null);
         }).toList();
     }

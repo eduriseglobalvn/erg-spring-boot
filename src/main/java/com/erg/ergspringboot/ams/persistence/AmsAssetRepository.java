@@ -3,7 +3,9 @@ package com.erg.ergspringboot.ams.persistence;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -30,6 +32,13 @@ public interface AmsAssetRepository extends JpaRepository<AmsAsset, String>, Jpa
     List<AmsAsset> findByTenantId(String tenantId);
 
     List<AmsAsset> findByTenantIdAndContractIdIsNotNull(String tenantId);
+
+    List<AmsAsset> findByTenantIdAndContractId(String tenantId, String contractId);
+
+    /** Locks the row: two incident updates on one machine decide its status one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AmsAsset a where a.id = :id and a.tenantId = :tenantId")
+    Optional<AmsAsset> findForUpdate(@Param("id") String id, @Param("tenantId") String tenantId);
 
     long countByTenantId(String tenantId);
 

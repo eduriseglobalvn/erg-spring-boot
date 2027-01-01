@@ -132,7 +132,7 @@ public class MovementService {
         if (contract != null && (school == null || !contract.getSchoolId().equals(school.getId()))) {
             throw AmsException.invalid("Hợp đồng không thuộc trường đã chọn");
         }
-        requireLive(contract);
+        requireLive(kind, contract);
         String toName = AssetService.blankToNull(AssetService.limit(in.toName(), 255, "Người nhận"));
         requireShape(kind, school, toName);
         for (AmsAsset a : found) requireAssetFits(kind, a, school);
@@ -217,12 +217,13 @@ public class MovementService {
                 : schools.findByIdAndTenantId(m.getSchoolId(), actor.tenantId()).orElseThrow();
         for (AmsAsset a : found) requireAssetFits(m.getKind(), a, school);
 
+        AmsContract contract = m.getContractId() == null ? null
+                : contracts.findByIdAndTenantId(m.getContractId(), actor.tenantId()).orElse(null);
+        requireLive(m.getKind(), contract);
+        // Nothing can refuse the slip from here on, so the signature is not left behind in the bucket.
         String signatureKey = photos.putObject(actor.tenantId(), signature);
         OffsetDateTime now = OffsetDateTime.now(clock);
         LocalDate today = now.atZoneSameInstant(AssetMapper.VIETNAM).toLocalDate();
-        AmsContract contract = m.getContractId() == null ? null
-                : contracts.findByIdAndTenantId(m.getContractId(), actor.tenantId()).orElse(null);
-        requireLive(contract);
         for (AmsAsset a : found) {
             applyMove(m, a, contract, today);
             Books.syncDisposal(a, today);
@@ -256,9 +257,10 @@ public class MovementService {
         return get(actor, id);
     }
 
-    /** Nothing is handed over under a contract that has ended. */
-    private static void requireLive(AmsContract contract) {
-        if (contract != null && "ended".equals(contract.getStatus())) {
+    /** Nothing is handed over under a contract that has ended; taking machines back stays possible. */
+    private static void requireLive(String kind, AmsContract contract) {
+        boolean handsOver = "handover".equals(kind) || "transfer".equals(kind);
+        if (handsOver && contract != null && "ended".equals(contract.getStatus())) {
             throw AmsException.conflict("AMS_CONTRACT_ENDED", "Hợp đồng " + contract.getCode() + " đã kết thúc");
         }
     }

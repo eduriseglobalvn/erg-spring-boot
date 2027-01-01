@@ -65,8 +65,7 @@ public class ContractService {
     @Transactional(readOnly = true)
     public Contract get(Actor actor, String id) {
         AmsContract c = find(actor, id);
-        List<AmsAsset> attached = assets.findByTenantIdAndContractIdIsNotNull(actor.tenantId()).stream()
-                .filter(a -> id.equals(a.getContractId())).toList();
+        List<AmsAsset> attached = assets.findByTenantIdAndContractId(actor.tenantId(), id);
         return view(actor, c, schoolNames(actor), attached, categoryMap(actor));
     }
 
