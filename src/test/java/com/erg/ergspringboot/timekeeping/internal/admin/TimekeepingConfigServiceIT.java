@@ -42,6 +42,7 @@ class TimekeepingConfigServiceIT extends AdminITBase {
     @Autowired TimekeepingConfigService config;
     @Autowired HolidayService holidays;
     @Autowired SiteShiftConfigService sitesShifts;
+    @Autowired SiteConfigService siteConfigs;
     @Autowired PunchReviewService reviews;
     @Autowired DayAggregationService aggregation;
     @Autowired WorkContextResolver context;
@@ -123,8 +124,8 @@ class TimekeepingConfigServiceIT extends AdminITBase {
 
     @Test
     void aRadiusOf40IsABadRequest() {
-        assertBad(() -> sitesShifts.saveSite(T, "admin", null, site(40)));
-        assertThat(sitesShifts.saveSite(T, "admin", null, site(50)).radiusM()).isEqualTo(50);
+        assertBad(() -> siteConfigs.saveSite(T, "admin", null, site(40)));
+        assertThat(siteConfigs.saveSite(T, "admin", null, site(50)).radiusM()).isEqualTo(50);
     }
 
     @Test
@@ -227,7 +228,7 @@ class TimekeepingConfigServiceIT extends AdminITBase {
 
     private SiteCommand site(int radius) {
         return new SiteCommand(f.school(), "Cổng chính", null, new BigDecimal("21.028500"), new BigDecimal("105.854200"),
-                radius, true);
+                radius, true, null);
     }
 
     private ShiftCommand shift(LocalTime start, LocalTime end, int weekday) {

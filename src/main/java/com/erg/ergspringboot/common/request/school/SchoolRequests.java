@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public final class SchoolRequests {
@@ -20,7 +21,8 @@ public final class SchoolRequests {
             @Size(max = 255) String principalName,
             @Size(max = 50) String contactPhone,
             @Email @Size(max = 255) String contactEmail,
-            String status
+            String status,
+            SchoolLocationInput location
     ) {}
 
     public record UpdateSchoolRequest(
@@ -32,8 +34,12 @@ public final class SchoolRequests {
             @Size(max = 255) String principalName,
             @Size(max = 50) String contactPhone,
             @Email @Size(max = 255) String contactEmail,
-            String status
+            String status,
+            SchoolLocationInput location
     ) {}
+
+    /** The school's main punch location. {@code revision}: what the response said when the form was opened. */
+    public record SchoolLocationInput(BigDecimal lat, BigDecimal lng, Integer radiusM, String revision) {}
 
     public record CreateAcademicYearRequest(
             @NotNull @Min(2000) @Max(2200) Integer startYear,

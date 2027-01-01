@@ -13143,6 +13143,9 @@
             "minLength": 0,
             "type": "string"
           },
+          "location": {
+            "$ref": "#/components/schemas/SchoolLocationInput"
+          },
           "name": {
             "maxLength": 255,
             "minLength": 0,
@@ -21774,6 +21777,45 @@
         },
         "type": "object"
       },
+      "SchoolLocation": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "radiusM": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "siteId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolLocationInput": {
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "radiusM": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SchoolPeriodOptions": {
         "properties": {
           "hasSite": {
@@ -22060,6 +22102,9 @@
           },
           "id": {
             "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/SchoolLocation"
           },
           "name": {
             "type": "string"
@@ -22970,6 +23015,9 @@
             "format": "int32",
             "type": "integer"
           },
+          "revision": {
+            "type": "string"
+          },
           "schoolId": {
             "type": "string"
           }
@@ -22993,12 +23041,18 @@
           "lng": {
             "type": "number"
           },
+          "main": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
           "radiusM": {
             "format": "int32",
             "type": "integer"
+          },
+          "revision": {
+            "type": "string"
           },
           "schoolId": {
             "type": "string"
@@ -25195,6 +25249,9 @@
             "maxLength": 255,
             "minLength": 0,
             "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/SchoolLocationInput"
           },
           "name": {
             "maxLength": 255,
