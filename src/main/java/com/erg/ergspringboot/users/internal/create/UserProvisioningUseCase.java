@@ -17,7 +17,8 @@ import com.erg.ergspringboot.users.persistence.UserActivity;
 import com.erg.ergspringboot.platform.security.ErgAuthProperties;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import com.erg.ergspringboot.platform.security.ProtectedRolePolicy;
-import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
+import com.erg.ergspringboot.platform.security.ExternalAccounts;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
@@ -49,7 +50,7 @@ public class UserProvisioningUseCase {
     private final RoleRepository roles; private final UserAccessScopeRepository scopes;
     private final UserActivityRepository activities; private final CredentialHasher passwords;
     private final AccountMailSender mail; private final ProtectedRolePolicy rolePolicy = new ProtectedRolePolicy();
-    private final UserRoleAssignmentRepository assignments;
+    private EffectiveGrants grants;
     private final AuthLoginAttemptRepository loginAttempts;
     private final ErgAuthProperties authProperties;
 
@@ -60,7 +61,19 @@ public class UserProvisioningUseCase {
             ErgAuthProperties authProperties) {
         this.loginAttempts = loginAttempts; this.authProperties = authProperties;
         this.users = users; this.sessions = sessions; this.roles = roles; this.scopes = scopes;
-        this.activities = activities; this.passwords = passwords; this.mail = mail; this.assignments = assignments;
+        this.activities = activities; this.passwords = passwords; this.mail = mail; this.grants = new EffectiveGrants(assignments);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants grants) {
+        this.grants = grants;
+    }
+
+    private com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository units;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEducationUnits(com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository units) {
+        this.units = units;
     }
 
     @Transactional
@@ -78,6 +91,8 @@ public class UserProvisioningUseCase {
         if (assignedRoles.size() != requestedRoles.size())
             throw new BadRequestException("one or more role groups were not found");
         rolePolicy.assertCanGrant(actor, assignedRoles);
+        com.erg.ergspringboot.platform.security.AccountActionGuard.assertNotConsoleOnly(
+                assignedRoles.stream().map(Role::getId).toList());
         com.erg.ergspringboot.platform.security.AccountActionGuard.assertRoleCombination(
                 assignedRoles.stream().map(Role::getId).toList());
         Set<String> requestedSet = new LinkedHashSet<>(requestedRoles);
@@ -87,15 +102,16 @@ public class UserProvisioningUseCase {
         user.setPasswordHash(passwords.hash(credential)); user.setFullName(trim(request.fullName()));
         user.setPhone(trim(request.phone())); user.setRecoveryEmail(recovery); user.setRecoveryEmailVerified(false);
         user.setMustChangePassword(true); user.setStatus("ACTIVE"); user.setProvider("local");
-        user.setAccountType("erg"); user.setTenantId(actor == null ? DEFAULT_TENANT : tenant(actor.tenantId()));
+        user.setAccountType(request.external() ? ExternalAccounts.EXTERNAL : "erg"); user.setTenantId(actor == null ? DEFAULT_TENANT : tenant(actor.tenantId()));
         user.setIsProfileCompleted(!blank(user.getFullName()) && !blank(user.getPhone()));
         user.setLoginCount(0L); user.setRoles(new LinkedHashSet<>(assignedRoles)); users.save(user);
-        List<UserAccessScope> savedScopes = request.policies().stream().map(policy -> {
+        List<UserAccessScope> namedScopes = request.policies().stream().map(policy -> {
             UserAccessScope scope = new UserAccessScope(); scope.setId(IdGenerator.newId()); scope.setUserId(user.getId());
             scope.setEducationUnitId(policy.scopeId().trim()); scope.setRole(policy.roleGroup().trim());
             scope.setModules(policy.modules().stream().map(String::trim).filter(v -> !v.isBlank()).distinct()
                     .collect(Collectors.joining(","))); return scope;
         }).toList();
+        List<UserAccessScope> savedScopes = withCreatorsUnits(actor, user, assignedRoles, requestedRoles, namedScopes);
         scopes.saveAll(savedScopes);
         mail.sendTeacherInvite(email, user.getFullName(), credential);
         record(user, audit, "TEACHER_ACCOUNT_PROVISIONED", "Teacher account provisioned", Map.of(),
@@ -104,6 +120,31 @@ public class UserProvisioningUseCase {
         return new UserCreatedResponse(new ProvisionedUserResponse(user.getId(), email, user.getFullName(), user.getStatus()),
                 lifecycle(user), "EMAIL_INVITE".equals(delivery) ? "QUEUED_FOR_DELIVERY" : "READY",
                 "ONE_TIME_PASSWORD".equals(delivery) ? credential : null);
+    }
+
+    /**
+     * Someone who runs only some units (a centre manager) creates teachers and students for those units alone: units named
+     * in the request must be theirs, and with none named the account is tied to all of theirs.
+     */
+    private List<UserAccessScope> withCreatorsUnits(ErgPrincipal actor, User user, List<Role> assignedRoles,
+            List<String> requestedRoles, List<UserAccessScope> named) {
+        if (actor == null || assignedRoles.stream().noneMatch(role ->
+                com.erg.ergspringboot.platform.security.AccountActionGuard.givesFrontLine(actor, role.getId()))) return named;
+        List<String> units = com.erg.ergspringboot.platform.security.AccountActionGuard.unitsForNewFrontLineAccount(actor);
+        if (units.isEmpty()) return named;
+        if (named.stream().anyMatch(scope -> !units.contains(scope.getEducationUnitId()))) {
+            throw new com.erg.ergspringboot.exception.ForbiddenException(
+                    com.erg.ergspringboot.platform.security.AccountActionGuard.DENIED_MESSAGE);
+        }
+        if (!named.isEmpty()) return named;
+        // The schools, not the centre above them: a teacher's own unit is a school.
+        List<String> schools = this.units == null ? units : this.units
+                .findByTenantIdAndIdInOrderByNameAsc(user.getTenantId(), units, org.springframework.data.domain.Pageable.unpaged())
+                .stream().filter(unit -> "school".equalsIgnoreCase(unit.getType())).map(unit -> unit.getId()).toList();
+        return (schools.isEmpty() ? units : schools).stream().map(unit -> {
+            UserAccessScope scope = new UserAccessScope(); scope.setId(IdGenerator.newId()); scope.setUserId(user.getId());
+            scope.setEducationUnitId(unit); scope.setRole(requestedRoles.get(0)); scope.setModules(""); return scope;
+        }).toList();
     }
 
     @Transactional
@@ -116,8 +157,7 @@ public class UserProvisioningUseCase {
         String credential = IdGenerator.newId() + "Aa1!";
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         // STU-01: a student account is never forced to change its password.
-        boolean forceChange = !StudentAccountPolicy.isStudentOnly(user,
-                assignments.findActiveForUser(user.getId(), tenant(tenantId), now), now);
+        boolean forceChange = !grants.isStudentOnly(user, now);
         user.setPasswordHash(passwords.hash(credential)); if (forceChange) user.setMustChangePassword(true); users.save(user);
         List<AuthSession> active = sessions.findByUserIdAndTenantIdAndRevokedAtIsNull(userId, tenant(tenantId));
         active.forEach(session -> { session.setRevokedAt(now); session.setRevokedReason("credential_reset"); });

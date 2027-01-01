@@ -44,6 +44,7 @@ public class UserSoftDeleteStore {
         jdbc.update("update users set deleted_at = ?, purge_after = null where id = ?", at, userId);
         jdbc.update("update user_role_assignments set revoked_at = ?, revoked_by = ?, revoke_reason = 'account_purged',"
                 + " updated_at = ? where user_id = ? and revoked_at is null", at, actorUserId, at, userId);
+        jdbc.update("delete from iam_group_members where user_id = ?", userId);
         jdbc.update("delete from user_identity_links where user_id = ?", userId);
         jdbc.update("delete from notification_device_registrations where user_id = ?", userId);
         jdbc.update("delete from class_teachers where teacher_user_id = ?", userId);

@@ -6,6 +6,7 @@ import static com.erg.ergspringboot.common.response.lms.LmsOperationalResponses.
 import com.erg.ergspringboot.common.response.lms.LmsOperationalResponses;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.lcms.authorization.LcmsClassManage;
+import com.erg.ergspringboot.lcms.authorization.LcmsClassTeacherRead;
 import com.erg.ergspringboot.lcms.authorization.LcmsEnrollmentManage;
 import com.erg.ergspringboot.lcms.authorization.LcmsStudentManage;
 import com.erg.ergspringboot.lcms.authorization.LcmsStudentWithdrawalReport;
@@ -66,12 +67,12 @@ public class LcmsSchoolOperationsMutationGraphQlController {
         return classResponse(operations.archiveClass(input.schoolId(), input.classId(), version(input.version()), access));
     }
 
-    /** Read side of setSchoolTeacherClasses; kept here so both share the class-manage guard. */
+    /** Read side of setSchoolTeacherClasses; also open to roles that may look at the assignments without changing them. */
     @SchemaMapping(typeName = "LcmsQuery", field = "schoolClassTeachers")
-    @LcmsClassManage
+    @LcmsClassTeacherRead
     public SchoolClassTeachers schoolClassTeachers(@Argument SchoolClassTeachersInput input) {
         ErgPrincipal principal = principal();
-        UserAccessContext access = access(principal, input.tenantId(), "lms.class.manage", "*");
+        UserAccessContext access = access(principal, input.tenantId(), "lms.class_teacher.read", "lms.class.manage", "*");
         accessSupport.assertEducationUnitScope(principal, input.schoolId());
         return operations.classTeachers(input.schoolId(), access);
     }

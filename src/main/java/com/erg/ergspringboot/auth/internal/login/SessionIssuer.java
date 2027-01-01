@@ -10,8 +10,8 @@ import com.erg.ergspringboot.users.persistence.auth.AuthDeviceApprovalRepository
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.auth.SecurityEvent;
 import com.erg.ergspringboot.users.persistence.User;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.platform.security.EffectivePermissionResolver;
-import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
 import com.erg.ergspringboot.users.persistence.auth.AuthSessionRepository;
 import com.erg.ergspringboot.users.persistence.auth.SecurityEventRepository;
 import com.erg.ergspringboot.users.persistence.UserRepository;
@@ -50,6 +50,7 @@ final class SessionIssuer {
     private final LoginAttemptRecorder attemptRecorder;
     private SecurityEventRepository securityEvents;
     private UserRoleAssignmentRepository roleAssignments;
+    private EffectiveGrants effectiveGrants;
 
     private AuthDeviceApprovalRepository deviceApprovals;
     private ApplicationEventPublisher events;
@@ -74,6 +75,10 @@ final class SessionIssuer {
 
     void setUserRoleAssignmentRepository(UserRoleAssignmentRepository roleAssignments) {
         this.roleAssignments = roleAssignments;
+    }
+
+    void setEffectiveGrants(EffectiveGrants effectiveGrants) {
+        this.effectiveGrants = effectiveGrants;
     }
 
     void setDeviceApprovalRepository(AuthDeviceApprovalRepository deviceApprovals) {
@@ -103,11 +108,19 @@ final class SessionIssuer {
         return issue(user, context, "staff_preview", "elearning", false, true);
     }
 
+    /**
+     * A system administrator's session inside this account ("Vào hộ tài khoản"). Not a login of the account: no device
+     * limit, no login attempt, no login count. The caller has checked who asks and whom they enter.
+     */
+    AuthResponse issueEnteredTokens(User user, AuthClientContext context) {
+        return issue(user, context, "staff_enter", "lms", false, true);
+    }
+
     private AuthResponse issue(User user, AuthClientContext context, String loginProvider, String portal,
                                boolean rememberMe, boolean preview) {
         List<UserRoleAssignment> assignments = activeAssignments(user);
-        List<String> permissions = EffectivePermissionResolver.resolve(user, assignments, now()).granted();
-        boolean studentOnly = StudentAccountPolicy.isStudentOnly(user, assignments, now());
+        List<String> permissions = grants().resolve(user, assignments).granted();
+        boolean studentOnly = grants().isStudentOnly(user, assignments);
         // The requested portal is a compatibility/audit hint only. Shared Auth must issue one
         // session before workspace selection; authorization is evaluated later from the verified
         // server-side grants, never from a hostname, query parameter, or login hint.
@@ -185,10 +198,11 @@ final class SessionIssuer {
     }
 
     private List<UserRoleAssignment> activeAssignments(User user) {
-        return roleAssignments == null || user.getId() == null
-                ? List.of()
-                : roleAssignments.findActiveForUser(
-                        user.getId(), firstNonBlank(user.getTenantId(), DEFAULT_TENANT), now());
+        return grants().of(user.getId(), firstNonBlank(user.getTenantId(), DEFAULT_TENANT), now());
+    }
+
+    private EffectiveGrants grants() {
+        return effectiveGrants == null ? new EffectiveGrants(roleAssignments) : effectiveGrants;
     }
 
     static Duration sessionTtl(List<String> permissions) {

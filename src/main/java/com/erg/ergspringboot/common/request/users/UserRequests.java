@@ -1,10 +1,13 @@
 package com.erg.ergspringboot.common.request.users;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
@@ -59,10 +62,27 @@ public final class UserRequests {
             @NotBlank @Size(min = 2, max = 100) String fullName,
             @Size(max = 20) String phone,
             @Email String recoveryEmail,
-            @NotEmpty List<String> roleGroupIds,
+            @NotNull List<String> roleGroupIds,
             @NotNull List<AccessPolicyRequest> policies,
-            @NotBlank String credentialDelivery
+            @NotBlank String credentialDelivery,
+            /** {@code external} for someone outside the company; blank or {@code erg} for staff. */
+            @Pattern(regexp = "(?i)|erg|external") String accountType
     ) {
+        public AdminCreateUserRequest(String primaryEmail, String fullName, String phone, String recoveryEmail,
+                List<String> roleGroupIds, List<AccessPolicyRequest> policies, String credentialDelivery) {
+            this(primaryEmail, fullName, phone, recoveryEmail, roleGroupIds, policies, credentialDelivery, null);
+        }
+
+        /** Staff start with a role; an outsider starts with none and gets one, with an end date, in the access console. */
+        @JsonIgnore
+        @AssertTrue(message = "roleGroupIds must not be empty for staff and must be empty for an external account")
+        public boolean isRoleGroupsMatchAccountType() {
+            return roleGroupIds == null || roleGroupIds.isEmpty() == external();
+        }
+
+        public boolean external() {
+            return accountType != null && "external".equalsIgnoreCase(accountType.trim());
+        }
     }
 
     public record AccessPolicyRequest(

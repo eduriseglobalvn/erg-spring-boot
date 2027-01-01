@@ -5,7 +5,7 @@ import com.erg.ergspringboot.common.response.users.UserResponses.AccountLifecycl
 import com.erg.ergspringboot.common.response.users.UserResponses.PasswordChangeResponse;
 import com.erg.ergspringboot.exception.BadRequestException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
-import com.erg.ergspringboot.platform.security.StudentAccountPolicy;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.User;
@@ -36,17 +36,22 @@ public class UserPasswordUseCase {
     private final UserActivityRepository activityRepository;
     private final CredentialHasher passwordService;
     private final com.erg.ergspringboot.users.AccountMailSender mail;
-    private final UserRoleAssignmentRepository assignments;
+    private EffectiveGrants grants;
 
     public UserPasswordUseCase(UserRepository users, AuthSessionRepository sessions,
             UserActivityRepository activities, CredentialHasher passwordService,
             com.erg.ergspringboot.users.AccountMailSender mail, UserRoleAssignmentRepository assignments) {
         this.mail = mail;
-        this.assignments = assignments;
+        this.grants = new EffectiveGrants(assignments);
         this.userRepository = users;
         this.sessionRepository = sessions;
         this.activityRepository = activities;
         this.passwordService = passwordService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants grants) {
+        this.grants = grants;
     }
 
     @Transactional
@@ -55,8 +60,7 @@ public class UserPasswordUseCase {
         User user = userRepository.findByIdAndTenantId(userId, tenant(tenantId))
                 .orElseThrow(() -> new ResourceNotFoundException("user not found"));
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        boolean studentOnly = StudentAccountPolicy.isStudentOnly(user,
-                assignments.findActiveForUser(user.getId(), tenant(tenantId), now), now);
+        boolean studentOnly = grants.isStudentOnly(user, now);
         // Students (children, often on shared devices) only need the request's 6-128 length; staff keep the strong rule.
         if (!studentOnly && !STRONG.matcher(request.newPassword()).matches()) {
             throw new BadRequestException("Mật khẩu cần có chữ hoa, chữ thường và ký tự đặc biệt");

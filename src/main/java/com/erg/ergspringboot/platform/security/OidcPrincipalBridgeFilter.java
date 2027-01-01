@@ -40,6 +40,7 @@ public class OidcPrincipalBridgeFilter extends OncePerRequestFilter {
     private final OidcMfaPolicy mfaPolicy;
     private final String configuredTenantId;
     private UserRoleAssignmentRepository roleAssignments;
+    private EffectiveGrants effectiveGrants;
     private OidcIdentityLinkStore identityLinks;
 
     @Autowired
@@ -54,6 +55,11 @@ public class OidcPrincipalBridgeFilter extends OncePerRequestFilter {
         this.configuredTenantId = AuthenticatedTenant.require(authProperties.getBffTenantId());
         this.roleAssignments = roleAssignments.getIfAvailable();
         this.identityLinks = identityLinks.getIfAvailable();
+    }
+
+    @Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants effectiveGrants) {
+        this.effectiveGrants = effectiveGrants;
     }
 
     /** Test seam for the optional collaborators wired by the Spring constructor. */
@@ -180,10 +186,9 @@ public class OidcPrincipalBridgeFilter extends OncePerRequestFilter {
 
     private ErgPrincipal principal(User user, String sessionId) {
         List<String> roles = roleNames(user);
-        List<UserRoleAssignment> assignments = roleAssignments == null ? List.of()
-                : roleAssignments.findActiveForUser(user.getId(), user.getTenantId(), OffsetDateTime.now());
-        EffectivePermissionResolver.Result resolved =
-                EffectivePermissionResolver.resolve(user, assignments, OffsetDateTime.now());
+        EffectiveGrants grants = effectiveGrants == null ? new EffectiveGrants(roleAssignments) : effectiveGrants;
+        List<UserRoleAssignment> assignments = grants.of(user.getId(), user.getTenantId(), OffsetDateTime.now());
+        EffectivePermissionResolver.Result resolved = grants.resolve(user, assignments);
         List<String> permissions = resolved.granted();
         List<String> denied = resolved.denied();
         List<String> derivedPortals = WorkspaceCapabilityMapper.legacyPortalsFor(List.of(), roles, permissions);

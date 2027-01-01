@@ -18,6 +18,7 @@ public final class JpaRegistrationCatalog {
     private static final List<Module> MODULES = List.of(
             owned("ams", 26, 26),
             owned("audit", 1, 1),
+            owned("authorization", 6, 6),
             owned("calendar", 4, 4),
             ownedPartiallyManaged("content", 4, 1, ContentLifecycleTransition.class.getName()),
             owned("crm", 6, 6),
@@ -32,7 +33,7 @@ public final class JpaRegistrationCatalog {
             owned("outbox", "auth", 1, 1),
             owned("reporting", 1, 1),
             owned("school", 3, 4),
-            owned("timekeeping", 19, 19),
+            owned("timekeeping", 21, 21),
             owned("users", 20, 19)
     );
 
