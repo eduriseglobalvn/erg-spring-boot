@@ -6,7 +6,8 @@ import java.util.stream.Stream;
 
 /**
  * One read a screen or chart cannot do without, and the permissions its endpoint takes: any one of {@code anyOf} (empty:
- * every signed-in account) and all of {@code also}; a name that covers another in {@link PermissionUmbrellas} counts. {@code api} is {@code "GET /path"} or a GraphQL field as
+ * every signed-in account) and all of {@code also}; a name that covers another in {@link PermissionUmbrellas} counts.
+ * {@code api} is {@code "GET /path"} or a GraphQL field as
  * {@code "lcms.schoolDirectory"}. {@code ScreenAccessIntegrationTest} calls every one of them as every role that opens
  * the screen, so a rule here that is milder than the endpoint's own fails the build.
  */

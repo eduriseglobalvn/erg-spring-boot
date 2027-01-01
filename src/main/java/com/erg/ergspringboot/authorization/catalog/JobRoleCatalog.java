@@ -126,7 +126,8 @@ public final class JobRoleCatalog {
                     "Xem trường khác, CRM, website, tài sản IT"), false, Set.of(
             "account.self.password.change", "account.self.read", "account.self.sessions.read", "account.self.update",
             "admin.workspace.access", "learning.outcomes.read", "lms.assignment.progress.read", "lms.assignment.read",
-            "lms.attendance.read", "lms.class.read", "lms.class_teacher.read", "lms.class_log.read", "lms.class_log.report.read", "lms.dashboard.read", "lms.grade.export",
+            "lms.attendance.read", "lms.class.read", "lms.class_teacher.read", "lms.class_log.read", "lms.class_log.report.read",
+            "lms.dashboard.read", "lms.grade.export",
             "lms.grade.read", "lms.notification.read", "lms.progress.read", "lms.report.export", "lms.report.read",
             "lms.schedule.read", "lms.school.read", "lms.scope.read", "lms.student.read", "lms.student_group.read",
             "lms.subject.read", "lms.unit.read", "notifications.read", "profile.self"));
