@@ -57,7 +57,7 @@ class BusinessRoleSynchronizerTest {
 
         sync.sync();
 
-        for (BusinessRole role : BusinessRoleCatalog.all()) {
+        for (BusinessRole role : JobRoleCatalog.all().stream().map(JobRoleCatalog.JobRole::role).toList()) {
             assertThat(jdbc.queryForObject("select name from roles where id = ?", String.class, role.id()))
                     .isEqualTo(role.code());
             assertThat(permissionsOf(role.id())).as(role.id()).isEqualTo(role.permissions());
@@ -77,6 +77,19 @@ class BusinessRoleSynchronizerTest {
             new BusinessRoleSynchronizer(jdbc, mock(PrincipalCache.class), false).sync();
         } finally {
             jdbc.update("delete from roles where id = 'role_legacy_x'");
+        }
+    }
+
+    @Test
+    void aCustomRoleIsLeftAloneEvenInStrictMode() {
+        jdbc.update("insert into roles (id, created_at, updated_at, name) values ('role_c_1', now(), now(), 'custom.erg.x')");
+        jdbc.update("insert into role_permissions (role_id, permission_id) select 'role_c_1', id from permissions where name = 'ams.read'");
+        try {
+            new BusinessRoleSynchronizer(jdbc, mock(PrincipalCache.class), true).sync();
+            assertThat(permissionsOf("role_c_1")).containsExactly("ams.read");
+        } finally {
+            jdbc.update("delete from role_permissions where role_id = 'role_c_1'");
+            jdbc.update("delete from roles where id = 'role_c_1'");
         }
     }
 

@@ -35,6 +35,7 @@ public final class ProtectedRolePolicy {
         }
         Set<String> have = actor.permissions().stream().map(this::normalize).collect(Collectors.toSet());
         boolean beyondActor = roles.stream().filter(Objects::nonNull)
+                .filter(role -> !AccountActionGuard.givesFrontLine(actor, role.getId()))
                 .flatMap(role -> role.getPermissions() == null ? Stream.<Permission>empty() : role.getPermissions().stream())
                 .map(Permission::getName).filter(Objects::nonNull).map(this::normalize)
                 .anyMatch(permission -> "*".equals(permission) || !have.contains(permission));

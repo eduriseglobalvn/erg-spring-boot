@@ -22,10 +22,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** What only ams.admin sees: the activity log, who holds which AMS role, and the Google Sheet links. */
+/** The AMS settings side: the activity log, who holds which AMS role, and the Google Sheet links. */
 @Service
 public class AdminService {
 
@@ -88,6 +89,7 @@ public class AdminService {
 
     @Transactional
     public SheetLink addSheetLink(Actor actor, SheetLinkInput in) {
+        requireSheets(actor);
         if (in == null || in.title() == null || in.title().isBlank() || in.url() == null) {
             throw AmsException.invalid("Cần tiêu đề và đường dẫn Google Sheet");
         }
@@ -109,10 +111,17 @@ public class AdminService {
 
     @Transactional
     public void deleteSheetLink(Actor actor, String id) {
+        requireSheets(actor);
         AmsSheetLink link = sheets.findByIdAndTenantId(id, actor.tenantId())
                 .orElseThrow(() -> AmsException.notFound("AMS_SHEET_LINK_NOT_FOUND", "Không tìm thấy liên kết Sheet"));
         sheets.delete(link);
         activity.record(actor, "sheet.delete", "sheet_link", id, "Xoá liên kết Sheet " + link.getTitle());
+    }
+
+    private static void requireSheets(Actor actor) {
+        if (!actor.rights().sheets()) {
+            throw new AmsException(HttpStatus.FORBIDDEN, "AMS_EXPORT_REQUIRED", "Cần quyền xuất khấu hao để sửa liên kết Sheet");
+        }
     }
 
     private static SheetLink view(AmsSheetLink l) {

@@ -88,7 +88,7 @@ public class SiteService {
         return schools.findByTenantIdOrderByNameAsc(tenant).stream().filter(SiteService::isSchool).map(u -> {
             List<AmsAsset> own = bySchool.getOrDefault(u.getId(), List.of());
             Long book = null;
-            if (actor.finance()) {
+            if (actor.totals()) {
                 book = 0L;
                 for (AmsAsset a : own) {
                     Long v = AssetMapper.bookValue(a, cats.get(a.getCategoryId()), now);

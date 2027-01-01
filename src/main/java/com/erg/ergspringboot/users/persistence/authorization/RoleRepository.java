@@ -16,16 +16,20 @@ public interface RoleRepository extends JpaRepository<Role, String> {
 
     Optional<Role> findByNameIgnoreCase(String name);
 
+    /** Without the roles of the access console: custom roles belong to one tenant, and this list is shared by all. */
     @Query("""
             select new com.erg.ergspringboot.users.persistence.authorization.projection.RoleOptionProjection(r.id, r.name)
             from Role r
+            where r.id not like 'role\\_c\\_%' escape '\\' and r.id not like 'role\\_job\\_%' escape '\\'
             order by lower(r.name) asc, r.id asc
             """)
     List<RoleOptionProjection> findAccessManagementRoleOptions();
 
+    /** Without the roles of the access console: custom roles belong to one tenant, and this list is shared by all. */
     @Query("""
             select new com.erg.ergspringboot.users.persistence.authorization.projection.RoleOptionProjection(r.id, r.name)
             from Role r
+            where r.id not like 'role\\_c\\_%' escape '\\' and r.id not like 'role\\_job\\_%' escape '\\'
             order by lower(r.name) asc, r.id asc
             """)
     List<RoleOptionProjection> findAccessManagementRoleOptions(Pageable pageable);
@@ -34,6 +38,9 @@ public interface RoleRepository extends JpaRepository<Role, String> {
     // Fetching both collections in one query is a cartesian product (P permissions x U users per role).
     @Query("select distinct role from Role role left join fetch role.permissions")
     List<Role> findAllWithPermissionsAndUsers();
+
+    @Query("select distinct role from Role role left join fetch role.permissions where role.id in :ids")
+    List<Role> findWithPermissionsByIds(@Param("ids") Collection<String> ids);
 
     /**
      * [roleId, distinct users] per role in one grouped query: users holding the role directly plus users with an active

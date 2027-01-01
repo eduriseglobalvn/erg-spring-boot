@@ -30,7 +30,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A04 configuration: policies and remote-work rules (days off: HolidayService) (sites: SiteConfigService; shifts: SiteShiftConfigService). Every row is read with the caller's
+ * A04 configuration: policies and remote-work rules (days off: HolidayService) (sites: SiteConfigService; shifts: SiteShiftConfigService).
+ * Every row is read with the caller's
  * tenant and every school id is checked against it; every write leaves a {@code tk_audit_log} row with a
  * before/after summary. A site or shift already used by punches/days is deactivated instead of deleted.
  */

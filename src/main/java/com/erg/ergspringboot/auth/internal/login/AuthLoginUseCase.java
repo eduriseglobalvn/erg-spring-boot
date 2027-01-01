@@ -147,6 +147,11 @@ public class AuthLoginUseCase {
         sessionIssuer.setUserRoleAssignmentRepository(roleAssignments);
     }
 
+    @Autowired(required = false)
+    void setEffectiveGrants(com.erg.ergspringboot.platform.security.EffectiveGrants grants) {
+        sessionIssuer.setEffectiveGrants(grants);
+    }
+
     public AuthResponse login(LoginRequest request, AuthClientContext context) {
         String identifier = normalizeIdentifier(request.identifier());
         String portal = normalizePortal(request.portal());
@@ -216,6 +221,16 @@ public class AuthLoginUseCase {
                     .filter(found -> "ACTIVE".equalsIgnoreCase(found.getStatus()))
                     .orElseThrow(AuthFailure.InvalidCredentials::new);
             return sessionIssuer.issuePreviewTokens(user, context);
+        });
+    }
+
+    /** Session inside an active account for a system administrator; the caller has checked both sides. */
+    public AuthResponse enteredSession(String userId, AuthClientContext context) {
+        return transaction.execute(status -> {
+            User user = users.findForLoginById(userId)
+                    .filter(found -> "ACTIVE".equalsIgnoreCase(found.getStatus()))
+                    .orElseThrow(AuthFailure.InvalidCredentials::new);
+            return sessionIssuer.issueEnteredTokens(user, context);
         });
     }
 

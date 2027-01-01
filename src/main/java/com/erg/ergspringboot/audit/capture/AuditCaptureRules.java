@@ -36,6 +36,7 @@ public final class AuditCaptureRules {
             "/api/v1/notification-campaigns/estimate",
             "/api/v1/notification-campaigns/people/resolve",
             "/api/v1/calendar/preview",
+            "/api/v1/iam/roles/*/preview",
             "/api/v1/users/*/preview",
             "/api/v1/lcms/quizzes/*/validate");
 

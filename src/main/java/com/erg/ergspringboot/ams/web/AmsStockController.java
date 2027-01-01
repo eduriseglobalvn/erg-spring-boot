@@ -21,8 +21,13 @@ import com.erg.ergspringboot.ams.AmsViews.Onboard;
 import com.erg.ergspringboot.ams.AmsViews.OnboardResult;
 import com.erg.ergspringboot.ams.AmsViews.PairLabel;
 import com.erg.ergspringboot.ams.AmsViews.PrintJob;
-import com.erg.ergspringboot.ams.authorization.AmsManage;
-import com.erg.ergspringboot.ams.authorization.AmsRead;
+import com.erg.ergspringboot.ams.authorization.AmsAssetManage;
+import com.erg.ergspringboot.ams.authorization.AmsAssetRead;
+import com.erg.ergspringboot.ams.authorization.AmsCategoryRead;
+import com.erg.ergspringboot.ams.authorization.AmsChartRead;
+import com.erg.ergspringboot.ams.authorization.AmsLabelManage;
+import com.erg.ergspringboot.ams.authorization.AmsLotManage;
+import com.erg.ergspringboot.ams.authorization.AmsLotRead;
 import com.erg.ergspringboot.common.response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -45,101 +50,101 @@ public class AmsStockController {
     }
 
     @GetMapping("/dashboard")
-    @AmsRead
+    @AmsChartRead
     public ApiResponse<Dashboard> getDashboard(HttpServletRequest request) {
         return ok("Dashboard loaded", ams.dashboard(principal()), request);
     }
 
     @GetMapping("/categories")
-    @AmsRead
+    @AmsCategoryRead
     public ApiResponse<List<Category>> listCategories(HttpServletRequest request) {
         return ok("Categories loaded", ams.categories(principal()), request);
     }
 
     @GetMapping("/lots")
-    @AmsRead
+    @AmsLotRead
     public ApiResponse<List<Lot>> listLots(HttpServletRequest request) {
         return ok("Lots loaded", ams.lots(principal()), request);
     }
 
     @GetMapping("/lots/{id}")
-    @AmsRead
+    @AmsLotRead
     public ApiResponse<Lot> getLot(@PathVariable String id, HttpServletRequest request) {
         return ok("Lot loaded", ams.lot(principal(), id), request);
     }
 
     @PostMapping("/lots")
-    @AmsManage
+    @AmsLotManage
     public ApiResponse<Lot> createLot(@RequestBody CreateLot command, HttpServletRequest request) {
         return ok("Lot created", ams.createLot(principal(), command), request);
     }
 
     @PostMapping("/labels/pair")
-    @AmsManage
+    @AmsLabelManage
     public ApiResponse<Void> pairLabel(@RequestBody PairLabel command, HttpServletRequest request) {
         ams.pairLabel(principal(), command);
         return ok("Label paired", null, request);
     }
 
     @PostMapping("/labels/blank")
-    @AmsManage
+    @AmsLabelManage
     public ApiResponse<BlankLabelBatch> printBlankLabels(@RequestBody CreateBlankLabels command, HttpServletRequest request) {
         return ok("Blank labels created", ams.printBlankLabels(principal(), command), request);
     }
 
     @GetMapping("/labels/{token}")
-    @AmsRead
+    @AmsAssetRead
     public ApiResponse<LabelLookup> lookupLabel(@PathVariable String token, HttpServletRequest request) {
         return ok("Label looked up", ams.lookupLabel(principal(), token), request);
     }
 
     @PostMapping("/labels/{token}/asset")
-    @AmsManage
+    @AmsAssetManage
     public ApiResponse<Asset> createAssetFromLabel(@PathVariable String token, @RequestBody AssetFromLabel command,
             HttpServletRequest request) {
         return ok("Asset created from label", ams.createAssetFromLabel(principal(), token, command), request);
     }
 
     @GetMapping("/print-jobs")
-    @AmsRead
+    @AmsAssetRead
     public ApiResponse<List<PrintJob>> listPrintJobs(HttpServletRequest request) {
         return ok("Print jobs loaded", ams.printJobs(principal()), request);
     }
 
     @GetMapping("/print-jobs/{id}")
-    @AmsRead
+    @AmsAssetRead
     public ApiResponse<PrintJob> getPrintJob(@PathVariable String id, HttpServletRequest request) {
         return ok("Print job loaded", ams.printJob(principal(), id), request);
     }
 
     @PostMapping("/print-jobs")
-    @AmsManage
+    @AmsLabelManage
     public ApiResponse<PrintJob> createPrintJob(@RequestBody CreatePrintJob command, HttpServletRequest request) {
         return ok("Print job created", ams.createPrintJob(principal(), command), request);
     }
 
     @GetMapping("/capture-sessions/{id}")
-    @AmsRead
+    @AmsAssetRead
     public ApiResponse<CaptureSession> getCaptureSession(@PathVariable String id, HttpServletRequest request) {
         return ok("Capture session loaded", ams.captureSession(principal(), id), request);
     }
 
     @PostMapping("/capture-sessions")
-    @AmsManage
+    @AmsLotManage
     public ApiResponse<CaptureSession> createCaptureSession(@RequestBody CreateCaptureSession command,
             HttpServletRequest request) {
         return ok("Capture session created", ams.createCaptureSession(principal(), command), request);
     }
 
     @PostMapping("/capture-sessions/{id}/rows")
-    @AmsManage
+    @AmsLotManage
     public ApiResponse<CaptureSession> reportCaptureRow(@PathVariable String id, @RequestBody CaptureRowInput row,
             HttpServletRequest request) {
         return ok("Capture row stored", ams.reportCapture(principal(), id, row), request);
     }
 
     @PostMapping("/onboard")
-    @AmsManage
+    @AmsLotManage
     public ApiResponse<OnboardResult> onboardAssets(@RequestBody Onboard command, HttpServletRequest request) {
         return ok("Assets onboarded", ams.onboard(principal(), command), request);
     }
