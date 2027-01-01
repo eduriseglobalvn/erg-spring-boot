@@ -2884,6 +2884,32 @@
         },
         "type": "object"
       },
+      "ApiResponseEntryState": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EntryState"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseExplainView": {
         "properties": {
           "data": {
@@ -14600,6 +14626,28 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "EnterRequest": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EntryState": {
+        "properties": {
+          "byName": {
+            "type": "string"
+          },
+          "byUserId": {
+            "type": "string"
+          },
+          "entered": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -32327,6 +32375,85 @@
         },
         "tags": [
           "access-group-controller"
+        ]
+      }
+    },
+    "/api/v1/iam/impersonation": {
+      "get": {
+        "operationId": "state",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseEntryState"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-entry-controller"
+        ]
+      }
+    },
+    "/api/v1/iam/impersonation/stop": {
+      "post": {
+        "operationId": "stop",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseEntryState"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-entry-controller"
+        ]
+      }
+    },
+    "/api/v1/iam/impersonation/{userId}": {
+      "post": {
+        "operationId": "enter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAuthResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-entry-controller"
         ]
       }
     },

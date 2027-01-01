@@ -135,6 +135,12 @@ public class SecurityConfig {
                         .access((auth, context) -> permissions.require("rbac.role.read", auth, context))
                         // Access console, read side: switch catalog and roles as switches. Read only for now.
                         .requestMatchers(HttpMethod.GET, "/api/v1/iam/me/access").authenticated()
+                        // "Vào hộ tài khoản": only the platform-wide principal starts one. The state and the stop are asked
+                        // from inside the entered account, whatever it is, and touch that session alone.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/iam/impersonation").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/iam/impersonation/stop").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/iam/impersonation/*")
+                        .access((auth, context) -> permissions.require("*", auth, context))
                         .requestMatchers(HttpMethod.GET, "/api/v1/iam/**")
                         .access((auth, context) -> permissions.require("rbac.role.read", auth, context))
                         .requestMatchers("/api/v1/iam/roles", "/api/v1/iam/roles/**", "/api/v1/iam/groups", "/api/v1/iam/groups/**")

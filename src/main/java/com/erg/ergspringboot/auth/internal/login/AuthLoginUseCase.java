@@ -224,6 +224,16 @@ public class AuthLoginUseCase {
         });
     }
 
+    /** Session inside an active account for a system administrator; the caller has checked both sides. */
+    public AuthResponse enteredSession(String userId, AuthClientContext context) {
+        return transaction.execute(status -> {
+            User user = users.findForLoginById(userId)
+                    .filter(found -> "ACTIVE".equalsIgnoreCase(found.getStatus()))
+                    .orElseThrow(AuthFailure.InvalidCredentials::new);
+            return sessionIssuer.issueEnteredTokens(user, context);
+        });
+    }
+
     private void requestDeviceApproval(AuthFailure.DeviceLimitExceeded refused) {
         if (deviceApprovals == null) {
             return;

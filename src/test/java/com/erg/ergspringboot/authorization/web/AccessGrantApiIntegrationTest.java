@@ -461,6 +461,53 @@ class AccessGrantApiIntegrationTest extends AccessConsoleTestSupport {
         assertThat(createUser(manager, body.replace(mail, "x" + mail) + "pdt_operator\"]}")).isEqualTo(403);
     }
 
+    @Test
+    void onlyTheSystemAdministratorEntersAnotherAccountAndEveryStepIsLogged() throws Exception {
+        String adminId = staff("role_super_admin");
+        String admin = token(adminId);
+        String teacher = staff(BusinessRoleCatalog.TEACHER);
+        String enter = "/api/v1/iam/impersonation/";
+        String why = "{\"reason\":\"Kiểm tra lỗi sổ điểm\"}";
+
+        assertThat(post(enter + teacher, token(staff("role_pdt_operator")), why).getStatus()).isEqualTo(403);
+        assertThat(post(enter + teacher, admin, "{}").getStatus()).as("a reason is required").isEqualTo(400);
+        assertThat(post(enter + adminId, admin, why).getStatus()).as("not oneself").isEqualTo(400);
+        assertThat(post(enter + user("other-tenant", "erg", null), admin, why).getStatus()).as("another tenant").isEqualTo(404);
+
+        var entered = post(enter + teacher, admin, why);
+        assertThat(entered.getStatus()).isEqualTo(200);
+        String inside = com.jayway.jsonpath.JsonPath.read(entered.getContentAsString(), "$.data.accessToken");
+        ErgPrincipal principal = principals.fromBearerToken(inside).orElseThrow();
+        assertThat(principal.userId()).isEqualTo(teacher);
+        assertThat(com.erg.ergspringboot.platform.security.EnteredSession.by(principal)).isEqualTo(adminId);
+        assertThat(permissionsOf(inside)).contains("lms.grade.write").doesNotContain("*");
+        assertThat(queued("ACCESS_ACCOUNT_ENTERED", adminId)).contains("Kiểm tra lỗi sổ điểm").contains(teacher);
+
+        assertThat(put("/api/v1/users/me/password", inside, "{\"currentPassword\":\"x\",\"newPassword\":\"Xx@123456789012\"}"))
+                .as("the account stays its owner's").isEqualTo(403);
+        assertThat(post("/api/v1/auth/logout-others", inside, "{}").getStatus()).isEqualTo(403);
+        assertThat(post(enter + staff(null), inside, why).getStatus()).as("no further account from inside one").isEqualTo(403);
+
+        assertThat(post(enter + "stop", admin, "{}").getStatus()).as("an ordinary session has nothing to leave").isEqualTo(400);
+        assertThat(post(enter + "stop", inside, "{}").getStatus()).isEqualTo(200);
+        assertThat(principals.fromBearerToken(inside)).isEmpty();
+        assertThat(principals.fromBearerToken(admin)).isPresent();
+        assertThat(queued("ACCESS_ACCOUNT_LEFT", teacher)).contains("\"enteredBy\"").contains(adminId);
+    }
+
+    /** The audit row as queued (the relay moves it to {@code audit_events} a moment later). */
+    private String queued(String action, String actorId) {
+        return jdbc.queryForObject("select coalesce((select payload::text from audit_outbox where payload::text like ?"
+                + " and payload::text like ? limit 1), (select details::text || resource_id from audit_events"
+                + " where action = ? and actor_id = ? limit 1))", String.class, "%" + action + "%", "%" + actorId + "%", action, actorId);
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse post(String path, String token, String body) throws Exception {
+        return mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                .header("Authorization", "Bearer " + token).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(body)).andReturn().getResponse();
+    }
+
     private String teacherAt(String unit) {
         String id = staff(BusinessRoleCatalog.TEACHER);
         commit(() -> jdbc.update("insert into user_access_scopes (id, user_id, education_unit_id, role, modules, created_at, updated_at)"

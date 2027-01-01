@@ -329,6 +329,11 @@ public class ErgPrincipalService {
         List<String> managedClassIds = managedEducationUnitIds.contains("*")
                 ? List.of("*") : classIds(user, session.getTenantId(), permissions, assignments, managedEducationUnitIds);
         attributes.put("assignedScopeIds", assignedScopeIds(assignments));
+        String administrator = EnteredSession.administratorOf(session.getDeviceId());
+        if (administrator != null) {
+            attributes.put(EnteredSession.BY, administrator);
+            attributes.put(EnteredSession.BY_NAME, session.getDeviceName() == null ? "" : session.getDeviceName());
+        }
         attributes.put("lifecycleRestricted", !StudentAccountPolicy.isStudentOnly(roles, permissions.granted(), permissions.denied())
                 && isLifecycleRestricted(user));
         return ErgPrincipal.authenticated(

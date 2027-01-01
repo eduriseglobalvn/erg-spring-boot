@@ -108,6 +108,14 @@ final class SessionIssuer {
         return issue(user, context, "staff_preview", "elearning", false, true);
     }
 
+    /**
+     * A system administrator's session inside this account ("Vào hộ tài khoản"). Not a login of the account: no device
+     * limit, no login attempt, no login count. The caller has checked who asks and whom they enter.
+     */
+    AuthResponse issueEnteredTokens(User user, AuthClientContext context) {
+        return issue(user, context, "staff_enter", "lms", false, true);
+    }
+
     private AuthResponse issue(User user, AuthClientContext context, String loginProvider, String portal,
                                boolean rememberMe, boolean preview) {
         List<UserRoleAssignment> assignments = activeAssignments(user);

@@ -66,6 +66,7 @@ class EndpointPermissionKindTest {
      */
     private static final Set<String> SELF_SERVICE = Set.of(
             "/api/v1/auth/logout", // ends the caller's own sessions (also covers logout-all)
+            "/api/v1/iam/impersonation/stop", // ends the caller's own entered session; refused in any other (AccessGrantApiIntegrationTest)
             "/api/v1/auth/app-code", // one-time code for the caller's own account, refused in a preview session (AppCodeIntegrationTest)
             "/api/v1/notifications/", // own inbox only: every call is scoped to principal.userId()
             "/api/v1/notification-devices", // own devices, gated by profile.self
