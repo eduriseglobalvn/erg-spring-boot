@@ -113,7 +113,8 @@ public interface AssignmentRepository extends JpaRepository<Assignment, String> 
                 assignment.assignedBy,
                 assignment.recipientMode,
                 assignment.createdAt,
-                assignment.updatedAt
+                assignment.updatedAt,
+                assignment.maxDurationMinutes
             )
             from Assignment assignment
             where assignment.tenantId = :tenantId

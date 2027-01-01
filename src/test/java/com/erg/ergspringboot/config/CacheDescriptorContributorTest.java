@@ -2,6 +2,7 @@ package com.erg.ergspringboot.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.erg.ergspringboot.common.response.lms.LmsHomeworkWorkspaceResponses.AssignmentProgressWorkspaceResponse;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.QuizPackageResponse;
 import com.erg.ergspringboot.platform.cache.CacheDescriptor;
 import com.erg.ergspringboot.platform.cache.JacksonCacheValueCodec;
@@ -97,6 +98,21 @@ class CacheDescriptorContributorTest {
         // Scoped by the login (key {tenantId, authUserId}) so a student write evicts exactly that learner.
         assertThat(identityDescriptor.scopeFor(List.of("t1", "usr-1"))).isEqualTo("usr-1");
         assertThat(identityDescriptor.l1Ttl()).hasSeconds(60);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void anAssignmentProgressEntryCachedBeforeTheMinutesFieldStillDecodes() {
+        var mapper = JsonMapper.builder().findAndAddModules().build();
+        var descriptor = (CacheDescriptor<Object>) new LmsCacheDescriptorContributor().descriptors(mapper).stream()
+                .filter(candidate -> candidate.name().equals("lmsAssignmentProgress")).findFirst().orElseThrow();
+        var old = "{\"tenantId\":\"erg\",\"assignment\":{\"id\":\"a-1\",\"resources\":[]}}";
+
+        var decoded = (AssignmentProgressWorkspaceResponse) new JacksonCacheValueCodec(mapper)
+                .decode(descriptor, old.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        assertThat(decoded.assignment().id()).isEqualTo("a-1");
+        assertThat(decoded.assignment().maxDurationMinutes()).isNull();
     }
 
     @Test
