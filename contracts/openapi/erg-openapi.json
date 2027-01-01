@@ -1090,6 +1090,32 @@
         },
         "type": "object"
       },
+      "ApiResponseAttemptTimingResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AttemptTimingResponse"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseAudienceBreakdown": {
         "properties": {
           "data": {
@@ -9333,6 +9359,10 @@
             "format": "int32",
             "type": "integer"
           },
+          "currentDurationMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
           "deadlineAt": {
             "format": "date-time",
             "type": "string"
@@ -9520,6 +9550,26 @@
           },
           "serverAttempt": {
             "$ref": "#/components/schemas/AttemptResponse"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AttemptTimingResponse": {
+        "properties": {
+          "currentDurationMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deadlineAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "serverTime": {
+            "format": "date-time",
+            "type": "string"
           },
           "status": {
             "type": "string"
@@ -36613,6 +36663,36 @@
         },
         "tags": [
           "lms-controller"
+        ]
+      }
+    },
+    "/api/v1/lms/attempts/{attemptId}/timing": {
+      "get": {
+        "operationId": "timing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attemptId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAttemptTimingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "lms-attempt-timing-controller"
         ]
       }
     },

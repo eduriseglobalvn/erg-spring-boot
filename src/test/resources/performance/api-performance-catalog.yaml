@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 374
+  route-count: 375
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -1073,6 +1073,14 @@ rest:
       statement-budget: 8
       row-budget: 1000
       payload-budget-bytes: 262144
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: not-applicable
+    - route: GET /api/v1/lms/attempts/{attemptId}/timing => com.erg.ergspringboot.lms.internal.core.LmsAttemptTimingController.timing
+      classification: persistent-read
+      statement-budget: 8
+      row-budget: 200
+      payload-budget-bytes: 1048576
       state-owner: postgresql
       cache-policy: none
       pagination-policy: not-applicable

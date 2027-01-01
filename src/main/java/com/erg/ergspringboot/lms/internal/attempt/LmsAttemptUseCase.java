@@ -180,7 +180,8 @@ public class LmsAttemptUseCase {
             log.info("EXAM_ATTEMPT_RESUME studentId={} attemptId={} quizId={} assignmentId={}", persistedStudent, saved.getId(), request.quizId(), request.assignmentId());
             liveChanged(saved);
             effects.evictReads(tenant, saved, assignment, studentId);
-            AttemptResponse result = AttemptResponses.of(saved, deadlines.effectiveDeadline(saved, assignment));
+            AttemptResponse result = AttemptResponses.resumed(saved,
+                    deadlines.effectiveDeadline(saved, assignment), assignment.getMaxDurationMinutes());
             complete(receipt, result, version(saved));
             return result;
         }

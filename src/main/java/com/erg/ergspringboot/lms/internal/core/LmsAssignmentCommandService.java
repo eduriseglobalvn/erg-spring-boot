@@ -298,6 +298,10 @@ public class LmsAssignmentCommandService {
         if (request == null) {
             return;
         }
+        Integer minutes = request.maxDurationMinutes();
+        if (minutes != null && (minutes < 0 || minutes > 240)) {
+            throw new BadRequestException("Thời gian làm bài phải từ 0 đến 240 phút.");
+        }
         boolean endNow = Boolean.TRUE.equals(request.endNow());
         // Whole milliseconds: the column rounds finer ones, and the attempts must carry exactly this moment.
         OffsetDateTime dueAt = endNow ? OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS) : request.dueAt();
