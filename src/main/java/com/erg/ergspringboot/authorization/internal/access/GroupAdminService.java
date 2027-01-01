@@ -90,6 +90,11 @@ public class GroupAdminService {
     public GroupDetail update(AccessCaller caller, String groupId, String name, String description) {
         log.lock(caller.tenantId());
         IamGroup group = require(caller.tenantId(), groupId);
+        // A group's name is how people recognise what they are joining: only someone who could hand out its roles renames it.
+        for (IamGroupGrant grant : groupGrants.findActive(caller.tenantId(), List.of(groupId), OffsetDateTime.now())) {
+            caller.requireCovers(role(caller.tenantId(), grant.getRoleId()).permissions());
+            rules.requireScopeWithinCaller(caller, grant.getScopeType(), grant.getScopeId());
+        }
         Map<String, Object> before = state(group);
         if (!group.getName().equalsIgnoreCase(name.trim())) requireFreeName(caller.tenantId(), name.trim());
         group.setName(name.trim());

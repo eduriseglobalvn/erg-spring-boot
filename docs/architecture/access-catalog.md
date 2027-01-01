@@ -67,6 +67,13 @@ Mọi lệnh ghi khoá theo tổ chức rồi mới kiểm tra, nên hai ngườ
 cùng". Người cấp không trao được quyền mình không có, cũng không cấp ra ngoài phạm vi của mình. Tài khoản bên ngoài
 phải có hạn dùng và chỉ nhận vai trò chỉ xem, trừ khi người giữ `*` xác nhận riêng (`confirmExternalWrite`). Mỗi lệnh ghi một dòng nhật ký có `before` và `after`.
 
+Sửa vai trò là đổi quyền của mọi người đang giữ nó, tắt cũng như bật: người sửa phải giữ mọi quyền vai trò đang có lẫn sẽ
+có, và quyền của họ phải trùm cả tổ chức (người chỉ quản vài trường không tạo, sửa, xoá vai trò). Đổi tên nhóm theo
+cùng luật với cấp vai trò của nhóm. Vai trò chỉ xem đang có tài khoản bên ngoài giữ thì không bật được quyền ghi
+(`ROLE_HELD_BY_EXTERNAL`); thu hồi của họ trước. Người là Admin hệ thống qua nhóm cũng được tính khi xét "quản trị cuối
+cùng". Lượt cấp có hạn hết hiệu lực đúng giờ với cả người đang đăng nhập: principal trong cache không sống quá hạn của
+lượt cấp hết sớm nhất.
+
 ## Thêm mới thì làm gì
 
 **Quyền.** Thêm tên vào `PermissionCatalog` đúng loại (tên kết thúc `.export` là loại xem và không được tự mở đường

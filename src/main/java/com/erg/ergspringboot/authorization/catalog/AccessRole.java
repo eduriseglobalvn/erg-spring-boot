@@ -60,7 +60,7 @@ public record AccessRole(String id, String code, String label, String shortLabel
         return permissions.stream().noneMatch(AccessRole::writes);
     }
 
-    static boolean writes(String permission) {
+    public static boolean writes(String permission) {
         return WRITES_OUTSIDE_SUA.contains(permission)
                 || PermissionCatalog.kindOf(permission).filter(kind -> kind == PermissionKind.SUA).isPresent();
     }

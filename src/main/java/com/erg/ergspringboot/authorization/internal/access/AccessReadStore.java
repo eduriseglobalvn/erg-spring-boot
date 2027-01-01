@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.authorization.internal.access;
 
+import com.erg.ergspringboot.platform.security.ExternalAccounts;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -133,6 +134,12 @@ class AccessReadStore {
                 now(tenantId).addValue("role", roleId), String.class);
     }
 
+    /** Whether someone outside the company holds the role now, directly or through a group. */
+    boolean heldByExternal(String tenantId, String roleId) {
+        List<String> holders = holderIds(tenantId, roleId);
+        return people(tenantId, holders).stream().anyMatch(person -> ExternalAccounts.isExternal(person.accountType()));
+    }
+
     /**
      * People who would still hold the role if the grants in {@code withoutGrants}, and the group memberships of
      * {@code withoutMember} in {@code withoutGroup}, were gone. Only sign-in-able accounts and grants that do not run
@@ -145,7 +152,8 @@ class AccessReadStore {
                 .addValue("group", withoutGroup).addValue("member", withoutMember);
         Integer count = jdbc.queryForObject("select count(distinct x.user_id) from (" + REACHED
                 + " and g.id not in (:grants) and g.expires_at is null"
-                + " and not (g.principal_type = 'GROUP' and g.principal_id = cast(:group as text)"
+                + " and not (cast(:group as text) is not null and g.principal_type = 'GROUP'"
+                + "          and g.principal_id = cast(:group as text)"
                 + "          and (cast(:member as text) is null or m.user_id = cast(:member as text)))"
                 + ") x join users u on u.id = x.user_id where x.role_id = :role and u.tenant_id = :tenant"
                 + " and upper(coalesce(u.status, '')) = 'ACTIVE'", params, Integer.class);

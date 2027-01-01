@@ -225,6 +225,36 @@ class AccessGrantApiIntegrationTest extends AccessConsoleTestSupport {
     }
 
     @Test
+    void aDatedGrantStopsAtItsDateForSomeoneAlreadySignedIn() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String person = staff(null);
+        String until = java.time.OffsetDateTime.now().plusSeconds(3).toString();
+        Answer granted = grant(admin, "USER", person, JobRoleCatalog.SEO, "TENANT", null, "\"expiresAt\":\"" + until + "\"");
+        assertThat(granted.status()).as(granted.body()).isEqualTo(201);
+        String token = token(person);
+        assertThat(permissionsOf(token)).contains("cms.posts.create");
+
+        Thread.sleep(3_500);
+        assertThat(permissionsOf(token)).as("the same sign-in, past the date").doesNotContain("cms.posts.create");
+    }
+
+    @Test
+    void anAdministratorThroughAGroupCountsAsOneWhoStays() throws Exception {
+        String tenant = "tenant-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        String first = user(tenant, "erg", "role_super_admin");
+        String second = user(tenant, "erg", null);
+        String admin = token(first);
+        String groupId = call(POST, "/groups", admin, "{\"name\":\"Quản trị viên\"}").read("$.data.id");
+        call(POST, "/groups/" + groupId + "/members", admin, "{\"userIds\":[\"" + second + "\"]}");
+        assertThat(grant(admin, "GROUP", groupId, "role_super_admin", "TENANT", null, null).status()).isEqualTo(201);
+        String other = token(second);
+        String firstGrant = get("/grants?principalId=" + first, admin).<List<String>>read("$.data.items[*].id").getFirst();
+
+        assertThat(call(DELETE, "/grants/" + firstGrant, other, null).status()).as("the group still holds an administrator").isEqualTo(204);
+        assertThat(call(DELETE, "/groups/" + groupId, other, null).status()).as("nobody takes the last one away, not even from themselves").isNotEqualTo(204);
+    }
+
+    @Test
     void aRoleHeldThroughTheOlderTableIsShownAndCanBeTakenBack() throws Exception {
         String admin = token(staff("role_super_admin"));
         String person = staff(null);

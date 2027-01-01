@@ -126,11 +126,15 @@ public class ErgPrincipalService {
             // Cached only to the end of the grace, so a warm cache cannot stretch it.
             validUntil = session.map(previous -> previous.getPreviousAccessTokenExpiresAt().toInstant()).orElse(null);
         }
-        Optional<ErgPrincipal> principal = session.map(this::principal);
-        if (principalCache != null && principal.isPresent()) {
-            principalCache.put(tokenHash, principal.get(), validUntil, epoch);
+        if (session.isEmpty()) {
+            return Optional.empty();
         }
-        return principal;
+        List<UserRoleAssignment> assignments = activeAssignments(session.get().getUser());
+        ErgPrincipal principal = principal(session.get(), assignments);
+        if (principalCache != null) {
+            principalCache.put(tokenHash, principal, endOfFirstGrant(assignments, validUntil), epoch);
+        }
+        return Optional.of(principal);
     }
 
     /** A cached principal must not outlive the access token or the session it was loaded from. */
@@ -291,9 +295,24 @@ public class ErgPrincipalService {
                 && "ACTIVE".equalsIgnoreCase(user.getStatus());
     }
 
+    /** A role given until a date stops at that date, not when the cached principal happens to be rebuilt. */
+    private static Instant endOfFirstGrant(List<UserRoleAssignment> assignments, Instant validUntil) {
+        Instant until = validUntil;
+        for (UserRoleAssignment assignment : assignments) {
+            OffsetDateTime expiresAt = assignment.getExpiresAt();
+            if (expiresAt != null && (until == null || expiresAt.toInstant().isBefore(until))) {
+                until = expiresAt.toInstant();
+            }
+        }
+        return until;
+    }
+
     private ErgPrincipal principal(AuthSession session) {
+        return principal(session, activeAssignments(session.getUser()));
+    }
+
+    private ErgPrincipal principal(AuthSession session, List<UserRoleAssignment> assignments) {
         User user = session.getUser();
-        List<UserRoleAssignment> assignments = activeAssignments(user);
         List<String> roles = EffectivePermissionResolver.roleNames(user, assignments);
         EffectivePermissionResolver.Result resolved = grants().resolve(user, assignments);
         PermissionEnvelope permissions = new PermissionEnvelope(resolved.granted(), resolved.denied());

@@ -51,9 +51,11 @@ public class RoleAdminService {
     private final IamRoleAdjustmentRepository adjustments;
     private final RoleRepository roles;
     private final PermissionRepository permissions;
+    private final AccessRules rules;
 
     RoleAdminService(AccessRoles accessRoles, AccessReadStore store, AccessWriteLog log, IamRoleProfileRepository profiles,
-            IamRoleAdjustmentRepository adjustments, RoleRepository roles, PermissionRepository permissions) {
+            IamRoleAdjustmentRepository adjustments, RoleRepository roles, PermissionRepository permissions,
+            AccessRules rules) {
         this.accessRoles = accessRoles;
         this.store = store;
         this.log = log;
@@ -61,6 +63,7 @@ public class RoleAdminService {
         this.adjustments = adjustments;
         this.roles = roles;
         this.permissions = permissions;
+        this.rules = rules;
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +92,7 @@ public class RoleAdminService {
                 : require(tenantId, draft.basedOn()).id();
         requireFreeLabel(tenantId, draft.label().trim(), null);
         Set<String> names = AccessRole.withSwitches(Set.of(), actions);
+        requireWholeTenant(caller);
         caller.requireCovers(names);
 
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 28);
@@ -124,7 +128,7 @@ public class RoleAdminService {
         AccessRole before = requireEditable(tenantId, roleId);
         if (before.version() != version) throw new AccessException(Code.ROLE_VERSION_CONFLICT);
         Set<String> names = AccessRole.withSwitches(before.permissions(), knownActions(draft.actions()));
-        requireCoversAdded(caller, before, names);
+        requireMayChange(caller, before, names);
         if (before.kind() == AccessRole.Kind.BUILT_IN) {
             storeSwitches(caller, before, names);
         } else {
@@ -139,7 +143,7 @@ public class RoleAdminService {
         log.lock(tenantId);
         AccessRole before = requireEditable(tenantId, roleId);
         if (before.kind() != AccessRole.Kind.BUILT_IN) throw new AccessException(Code.ROLE_NOT_BUILT_IN);
-        requireCoversAdded(caller, before, before.defaults());
+        requireMayChange(caller, before, before.defaults());
         storeSwitches(caller, before, before.defaults());
         return finish(caller, "ACCESS_ROLE_RESTORED", before);
     }
@@ -153,7 +157,7 @@ public class RoleAdminService {
         if (store.countGrants(tenantId, new AccessReadStore.GrantFilter(null, null, null, roleId, "ACTIVE", null)) > 0) {
             throw new AccessException(Code.ROLE_IN_USE);
         }
-        requireCoversAdded(caller, before, Set.of());
+        requireMayChange(caller, before, Set.of());
         profiles.findByTenantIdAndRoleId(tenantId, roleId).ifPresent(profiles::delete);
         profiles.flush();
         roles.deleteById(roleId);
@@ -282,11 +286,24 @@ public class RoleAdminService {
         return role;
     }
 
-    /** What the role would newly give must be the caller's own; taking away needs no more than the right to edit roles. */
-    private static void requireCoversAdded(AccessCaller caller, AccessRole before, Set<String> after) {
-        Set<String> added = new TreeSet<>(after);
-        added.removeAll(before.permissions());
-        caller.requireCovers(added);
+    /** A role is the same in every school, so someone whose own access stops at certain schools does not shape it. */
+    private void requireWholeTenant(AccessCaller caller) {
+        rules.requireScopeWithinCaller(caller, AccessScopes.TENANT, null);
+    }
+
+    /**
+     * Changing a role changes what everyone who holds it may do, switching off as much as switching on: the caller
+     * holds all the role gives now and all it would give. A role held by someone outside the company stays view only.
+     */
+    private void requireMayChange(AccessCaller caller, AccessRole before, Set<String> after) {
+        requireWholeTenant(caller);
+        Set<String> touched = new TreeSet<>(after);
+        touched.addAll(before.permissions());
+        caller.requireCovers(touched);
+        if (before.viewOnly() && after.stream().anyMatch(AccessRole::writes)
+                && store.heldByExternal(caller.tenantId(), before.id())) {
+            throw new AccessException(Code.ROLE_HELD_BY_EXTERNAL);
+        }
     }
 
     private void requireFreeLabel(String tenantId, String label, String ownId) {

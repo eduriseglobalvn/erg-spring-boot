@@ -21,6 +21,8 @@ public final class AccessException extends ApiException {
         EXPIRY_REQUIRED_FOR_EXTERNAL(HttpStatus.UNPROCESSABLE_ENTITY, "Người ngoài công ty phải có ngày hết hạn"),
         WRITE_ROLE_FOR_EXTERNAL(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Vai trò này sửa được dữ liệu; cấp cho người ngoài công ty cần Admin hệ thống xác nhận"),
+        ROLE_HELD_BY_EXTERNAL(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Vai trò này đang có người ngoài công ty giữ nên chỉ được xem. Hãy thu hồi của họ trước khi bật quyền sửa"),
         GRANT_EXCEEDS_OWN_ACCESS(HttpStatus.FORBIDDEN, "Bạn không thể cấp quyền mà chính bạn không có"),
         SELF_GRANT_NOT_ALLOWED(HttpStatus.FORBIDDEN, "Bạn không thể tự đổi quyền của mình"),
         EXCLUSIVE_ROLE_CONFLICT(HttpStatus.CONFLICT, "Vai trò này không được kèm vai trò khác"),

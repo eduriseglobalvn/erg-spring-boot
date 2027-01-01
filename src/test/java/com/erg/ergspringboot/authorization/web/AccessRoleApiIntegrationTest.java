@@ -175,6 +175,62 @@ class AccessRoleApiIntegrationTest extends AccessConsoleTestSupport {
     }
 
     @Test
+    void aRoleIsChangedOnlyByWhoHoldsAllOfItInTheWholeTenant() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String editorActions = "\"platform.role:view\",\"platform.role:manage\",\"lms.grade:view\"";
+        Answer wide = call(POST, "/roles", admin, "{\"label\":\"Sửa vai trò toàn công ty\",\"scopeTypes\":[\"TENANT\"],"
+                + "\"actions\":[" + editorActions + "]}");
+        String widePerson = staff(null);
+        grant(admin, "USER", widePerson, wide.read("$.data.role.id"), "TENANT", null, null);
+        String editor = token(widePerson);
+        long version = get("/roles/role_director", admin).<Number>read("$.data.role.version").longValue();
+
+        Answer stripped = call(PUT, "/roles/role_director", editor, body(List.of(), version));
+        assertThat(stripped.code()).as("switching off what one does not hold").isEqualTo("GRANT_EXCEEDS_OWN_ACCESS");
+        assertThat(call(POST, "/roles/role_director/restore-default", editor, null).code()).isEqualTo("GRANT_EXCEEDS_OWN_ACCESS");
+        assertThat(get("/roles/role_director", admin).<Number>read("$.data.role.version").longValue()).isEqualTo(version);
+
+        Answer narrow = call(POST, "/roles", admin, "{\"label\":\"Sửa vai trò một trường\",\"scopeTypes\":[\"SCHOOL\"],"
+                + "\"actions\":[" + editorActions + "]}");
+        String narrowRole = narrow.read("$.data.role.id");
+        String school = unit("erg", "school", null);
+        String narrowPerson = staff(null);
+        grant(admin, "USER", narrowPerson, narrowRole, "SCHOOL", school, null);
+        String schoolEditor = token(narrowPerson);
+        assertThat(call(POST, "/roles", schoolEditor, "{\"label\":\"Từ một trường\",\"scopeTypes\":[\"SCHOOL\"],"
+                + "\"actions\":[\"lms.grade:view\"]}").code()).as("a role is the same in every school").isEqualTo("GRANT_EXCEEDS_OWN_ACCESS");
+        long own = narrow.<Number>read("$.data.role.version").longValue();
+        assertThat(call(PUT, "/roles/" + narrowRole, schoolEditor, body(List.of("platform.role:view"), own)).code())
+                .isEqualTo("GRANT_EXCEEDS_OWN_ACCESS");
+    }
+
+    @Test
+    void aRoleHeldByAnOutsiderStaysViewOnly() throws Exception {
+        String tenant = "tenant-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        String admin = token(user(tenant, "erg", "role_super_admin"));
+        AccessRole principal = AccessRole.builtIn(JobRoleCatalog.find("role_job_partner_principal").orElseThrow());
+        List<String> actions = new ArrayList<>(principal.actions());
+        actions.add("lms.grade:write");
+        String school = unit(tenant, "school", null);
+        String outsider = user(tenant, "external", null);
+        Answer held = grant(admin, "USER", outsider, principal.id(), "SCHOOL", school, "\"expiresAt\":\"2099-01-01T00:00:00Z\"");
+        assertThat(held.status()).as(held.body()).isEqualTo(201);
+        long version = get("/roles/" + principal.id(), admin).<Number>read("$.data.role.version").longValue();
+
+        Answer refused = call(PUT, "/roles/" + principal.id(), admin, body(actions, version));
+        assertThat(refused.code()).isEqualTo("ROLE_HELD_BY_EXTERNAL");
+        assertThat(permissionsOf(token(outsider))).doesNotContain("lms.grade.write");
+
+        assertThat(call(DELETE, "/grants/" + held.read("$.data.id"), admin, null).status()).isEqualTo(204);
+        Answer allowed = call(PUT, "/roles/" + principal.id(), admin, body(actions, version));
+        try {
+            assertThat(allowed.status()).as(allowed.body()).isEqualTo(200);
+        } finally {
+            call(POST, "/roles/" + principal.id() + "/restore-default", admin, null);
+        }
+    }
+
+    @Test
     void aCustomRoleOfAnotherTenantDoesNotExistHere() throws Exception {
         String admin = token(staff("role_super_admin"));
         String otherAdmin = token(user("tenant-iam-b", "erg", "role_super_admin"));
