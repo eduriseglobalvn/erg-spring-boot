@@ -2,6 +2,7 @@ package com.erg.ergspringboot.platform.graphql;
 
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import com.erg.ergspringboot.platform.security.GrantReach;
 import com.erg.ergspringboot.platform.security.ErgPolicyService;
 import com.erg.ergspringboot.platform.security.AuthorizationCapabilityPolicy;
 import com.erg.ergspringboot.platform.security.AccessScopeAssembler;
@@ -44,6 +45,7 @@ public class GraphQlAccessSupport {
             throw new ForbiddenException("GraphQL field requires an authenticated principal.");
         }
         if (isAllowed(principal, allowedPermissions)) {
+            GrantReach.open(principal, Arrays.asList(allowedPermissions));
             return;
         }
         throw new ForbiddenException("GraphQL field permission is missing.");
@@ -84,6 +86,11 @@ public class GraphQlAccessSupport {
         }
         List<String> managed = AccessScopeAssembler.from(principal).managedIds(AccessScopeSet.EDUCATION_UNIT);
         return managed.contains("*") ? null : managed;
+    }
+
+    /** {@link #restrictedEducationUnitIds} for a write: the director reads every school but acts on none of them. */
+    public List<String> writableEducationUnitIds(ErgPrincipal principal) {
+        return AccessScopeAssembler.writableUnitIds(principal).orElseGet(() -> restrictedEducationUnitIds(principal));
     }
 
     /**
@@ -164,6 +171,17 @@ public class GraphQlAccessSupport {
 
     public boolean isWildcardPrincipal(ErgPrincipal principal) {
         return new AuthorizationCapabilityPolicy().isPlatformWide(principal);
+    }
+
+    /**
+     * Whether the caller runs e-learning for the whole tenant: the platform-wide principal, or a holder of
+     * {@code elearning.manage} (Phòng đào tạo, not teachers) whose reach is every unit. Such a caller opens every
+     * class on the leaderboard, PET and discussion screens and sets rank events; a unit-scoped holder keeps the
+     * classes they teach.
+     */
+    public boolean runsElearningForTenant(ErgPrincipal principal) {
+        if (isWildcardPrincipal(principal)) return true;
+        return isAllowed(principal, "elearning.manage", "*") && GrantReach.unitsOf(principal, "elearning.manage").contains("*");
     }
 
     private String firstAttribute(ErgPrincipal principal, String... keys) {

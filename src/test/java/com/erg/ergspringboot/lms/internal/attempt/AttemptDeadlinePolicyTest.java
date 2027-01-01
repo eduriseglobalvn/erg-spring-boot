@@ -1,6 +1,8 @@
 package com.erg.ergspringboot.lms.internal.attempt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.erg.ergspringboot.lms.persistence.Assignment;
 import com.erg.ergspringboot.lms.persistence.Attempt;
@@ -119,5 +121,17 @@ class AttemptDeadlinePolicyTest {
         assignment.setDueAt(DUE.plusDays(1));
         assertThat(policy.cutShort(attempt, assignment)).isFalse();
         assertThat(policy.isLate(attempt, assignment, DUE.plusDays(1).plusSeconds(5))).isTrue();
+    }
+
+    @Test
+    void aDeadlineMovedLaterTheSameDayOpensAnExpiredAssignmentAgain() {
+        Assignment assignment = new Assignment();
+        assignment.setDueAt(DUE);
+        var policy = new AttemptDeadlinePolicy(Duration.ZERO);
+        OffsetDateTime now = DUE.plusHours(1);
+
+        assertThatThrownBy(() -> policy.ensureOpen(assignment, now)).hasMessage("Bài này đã hết hạn nộp.");
+        assignment.setDueAt(DUE.plusHours(10));
+        assertThatCode(() -> policy.ensureOpen(assignment, now)).doesNotThrowAnyException();
     }
 }

@@ -6,6 +6,9 @@ import com.erg.ergspringboot.ams.AmsViews.ContractInput;
 import com.erg.ergspringboot.ams.internal.drive.DriveFiles;
 import com.erg.ergspringboot.ams.internal.drive.DriveFiles.DriveFile;
 import com.erg.ergspringboot.ams.persistence.AmsAssetRepository;
+import com.erg.ergspringboot.ams.persistence.AmsCategoryRepository;
+import com.erg.ergspringboot.ams.persistence.AmsCategory;
+import com.erg.ergspringboot.ams.persistence.AmsAsset;
 import com.erg.ergspringboot.ams.persistence.AmsContract;
 import com.erg.ergspringboot.ams.persistence.AmsContractRepository;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
@@ -16,6 +19,8 @@ import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,14 +33,16 @@ public class ContractService {
 
     private final AmsContractRepository contracts;
     private final AmsAssetRepository assets;
+    private final AmsCategoryRepository categories;
     private final EducationUnitRepository schools;
     private final CodeGenerator codes;
     private final DriveFiles drive;
     private final ActivityLog activity;
     private final Clock clock;
 
-    ContractService(AmsContractRepository contracts, AmsAssetRepository assets, EducationUnitRepository schools,
-            CodeGenerator codes, DriveFiles drive, ActivityLog activity, Clock clock) {
+    ContractService(AmsContractRepository contracts, AmsAssetRepository assets, AmsCategoryRepository categories,
+            EducationUnitRepository schools, CodeGenerator codes, DriveFiles drive, ActivityLog activity, Clock clock) {
+        this.categories = categories;
         this.contracts = contracts;
         this.assets = assets;
         this.schools = schools;
@@ -47,17 +54,19 @@ public class ContractService {
 
     @Transactional(readOnly = true)
     public List<Contract> list(Actor actor) {
-        Map<String, Long> assetCounts = new HashMap<>();
-        for (Object[] row : assets.countByContract(actor.tenantId())) assetCounts.put((String) row[0], (Long) row[1]);
+        Map<String, List<AmsAsset>> attached = assets.findByTenantIdAndContractIdIsNotNull(actor.tenantId()).stream()
+                .collect(Collectors.groupingBy(AmsAsset::getContractId));
         Map<String, String> schoolNames = schoolNames(actor);
+        Map<String, AmsCategory> cats = categoryMap(actor);
         return contracts.findByTenantIdOrderByStartDateDescCodeDesc(actor.tenantId()).stream()
-                .map(c -> view(actor, c, schoolNames, assetCounts.getOrDefault(c.getId(), 0L))).toList();
+                .map(c -> view(actor, c, schoolNames, attached.getOrDefault(c.getId(), List.of()), cats)).toList();
     }
 
     @Transactional(readOnly = true)
     public Contract get(Actor actor, String id) {
         AmsContract c = find(actor, id);
-        return view(actor, c, schoolNames(actor), assets.countByTenantIdAndContractId(actor.tenantId(), id));
+        List<AmsAsset> attached = assets.findByTenantIdAndContractId(actor.tenantId(), id);
+        return view(actor, c, schoolNames(actor), attached, categoryMap(actor));
     }
 
     /** The same school, kind and start date is the same contract: a resend answers the one that exists. */
@@ -101,6 +110,16 @@ public class ContractService {
         checkDates(c.getStartDate(), c.getEndDate());
         if (in.status() != null) c.setStatus(Wire.of(in.status(), STATUSES));
         if (in.monthlyFee() != null) c.setMonthlyFee(fee(actor, in.monthlyFee()));
+        for (String field : in.clear() == null ? List.<String>of() : in.clear()) {
+            switch (field) {
+                case "endDate" -> c.setEndDate(null);
+                case "monthlyFee" -> {
+                    AssetService.requireFinance(actor);
+                    c.setMonthlyFee(null);
+                }
+                default -> throw AmsException.invalid("Không xoá trống được trường " + field);
+            }
+        }
         contracts.save(c);
         activity.record(actor, "contract.update", "contract", id, "Sửa hợp đồng " + c.getCode());
         return get(actor, id);
@@ -134,10 +153,29 @@ public class ContractService {
         return get(actor, id);
     }
 
-    private Contract view(Actor actor, AmsContract c, Map<String, String> schoolNames, long assetCount) {
+    /** With the right to read costs: what the machines under the contract cost and are worth now. */
+    private Contract view(Actor actor, AmsContract c, Map<String, String> schoolNames, List<AmsAsset> attached,
+            Map<String, AmsCategory> cats) {
+        Long cost = null;
+        Long book = null;
+        if (actor.costRead()) {
+            YearMonth now = YearMonth.now(clock.withZone(AssetMapper.VIETNAM));
+            cost = 0L;
+            book = 0L;
+            for (AmsAsset a : attached) {
+                if (a.getCost() == null) continue;
+                cost += a.getCost();
+                book += Books.bookValue(a, cats.get(a.getCategoryId()), now);
+            }
+        }
         return new Contract(c.getId(), c.getCode(), c.getKind(), c.getSchoolId(), schoolNames.get(c.getSchoolId()),
-                c.getStartDate(), c.getEndDate(), assetCount, actor.finance() ? c.getMonthlyFee() : null, c.getStatus(),
-                c.getDocumentUrl(), c.getDocumentName());
+                c.getStartDate(), c.getEndDate(), attached.size(), actor.costRead() ? c.getMonthlyFee() : null,
+                c.getStatus(), c.getDocumentUrl(), c.getDocumentName(), cost, book);
+    }
+
+    private Map<String, AmsCategory> categoryMap(Actor actor) {
+        return categories.findByTenantIdOrderByCodeAsc(actor.tenantId()).stream()
+                .collect(Collectors.toMap(AmsCategory::getId, Function.identity()));
     }
 
     private Map<String, String> schoolNames(Actor actor) {

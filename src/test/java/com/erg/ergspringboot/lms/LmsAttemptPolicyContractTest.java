@@ -95,6 +95,38 @@ class LmsAttemptPolicyContractTest {
         assertThat(response.policySnapshot().offlineAllowed()).isTrue();
     }
 
+    /** The reload on a machine with no stored session: the minutes now come beside the ones the attempt started with. */
+    @Test
+    void resumingARunningAttemptAlsoSaysTheAssignmentsMinutesNow() {
+        Assignment assignment = assignment();
+        when(assignments.findByTenantIdAndId("erg", "assignment-1")).thenReturn(Optional.of(assignment));
+        // minutes at start, minutes now, what the answer says now, deadline in force
+        Object[][] cases = {
+            {null, 45, 45, null},
+            {60, 10, 10, SERVER_NOW.plusMinutes(60)},
+            {45, null, 0, null},
+        };
+        for (Object[] c : cases) {
+            Attempt attempt = attempt();
+            Integer started = (Integer) c[0];
+            Map<String, Object> snapshot = new LinkedHashMap<>();
+            snapshot.put("durationMinutes", started);
+            snapshot.put("deadlineAt", started == null ? null : SERVER_NOW.plusMinutes(started).toString());
+            attempt.setPolicySnapshot(snapshot);
+            assignment.setMaxDurationMinutes((Integer) c[1]);
+            when(attempts.findInProgress("erg", "assignment-1", "quiz-1", "student-1")).thenReturn(Optional.of(attempt));
+            when(attempts.save(attempt)).thenReturn(attempt);
+
+            var policy = useCase.start("student-1",
+                    new StartAttemptRequest("assignment-1", "quiz-1", "package-1", "hash-1"), null, access())
+                    .policySnapshot();
+
+            assertThat(policy.currentDurationMinutes()).isEqualTo(c[2]);
+            assertThat(policy.durationMinutes()).isEqualTo(started);
+            assertThat(policy.deadlineAt()).isEqualTo(c[3]);
+        }
+    }
+
     @Test
     void offlinePolicyDefaultsToDenyAndRejectsClientFirstPackages() {
         Assignment assignment = assignment();

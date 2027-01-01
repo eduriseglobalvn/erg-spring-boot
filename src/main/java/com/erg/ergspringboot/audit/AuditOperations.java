@@ -5,8 +5,10 @@ import com.erg.ergspringboot.audit.internal.AuditLegalHoldService;
 import com.erg.ergspringboot.audit.internal.AuditQueryService;
 import com.erg.ergspringboot.audit.internal.AuditWriteService;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
@@ -38,6 +40,15 @@ public class AuditOperations {
 
     public AuditEntry record(AuditRecord record) {
         return toEntry(writes.append(record));
+    }
+
+    /** One Vietnam-time day of the tenant's log. */
+    public record DayCount(LocalDate day, long events, long denied) {
+    }
+
+    /** How much was recorded and refused each day from {@code firstDay} on; counts only, no record content. */
+    public List<DayCount> dailyCounts(String tenantId, LocalDate firstDay) {
+        return reads.dailyCounts(tenantId, firstDay);
     }
 
     public AuditPage query(UserAccessContext access, AuditQuery query) {

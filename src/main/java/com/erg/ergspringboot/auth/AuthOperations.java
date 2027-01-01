@@ -86,6 +86,13 @@ public class AuthOperations {
         }
     }
 
+    /** A system administrator's session inside another account ("Vào hộ tài khoản"); the caller checks who and whom. */
+    public AuthResponse enteredSession(String userId, AuthClientContext context) {
+        try (TenantContext.Scope ignored = TenantContext.scope(TenantContext.maintenance())) {
+            return loginFlow.enteredSession(userId, context);
+        }
+    }
+
     public TokenResponse refresh(RefreshRequest request, AuthClientContext context) {
         // The access token has usually expired, so no tenant is known yet: the token hash finds the session across
         // tenants and refresh_token_history's RLS policy rejects writes without one. Same system scope as the jobs.

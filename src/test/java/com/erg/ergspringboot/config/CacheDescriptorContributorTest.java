@@ -2,6 +2,7 @@ package com.erg.ergspringboot.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.erg.ergspringboot.common.response.lms.LmsHomeworkWorkspaceResponses.AssignmentProgressWorkspaceResponse;
 import com.erg.ergspringboot.common.dto.lms.LmsRuntimeDtos.QuizPackageResponse;
 import com.erg.ergspringboot.platform.cache.CacheDescriptor;
 import com.erg.ergspringboot.platform.cache.JacksonCacheValueCodec;
@@ -100,9 +101,47 @@ class CacheDescriptorContributorTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void anAssignmentProgressEntryCachedBeforeTheMinutesFieldStillDecodes() {
+        var mapper = JsonMapper.builder().findAndAddModules().build();
+        var descriptor = (CacheDescriptor<Object>) new LmsCacheDescriptorContributor().descriptors(mapper).stream()
+                .filter(candidate -> candidate.name().equals("lmsAssignmentProgress")).findFirst().orElseThrow();
+        var old = "{\"tenantId\":\"erg\",\"assignment\":{\"id\":\"a-1\",\"resources\":[]}}";
+
+        var decoded = (AssignmentProgressWorkspaceResponse) new JacksonCacheValueCodec(mapper)
+                .decode(descriptor, old.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        assertThat(decoded.assignment().id()).isEqualTo("a-1");
+        assertThat(decoded.assignment().maxDurationMinutes()).isNull();
+    }
+
+    @Test
     void platformCacheConfigDoesNotImportBusinessDtoTypes() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/erg/ergspringboot/config/CacheConfig.java"));
         assertThat(source).doesNotContain("common.response").doesNotContain("common.dto");
         assertThat(source).contains("CacheDescriptorContributor").contains("CacheDescriptorRegistry");
+    }
+
+    /** Issue 603 added fields to two cached records and kept the cache names: the server's env lists them. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aSchoolEntryCachedBeforeTheLocationFieldsNeverBreaksTheRead() {
+        var mapper = JsonMapper.builder().findAndAddModules().build();
+        var codec = new JacksonCacheValueCodec(mapper);
+        var descriptors = new PlatformCacheDescriptorContributor().descriptors(mapper);
+        Map<String, String> before = Map.of(
+                "lcmsSchoolDirectory", "{\"items\":[{\"id\":\"s1\",\"name\":\"A\",\"classCount\":1,\"version\":2}]}",
+                "lcmsSchoolOperations", "{\"school\":{\"id\":\"s1\",\"name\":\"A\",\"version\":2}}");
+
+        before.forEach((name, json) -> {
+            var descriptor = (CacheDescriptor<Object>) descriptors.stream()
+                    .filter(candidate -> candidate.name().equals(name)).findFirst().orElseThrow();
+            // a decoding failure is a miss that evicts the entry; anything else would fail the request
+            try {
+                assertThat(codec.decode(descriptor, json.getBytes(java.nio.charset.StandardCharsets.UTF_8))).isNotNull();
+            } catch (com.erg.ergspringboot.platform.cache.CacheValueDecodingException miss) {
+                assertThat(miss).hasMessageContaining(name);
+            }
+        });
     }
 }

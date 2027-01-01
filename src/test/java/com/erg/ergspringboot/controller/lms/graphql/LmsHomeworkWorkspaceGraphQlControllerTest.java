@@ -290,6 +290,7 @@ class LmsHomeworkWorkspaceGraphQlControllerTest {
                         "CLASS",
                         List.of(),
                         null,
+                        null,
                         null
                 ),
                 new AssignmentProgressSummaryResponse(1, 0, 0),

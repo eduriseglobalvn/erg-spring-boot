@@ -7,6 +7,9 @@ import com.erg.ergspringboot.ams.AmsFieldOperations;
 import com.erg.ergspringboot.ams.AmsViews.AuditRound;
 import com.erg.ergspringboot.ams.AmsViews.AuditRoundInput;
 import com.erg.ergspringboot.ams.AmsViews.AuditScanInput;
+import com.erg.ergspringboot.ams.AmsViews.StaffRef;
+import com.erg.ergspringboot.ams.AmsViews.AuditLostInput;
+import com.erg.ergspringboot.ams.AmsViews.AuditMissing;
 import com.erg.ergspringboot.ams.AmsViews.Incident;
 import com.erg.ergspringboot.ams.AmsViews.IncidentInput;
 import com.erg.ergspringboot.ams.AmsViews.IncidentPatch;
@@ -16,8 +19,17 @@ import com.erg.ergspringboot.ams.AmsViews.MovementInput;
 import com.erg.ergspringboot.ams.AmsViews.MovementStatusChange;
 import com.erg.ergspringboot.ams.AmsViews.Task;
 import com.erg.ergspringboot.ams.AmsViews.TaskPatch;
-import com.erg.ergspringboot.ams.authorization.AmsManage;
-import com.erg.ergspringboot.ams.authorization.AmsRead;
+import com.erg.ergspringboot.ams.authorization.AmsIncidentRead;
+import com.erg.ergspringboot.ams.authorization.AmsIncidentReport;
+import com.erg.ergspringboot.ams.authorization.AmsIncidentResolve;
+import com.erg.ergspringboot.ams.authorization.AmsInventoryRead;
+import com.erg.ergspringboot.ams.authorization.AmsInventoryRun;
+import com.erg.ergspringboot.ams.authorization.AmsAssetRead;
+import com.erg.ergspringboot.ams.authorization.AmsAssetManage;
+import com.erg.ergspringboot.ams.authorization.AmsMovementManage;
+import com.erg.ergspringboot.ams.authorization.AmsMovementRead;
+import com.erg.ergspringboot.ams.authorization.AmsTaskManage;
+import com.erg.ergspringboot.ams.authorization.AmsTaskRead;
 import com.erg.ergspringboot.common.response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -44,26 +56,26 @@ public class AmsOperationsController {
     }
 
     @GetMapping("/movements")
-    @AmsRead
+    @AmsMovementRead
     public ApiResponse<List<Movement>> listMovements(@RequestParam(required = false) String kind, HttpServletRequest request) {
         return ok("Movements loaded", ams.movements(principal(), kind), request);
     }
 
     @GetMapping("/movements/{id}")
-    @AmsRead
+    @AmsMovementRead
     public ApiResponse<Movement> getMovement(@PathVariable String id, HttpServletRequest request) {
         return ok("Movement loaded", ams.movement(principal(), id), request);
     }
 
     @PostMapping("/movements")
-    @AmsManage
+    @AmsMovementManage
     public ApiResponse<Movement> createMovement(@RequestBody MovementInput input, HttpServletRequest request) {
         return ok("Movement created", ams.createMovement(principal(), input), request);
     }
 
     /** pending_approval, approved, installing or cancelled; repeating the current status changes nothing. */
     @PostMapping("/movements/{id}/status")
-    @AmsManage
+    @AmsMovementManage
     public ApiResponse<Movement> changeMovementStatus(@PathVariable String id, @RequestBody MovementStatusChange change,
             HttpServletRequest request) {
         return ok("Movement updated", ams.changeMovementStatus(principal(), id, change.status()), request);
@@ -71,7 +83,7 @@ public class AmsOperationsController {
 
     /** Signature image (JPEG, WebP, PNG, 2 MB) and optional minutes PDF; the assets move when this succeeds. */
     @PostMapping(value = "/movements/{id}/sign", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @AmsManage
+    @AmsMovementManage
     public ApiResponse<Movement> signMovement(@PathVariable String id, @RequestParam("signerName") String signerName,
             @RequestParam("signature") MultipartFile signature,
             @RequestParam(value = "minutes", required = false) MultipartFile minutes, HttpServletRequest request) {
@@ -80,70 +92,92 @@ public class AmsOperationsController {
     }
 
     @GetMapping("/minutes")
-    @AmsRead
+    @AmsMovementRead
     public ApiResponse<List<Minutes>> listMinutes(HttpServletRequest request) {
         return ok("Minutes loaded", ams.minutes(principal()), request);
     }
 
     @GetMapping("/incidents")
-    @AmsRead
+    @AmsIncidentRead
     public ApiResponse<List<Incident>> listIncidents(@RequestParam(required = false) String status,
             HttpServletRequest request) {
         return ok("Incidents loaded", ams.incidents(principal(), status), request);
     }
 
     @GetMapping("/incidents/{id}")
-    @AmsRead
+    @AmsIncidentRead
     public ApiResponse<Incident> getIncident(@PathVariable String id, HttpServletRequest request) {
         return ok("Incident loaded", ams.incident(principal(), id), request);
     }
 
     @PostMapping("/incidents")
-    @AmsManage
+    @AmsIncidentReport
     public ApiResponse<Incident> reportIncident(@RequestBody IncidentInput input, HttpServletRequest request) {
         return ok("Incident reported", ams.reportIncident(principal(), input), request);
     }
 
     @PatchMapping("/incidents/{id}")
-    @AmsManage
+    @AmsIncidentResolve
     public ApiResponse<Incident> patchIncident(@PathVariable String id, @RequestBody IncidentPatch patch,
             HttpServletRequest request) {
         return ok("Incident updated", ams.patchIncident(principal(), id, patch), request);
     }
 
     @GetMapping("/audit-rounds")
-    @AmsRead
+    @AmsInventoryRead
     public ApiResponse<List<AuditRound>> listAuditRounds(HttpServletRequest request) {
         return ok("Audit rounds loaded", ams.auditRounds(principal()), request);
     }
 
     @PostMapping("/audit-rounds")
-    @AmsManage
+    @AmsInventoryRun
     public ApiResponse<AuditRound> createAuditRound(@RequestBody AuditRoundInput input, HttpServletRequest request) {
         return ok("Audit round created", ams.createAuditRound(principal(), input), request);
     }
 
     @PostMapping("/audit-rounds/{id}/finish")
-    @AmsManage
+    @AmsInventoryRun
     public ApiResponse<AuditRound> finishAuditRound(@PathVariable String id, HttpServletRequest request) {
         return ok("Audit round finished", ams.finishAuditRound(principal(), id), request);
     }
 
+    /** Staff accounts to pick a holder or a borrower from: name and job title, at most 20 for a search text. */
+    @GetMapping("/staff")
+    @AmsAssetRead
+    public ApiResponse<List<StaffRef>> staff(@RequestParam(required = false) String q, HttpServletRequest request) {
+        return ok("Staff loaded", ams.staff(principal(), q), request);
+    }
+
+    /** Machines booked at the round's school that it has not scanned: still to scan, or missing once it is done. */
+    @GetMapping("/audit-rounds/{id}/missing")
+    @AmsInventoryRead
+    public ApiResponse<List<AuditMissing>> auditMissing(@PathVariable String id, HttpServletRequest request) {
+        return ok("Missing machines loaded", ams.auditMissing(principal(), id), request);
+    }
+
+    /** Writes missing machines of a finished round off as lost; it changes assets, so it needs the asset right. */
+    @PostMapping("/audit-rounds/{id}/lost")
+    @AmsAssetManage
+    public ApiResponse<List<AuditMissing>> markAuditLost(@PathVariable String id, @RequestBody AuditLostInput input,
+            HttpServletRequest request) {
+        return ok("Machines marked lost", ams.markAuditLost(principal(), id, input), request);
+    }
+
     /** One scan per code and round: a resend answers the round unchanged. */
     @PostMapping("/audit-scans")
-    @AmsManage
+    @AmsInventoryRun
     public ApiResponse<AuditRound> recordAuditScan(@RequestBody AuditScanInput input, HttpServletRequest request) {
         return ok("Scan recorded", ams.recordAuditScan(principal(), input), request);
     }
 
     @GetMapping("/tasks")
-    @AmsRead
+    @AmsTaskRead
     public ApiResponse<List<Task>> listTasks(HttpServletRequest request) {
         return ok("Tasks loaded", ams.tasks(principal()), request);
     }
 
     @PatchMapping("/tasks/{id}")
-    @AmsManage
+    @AmsTaskManage
     public ApiResponse<Task> patchTask(@PathVariable String id, @RequestBody TaskPatch patch, HttpServletRequest request) {
         return ok("Task updated", ams.patchTask(principal(), id, patch.status()), request);
     }

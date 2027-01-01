@@ -31,6 +31,7 @@ public class IncidentService {
     private static final String[] SOURCES = {"qr", "staff", "audit"};
     private static final String[] STATUSES = {"open", "assigned", "in_progress", "waiting_parts", "resolved"};
     private static final String RESOLVED = "resolved";
+    private static final List<String> AT_WORK = List.of("in_progress", "waiting_parts");
 
     private final AmsIncidentRepository incidents;
     private final AmsAssetRepository assets;
@@ -95,6 +96,7 @@ public class IncidentService {
         incident.setReportedAt(now);
         incident.setReporterId(actor.userId());
         incident.setReporterName(actors.nameOf(actor));
+        incident.setSchoolId(asset.getSchoolId());
         incidents.save(incident);
         recorder.record(actor, asset, EventKind.INCIDENT, "Báo sự cố: " + title, incident.getCode());
         tasks.open(actor, "incident", title + " · " + asset.getCode(), asset.getSchoolId(), now.plusDays(1), incident.getId());
@@ -105,13 +107,20 @@ public class IncidentService {
     @Transactional
     public Incident patch(Actor actor, String id, IncidentPatch p) {
         AmsIncident incident = find(actor, id);
-        AmsAsset asset = assets.findByIdAndTenantId(incident.getAssetId(), actor.tenantId()).orElseThrow();
+        AmsAsset asset = assets.findForUpdate(incident.getAssetId(), actor.tenantId()).orElseThrow();
         String status = p.status() == null ? null : Wire.of(p.status(), STATUSES);
         if (RESOLVED.equals(incident.getStatus())) {
             if (status == null || RESOLVED.equals(status)) return get(actor, id);
             throw AmsException.conflict("AMS_INCIDENT_CLOSED", "Sự cố đã xử lý xong, hãy báo sự cố mới");
         }
         if (p.severity() != null) incident.setSeverity(Wire.of(p.severity(), SEVERITIES));
+        if (p.repairCost() != null) {
+            if (p.repairCost() < 0) throw AmsException.invalid("Chi phí sửa không được âm");
+            incident.setRepairCost(p.repairCost());
+        }
+        if (p.resolution() != null) {
+            incident.setResolution(AssetService.blankToNull(AssetService.limit(p.resolution(), 1000, "Cách xử lý")));
+        }
         if (p.assigneeName() != null) {
             incident.setAssigneeName(AssetService.blankToNull(AssetService.limit(p.assigneeName(), 255, "Người xử lý")));
             if (incident.getAssigneeName() != null && status == null && "open".equals(incident.getStatus())) status = "assigned";
@@ -125,7 +134,10 @@ public class IncidentService {
                 }
             } else if (RESOLVED.equals(status)) {
                 incident.setResolvedAt(OffsetDateTime.now(clock));
-                if (AssetStatus.IN_REPAIR.wire().equals(asset.getStatus())) {
+                // Another incident still being worked on keeps the machine in repair.
+                boolean othersAtWork = incidents.findByTenantIdAndAssetIdAndStatusIn(actor.tenantId(), asset.getId(),
+                        AT_WORK).stream().anyMatch(other -> !other.getId().equals(incident.getId()));
+                if (AssetStatus.IN_REPAIR.wire().equals(asset.getStatus()) && !othersAtWork) {
                     asset.setStatus((asset.getSchoolId() == null ? AssetStatus.IN_STOCK : AssetStatus.DEPLOYED).wire());
                     assets.save(asset);
                 }
@@ -147,9 +159,13 @@ public class IncidentService {
         schools.findByTenantIdOrderByNameAsc(actor.tenantId()).forEach(s -> schoolNames.put(s.getId(), s.getName()));
         return rows.stream().map(i -> {
             AmsAsset a = byId.get(i.getAssetId());
+            // An incident from before the school was stored answers with where the machine is now, id and name alike.
+            String schoolId = i.getSchoolId() != null || a == null ? i.getSchoolId() : a.getSchoolId();
             return new Incident(i.getId(), i.getCode(), i.getAssetId(), a == null ? null : a.getCode(),
-                    a == null ? null : schoolNames.get(a.getSchoolId()), i.getTitle(), i.getSeverity(), i.getStatus(),
-                    i.getReportedAt(), i.getReporterName(), i.getAssigneeName(), i.getSource());
+                    schoolNames.get(schoolId),
+                    i.getTitle(), i.getSeverity(), i.getStatus(), i.getReportedAt(), i.getReporterName(),
+                    i.getAssigneeName(), i.getSource(), schoolId, i.getResolvedAt(), i.getResolution(),
+                    actor.costRead() ? i.getRepairCost() : null);
         }).toList();
     }
 

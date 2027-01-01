@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.platform.security;
 
+import com.erg.ergspringboot.authorization.catalog.JobRoleCatalog;
 import com.erg.ergspringboot.users.persistence.auth.AuthSession;
 import com.erg.ergspringboot.users.persistence.authorization.Permission;
 import com.erg.ergspringboot.users.persistence.authorization.UserPermissionOverride;
@@ -13,6 +14,8 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +32,7 @@ public class ErgPrincipalService {
     private final AuthTokenService tokenService;
     private final AuthSessionTenantResolver tenantResolver;
     private UserRoleAssignmentRepository userRoleAssignmentRepository;
+    private EffectiveGrants effectiveGrants;
     private PrincipalCache principalCache;
     // Token hashes with a definite "no active session" answer; stops a retrying client from re-running the DB path.
     private final Cache<String, Boolean> unknownTokens = Caffeine.newBuilder()
@@ -124,11 +128,15 @@ public class ErgPrincipalService {
             // Cached only to the end of the grace, so a warm cache cannot stretch it.
             validUntil = session.map(previous -> previous.getPreviousAccessTokenExpiresAt().toInstant()).orElse(null);
         }
-        Optional<ErgPrincipal> principal = session.map(this::principal);
-        if (principalCache != null && principal.isPresent()) {
-            principalCache.put(tokenHash, principal.get(), validUntil, epoch);
+        if (session.isEmpty()) {
+            return Optional.empty();
         }
-        return principal;
+        List<UserRoleAssignment> assignments = activeAssignments(session.get().getUser());
+        ErgPrincipal principal = principal(session.get(), assignments);
+        if (principalCache != null) {
+            principalCache.put(tokenHash, principal, endOfFirstGrant(assignments, validUntil), epoch);
+        }
+        return Optional.of(principal);
     }
 
     /** A cached principal must not outlive the access token or the session it was loaded from. */
@@ -195,6 +203,15 @@ public class ErgPrincipalService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setUserRoleAssignmentRepository(UserRoleAssignmentRepository userRoleAssignmentRepository) {
         this.userRoleAssignmentRepository = userRoleAssignmentRepository;
+    }
+
+    @Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants effectiveGrants) {
+        this.effectiveGrants = effectiveGrants;
+    }
+
+    private EffectiveGrants grants() {
+        return effectiveGrants == null ? new EffectiveGrants(userRoleAssignmentRepository) : effectiveGrants;
     }
 
     @Transactional(readOnly = true)
@@ -280,18 +297,51 @@ public class ErgPrincipalService {
                 && "ACTIVE".equalsIgnoreCase(user.getStatus());
     }
 
+    /** A role given until a date stops at that date, not when the cached principal happens to be rebuilt. */
+    private static Instant endOfFirstGrant(List<UserRoleAssignment> assignments, Instant validUntil) {
+        Instant until = validUntil;
+        for (UserRoleAssignment assignment : assignments) {
+            OffsetDateTime expiresAt = assignment.getExpiresAt();
+            if (expiresAt != null && (until == null || expiresAt.toInstant().isBefore(until))) {
+                until = expiresAt.toInstant();
+            }
+        }
+        return until;
+    }
+
     private ErgPrincipal principal(AuthSession session) {
+        return principal(session, activeAssignments(session.getUser()));
+    }
+
+    private ErgPrincipal principal(AuthSession session, List<UserRoleAssignment> assignments) {
         User user = session.getUser();
-        List<UserRoleAssignment> assignments = activeAssignments(user);
         List<String> roles = EffectivePermissionResolver.roleNames(user, assignments);
-        EffectivePermissionResolver.Result resolved =
-                EffectivePermissionResolver.resolve(user, assignments, OffsetDateTime.now());
+        EffectivePermissionResolver.Result resolved = grants().resolve(user, assignments);
         PermissionEnvelope permissions = new PermissionEnvelope(resolved.granted(), resolved.denied());
         List<String> managedEducationUnitIds = managedEducationUnitIds(user, roles, permissions, assignments);
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        if (!managedEducationUnitIds.contains("*") && grants().directorSeesWholeTenant(user, assignments)) {
+            // Reading reach only. timekeeping.approve, the director's one write, also sends class-log reminders by school:
+            // those keep the schools the account had before.
+            attributes.put(AccessScopeAssembler.WRITABLE_EDUCATION_UNIT_IDS, managedEducationUnitIds);
+            managedEducationUnitIds = List.of("*");
+        }
         // Whoever runs every school also acts in every class of it, teaching or not: the training office assigns work
         // for a teacher who forgot (owner decision 24/11/2026, replaces the teacher-only rule of 16/11).
         List<String> managedClassIds = managedEducationUnitIds.contains("*")
-                ? List.of("*") : classIds(user, session.getTenantId(), permissions, assignments);
+                ? List.of("*") : classIds(user, session.getTenantId(), permissions, assignments, managedEducationUnitIds);
+        attributes.put("assignedScopeIds", assignedScopeIds(assignments));
+        if (!WorkspaceCapabilityMapper.isPlatformWide(roles, permissions.granted(), permissions.denied())) {
+            GrantReach.attribute(reachPerGrant(user, session.getTenantId(), assignments))
+                    .ifPresent(reach -> attributes.put(GrantReach.ATTRIBUTE, reach));
+        }
+        String administrator = EnteredSession.administratorOf(session.getDeviceId());
+        if (administrator != null) {
+            attributes.put(EnteredSession.BY, administrator);
+            attributes.put(EnteredSession.BY_NAME, session.getDeviceName() == null ? "" : session.getDeviceName());
+        }
+        attributes.put("lifecycleRestricted", !StudentAccountPolicy.isStudentOnly(roles, permissions.granted(), permissions.denied())
+                && isLifecycleRestricted(user));
         return ErgPrincipal.authenticated(
                 user.getId(),
                 session.getSessionId(),
@@ -302,12 +352,51 @@ public class ErgPrincipalService {
                 effectivePortals(roles, permissions),
                 blankToDefault(user.getAccountType(), "erg"),
                 permissions.granted().contains("*") ? "admin" : "user",
-                AccessScopeAssembler.mergeLegacyAttributes(Map.of(
-                        "assignedScopeIds", assignedScopeIds(assignments),
-                        "lifecycleRestricted", !StudentAccountPolicy.isStudentOnly(roles, permissions.granted(), permissions.denied())
-                                && isLifecycleRestricted(user)
-                ), AccessScopeSet.legacy(managedEducationUnitIds, managedClassIds, null, null))
+                AccessScopeAssembler.mergeLegacyAttributes(attributes, AccessScopeSet.legacy(managedEducationUnitIds, managedClassIds, null, null))
         );
+    }
+
+    /**
+     * Where each grant counts. Everything held outside the access console stays one entry with the reach the account
+     * would have without the console, so nothing changes for the roles in use before it; each console grant is its own.
+     */
+    private List<GrantReach.Entry> reachPerGrant(User user, String tenantId, List<UserRoleAssignment> assignments) {
+        List<UserRoleAssignment> console = assignments.stream()
+                .filter(grant -> JobRoleCatalog.isConsoleOnly(grant.getRoleId()) && grant.getRole() != null).toList();
+        if (console.isEmpty() || user == null) return List.of();
+        List<UserRoleAssignment> older = assignments.stream().filter(grant -> !console.contains(grant)).toList();
+        List<String> timetable = teacherClassScopes == null ? List.of() : teacherClassScopes.classIds(tenantId, user.getId());
+        List<GrantReach.Entry> entries = new ArrayList<>();
+
+        List<String> olderRoles = EffectivePermissionResolver.roleNames(user, older);
+        EffectivePermissionResolver.Result olderResolved = grants().resolve(user, older);
+        PermissionEnvelope olderPermissions = new PermissionEnvelope(olderResolved.granted(), olderResolved.denied());
+        List<String> olderUnits = managedEducationUnitIds(user, olderRoles, olderPermissions, older);
+        boolean director = !olderUnits.contains("*") && grants().directorSeesWholeTenant(user, older);
+        List<String> olderReach = director ? List.of("*") : olderUnits;
+        Set<String> olderClasses = new LinkedHashSet<>(olderReach.contains("*") ? List.of("*") : assignedClassIds(older));
+        if (olderPermissions.granted().contains("teacher.workspace.access")) olderClasses.addAll(timetable);
+        entries.add(new GrantReach.Entry(olderPermissions.granted(), olderReach, olderClasses, director ? olderUnits : null));
+
+        for (UserRoleAssignment grant : console) {
+            Set<String> permissionsOfGrant = grants().permissionsOf(grant.getRole(), tenantId);
+            Set<String> units = new LinkedHashSet<>();
+            Set<String> classes = new LinkedHashSet<>();
+            String scopeId = grant.getScopeId() == null ? "" : grant.getScopeId().trim();
+            if ("TENANT".equals(grant.getScopeType())) {
+                units.add("*");
+                classes.add("*");
+            } else if ("CLASS".equals(grant.getScopeType())) {
+                if (!scopeId.isEmpty()) classes.add(scopeId);
+            } else if (AccessScopeAssembler.isEducationUnitScopeType(grant.getScopeType()) && !scopeId.isEmpty()) {
+                units.add(scopeId);
+                units.addAll(grants().unitsBelowCenters(tenantId, List.of(grant)));
+                if (teacherClassScopes != null) classes.addAll(teacherClassScopes.classIdsOfSchools(tenantId, units));
+            }
+            if (permissionsOfGrant.contains("teacher.workspace.access")) classes.addAll(timetable);
+            entries.add(new GrantReach.Entry(permissionsOfGrant, units, classes, null));
+        }
+        return entries;
     }
 
     private boolean isLifecycleRestricted(User user) {
@@ -324,8 +413,10 @@ public class ErgPrincipalService {
 
 
     private List<UserRoleAssignment> activeAssignments(User user) {
-        if (userRoleAssignmentRepository == null || user == null || user.getId() == null) return List.of();
-        return userRoleAssignmentRepository.findActiveForUser(
+        if (user == null || user.getId() == null || (effectiveGrants == null && userRoleAssignmentRepository == null)) {
+            return List.of();
+        }
+        return grants().of(
                 user.getId(), AuthenticatedTenant.require(user.getTenantId()), OffsetDateTime.now());
     }
 
@@ -339,15 +430,22 @@ public class ErgPrincipalService {
 
     /**
      * Standing CLASS assignments plus, for a teacher, the classes they actually teach. Without the second part a
-     * teacher who only has a published timetable could open none of their own classes (BUG-A-028).
+     * teacher who only has a published timetable could open none of their own classes (BUG-A-028). A role of the access
+     * console on a school or centre adds the classes of its schools.
      */
-    private List<String> classIds(User user, String tenantId, PermissionEnvelope permissions, List<UserRoleAssignment> assignments) {
+    private List<String> classIds(User user, String tenantId, PermissionEnvelope permissions, List<UserRoleAssignment> assignments,
+            List<String> schoolIds) {
         List<String> assigned = assignedClassIds(assignments);
-        if (teacherClassScopes == null || user == null || !permissions.granted().contains("teacher.workspace.access")) {
+        if (teacherClassScopes == null || user == null) {
             return assigned;
         }
         Set<String> ids = new LinkedHashSet<>(assigned);
-        ids.addAll(teacherClassScopes.classIds(tenantId, user.getId()));
+        if (permissions.granted().contains("teacher.workspace.access")) {
+            ids.addAll(teacherClassScopes.classIds(tenantId, user.getId()));
+        }
+        if (!schoolIds.isEmpty() && grants().onlyConsoleOpensLms(user, assignments)) {
+            ids.addAll(teacherClassScopes.classIdsOfSchools(tenantId, schoolIds));
+        }
         return List.copyOf(ids);
     }
 
@@ -374,6 +472,9 @@ public class ErgPrincipalService {
         if (AccessScopeAssembler.managesWholeTenant(roles)) {
             return List.of("*");
         }
+        if (grants().coversWholeTenant(user, assignments)) {
+            return List.of("*");
+        }
         Set<String> managedIds = new LinkedHashSet<>();
         if (user != null && user.getAccessScopes() != null) {
             user.getAccessScopes().stream()
@@ -388,6 +489,7 @@ public class ErgPrincipalService {
                 .filter(scopeId -> scopeId != null && !scopeId.isBlank())
                 .map(String::trim)
                 .forEach(managedIds::add);
+        managedIds.addAll(grants().unitsBelowCenters(user == null ? null : user.getTenantId(), assignments));
         return List.copyOf(managedIds);
     }
 

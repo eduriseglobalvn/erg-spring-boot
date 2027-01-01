@@ -14,7 +14,7 @@ public final class SchoolOperationsResponses {
 
     public record SchoolDirectoryItem(
             String id, String name, String slug, String schoolType, String status, String district,
-            String academicYear, long classCount, long scheduledClassCount, long studentCount, long version
+            String academicYear, long classCount, long scheduledClassCount, long studentCount, long version, boolean hasLocation
     ) {}
 
     public record SchoolOperationsWorkspace(
@@ -27,7 +27,7 @@ public final class SchoolOperationsResponses {
     public record SchoolOperationsProfile(
             String id, String name, String slug, String schoolType, String status,
             String address, String district, String principalName, String contactPhone,
-            String contactEmail, String currentAcademicYearId, long version
+            String contactEmail, String currentAcademicYearId, long version, SchoolResponses.SchoolLocation location
     ) {}
 
     /** averageScore: on the 0–1000 scale of the class score board (not a percent), null when no student has a score. */

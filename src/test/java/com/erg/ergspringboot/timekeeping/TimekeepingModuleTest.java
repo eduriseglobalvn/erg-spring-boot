@@ -46,6 +46,7 @@ class TimekeepingModuleTest {
     @MockitoBean com.erg.ergspringboot.platform.storage.PrivateObjectStorage photoStorage; // platform, outside the slice
     @MockitoBean UserRepository users;
     @MockitoBean EmployeeProfileRepository profiles;
+    @MockitoBean com.erg.ergspringboot.school.SchoolAddressSync schoolAddress;
 
     @Autowired
     private ApplicationContext context;

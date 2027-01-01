@@ -206,7 +206,8 @@ class LmsReadModelServiceTest {
                 "teacher-1",
                 "CLASS",
                 now.minusDays(1),
-                now
+                now,
+                45
         );
         AttemptSummaryProjection attempt = new AttemptSummaryProjection(
                 "attempt-1",
@@ -326,6 +327,7 @@ class LmsReadModelServiceTest {
                 500
         );
 
+        assertThat(response.assignment().maxDurationMinutes()).isEqualTo(45);
         assertThat(response.tenantId()).isEqualTo("erg");
         assertThat(response.assignment().id()).isEqualTo("assignment-1");
         assertThat(response.assignment().assignedBy()).isEqualTo("teacher-1");

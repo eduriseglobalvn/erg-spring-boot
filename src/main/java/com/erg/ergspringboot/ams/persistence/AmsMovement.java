@@ -41,6 +41,9 @@ public class AmsMovement extends BaseEntity {
     @Column(name = "to_name")
     private String toName;
 
+    @Column(name = "to_user_id")
+    private String toUserId;
+
     @Column(name = "from_label", nullable = false)
     private String fromLabel;
 

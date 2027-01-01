@@ -20,6 +20,7 @@ import com.erg.ergspringboot.ams.persistence.AmsRoomRepository;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnit;
 import com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -71,8 +72,16 @@ public class SiteService {
     @Transactional(readOnly = true)
     public List<School> schools(Actor actor) {
         String tenant = actor.tenantId();
+        // A lost machine keeps its school in the book but is no longer one of the school's machines.
         Map<String, List<AmsAsset>> bySchool = assets.findByTenantIdAndSchoolIdIsNotNull(tenant).stream()
-                .collect(Collectors.groupingBy(AmsAsset::getSchoolId));
+                .filter(a -> !Books.gone(a.getStatus())).collect(Collectors.groupingBy(AmsAsset::getSchoolId));
+        LocalDate today = LocalDate.now(clock.withZone(AssetMapper.VIETNAM));
+        Map<String, Long> fees = new HashMap<>();
+        for (AmsContract c : contracts.findByTenantIdOrderByStartDateDescCodeDesc(tenant)) {
+            if (c.getMonthlyFee() != null && InvestmentService.running(c, today)) {
+                fees.merge(c.getSchoolId(), c.getMonthlyFee(), Long::sum);
+            }
+        }
         Map<String, AmsCategory> cats = categories.findByTenantIdOrderByCodeAsc(tenant).stream()
                 .collect(Collectors.toMap(AmsCategory::getId, Function.identity()));
         Map<String, Long> roomCounts = rooms.findByTenantIdOrderByNameAsc(tenant).stream()
@@ -88,16 +97,20 @@ public class SiteService {
         return schools.findByTenantIdOrderByNameAsc(tenant).stream().filter(SiteService::isSchool).map(u -> {
             List<AmsAsset> own = bySchool.getOrDefault(u.getId(), List.of());
             Long book = null;
-            if (actor.finance()) {
+            Long cost = null;
+            if (actor.totals()) {
                 book = 0L;
+                cost = 0L;
                 for (AmsAsset a : own) {
-                    Long v = AssetMapper.bookValue(a, cats.get(a.getCategoryId()), now);
-                    if (v != null) book += v;
+                    if (a.getCost() == null || !Books.owned(a)) continue;
+                    book += Books.bookValue(a, cats.get(a.getCategoryId()), now);
+                    cost += a.getCost();
                 }
             }
             return new School(u.getId(), u.getName(), "", roomCounts.getOrDefault(u.getId(), 0L).intValue(), own.size(),
                     book, contractCounts.getOrDefault(u.getId(), 0L).intValue(),
-                    openIncidents.getOrDefault(u.getId(), 0L), onboardState(own));
+                    openIncidents.getOrDefault(u.getId(), 0L), onboardState(own), cost,
+                    actor.costRead() ? fees.getOrDefault(u.getId(), 0L) : null);
         }).toList();
     }
 

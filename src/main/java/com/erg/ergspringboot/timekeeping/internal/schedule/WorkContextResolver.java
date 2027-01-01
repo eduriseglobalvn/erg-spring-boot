@@ -86,6 +86,20 @@ public class WorkContextResolver {
         this.units = units;
     }
 
+    private com.erg.ergspringboot.platform.security.EffectiveGrants effectiveGrants;
+
+    /** Absent in focused unit tests: then only direct grants count. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEffectiveGrants(com.erg.ergspringboot.platform.security.EffectiveGrants effectiveGrants) {
+        this.effectiveGrants = effectiveGrants;
+    }
+
+    /** Direct grants and those of the person's groups: a school reached through a group is a school of theirs too. */
+    private List<UserRoleAssignment> activeGrants(String tenantId, Collection<String> userIds) {
+        return effectiveGrants == null ? assignments.findActiveForUsers(tenantId, userIds, OffsetDateTime.now())
+                : effectiveGrants.ofUsers(tenantId, userIds, OffsetDateTime.now());
+    }
+
     /**
      * The school a person belongs to for timekeeping: the first of their schools (access scopes, then active
      * school-level role assignments, the model accounts are provisioned with today) that has a shift or a site.
@@ -110,7 +124,7 @@ public class WorkContextResolver {
             String school = scope.getEducationUnitId();
             if (school != null && tried.add(school) && setups.get(tenantId, school).configured()) return Optional.of(school);
         }
-        List<UserRoleAssignment> roles = assignments.findActiveForUsers(tenantId, List.of(userId), OffsetDateTime.now());
+        List<UserRoleAssignment> roles = activeGrants(tenantId, List.of(userId));
         for (UserRoleAssignment assignment : roles) {
             String school = assignment.getScopeId();
             if (AccessScopeAssembler.isEducationUnitScopeType(assignment.getScopeType()) && school != null
@@ -146,7 +160,7 @@ public class WorkContextResolver {
         Set<String> configured = configuredSchools(tenantId);
         Map<String, String> schools = new HashMap<>();
         List<UserAccessScope> own = scopes.findByUserIdInOrderByCreatedAtAsc(userIds);
-        List<UserRoleAssignment> roles = assignments.findActiveForUsers(tenantId, userIds, OffsetDateTime.now());
+        List<UserRoleAssignment> roles = activeGrants(tenantId, userIds);
         assignFirst(own, roles, configured, schools);
         List<String> missing = userIds.stream().filter(user -> !schools.containsKey(user)).distinct().toList();
         if (!missing.isEmpty()) {

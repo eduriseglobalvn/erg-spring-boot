@@ -85,6 +85,7 @@ type SchoolDirectoryItem {
   scheduledClassCount: Int!
   studentCount: Int!
   version: String!
+  hasLocation: Boolean!
 }
 
 type SchoolOperationsWorkspace {
@@ -111,8 +112,11 @@ type SchoolOperationsProfile {
   contactEmail: String
   currentAcademicYearId: String
   version: String!
+  "The main punch location; null when none is set"
+  location: SchoolLocation
 }
 
+type SchoolLocation { siteId: ID!, lat: Float!, lng: Float!, radiusM: Int!, "Send it back when editing the location" revision: String! }
 type SchoolOperationsSummary { classCount: Int!, activeClassCount: Int!, studentCount: Int!, gradeCount: Int!, students: SchoolStudentStats!, scoredStudentCount: Int!, averageScore: Float }
 type SchoolStudentStats { total: Int!, atRisk: Int!, studying: Int!, profileComplete: Int!, assigned: Int! }
 type SchoolStudentPage { items: [SchoolStudent!]!, page: Int!, size: Int!, totalItems: Int!, totalPages: Int!, hasNext: Boolean!, hasPrevious: Boolean!, stats: SchoolStudentStats!, studentDefaultPassword: String }
@@ -834,6 +838,8 @@ type AssignmentDetail {
   resources: [AssignmentResource!]!
   createdAt: String
   updatedAt: String
+  """Minutes set on this assignment; null or 0 means none of its own."""
+  maxDurationMinutes: Int
 }
 
 type AssignmentResource {

@@ -1,12 +1,15 @@
 package com.erg.ergspringboot.audit.internal;
 
 import com.erg.ergspringboot.audit.AuditEntry;
+import com.erg.ergspringboot.audit.AuditOperations.DayCount;
 import com.erg.ergspringboot.audit.AuditPage;
 import com.erg.ergspringboot.audit.AuditQuery;
 import com.erg.ergspringboot.audit.persistence.AuditEvent;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import com.erg.ergspringboot.audit.persistence.AuditEventRepository;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -33,6 +36,13 @@ public class AuditQueryService {
     public AuditQueryService(AuditEventRepository repository, AuditRedactionPolicy redaction) {
         this.repository = repository;
         this.redaction = redaction;
+    }
+
+    @Transactional(value = "postgresTransactionManager", readOnly = true)
+    public List<DayCount> dailyCounts(String tenantId, LocalDate firstDay) {
+        return repository.countByDay(tenantId, firstDay.atStartOfDay(ZoneId.of("Asia/Ho_Chi_Minh")).toOffsetDateTime())
+                .stream().map(row -> new DayCount(LocalDate.parse((String) row[0]), ((Number) row[1]).longValue(),
+                        ((Number) row[2]).longValue())).toList();
     }
 
     @Transactional(value = "postgresTransactionManager", readOnly = true)

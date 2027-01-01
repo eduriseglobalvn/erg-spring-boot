@@ -19,4 +19,8 @@ public interface AmsIncidentRepository extends JpaRepository<AmsIncident, String
     long countByTenantIdAndStatusNot(String tenantId, String status);
 
     List<AmsIncident> findByTenantIdAndStatusNot(String tenantId, String status);
+
+    List<AmsIncident> findByTenantIdAndRepairCostIsNotNull(String tenantId);
+
+    List<AmsIncident> findByTenantIdAndAssetIdAndStatusIn(String tenantId, String assetId, Collection<String> statuses);
 }

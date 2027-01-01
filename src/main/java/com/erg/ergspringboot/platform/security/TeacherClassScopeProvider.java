@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.platform.security;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -8,4 +9,9 @@ import java.util.List;
  */
 public interface TeacherClassScopeProvider {
     List<String> classIds(String tenantId, String userId);
+
+    /** Every class of these schools. */
+    default List<String> classIdsOfSchools(String tenantId, Collection<String> schoolIds) {
+        return List.of();
+    }
 }

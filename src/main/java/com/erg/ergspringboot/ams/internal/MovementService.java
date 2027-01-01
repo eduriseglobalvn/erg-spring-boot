@@ -1,6 +1,7 @@
 package com.erg.ergspringboot.ams.internal;
 
 import com.erg.ergspringboot.ams.AmsException;
+import com.erg.ergspringboot.ams.AmsViews.StaffRef;
 import com.erg.ergspringboot.ams.AmsViews.Minutes;
 import com.erg.ergspringboot.ams.AmsViews.Movement;
 import com.erg.ergspringboot.ams.AmsViews.MovementInput;
@@ -52,6 +53,7 @@ public class MovementService {
 
     private final AmsMovementRepository movements;
     private final AmsMovementItemRepository items;
+    private final StaffDirectory staff;
     private final AmsMinutesRepository minutes;
     private final AmsAssetRepository assets;
     private final AmsRoomRepository rooms;
@@ -69,7 +71,9 @@ public class MovementService {
     MovementService(AmsMovementRepository movements, AmsMovementItemRepository items, AmsMinutesRepository minutes,
             AmsAssetRepository assets, AmsRoomRepository rooms, AmsContractRepository contracts,
             EducationUnitRepository schools, CodeGenerator codes, EventRecorder recorder, TaskService tasks,
-            ActivityLog activity, PhotoService photos, DriveFiles drive, AmsActors actors, Clock clock) {
+            ActivityLog activity, PhotoService photos, DriveFiles drive, AmsActors actors, Clock clock,
+            StaffDirectory staff) {
+        this.staff = staff;
         this.movements = movements;
         this.items = items;
         this.minutes = minutes;
@@ -132,7 +136,11 @@ public class MovementService {
         if (contract != null && (school == null || !contract.getSchoolId().equals(school.getId()))) {
             throw AmsException.invalid("Hợp đồng không thuộc trường đã chọn");
         }
-        String toName = AssetService.blankToNull(AssetService.limit(in.toName(), 255, "Người nhận"));
+        requireLive(kind, contract);
+        StaffRef borrower = "lend".equals(kind) && AssetService.blankToNull(in.toUserId()) != null
+                ? staff.require(actor, in.toUserId().trim()) : null;
+        String toName = borrower != null ? borrower.fullName()
+                : AssetService.blankToNull(AssetService.limit(in.toName(), 255, "Người nhận"));
         requireShape(kind, school, toName);
         for (AmsAsset a : found) requireAssetFits(kind, a, school);
 
@@ -152,6 +160,7 @@ public class MovementService {
         m.setRoomId(room == null ? null : room.getId());
         m.setContractId(contract == null ? null : contract.getId());
         m.setToName(toName);
+        m.setToUserId(borrower == null ? null : borrower.id());
         m.setFromLabel(from);
         m.setToLabel(to);
         m.setNote(AssetService.blankToNull(in.note()));
@@ -216,11 +225,17 @@ public class MovementService {
                 : schools.findByIdAndTenantId(m.getSchoolId(), actor.tenantId()).orElseThrow();
         for (AmsAsset a : found) requireAssetFits(m.getKind(), a, school);
 
+        AmsContract contract = m.getContractId() == null ? null
+                : contracts.findByIdAndTenantId(m.getContractId(), actor.tenantId()).orElse(null);
+        requireLive(m.getKind(), contract);
+        // Nothing can refuse the slip from here on, so the signature is not left behind in the bucket.
         String signatureKey = photos.putObject(actor.tenantId(), signature);
         OffsetDateTime now = OffsetDateTime.now(clock);
         LocalDate today = now.atZoneSameInstant(AssetMapper.VIETNAM).toLocalDate();
-        AmsContract contract = m.getContractId() == null ? null : contracts.findByIdAndTenantId(m.getContractId(), actor.tenantId()).orElse(null);
-        for (AmsAsset a : found) applyMove(m, a, contract, today);
+        for (AmsAsset a : found) {
+            applyMove(m, a, contract, today);
+            Books.syncDisposal(a, today);
+        }
         assets.saveAll(found);
         recorder.recordAll(actor, found, EventKind.MOVED, moveTitle(m), m.getCode());
 
@@ -248,6 +263,14 @@ public class MovementService {
         tasks.close(actor.tenantId(), "install", m.getId());
         activity.record(actor, "movement.sign", "movement", id, "Ký phiếu " + m.getCode() + ", " + found.size() + " thiết bị");
         return get(actor, id);
+    }
+
+    /** Nothing is handed over under a contract that has ended; taking machines back stays possible. */
+    private static void requireLive(String kind, AmsContract contract) {
+        boolean handsOver = "handover".equals(kind) || "transfer".equals(kind);
+        if (handsOver && contract != null && "ended".equals(contract.getStatus())) {
+            throw AmsException.conflict("AMS_CONTRACT_ENDED", "Hợp đồng " + contract.getCode() + " đã kết thúc");
+        }
     }
 
     private static void requireShape(String kind, EducationUnit school, String toName) {
@@ -283,7 +306,7 @@ public class MovementService {
                 a.setRoomId(m.getRoomId());
                 a.setSeatNo(null);
                 a.setContractId(m.getContractId());
-                a.setOwnerUserName(null);
+                StaffDirectory.hold(a, null, null);
                 if (a.getAcceptanceDate() == null) a.setAcceptanceDate(today);
                 if (contract != null) a.setOwnership(ownership(contract.getKind()));
             }
@@ -293,7 +316,8 @@ public class MovementService {
                 a.setRoomId(null);
                 a.setSeatNo(null);
                 a.setContractId(null);
-                a.setOwnerUserName(null);
+                StaffDirectory.hold(a, null, null);
+                releaseOwnership(a);
             }
             case "transfer" -> {
                 a.setSchoolId(m.getSchoolId());
@@ -301,12 +325,18 @@ public class MovementService {
                 a.setSeatNo(null);
                 a.setContractId(m.getContractId());
                 if (contract != null) a.setOwnership(ownership(contract.getKind()));
+                else releaseOwnership(a);
             }
             default -> {
                 a.setStatus(AssetStatus.LENT.wire());
-                a.setOwnerUserName(m.getToName());
+                StaffDirectory.hold(a, m.getToUserId(), m.getToName());
             }
         }
+    }
+
+    /** Back without a contract, a machine is no longer under partnership or rental; a sold one stays sold. */
+    private static void releaseOwnership(AmsAsset a) {
+        if (!AssetOwnership.SOLD.wire().equals(a.getOwnership())) a.setOwnership(AssetOwnership.UNASSIGNED.wire());
     }
 
     private static String ownership(String contractKind) {

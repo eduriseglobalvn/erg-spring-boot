@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Request/response shapes of {@code /api/v1/ams}. Field names, enum spellings (lower_snake) and page shape are the
- * portal's contract (erg-system {@code ams-types.ts}); money is whole VND and {@code null} without {@code ams.finance}.
+ * portal's contract (erg-system {@code ams-types.ts}); money is whole VND and {@code null} without the right to read costs.
  */
 public final class AmsViews {
 
@@ -20,7 +20,11 @@ public final class AmsViews {
             String schoolId, String schoolName, String roomId, String roomName, Integer seatNo,
             String contractId, String contractCode, String lotId, String lotCode, String ownerUserName,
             LocalDate purchaseDate, LocalDate acceptanceDate, Long cost, Long bookValue, LocalDate warrantyUntil,
-            String labelState, String note, List<Accessory> accessories) {}
+            String labelState, String note, List<Accessory> accessories, LocalDate disposedOn,
+            Integer depreciationMonths, String ownerUserId) {}
+
+    /** A staff account a machine can be held or borrowed by. */
+    public record StaffRef(String id, String fullName, String jobTitle) {}
 
     public record Accessory(String kind, String serial) {}
 
@@ -29,9 +33,10 @@ public final class AmsViews {
 
     public record Page<T>(List<T> items, long total, int page, int size) {}
 
+    /** {@code cost}: what was paid for the assets still on the books; null like {@code bookValue} without the right. */
     public record Dashboard(
             long assetTotal, long deployed, long inStock, long inRepair, Long bookValue, long openIncidents,
-            long schoolsOnboarded, long schoolsTotal, List<AssetEvent> recentEvents) {}
+            long schoolsOnboarded, long schoolsTotal, List<AssetEvent> recentEvents, Long cost) {}
 
     /** The line is both what a lot is created from and how it reads back. */
     public record LotLine(String categoryId, String model, Integer quantity, Long unitCost, Integer warrantyMonths) {}
@@ -80,14 +85,15 @@ public final class AmsViews {
             String ownership, String warranty, Integer page, Integer size) {}
 
     /** Null means unchanged; a blank string clears a text field. Location changes only through movements. */
+    /** A field left out stays as it is; {@code clear} names the ones to empty (dates, months, cost). */
     public record AssetPatch(
             String model, String serial, String boardUuid, String status, String ownership, String ownerUserName,
             String contractId, LocalDate purchaseDate, LocalDate acceptanceDate, Long cost,
-            Integer depreciationMonths, LocalDate warrantyUntil, String note) {}
+            Integer depreciationMonths, LocalDate warrantyUntil, String note, String ownerUserId, List<String> clear) {}
 
     public record BulkChanges(
             String ownership, String contractId, String ownerUserName, LocalDate warrantyUntil, Long cost, String note,
-            Integer depreciationMonths) {}
+            Integer depreciationMonths, String ownerUserId) {}
 
     public record BulkUpdate(List<String> assetIds, BulkChanges changes) {}
 
@@ -108,10 +114,10 @@ public final class AmsViews {
 
     // ---- schools, rooms, contracts ----
 
-    /** {@code onboardState}: not_started, in_book, labelling, reconciled. Money is null without ams.finance. */
+    /** {@code onboardState}: not_started, in_book, labelling, reconciled. Money is null without the right to read costs. */
     public record School(
             String id, String name, String address, int roomCount, long assetCount, Long bookValue, int contractCount,
-            long openIncidents, String onboardState) {}
+            long openIncidents, String onboardState, Long cost, Long monthlyFee) {}
 
     /** {@code state}: ok, warn (label not paired or no serial), error (in repair, lost or open incident), empty. */
     public record Seat(int seatNo, List<String> assetIds, String state) {}
@@ -125,11 +131,13 @@ public final class AmsViews {
     public record Contract(
             String id, String code, String kind, String schoolId, String schoolName, LocalDate startDate,
             LocalDate endDate, long assetCount, Long monthlyFee, String status, String documentUrl,
-            String documentName) {}
+            String documentName, Long assetCost, Long assetBookValue) {}
 
     /** Create needs kind, schoolId and startDate; on edit a null field stays as it is. */
+    /** On an update a field left out stays as it is; {@code clear} names the ones to empty (endDate, monthlyFee). */
     public record ContractInput(
-            String kind, String schoolId, LocalDate startDate, LocalDate endDate, Long monthlyFee, String status) {}
+            String kind, String schoolId, LocalDate startDate, LocalDate endDate, Long monthlyFee, String status,
+            List<String> clear) {}
 
     // ---- movements ----
 
@@ -138,10 +146,13 @@ public final class AmsViews {
             String id, String code, String kind, String status, String fromLabel, String toLabel, String schoolId,
             int assetCount, OffsetDateTime createdAt, String createdByName, String minutesId, String signatureUrl) {}
 
-    /** {@code toName} is the borrower of a lend; {@code roomId} the room a handover or transfer lands in. */
+    /**
+     * {@code toUserId} is the staff account that borrows (a lend); {@code toName} a borrower without an account;
+     * {@code roomId} the room a handover or transfer lands in.
+     */
     public record MovementInput(
             String kind, String schoolId, List<String> assetIds, String contractId, String roomId, String note,
-            String toName) {}
+            String toName, String toUserId) {}
 
     public record MovementStatusChange(String status) {}
 
@@ -151,14 +162,17 @@ public final class AmsViews {
 
     // ---- incidents, audits, tasks ----
 
+    /** {@code repairCost} is null without the right to read costs. {@code schoolId}: where it was reported. */
     public record Incident(
             String id, String code, String assetId, String assetCode, String schoolName, String title, String severity,
-            String status, OffsetDateTime reportedAt, String reporterName, String assigneeName, String source) {}
+            String status, OffsetDateTime reportedAt, String reporterName, String assigneeName, String source,
+            String schoolId, OffsetDateTime resolvedAt, String resolution, Long repairCost) {}
 
     /** {@code photoCount} is accepted for the portal but photos of incidents are not stored. {@code source} defaults to staff. */
     public record IncidentInput(String assetId, String title, String severity, Integer photoCount, String source) {}
 
-    public record IncidentPatch(String status, String assigneeName, String severity) {}
+    /** {@code repairCost} (whole VND) and {@code resolution} may be sent with any step, usually with resolved. */
+    public record IncidentPatch(String status, String assigneeName, String severity, Long repairCost, String resolution) {}
 
     public record AuditRound(
             String id, String code, String schoolId, String schoolName, String status, int expected, int found,
@@ -168,12 +182,44 @@ public final class AmsViews {
 
     public record AuditScanInput(String roundId, String roomId, String assetCode) {}
 
+    /** A machine booked at the school that the round has not scanned. */
+    public record AuditMissing(
+            String assetId, String code, String categoryName, String model, String serial, String roomId,
+            String roomName, Integer seatNo, String status) {}
+
+    public record AuditLostInput(List<String> assetIds) {}
+
     public record Task(
             String id, String kind, String title, String schoolName, OffsetDateTime dueAt, String status, String refId) {}
 
     public record TaskPatch(String status) {}
 
     // ---- finance and admin ----
+
+    /** Create needs all three; on edit a null field stays as it is and the code never changes. */
+    public record CategoryInput(String code, String name, Integer depreciationMonths) {}
+
+    /** Sums of one group of assets: {@code uncostedCount} have no price yet, so the money misses them. */
+    public record InvestmentLine(
+            long assetCount, long uncostedCount, long cost, long accumulated, long bookValue, long repairCost) {}
+
+    /** {@code monthlyFee}: the school's running contracts. {@code paybackMonths}: cost / fee, null without a fee. */
+    public record SchoolInvestment(
+            String schoolId, String schoolName, InvestmentLine figures, long monthlyFee, Integer paybackMonths,
+            int contractCount) {}
+
+    public record CategoryInvestment(String categoryId, String categoryName, InvestmentLine figures) {}
+
+    /** Everything bought in a year, including what was lost, retired or sold since. */
+    public record YearInvestment(int year, long assetCount, long cost) {}
+
+    /**
+     * {@code total}: the assets still ours. {@code stock}: those of them at no school. {@code disposed}: lost,
+     * retired or sold, with the value written off in {@code bookValue}.
+     */
+    public record Investment(
+            InvestmentLine total, InvestmentLine stock, InvestmentLine disposed, long monthlyFee,
+            List<SchoolInvestment> schools, List<CategoryInvestment> categories, List<YearInvestment> years) {}
 
     public record DepreciationRow(
             String assetId, String assetCode, String categoryName, long cost, long monthly, long accumulated,

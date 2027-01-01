@@ -31,7 +31,9 @@ public class PermissionAuthorizationManager {
             return new AuthorizationDecision(false);
         }
         String portal = null; // permissions decide access; the portal is not derived from the path
-        return new AuthorizationDecision(authorization.isAllowed(principal, permission, portal, principal.tenantId()));
+        boolean allowed = authorization.isAllowed(principal, permission, portal, principal.tenantId());
+        if (allowed) GrantReach.open(principal, List.of(permission));
+        return new AuthorizationDecision(allowed);
     }
 
     public AuthorizationDecision requireAny(
@@ -47,6 +49,8 @@ public class PermissionAuthorizationManager {
             return new AuthorizationDecision(false);
         }
         String portal = null; // permissions decide access; the portal is not derived from the path
-        return new AuthorizationDecision(authorization.isAllowedAny(principal, portal, principal.tenantId(), permissions));
+        boolean allowed = authorization.isAllowedAny(principal, portal, principal.tenantId(), permissions);
+        if (allowed) GrantReach.open(principal, permissions);
+        return new AuthorizationDecision(allowed);
     }
 }

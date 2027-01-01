@@ -58,6 +58,22 @@ class GraphQlAccessSupportPermissionTest {
                 .isInstanceOf(com.erg.ergspringboot.exception.ForbiddenException.class);
     }
 
+    /** Owner's decision 01/01/2027: Phòng đào tạo opens every class on the leaderboard screens and sets rank events. */
+    @Test
+    void onlyTheAdminAndATenantWideELearningManagerRunELearningForTheTenant() {
+        assertThat(access.runsElearningForTenant(holding(List.of("elearning.manage", "elearning.leaderboard.manage"), List.of("*"))))
+                .as("Phòng đào tạo over the whole tenant").isTrue();
+        assertThat(access.runsElearningForTenant(holding(List.of("elearning.manage"), List.of("school-1"))))
+                .as("the same role held for one school").isFalse();
+        assertThat(access.runsElearningForTenant(holding(List.of("elearning.leaderboard.manage"), List.of("*"))))
+                .as("a teacher, even one whose role sits at tenant scope").isFalse();
+    }
+
+    private ErgPrincipal holding(List<String> permissions, List<String> units) {
+        return new ErgPrincipal("staff-1", "session-1", "erg", List.of("staff"), permissions, List.of(), List.of("lms"), "erg",
+                "user", Map.of("managedEducationUnitIds", units));
+    }
+
     private ErgPrincipal scoped(List<String> schools, List<String> classes) {
         return new ErgPrincipal("teacher-1", "session-1", "erg", List.of("teacher"), List.of("lms.class_log.read"), List.of(),
                 List.of("lms"), "erg", "user",

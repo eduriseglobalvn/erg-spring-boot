@@ -12,6 +12,7 @@ public record AssignmentDetailProjection(
         String assignedBy,
         String recipientMode,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
+        OffsetDateTime updatedAt,
+        Integer maxDurationMinutes
 ) {
 }
