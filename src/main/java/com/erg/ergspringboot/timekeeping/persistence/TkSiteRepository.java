@@ -12,6 +12,8 @@ public interface TkSiteRepository extends JpaRepository<TkSite, String> {
 
     List<TkSite> findByTenantIdAndActiveTrue(String tenantId);
 
+    List<TkSite> findByTenantIdAndSchoolIdInAndActiveTrue(String tenantId, java.util.Collection<String> schoolIds);
+
     Optional<TkSite> findByIdAndTenantId(String id, String tenantId);
 
     List<TkSite> findByTenantIdOrderByNameAsc(String tenantId);

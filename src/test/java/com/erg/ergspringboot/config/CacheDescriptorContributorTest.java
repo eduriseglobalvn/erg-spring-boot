@@ -121,4 +121,27 @@ class CacheDescriptorContributorTest {
         assertThat(source).doesNotContain("common.response").doesNotContain("common.dto");
         assertThat(source).contains("CacheDescriptorContributor").contains("CacheDescriptorRegistry");
     }
+
+    /** Issue 603 added fields to two cached records and kept the cache names: the server's env lists them. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aSchoolEntryCachedBeforeTheLocationFieldsNeverBreaksTheRead() {
+        var mapper = JsonMapper.builder().findAndAddModules().build();
+        var codec = new JacksonCacheValueCodec(mapper);
+        var descriptors = new PlatformCacheDescriptorContributor().descriptors(mapper);
+        Map<String, String> before = Map.of(
+                "lcmsSchoolDirectory", "{\"items\":[{\"id\":\"s1\",\"name\":\"A\",\"classCount\":1,\"version\":2}]}",
+                "lcmsSchoolOperations", "{\"school\":{\"id\":\"s1\",\"name\":\"A\",\"version\":2}}");
+
+        before.forEach((name, json) -> {
+            var descriptor = (CacheDescriptor<Object>) descriptors.stream()
+                    .filter(candidate -> candidate.name().equals(name)).findFirst().orElseThrow();
+            // a decoding failure is a miss that evicts the entry; anything else would fail the request
+            try {
+                assertThat(codec.decode(descriptor, json.getBytes(java.nio.charset.StandardCharsets.UTF_8))).isNotNull();
+            } catch (com.erg.ergspringboot.platform.cache.CacheValueDecodingException miss) {
+                assertThat(miss).hasMessageContaining(name);
+            }
+        });
+    }
 }

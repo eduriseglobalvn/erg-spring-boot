@@ -50,6 +50,7 @@ import com.erg.ergspringboot.timekeeping.internal.admin.HolidayService;
 import com.erg.ergspringboot.timekeeping.internal.admin.SaturdayModeService;
 import com.erg.ergspringboot.timekeeping.internal.admin.PeriodLockService;
 import com.erg.ergspringboot.timekeeping.internal.admin.PunchReviewService;
+import com.erg.ergspringboot.timekeeping.internal.admin.SiteConfigService;
 import com.erg.ergspringboot.timekeeping.internal.admin.SiteShiftConfigService;
 import com.erg.ergspringboot.timekeeping.internal.admin.TimekeepingConfigService;
 import com.erg.ergspringboot.timekeeping.internal.admin.TimesheetService;
@@ -93,7 +94,8 @@ public class TimekeepingOperations {
 
     /** The admin (A01–A05) use cases, grouped so the facade constructor stays readable. */
     record Admin(TodayDashboardService today, TimesheetService timesheet, PeriodLockService locks,
-            PunchReviewService reviews, SiteShiftConfigService sitesShifts, TimekeepingConfigService config,
+            PunchReviewService reviews, SiteShiftConfigService sitesShifts, SiteConfigService siteConfigs,
+            TimekeepingConfigService config,
             CompanySettingsService company, ApprovalInboxService inbox, DayCorrectionService corrections) {}
 
     /** Days off and Saturday modes (B11). */
@@ -103,11 +105,12 @@ public class TimekeepingOperations {
             FaceConsentService consents, ObjectProvider<LocalPrivateObjectStorage> localPhotos, RequestService requests,
             ApprovalService approvals, Clock clock, TodayDashboardService today, TimesheetService timesheet,
             PeriodLockService locks, PunchReviewService reviews, SiteShiftConfigService sitesShifts,
+            SiteConfigService siteConfigs,
             TimekeepingConfigService config, ApprovalInboxService inbox, HolidayService holidays,
             HolidayImportService imports, SaturdayModeService saturdays, CompanySettingsService company,
             DayCorrectionService corrections, PunchAttemptService attempts) {
         this.attempts = attempts;
-        this.admin = new Admin(today, timesheet, locks, reviews, sitesShifts, config, company, inbox, corrections);
+        this.admin = new Admin(today, timesheet, locks, reviews, sitesShifts, siteConfigs, config, company, inbox, corrections);
         this.dayOffs = new DayOffs(holidays, imports, saturdays);
         this.punches = punches;
         this.views = views;
@@ -264,16 +267,16 @@ public class TimekeepingOperations {
     }
 
     public List<SiteConfig> sites(ErgPrincipal p, String schoolId) {
-        return admin.sitesShifts().sites(p.tenantId(), SchoolScope.of(p), schoolId);
+        return admin.siteConfigs().sites(p.tenantId(), SchoolScope.of(p), schoolId);
     }
 
     /** {@code id} null = create. */
     public SiteConfig saveSite(ErgPrincipal p, String id, SiteCommand command) {
-        return admin.sitesShifts().saveSite(p.tenantId(), SchoolScope.of(p), p.userId(), id, command);
+        return admin.siteConfigs().saveSite(p.tenantId(), SchoolScope.of(p), p.userId(), id, command);
     }
 
     public void deleteSite(ErgPrincipal p, String id) {
-        admin.sitesShifts().deleteSite(p.tenantId(), SchoolScope.of(p), p.userId(), id);
+        admin.siteConfigs().deleteSite(p.tenantId(), SchoolScope.of(p), p.userId(), id);
     }
 
     public List<ShiftConfig> shifts(ErgPrincipal p, String schoolId) {
