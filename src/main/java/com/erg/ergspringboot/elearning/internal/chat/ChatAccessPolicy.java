@@ -80,7 +80,8 @@ public class ChatAccessPolicy {
 
     /**
      * The conversations (of :ids) where student :userId may not write to other students: private chats and groups a
-     * student owns (made before 31/12/2026) always (with no teacher in it, ChatService hides it as well); the class room and a teacher's group under a lock. A group is
+     * student owns (made before 31/12/2026) always (with no teacher in it, ChatService hides it as well);
+     * the class room and a teacher's group under a lock. A group is
      * locked as soon as one of its students is in a locked class. Teachers and tickets are never locked.
      */
     private static final String LOCKED_FOR_STUDENT = """
