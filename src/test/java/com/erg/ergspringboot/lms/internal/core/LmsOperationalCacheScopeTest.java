@@ -170,6 +170,34 @@ class LmsOperationalCacheScopeTest {
         }
     }
 
+    /** erg-system#697: the teacher reopens the timing dialog right after saving; the cached detail must be gone. */
+    @Test
+    void changingOnlyTheMinutesDropsTheTeachersCachedAssignmentDetail() {
+        var assignments = mock(com.erg.ergspringboot.lms.persistence.AssignmentRepository.class);
+        var assignment = new com.erg.ergspringboot.lms.persistence.Assignment();
+        assignment.setId("as-1");
+        assignment.setTenantId(TENANT);
+        when(assignments.findById("as-1")).thenReturn(Optional.of(assignment));
+        var commands = new LmsAssignmentCommandService(assignments,
+                mock(com.erg.ergspringboot.lms.persistence.AssignmentResourceRepository.class),
+                mock(com.erg.ergspringboot.lms.persistence.AssignmentRecipientRepository.class),
+                mock(com.erg.ergspringboot.lms.persistence.StudentGroupMemberRepository.class), students,
+                mock(com.erg.ergspringboot.lcms.persistence.quiz.version.QuizVersionRepository.class),
+                new LmsReadCacheInvalidator(manager, new CacheInvalidationService(generations, message -> { })),
+                mock(com.erg.ergspringboot.lms.LmsAssignmentAccessPolicy.class),
+                (com.erg.ergspringboot.platform.sync.LmsSyncOperationService) null, event -> { });
+        List<Object> key = java.util.Arrays.asList(TENANT, "as-1", null, null, null);
+        cache("lmsAssignmentProgress").put(key, new com.erg.ergspringboot.common.response.lms.LmsHomeworkWorkspaceResponses
+                .AssignmentProgressWorkspaceResponse(TENANT, null, null, null));
+        assertThat(cache("lmsAssignmentProgress").get(key)).as("cached before the save").isNotNull();
+
+        commands.updateAssignment(access, "as-1",
+                new com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateAssignmentRequest(
+                        null, null, null, null, 60, null, null, null, null, null));
+
+        assertThat(cache("lmsAssignmentProgress").get(key)).as("re-read after the save").isNull();
+    }
+
     private void fillBothSchools() {
         for (String school : List.of("school-a", "school-b")) {
             cache("lcmsSchoolOperations").put(operationsKey(school), OPERATIONS);

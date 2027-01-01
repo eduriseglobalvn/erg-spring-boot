@@ -142,7 +142,9 @@ public final class LmsHomeworkWorkspaceResponses {
             String recipientMode,
             List<AssignmentResourceResponse> resources,
             OffsetDateTime createdAt,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            /** The minutes set on this assignment; null or 0 = none of its own. */
+            Integer maxDurationMinutes
     ) {
     }
 

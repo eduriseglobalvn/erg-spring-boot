@@ -552,4 +552,52 @@ class LmsAssignmentCommandServiceTest {
         assertThat(assignment.getDueAt()).isBeforeOrEqualTo(java.time.OffsetDateTime.now());
         verify(expiry).endRunningAttempts("tenant-a", "assignment-1", assignment.getDueAt().toString());
     }
+
+    @Test
+    void updateAcceptsMinutesFromZeroTo240AndRefusesTheRest() {
+        Assignment assignment = classOneAssignment();
+        assignment.setMaxDurationMinutes(45);
+
+        for (int minutes : new int[] {-1, 241}) {
+            assertThatThrownBy(() -> service.updateAssignment(admin, "assignment-1", timing(null, minutes)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage("Thời gian làm bài phải từ 0 đến 240 phút.");
+        }
+        assertThat(assignment.getMaxDurationMinutes()).isEqualTo(45);
+        verify(assignmentRepository, never()).save(any(Assignment.class));
+
+        for (int minutes : new int[] {0, 240}) {
+            service.updateAssignment(admin, "assignment-1", timing(null, minutes));
+            assertThat(assignment.getMaxDurationMinutes()).isEqualTo(minutes);
+        }
+    }
+
+    @Test
+    void updateKeepsTheTimingFieldThatWasNotSent() {
+        Assignment assignment = classOneAssignment();
+        var due = java.time.OffsetDateTime.now().plusDays(1);
+        assignment.setDueAt(due);
+        assignment.setMaxDurationMinutes(45);
+
+        service.updateAssignment(admin, "assignment-1", timing(due.plusHours(2), null));
+        assertThat(assignment.getMaxDurationMinutes()).isEqualTo(45);
+
+        service.updateAssignment(admin, "assignment-1", timing(null, 60));
+        assertThat(assignment.getDueAt()).isEqualTo(due.plusHours(2));
+    }
+
+    private Assignment classOneAssignment() {
+        Assignment assignment = new Assignment();
+        assignment.setId("assignment-1");
+        assignment.setTenantId("tenant-a");
+        assignment.setAcademicClassId("class-1");
+        when(assignmentRepository.findById("assignment-1")).thenReturn(Optional.of(assignment));
+        return assignment;
+    }
+
+    private static com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateAssignmentRequest timing(
+            java.time.OffsetDateTime dueAt, Integer minutes) {
+        return new com.erg.ergspringboot.common.request.quiz.AssignmentRequests.UpdateAssignmentRequest(
+                null, null, dueAt, null, minutes, null, null, null, null, null);
+    }
 }

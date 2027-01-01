@@ -133,13 +133,16 @@ public final class LmsRuntimeDtos {
             String quizVersion,
             boolean offlineAllowed,
             OffsetDateTime startedAt,
-            OffsetDateTime serverTimeAtStart, OffsetDateTime serverTime // serverTime: the clock now, for a resumed countdown
+            OffsetDateTime serverTimeAtStart, OffsetDateTime serverTime, // serverTime: the clock now, for a resumed countdown
+            /** Resume answer only: the assignment's own minutes now, 0 = none; {@code durationMinutes} stays as started. */
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            Integer currentDurationMinutes
     ) {
-        /** The same snapshot carrying the deadline in force now (the teacher may have given more time since the start). */
-        public AttemptPolicySnapshotResponse withDeadlineAt(OffsetDateTime deadline) {
+        /** The same snapshot for a resume: the deadline in force now and the assignment's minutes now (null = none, sent as 0). */
+        public AttemptPolicySnapshotResponse resumed(OffsetDateTime deadline, Integer minutesNow) {
             return new AttemptPolicySnapshotResponse(assignmentId, quizId, quizVersionId, packageId, packageHash, teacherId,
                     questionCount, durationMinutes, deadline, attemptLimit, gradingMode, quizVersion, offlineAllowed,
-                    startedAt, serverTimeAtStart, serverTime);
+                    startedAt, serverTimeAtStart, serverTime, minutesNow == null ? 0 : minutesNow);
         }
 
         public static AttemptPolicySnapshotResponse from(Map<String, Object> source) {
@@ -161,7 +164,7 @@ public final class LmsRuntimeDtos {
                     string(source, "quizVersion"),
                     Boolean.TRUE.equals(source.get("offlineAllowed")),
                     offsetDateTime(source, "startedAt"),
-                    offsetDateTime(source, "serverTimeAtStart"), OffsetDateTime.now(java.time.ZoneOffset.UTC)
+                    offsetDateTime(source, "serverTimeAtStart"), OffsetDateTime.now(java.time.ZoneOffset.UTC), null
             );
         }
 

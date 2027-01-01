@@ -838,6 +838,8 @@ type AssignmentDetail {
   resources: [AssignmentResource!]!
   createdAt: String
   updatedAt: String
+  """Minutes set on this assignment; null or 0 means none of its own."""
+  maxDurationMinutes: Int
 }
 
 type AssignmentResource {
