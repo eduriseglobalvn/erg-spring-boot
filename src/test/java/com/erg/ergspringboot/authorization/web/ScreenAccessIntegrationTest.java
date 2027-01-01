@@ -39,10 +39,10 @@ class ScreenAccessIntegrationTest extends AccessConsoleTestSupport {
     private static final Set<String> WITHOUT_READS = Set.of("admin.resources", "teacher.student_preview");
 
     /**
-     * Older roles that hold view permissions for the whole company and reach no school: every school-bound read refuses
-     * them for the scope, not for the permission. That is how they have always worked; nothing else may refuse them.
+     * An older role that holds view permissions for the whole company and reaches no school: every school-bound read
+     * refuses it for the scope, not for the permission. That is how it has always worked; nothing else may refuse it.
      */
-    private static final Set<String> REACH_NO_SCHOOL = Set.of("role_director", "role_operations");
+    private static final Set<String> REACH_NO_SCHOOL = Set.of("role_operations");
 
     private static final List<String> SCOPE_REFUSALS = List.of("SCHOOL_SCOPE_FORBIDDEN", "scope is not allowed");
 
@@ -133,11 +133,7 @@ class ScreenAccessIntegrationTest extends AccessConsoleTestSupport {
     }
 
     private String mutation(String field, String token) throws Exception {
-        var result = mockMvc.perform(post("/api/v1/graphql").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"operationName\":\"Probe\",\"query\":\"mutation Probe { " + field.replace("'", "\\\"") + " }\"}")
-                .header("Authorization", "Bearer " + token)).andReturn();
-        if (result.getRequest().isAsyncStarted()) result = mockMvc.perform(asyncDispatch(result)).andReturn();
-        return result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return graphql("mutation Probe { " + field + " }", token);
     }
 
     private Set<String> custom(String admin, String label, List<String> problems, String... switches) throws Exception {

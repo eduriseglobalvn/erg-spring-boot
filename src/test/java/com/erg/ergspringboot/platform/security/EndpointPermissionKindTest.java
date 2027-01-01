@@ -14,6 +14,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.stereotype.Controller;
+import org.springframework.util.ClassUtils;
+import com.erg.ergspringboot.authorization.catalog.BusinessRoleCatalog;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -76,6 +81,9 @@ class EndpointPermissionKindTest {
     @Autowired
     private List<SecurityFilterChain> chains;
 
+    @Autowired
+    private ApplicationContext context;
+
     @Test
     void noReadPermissionOpensAWriteRoute() {
         AuthorizationManager<jakarta.servlet.http.HttpServletRequest> urlRules = urlRules();
@@ -121,6 +129,76 @@ class EndpointPermissionKindTest {
         assertThat(violations).as("write routes reachable with a single XEM permission").isEmpty();
     }
 
+    /**
+     * The director's reach covers every school while their permissions stay view-only, so the writes they can name at all
+     * are pinned: a new one has to be looked at for what it does to a whole tenant.
+     */
+    @Test
+    void theDirectorsOnlyWritesAreApprovals() {
+        Set<String> held = BusinessRoleCatalog.all().stream().filter(role -> role.id().equals(BusinessRoleCatalog.DIRECTOR))
+                .findFirst().orElseThrow().permissions();
+        AuthorizationManager<jakarta.servlet.http.HttpServletRequest> urlRules = urlRules();
+        UsernamePasswordAuthenticationToken director = auth(List.of("director"), List.copyOf(held));
+        Set<String> writes = new TreeSet<>();
+        for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMapping.getHandlerMethods().entrySet()) {
+            if (entry.getKey().getPathPatternsCondition() == null) continue;
+            List<String> methodPermissions = methodPermissions(entry.getValue());
+            for (RequestMethod method : entry.getKey().getMethodsCondition().getMethods()) {
+                if (method == RequestMethod.GET || method == RequestMethod.HEAD || method == RequestMethod.OPTIONS) continue;
+                for (String pattern : entry.getKey().getPathPatternsCondition().getPatternValues()) {
+                    if (!pattern.startsWith("/api/") || SELF_SERVICE.stream().anyMatch(pattern::startsWith)) continue;
+                    var request = new MockHttpServletRequest(method.name(), pattern.replaceAll("\\{[^}]+}", "x").replace("**", "x"));
+                    boolean open = urlRules.authorize(EndpointPermissionKindTest::anonymous, request).isGranted();
+                    if (!open && urlRules.authorize(() -> director, request).isGranted()
+                            && (methodPermissions == null || methodPermissions.stream().anyMatch(held::contains))) {
+                        writes.add(method + " " + pattern);
+                    }
+                }
+            }
+        }
+        assertThat(writes).containsExactlyInAnyOrder(
+                "POST /api/v1/timekeeping/approvals/bulk-approve",
+                "POST /api/v1/timekeeping/approvals/{requestId}/approve",
+                "POST /api/v1/timekeeping/approvals/{requestId}/reject",
+                // their own account only
+                "DELETE /api/v1/users/me/sessions/{sessionId}", "PATCH /api/v1/users/me", "POST /api/v1/users/me/onboarding",
+                "POST /api/v1/users/me/recovery-email/challenges", "POST /api/v1/users/me/recovery-email/verify",
+                "POST /api/v1/users/onboarding", "PUT /api/v1/users/me/password");
+    }
+
+    @Test
+    void theMutationsTheDirectorGetsIntoArePinned() {
+        Set<String> held = BusinessRoleCatalog.all().stream().filter(role -> role.id().equals(BusinessRoleCatalog.DIRECTOR))
+                .findFirst().orElseThrow().permissions();
+        Set<String> passed = new TreeSet<>();
+        for (Object bean : context.getBeansWithAnnotation(Controller.class).values()) {
+            for (java.lang.reflect.Method method : ClassUtils.getUserClass(bean).getDeclaredMethods()) {
+                SchemaMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, SchemaMapping.class);
+                if (mapping == null || !"Mutation".equals(mapping.typeName())) continue;
+                PreAuthorize pre = AnnotatedElementUtils.findMergedAnnotation(method, PreAuthorize.class);
+                List<String> names = new ArrayList<>();
+                if (pre != null) {
+                    Matcher matcher = QUOTED.matcher(pre.value());
+                    while (matcher.find()) names.add(matcher.group(1));
+                }
+                if (pre == null || names.stream().anyMatch(held::contains)) passed.add(method.getName());
+            }
+        }
+        // No annotation: the handler checks the permission itself. DirectorReachIntegrationTest calls every one of these.
+        Set<String> checkedInside = Set.of("approveLessonLogWeek", "reopenLessonLogWeek", "declineLessonLogReopen",
+                "requestLessonLogReopen", "updateLessonLogEntry", "confirmLessonLogWeek", "saveAttendanceAndLog", "remindLessonReport",
+                "assignSchoolPeriodTemplate", "saveSchoolPeriodTimes", "saveTeachingPeriodTemplate", "upsertSchoolTravelTime",
+                "deleteSchoolTravelTime", "updateTeachingScheduleLoadSettings", "deleteGradebookScore", "upsertAttendance",
+                "upsertGradebookScore", "upsertGradebookStudentNote", "upsertClassStudentRemark");
+        // The caller's own pet, rank and reading marks: bound to the caller's id, no school in them.
+        Set<String> ownStudentThings = Set.of("acknowledgeRankMove", "acknowledgeTierPromotion", "buyPetEgg", "buyPetItem",
+                "choosePet", "feedPet", "incubatePetEgg", "markStudentAnnouncementRead", "markStudentQuestionThreadRead",
+                "openPetEgg", "raisePet", "releaseRestingPet", "selectFrame", "setMyLeaderboardHidden", "setMyTheme", "showPet",
+                "swapPets", "wearPetItems");
+        passed.removeAll(checkedInside);
+        assertThat(passed).containsExactlyInAnyOrderElementsOf(ownStudentThings);
+    }
+
     /** Permissions named by a typed {@code isAllowedAny} annotation; null when the method has no such gate. */
     private static List<String> methodPermissions(HandlerMethod handler) {
         PreAuthorize pre = AnnotatedElementUtils.findMergedAnnotation(handler.getMethod(), PreAuthorize.class);
@@ -155,8 +233,11 @@ class EndpointPermissionKindTest {
     }
 
     private static UsernamePasswordAuthenticationToken auth(String permission) {
-        ErgPrincipal principal = new ErgPrincipal("probe", "session-probe", "erg", List.of("probe"),
-                List.of(permission), List.of(), List.of("admin"), "erg", "admin", Map.of());
+        return auth(List.of("probe"), List.of(permission));
+    }
+
+    private static UsernamePasswordAuthenticationToken auth(List<String> roles, List<String> permissions) {
+        ErgPrincipal principal = new ErgPrincipal("probe", "session-probe", "erg", roles, permissions, List.of(), List.of("admin"), "erg", "admin", Map.of());
         return new UsernamePasswordAuthenticationToken(principal, null, List.of());
     }
 }

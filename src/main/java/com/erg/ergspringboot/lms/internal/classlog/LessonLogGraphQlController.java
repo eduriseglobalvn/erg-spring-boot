@@ -183,7 +183,7 @@ public class LessonLogGraphQlController {
     @MutationMapping
     public int remindLessonReport(@Argument List<String> teacherIds) {
         ErgPrincipal principal = principal(REMIND);
-        return reports.remind(tenant(principal), principal.userId(), teacherIds, access.restrictedEducationUnitIds(principal));
+        return reports.remind(tenant(principal), principal.userId(), teacherIds, access.writableEducationUnitIds(principal));
     }
 
     private ErgPrincipal principal(String... permissions) {

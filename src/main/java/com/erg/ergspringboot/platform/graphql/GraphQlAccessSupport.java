@@ -86,6 +86,11 @@ public class GraphQlAccessSupport {
         return managed.contains("*") ? null : managed;
     }
 
+    /** {@link #restrictedEducationUnitIds} for a write: the director reads every school but acts on none of them. */
+    public List<String> writableEducationUnitIds(ErgPrincipal principal) {
+        return AccessScopeAssembler.writableUnitIds(principal).orElseGet(() -> restrictedEducationUnitIds(principal));
+    }
+
     /**
      * A class passes when it is in the principal's class scope, or its school (when the caller supplies it) is in the
      * school scope. Design (KE_HOACH_LICH_DAY.md 2.4): the 2-week rule on finished periods only decides the

@@ -93,6 +93,29 @@ public class EffectiveGrants {
         return !lms.isEmpty() && lms.stream().allMatch(grant -> JobRoleCatalog.isConsoleOnly(grant.getRoleId()));
     }
 
+    /**
+     * The director looks at every school of the tenant, as the session bootstrap has always told the portals. Only while
+     * nothing else opens LMS data for the account: scopes are one set per account, and a director who also teaches must
+     * not become a teacher of every school.
+     */
+    public boolean directorSeesWholeTenant(User user, Collection<UserRoleAssignment> grants) {
+        if (user == null) return false;
+        List<Role> legacy = user.getRoles() == null ? List.of() : user.getRoles().stream().toList();
+        if (!legacy.stream().filter(role -> opensLms(role, user.getTenantId())).allMatch(EffectiveGrants::isDirector)) return false;
+        List<UserRoleAssignment> lms = grants.stream()
+                .filter(grant -> grant.getRole() != null && opensLms(grant.getRole(), user.getTenantId())).toList();
+        return lms.stream().allMatch(grant -> directorTenantWide(grant) || consoleTenantWide(grant))
+                && (legacy.stream().anyMatch(EffectiveGrants::isDirector) || lms.stream().anyMatch(EffectiveGrants::directorTenantWide));
+    }
+
+    private static boolean isDirector(Role role) {
+        return "director".equalsIgnoreCase(role.getName());
+    }
+
+    private static boolean directorTenantWide(UserRoleAssignment grant) {
+        return "TENANT".equals(grant.getScopeType()) && isDirector(grant.getRole());
+    }
+
     private static boolean consoleTenantWide(UserRoleAssignment grant) {
         return "TENANT".equals(grant.getScopeType()) && JobRoleCatalog.isConsoleOnly(grant.getRoleId());
     }

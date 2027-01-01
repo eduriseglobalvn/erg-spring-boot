@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.authorization.web;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
@@ -69,6 +70,15 @@ abstract class AccessConsoleTestSupport {
         return call(HttpMethod.POST, "/grants", token, "{\"principalType\":\"" + principalType + "\",\"principalId\":\""
                 + principalId + "\",\"roleId\":\"" + roleId + "\",\"scopeType\":\"" + scopeType + "\""
                 + (scopeId == null ? "" : ",\"scopeId\":\"" + scopeId + "\"") + (extra == null ? "" : "," + extra) + "}");
+    }
+
+    /** {@code document}: one operation named Probe, with ' for the quotes inside it. */
+    String graphql(String document, String token) throws Exception {
+        var result = mockMvc.perform(post("/api/v1/graphql").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"operationName\":\"Probe\",\"query\":\"" + document.replace("'", "\\\"") + "\"}")
+                .header("Authorization", "Bearer " + token)).andReturn();
+        if (result.getRequest().isAsyncStarted()) result = mockMvc.perform(asyncDispatch(result)).andReturn();
+        return result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     List<String> permissionsOf(String token) throws Exception {

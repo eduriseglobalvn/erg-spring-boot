@@ -13,6 +13,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -297,10 +298,20 @@ public class ErgPrincipalService {
         EffectivePermissionResolver.Result resolved = grants().resolve(user, assignments);
         PermissionEnvelope permissions = new PermissionEnvelope(resolved.granted(), resolved.denied());
         List<String> managedEducationUnitIds = managedEducationUnitIds(user, roles, permissions, assignments);
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        if (!managedEducationUnitIds.contains("*") && grants().directorSeesWholeTenant(user, assignments)) {
+            // Reading reach only. timekeeping.approve, the director's one write, also sends class-log reminders by school:
+            // those keep the schools the account had before.
+            attributes.put(AccessScopeAssembler.WRITABLE_EDUCATION_UNIT_IDS, managedEducationUnitIds);
+            managedEducationUnitIds = List.of("*");
+        }
         // Whoever runs every school also acts in every class of it, teaching or not: the training office assigns work
         // for a teacher who forgot (owner decision 24/11/2026, replaces the teacher-only rule of 16/11).
         List<String> managedClassIds = managedEducationUnitIds.contains("*")
                 ? List.of("*") : classIds(user, session.getTenantId(), permissions, assignments, managedEducationUnitIds);
+        attributes.put("assignedScopeIds", assignedScopeIds(assignments));
+        attributes.put("lifecycleRestricted", !StudentAccountPolicy.isStudentOnly(roles, permissions.granted(), permissions.denied())
+                && isLifecycleRestricted(user));
         return ErgPrincipal.authenticated(
                 user.getId(),
                 session.getSessionId(),
@@ -311,11 +322,7 @@ public class ErgPrincipalService {
                 effectivePortals(roles, permissions),
                 blankToDefault(user.getAccountType(), "erg"),
                 permissions.granted().contains("*") ? "admin" : "user",
-                AccessScopeAssembler.mergeLegacyAttributes(Map.of(
-                        "assignedScopeIds", assignedScopeIds(assignments),
-                        "lifecycleRestricted", !StudentAccountPolicy.isStudentOnly(roles, permissions.granted(), permissions.denied())
-                                && isLifecycleRestricted(user)
-                ), AccessScopeSet.legacy(managedEducationUnitIds, managedClassIds, null, null))
+                AccessScopeAssembler.mergeLegacyAttributes(attributes, AccessScopeSet.legacy(managedEducationUnitIds, managedClassIds, null, null))
         );
     }
 
