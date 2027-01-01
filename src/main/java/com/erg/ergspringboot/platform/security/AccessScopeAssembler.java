@@ -69,8 +69,10 @@ public final class AccessScopeAssembler {
             return AccessScopeSet.legacy(List.of("*"), List.of("*"), null, null);
         }
         Map<String, Object> attributes = principal.attributes();
-        List<String> educationUnits = values(attributes, MANAGED_EDUCATION_UNIT_IDS);
-        List<String> classes = values(attributes, MANAGED_CLASS_IDS);
+        Optional<GrantReach.Narrowed> narrowed = GrantReach.current(principal);
+        List<String> educationUnits = narrowed.map(GrantReach.Narrowed::units)
+                .orElseGet(() -> values(attributes, MANAGED_EDUCATION_UNIT_IDS));
+        List<String> classes = narrowed.map(GrantReach.Narrowed::classes).orElseGet(() -> values(attributes, MANAGED_CLASS_IDS));
         return AccessScopeSet.legacy(
                 educationUnits,
                 classes,
@@ -105,11 +107,19 @@ public final class AccessScopeAssembler {
 
     /** The schools a write may touch when the account's reading reach is wider; empty when both are the same. */
     public static Optional<List<String>> writableUnitIds(ErgPrincipal principal) {
+        Optional<GrantReach.Narrowed> narrowed = GrantReach.current(principal);
+        if (narrowed.isPresent()) return narrowed.get().writableUnits();
         return principal == null || principal.attributes() == null || !principal.attributes().containsKey(WRITABLE_EDUCATION_UNIT_IDS)
                 ? Optional.empty() : Optional.of(values(principal, WRITABLE_EDUCATION_UNIT_IDS));
     }
 
+    /** The schools or classes of the account; within a request let in by a permission, those of the grants that give it. */
     public static List<String> values(ErgPrincipal principal, String key) {
+        boolean units = MANAGED_EDUCATION_UNIT_IDS.equals(key);
+        if (units || MANAGED_CLASS_IDS.equals(key)) {
+            Optional<GrantReach.Narrowed> narrowed = GrantReach.current(principal);
+            if (narrowed.isPresent()) return units ? narrowed.get().units() : narrowed.get().classes();
+        }
         return values(principal == null ? null : principal.attributes(), key);
     }
 

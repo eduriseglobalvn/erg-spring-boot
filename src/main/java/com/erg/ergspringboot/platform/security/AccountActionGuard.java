@@ -307,7 +307,7 @@ public class AccountActionGuard {
      * so the creator can go on managing it. Empty for whoever runs every unit.
      */
     public static List<String> unitsForNewFrontLineAccount(ErgPrincipal actor) {
-        List<String> units = AccessScopeAssembler.values(actor, AccessScopeAssembler.MANAGED_EDUCATION_UNIT_IDS);
+        List<String> units = GrantReach.unitsOf(actor, USERS_MANAGE);
         return units.contains("*") ? List.of() : units;
     }
 
