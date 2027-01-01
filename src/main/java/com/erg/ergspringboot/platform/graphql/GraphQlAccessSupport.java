@@ -171,6 +171,18 @@ public class GraphQlAccessSupport {
         return new AuthorizationCapabilityPolicy().isPlatformWide(principal);
     }
 
+    /**
+     * Whether the caller runs e-learning for the whole tenant: the platform-wide principal, or a holder of
+     * {@code elearning.manage} (Phòng đào tạo, not teachers) whose reach is every unit. Such a caller opens every
+     * class on the leaderboard, PET and discussion screens and sets rank events; a unit-scoped holder keeps the
+     * classes they teach.
+     */
+    public boolean runsElearningForTenant(ErgPrincipal principal) {
+        if (isWildcardPrincipal(principal)) return true;
+        return isAllowed(principal, "elearning.manage", "*") && com.erg.ergspringboot.platform.security.AccessScopeAssembler
+                .values(principal, com.erg.ergspringboot.platform.security.AccessScopeAssembler.MANAGED_EDUCATION_UNIT_IDS).contains("*");
+    }
+
     private String firstAttribute(ErgPrincipal principal, String... keys) {
         for (String key : keys) {
             String value = blankToNull(attribute(principal, key));

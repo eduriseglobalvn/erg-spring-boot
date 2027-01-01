@@ -43,7 +43,10 @@ public class RankSettingsGraphQlController {
         return service.petRoster(manager(tenantId), classId);
     }
 
-    /** BUG-100: any leaderboard manager reads the resets and events; only a tenant-wide admin changes them. */
+    /**
+     * BUG-100: any leaderboard manager reads the resets and events. Events are set by whoever runs e-learning for the
+     * tenant (admin, Phòng đào tạo: owner's decision 01/01/2027); resets and the pause stay with the platform-wide admin.
+     */
     @SchemaMapping(typeName = "ElearningQuery", field = "rankSettings")
     @ElearningLeaderboardManage
     public RankSettingsResponse rankSettings(@Argument String tenantId) {
@@ -66,7 +69,7 @@ public class RankSettingsGraphQlController {
     @MutationMapping
     @ElearningLeaderboardManage
     public RankEventResponse saveRankEvent(@Argument RankEventInput input) {
-        LeaderboardManager admin = rankAdmin(input.tenantId());
+        LeaderboardManager admin = eventAdmin(input.tenantId());
         return service.saveRankEvent(admin.tenantId(), admin.userId(), input.id(), input.title(), input.note(), input.startsAt(),
                 input.endsAt(), input.multiplier(), input.kind(), input.species());
     }
@@ -74,7 +77,7 @@ public class RankSettingsGraphQlController {
     @MutationMapping
     @ElearningLeaderboardManage
     public boolean deleteRankEvent(@Argument String tenantId, @Argument String id) {
-        return service.deleteRankEvent(rankAdmin(tenantId).tenantId(), id);
+        return service.deleteRankEvent(eventAdmin(tenantId).tenantId(), id);
     }
 
     @MutationMapping
@@ -86,16 +89,24 @@ public class RankSettingsGraphQlController {
 
     private LeaderboardManager rankAdmin(String requestedTenantId) {
         LeaderboardManager admin = manager(requestedTenantId);
-        if (!admin.tenantWide()) throw new ForbiddenException("Changing rank resets and events requires a tenant-wide admin.");
+        if (!accessSupport.isWildcardPrincipal(accessSupport.currentPrincipal())) {
+            throw new ForbiddenException("Changing rank resets requires a tenant-wide admin.");
+        }
         return admin;
     }
 
-    /** Only the platform-wide principal opens every class; leaderboard managers only their taught classes. */
+    private LeaderboardManager eventAdmin(String requestedTenantId) {
+        LeaderboardManager admin = manager(requestedTenantId);
+        if (!admin.tenantWide()) throw new ForbiddenException("Changing rank events requires managing e-learning for the whole tenant.");
+        return admin;
+    }
+
+    /** Whoever runs e-learning for the tenant opens every class; other leaderboard managers only their taught classes. */
     private LeaderboardManager manager(String requestedTenantId) {
         ErgPrincipal principal = accessSupport.currentPrincipal();
         accessSupport.assertPermission(principal, "elearning.leaderboard.manage", "*");
         return new LeaderboardManager(accessSupport.verifiedTenantId(principal, requestedTenantId), principal.userId(),
-                accessSupport.isWildcardPrincipal(principal));
+                accessSupport.runsElearningForTenant(principal));
     }
 
     public record StudentRankHistoryInput(String tenantId, String classId, String studentId) { }
