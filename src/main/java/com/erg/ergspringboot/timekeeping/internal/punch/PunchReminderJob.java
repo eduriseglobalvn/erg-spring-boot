@@ -23,6 +23,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -118,8 +119,11 @@ public class PunchReminderJob {
 
     /** Everyone who punches and has a reminder due now, before leave and days off are looked at. */
     private List<Overdue> overdue(String tenantId, LocalDate date, LocalDateTime now) {
-        Map<String, String> schoolOf = context.schoolsOf(tenantId,
-                users.findActiveUserIdsHoldingPermission(tenantId, DayAggregationService.SELF_PERMISSION, date), date);
+        // the punch API takes "*" as well as timekeeping.self (TimekeepingSelf), so an admin is reminded too
+        Set<String> punching = new LinkedHashSet<>(users.findActiveUserIdsHoldingPermission(tenantId,
+                DayAggregationService.SELF_PERMISSION, date));
+        punching.addAll(users.findActiveWildcardUserIds(tenantId, DayAggregationService.SELF_PERMISSION, date));
+        Map<String, String> schoolOf = context.schoolsOf(tenantId, punching, date);
         if (schoolOf.isEmpty()) return List.of();
         Map<String, List<TkPunch>> punchesOf = punches.findByTenantIdAndUserIdInAndWorkDateBetweenOrderByServerTimeAscCodeAsc(
                 tenantId, schoolOf.keySet(), date, date).stream().collect(Collectors.groupingBy(TkPunch::getUserId));

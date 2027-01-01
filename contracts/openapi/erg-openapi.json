@@ -4531,6 +4531,64 @@
         },
         "type": "object"
       },
+      "ApiResponseListSchoolAssignment": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SchoolAssignment"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseListSchoolCandidate": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SchoolCandidate"
+            },
+            "type": "array"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiResponseListSheetLink": {
         "properties": {
           "data": {
@@ -6536,6 +6594,110 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/School"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseSchoolAssignment": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SchoolAssignment"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseSchoolPeriodOptions": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SchoolPeriodOptions"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseSchoolPunchResult": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SchoolPunchResult"
+          },
+          "errors": {},
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "statusCode": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResponseSchoolPunchRows": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SchoolPunchRows"
           },
           "errors": {},
           "message": {
@@ -10774,6 +10936,18 @@
             "format": "int32",
             "type": "integer"
           },
+          "schoolInOpensBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolInRemindBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolOutClosesAfterMin": {
+            "format": "int32",
+            "type": "integer"
+          },
           "seniorityStepYears": {
             "format": "int32",
             "type": "integer"
@@ -10842,6 +11016,18 @@
             "type": "integer"
           },
           "outRemindAfterEndMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolInOpensBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolInRemindBeforeMin": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "schoolOutClosesAfterMin": {
             "format": "int32",
             "type": "integer"
           },
@@ -19653,6 +19839,82 @@
         },
         "type": "object"
       },
+      "SchoolAssignment": {
+        "properties": {
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/SchoolSlot"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "UPCOMING",
+              "ENDED",
+              "STOPPED"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolAssignmentCommand": {
+        "properties": {
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "slotIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolCandidate": {
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SchoolContactResponse": {
         "properties": {
           "email": {
@@ -19672,6 +19934,250 @@
           },
           "primary": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolPeriodOptions": {
+        "properties": {
+          "hasSite": {
+            "type": "boolean"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/SchoolSlot"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolPunchCommand": {
+        "properties": {
+          "accuracyM": {
+            "format": "double",
+            "type": "number"
+          },
+          "direction": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "lat": {
+            "format": "double",
+            "type": "number"
+          },
+          "lng": {
+            "format": "double",
+            "type": "number"
+          },
+          "mockReported": {
+            "type": "boolean"
+          },
+          "schoolId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolPunchMark": {
+        "properties": {
+          "lateMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "serverTime": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolPunchOutMark": {
+        "properties": {
+          "serverTime": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolPunchResult": {
+        "properties": {
+          "alreadyPunched": {
+            "type": "boolean"
+          },
+          "direction": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "distanceM": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lateMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "messageVi": {
+            "type": "string"
+          },
+          "serverTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "siteName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolPunchRow": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "inAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inState": {
+            "enum": [
+              "NOT_OPEN",
+              "PENDING",
+              "ON_TIME",
+              "LATE",
+              "MISSING"
+            ],
+            "type": "string"
+          },
+          "lateMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onLeave": {
+            "type": "boolean"
+          },
+          "outAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outState": {
+            "enum": [
+              "NOT_OPEN",
+              "PENDING",
+              "DONE",
+              "MISSING"
+            ],
+            "type": "string"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolPunchRows": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SchoolPunchRow"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolPunchToday": {
+        "properties": {
+          "blockCode": {
+            "type": "string"
+          },
+          "blockReason": {
+            "type": "string"
+          },
+          "in": {
+            "$ref": "#/components/schemas/SchoolPunchMark"
+          },
+          "inClosesAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inOpensAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lateMinutesIfNow": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "nextDirection": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "out": {
+            "$ref": "#/components/schemas/SchoolPunchOutMark"
+          },
+          "outClosesAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outOpensAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reminder": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteView"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -19736,6 +20242,33 @@
           },
           "version": {
             "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SchoolSlot": {
+        "properties": {
+          "className": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "boolean"
+          },
+          "slotId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          },
+          "subjectName": {
+            "type": "string"
+          },
+          "weekday": {
+            "format": "int32",
             "type": "integer"
           }
         },
@@ -22084,6 +22617,12 @@
           },
           "requireFace": {
             "type": "boolean"
+          },
+          "schoolPunches": {
+            "items": {
+              "$ref": "#/components/schemas/SchoolPunchToday"
+            },
+            "type": "array"
           },
           "serverTime": {
             "format": "date-time",
@@ -37695,6 +38234,272 @@
         ]
       }
     },
+    "/api/v1/timekeeping/admin/school-assignments": {
+      "get": {
+        "operationId": "schoolAssignments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "schoolId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "userId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ACTIVE",
+                "UPCOMING",
+                "ENDED",
+                "STOPPED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListSchoolAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "school-punch-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createSchoolAssignment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolAssignmentCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSchoolAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "school-punch-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/school-assignments/candidates": {
+      "get": {
+        "operationId": "schoolPunchCandidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "schoolId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListSchoolCandidate"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "school-punch-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/school-assignments/period-options": {
+      "get": {
+        "operationId": "schoolPeriodOptions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schoolId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSchoolPeriodOptions"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "school-punch-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/school-assignments/{id}": {
+      "put": {
+        "operationId": "updateSchoolAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolAssignmentCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSchoolAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "school-punch-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/school-assignments/{id}/stop": {
+      "post": {
+        "operationId": "stopSchoolAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSchoolAssignment"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "school-punch-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/admin/school-punches": {
+      "get": {
+        "operationId": "schoolPunchTracking",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schoolId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSchoolPunchRows"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "school-punch-controller"
+        ]
+      }
+    },
     "/api/v1/timekeeping/admin/shifts": {
       "get": {
         "operationId": "shifts",
@@ -38903,6 +39708,46 @@
         },
         "tags": [
           "timekeeping-self-controller"
+        ]
+      }
+    },
+    "/api/v1/timekeeping/me/school-punches": {
+      "post": {
+        "operationId": "schoolPunch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolPunchCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSchoolPunchResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "school-punch-controller"
         ]
       }
     },

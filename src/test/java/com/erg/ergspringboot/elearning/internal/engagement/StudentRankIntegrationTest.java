@@ -53,6 +53,8 @@ class StudentRankIntegrationTest {
     private static final String CLASS_ID = "class-rank";
     /** 10:10 on the day V3 opened, 10 hours after 00:10: the whole history is one VN day under V3, whatever the real time. */
     private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 22, 10, 10, 0, 0, ZoneOffset.ofHours(7));
+    /** A deadline still ahead. The MISSED query also looks at the clock of the database, so a date near NOW would pass one day. */
+    private static final OffsetDateTime LATER = NOW.plusYears(50);
 
     /** The PET reads "today" from the clock; every other rank input is dated from {@link #NOW} above. */
     @TestConfiguration
@@ -107,7 +109,7 @@ class StudentRankIntegrationTest {
         classroom.setId(CLASS_ID); classroom.setTenantId(TENANT); classroom.setSchoolId("school-rank"); classroom.setName(CLASS_ID);
         classroom.setGrade("11"); classroom.setAcademicYear("2026"); classroom.setStatus("active"); classroom.setHomeroomTeacherId("usr-teacher-rank");
         entityManager.persist(classroom);
-        for (String a : List.of("p1", "p2", "p3")) assignment(a, NOW.plusDays(10));
+        for (String a : List.of("p1", "p2", "p3")) assignment(a, LATER);
         assignment("x4", NOW.minusHours(5));
         assignment("m5", NOW.minusHours(2));
         student("s-a", "An");
@@ -261,10 +263,10 @@ class StudentRankIntegrationTest {
 
     @Test
     void theXpPreviewFollowsV3ForAFirstHandInAndForARetry() {
-        assignment("v1", NOW.plusDays(10)); // no hand-in yet: topic XP 100 (module unknown), speed and on-time on top
-        assignment("v2", NOW.plusDays(10));
+        assignment("v1", LATER); // no hand-in yet: topic XP 100 (module unknown), speed and on-time on top
+        assignment("v2", LATER);
         attempt("s-b", "v2", 6, NOW.minusHours(1)); // best 60%: a retry can still earn 100 * 0.4 + 100 at the first 100%
-        assignment("v3", NOW.plusDays(10));
+        assignment("v3", LATER);
         attempt("s-b", "v3", 10, NOW.minusHours(1)); // already 100%: nothing left to earn
         entityManager.flush();
         var first = reader.assignmentXpPreview(TENANT, "usr-s-b", "v1");
@@ -283,7 +285,7 @@ class StudentRankIntegrationTest {
 
     @Test
     void aRedoAtTheSameScoreEarnsNothingUnderV3() {
-        assignment("d1", NOW.plusDays(10));
+        assignment("d1", LATER);
         attempt("s-b", "d1", 10, NOW.minusDays(1)); // perfect first hand-in yesterday
         attempt("s-b", "d1", 10, NOW.minusHours(2)); // today's first redo, same score: V3 pays only what was gained, nothing
         attempt("s-b", "d1", 10, NOW.minusHours(1)); // today's second redo: nothing either
@@ -350,7 +352,7 @@ class StudentRankIntegrationTest {
         Season season = Season.at(NOW.toInstant());
         OffsetDateTime first = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, NOW.getOffset());
         assumeTrue(!first.toInstant().isBefore(season.countedFrom().toInstant()), "needs 9/12 inside the counted season");
-        assignment("r1", NOW.plusDays(10));
+        assignment("r1", LATER);
         attempt("s-b", "r1", 10, first); // perfect first hand-in
         attempt("s-b", "r1", 10, first.plusDays(1)); // the day's first redo at the same score: the past rule paid 0, now owed
         attempt("s-b", "r1", 10, first.plusDays(1).plusHours(1)); // the day's second redo: owed nothing
@@ -420,6 +422,26 @@ class StudentRankIntegrationTest {
         jdbc.update("update lms_attempts set status = 'graded' where id = ?", review);
         ranks.recompute(TENANT, "s-a", NOW.toInstant());
         assertThat(kinds("s-a", "r6")).containsExactly("SUBMIT");
+    }
+
+    @Test
+    void theSweepFindsARedoOfOldWorkAndAPracticeRunTheHooksMissed() {
+        practiceQuiz();
+        assignment("old", LATER);
+        attempt("s-a", "old", 4, NOW.minusDays(4));
+        String redo = attempt("s-a", "old", 9, NOW.minusHours(1)); // the first run is outside the day the sweep looks at
+        practice("s-b", 1, 4, NOW.minusDays(4));
+        practice("s-b", 1, 9, NOW.minusHours(1));
+        Season season = Season.at(NOW.toInstant());
+        for (String student : List.of("s-a", "s-b", "s-h")) ranks.recompute(TENANT, student, NOW.toInstant());
+        assertThat(ranks.pending(TENANT, season, NOW.toInstant(), StudentRankJob.DAY_SWEEP_DAYS)).isEmpty();
+
+        assertThat(jdbc.update("delete from student_rank_lp_change where tenant_id = ? and attempt_id = ?", TENANT, redo)).isOne();
+        assertThat(ranks.pending(TENANT, season, NOW.toInstant(), StudentRankJob.DAY_SWEEP_DAYS)).containsExactly("s-a");
+
+        assertThat(jdbc.update("delete from student_rank_lp_change where tenant_id = ? and student_id = 's-b' and kind = 'PRACTICE' and at > ?",
+                TENANT, NOW.minusDays(1))).isOne();
+        assertThat(ranks.pending(TENANT, season, NOW.toInstant(), StudentRankJob.DAY_SWEEP_DAYS)).containsExactlyInAnyOrder("s-a", "s-b");
     }
 
     @Test
@@ -913,7 +935,7 @@ class StudentRankIntegrationTest {
     void theDailyCapHoldsOnEachPastDay() {
         // Bình: four perfect early hand-ins three days ago (4 x 33, capped at 100 that day) plus today's 3 x 11.
         for (int k = 1; k <= 4; k++) {
-            assignment("h" + k, NOW.plusDays(10));
+            assignment("h" + k, LATER);
             attempt("s-b", "h" + k, 10, NOW.minusDays(3).plusMinutes(k));
         }
         entityManager.flush();
@@ -1134,7 +1156,7 @@ class StudentRankIntegrationTest {
         practiceQuiz();
         OffsetDateTime at = OffsetDateTime.of(2026, 12, 18, 10, 0, 0, 0, NOW.getOffset());
         Season season = Season.at(NOW.toInstant());
-        for (String id : List.of("f1", "f2")) assignment(id, NOW.plusDays(10));
+        for (String id : List.of("f1", "f2")) assignment(id, LATER);
         String fair = attempt("s-b", "f1", 6, at); // 10 questions in 90 s: rushed under 15 s a question, fine under 3 s
         String mashed = attempt("s-b", "f2", 2, at.plusHours(1)); // 20 s and 2/10: still rushed
         entityManager.flush();

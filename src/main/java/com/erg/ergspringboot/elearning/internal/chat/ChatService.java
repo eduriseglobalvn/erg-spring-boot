@@ -1,5 +1,10 @@
 package com.erg.ergspringboot.elearning.internal.chat;
 
+import static com.erg.ergspringboot.elearning.internal.chat.ChatSql.CONVERSATION_SELECT;
+import static com.erg.ergspringboot.elearning.internal.chat.ChatSql.MESSAGE_SELECT;
+import static com.erg.ergspringboot.elearning.internal.chat.ChatSql.STUDENTS_ONLY;
+import static com.erg.ergspringboot.elearning.internal.chat.ChatSql.UNREAD;
+
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.AttachmentView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
@@ -38,7 +43,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * DIRECT conversations (who may write: {@link ChatAccessPolicy}) and SUPPORT tickets (the requester and support staff).
- * A participant reads their conversation; support staff also read every SUPPORT one. Everyone else gets "not found".
+ * A participant reads their conversation, unless only students are in it; support staff also read every SUPPORT one.
+ * Everyone else gets "not found".
  * A STAFF participant row counts only while the caller is still support staff.
  */
 @Service
@@ -58,43 +64,6 @@ public class ChatService {
     private static final int MAX_BODY = 4000;
     private static final int MAX_ATTACHMENTS = 3;
     private static final int MESSAGES_PER_MINUTE = 20;
-
-    private static final String CONVERSATION_SELECT = """
-            select c.id, c.kind, c.support_status, c.assignee_user_id, c.created_by, c.last_message_at, c.title
-            from chat_conversations c
-            """;
-
-    private static final String MESSAGE_SELECT = """
-            select m.id, m.conversation_id, m.sender_id, m.body, m.attachment_ids::text attachment_ids, m.link::text link,
-                   m.created_at,
-                   (select coalesce(json_agg(json_build_object('id', a.id, 'url', a.url, 'width', a.width,
-                            'height', a.height) order by x.ord), '[]')::text
-                      from jsonb_array_elements_text(m.attachment_ids) with ordinality x(id, ord)
-                      join media_assets a on a.tenant_id = m.tenant_id and a.id = x.id) attachments,
-                   (select count(*) from chat_message_reactions r
-                     where r.tenant_id = m.tenant_id and r.message_id = m.id) heart_count,
-                   exists (select 1 from chat_message_reactions r
-                     where r.tenant_id = m.tenant_id and r.message_id = m.id and r.user_id = :userId) hearted,
-                   (select coalesce(json_agg(json_build_object('emoji', g.emoji, 'count', g.n)
-                            order by g.n desc, g.emoji), '[]')::text
-                      from (select r.emoji, count(*) n from chat_message_reactions r
-                             where r.tenant_id = m.tenant_id and r.message_id = m.id group by r.emoji) g) reactions,
-                   (select r.emoji from chat_message_reactions r
-                     where r.tenant_id = m.tenant_id and r.message_id = m.id and r.user_id = :userId) my_reaction
-            from chat_messages m
-            where m.tenant_id = :tenantId
-            """;
-
-    /** The messages of others after the caller's read position, per participant row. */
-    private static final String UNREAD = """
-            from chat_participants p
-            join chat_messages m on m.tenant_id = p.tenant_id and m.conversation_id = p.conversation_id
-              and m.sender_id <> p.user_id
-            left join chat_messages r on r.tenant_id = p.tenant_id and r.id = p.last_read_message_id
-            where p.tenant_id = :tenantId and p.user_id = :userId
-              and (r.id is null or (m.created_at, m.id) > (r.created_at, r.id))
-              and m.created_at >= coalesce(r.created_at, '-infinity') -- the same bound, as the index can seek to it
-            """;
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
@@ -178,6 +147,7 @@ public class ChatService {
                   and (p.role <> 'STAFF' or :staff)
                 where c.tenant_id = :tenantId and (cast(:kind as varchar) is null or c.kind = :kind)
                   and (cast(:before as timestamptz) is null or c.last_message_at < :before)
+                  and not """ + STUDENTS_ONLY + """
                 order by c.last_message_at desc, c.id desc limit :limit
                 """, params(actor).addValue("kind", wanted).addValue("before", parseCursor(cursor))
                         .addValue("limit", pageSize(limit)), this::mapConversation);
@@ -192,8 +162,9 @@ public class ChatService {
     /** Unread messages in all the actor's conversations. */
     @Transactional(readOnly = true)
     public int unreadCount(ChatActor actor) {
-        return namedJdbc.queryForObject("select count(*) " + UNREAD + " and (p.role <> 'STAFF' or :staff)",
-                params(actor), Integer.class);
+        return namedJdbc.queryForObject("select count(*) " + UNREAD + " and (p.role <> 'STAFF' or :staff)"
+                + " and not exists (select 1 from chat_conversations c where c.tenant_id = p.tenant_id"
+                + " and c.id = p.conversation_id and" + STUDENTS_ONLY + ")", params(actor), Integer.class);
     }
 
     @Transactional(readOnly = true)
@@ -313,7 +284,7 @@ public class ChatService {
     }
 
     /**
-     * A group of the actor and at least two of their contacts; the actor owns it.
+     * A group of a teacher and at least two of their contacts; the teacher owns it. Students may not make groups.
      * shortcut: no cap on how many groups one user makes; add one if groups are abused.
      */
     @Transactional
@@ -460,7 +431,7 @@ public class ChatService {
         namedJdbc.query("select m.conversation_id, count(*) " + UNREAD + " and p.conversation_id in (:ids) group by m.conversation_id", byId,
                 rs -> { unread.put(rs.getString(1), rs.getInt(2)); });
         Set<String> writable = rows.stream().noneMatch(row -> DIRECT.equals(row.kind())) ? Set.of()
-                : policy.contacts(actor.tenantId(), actor.userId()).stream().map(ChatContact::userId)
+                : policy.messageable(actor.tenantId(), actor.userId()).stream().map(ChatContact::userId)
                         .collect(Collectors.toSet());
         Set<String> locked = policy.lockedConversations(actor.tenantId(), actor.userId(),
                 rows.stream().map(ConversationRow::id).toList());
@@ -486,7 +457,7 @@ public class ChatService {
                     select 1 from chat_participants p
                     where p.tenant_id = c.tenant_id and p.conversation_id = c.id and p.user_id = :userId
                       and (p.role <> 'STAFF' or :staff)))
-                """, params(actor).addValue("id", conversationId),
+                  and not """ + STUDENTS_ONLY, params(actor).addValue("id", conversationId),
                 this::mapConversation);
         if (rows.isEmpty()) throw new ResourceNotFoundException("Conversation was not found.");
         return rows.getFirst();
@@ -494,7 +465,7 @@ public class ChatService {
 
     /**
      * A DIRECT turns read-only once the pair may no longer message each other (class change, teacher left, archive);
-     * a locked class closes every conversation between its students.
+     * a chat between students is always closed to them, and a locked class closes their room and groups too.
      */
     private void requireWritable(ChatActor actor, ConversationRow row) {
         if (!policy.lockedConversations(actor.tenantId(), actor.userId(), List.of(row.id())).isEmpty()) {
@@ -513,7 +484,7 @@ public class ChatService {
     }
 
     private ChatContact contact(String tenantId, String userId, String otherUserId) {
-        return policy.contacts(tenantId, userId).stream().filter(c -> c.userId().equals(otherUserId)).findFirst()
+        return policy.messageable(tenantId, userId).stream().filter(c -> c.userId().equals(otherUserId)).findFirst()
                 .orElse(null);
     }
 

@@ -124,6 +124,17 @@ class WebPushNotificationDeliveryAdapterTest {
     }
 
     @Test
+    void theAnchorOfAnActionReachesTheDevice() throws Exception {
+        respond(201);
+
+        adapter().deliver(request("/teacher/timekeeping#tai-truong-school-1",
+                Map.of(NotificationPushOptions.OPEN, NotificationPushOptions.OPEN_ACTION)));
+
+        assertThat(json.readTree(prepared().getPayload()).get("url").asText())
+                .isEqualTo("/teacher/timekeeping#tai-truong-school-1");
+    }
+
+    @Test
     void anExpiredPushIsNotSent() throws Exception {
         SendResult result = adapter().deliver(request("/teacher/timekeeping", Map.of(
                 NotificationPushOptions.EXPIRES_AT, Instant.now().minusSeconds(1).toString())));

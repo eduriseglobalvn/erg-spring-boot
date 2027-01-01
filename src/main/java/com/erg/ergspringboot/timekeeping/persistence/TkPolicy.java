@@ -67,6 +67,16 @@ public class TkPolicy extends BaseEntity {
     @Column(name = "out_remind_after_end_min", nullable = false)
     private Integer outRemindAfterEndMin = 120;
 
+    /** The punch at the school (company row only): minutes around the first and last assigned period. */
+    @Column(name = "school_in_opens_before_min", nullable = false)
+    private Integer schoolInOpensBeforeMin = 60;
+
+    @Column(name = "school_in_remind_before_min", nullable = false)
+    private Integer schoolInRemindBeforeMin = 30;
+
+    @Column(name = "school_out_closes_after_min", nullable = false)
+    private Integer schoolOutClosesAfterMin = 60;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "approval_chains", nullable = false, columnDefinition = "jsonb")
     private String approvalChains = "{}";

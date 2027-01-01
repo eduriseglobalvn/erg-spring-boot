@@ -40,6 +40,7 @@ public final class TimekeepingViews {
      * WINDOW_CLOSED, PERIOD_LOCKED or ALREADY_OUT, with {@code blockReason} to show; both null when punching is open.
      * {@code inOpensAt} / {@code outClosesAt}: "HH:mm", the end of the day being "24:00". {@code reminder}: the punch
      * that is overdue and should be reminded now, else null.
+     * {@code schoolPunches}: the schools the caller punches at today, empty for everyone without an assignment.
      */
     public record TodayView(
             LocalDate date,
@@ -62,7 +63,8 @@ public final class TimekeepingViews {
             String inOpensAt,
             String outClosesAt,
             boolean locationRequired,
-            PunchDirection reminder) {}
+            PunchDirection reminder,
+            List<SchoolPunchViews.SchoolPunchToday> schoolPunches) {}
 
     /**
      * {@code alreadyPunched}: an IN for this shift already existed and is returned unchanged.

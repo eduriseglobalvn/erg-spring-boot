@@ -10,6 +10,7 @@ import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkDayRepository;
 import com.erg.ergspringboot.timekeeping.internal.schedule.SchoolSetupCache;
 import com.erg.ergspringboot.timekeeping.persistence.TkPunchRepository;
+import com.erg.ergspringboot.timekeeping.persistence.TkSchoolPunchRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkRemoteRuleRepository;
 import com.erg.ergspringboot.timekeeping.persistence.TkShift;
 import com.erg.ergspringboot.timekeeping.persistence.TkShiftRepository;
@@ -47,13 +48,15 @@ public class SiteShiftConfigService {
     private final TkRemoteRuleRepository remoteRules;
     private final TkPunchRepository punches;
     private final TkDayRepository days;
+    private final TkSchoolPunchRepository schoolPunches;
     private final AdminSupport support;
     private final SchoolSetupCache setups;
     private final CompanySettingsService companySettings;
 
     SiteShiftConfigService(TkSiteRepository sites, TkShiftRepository shifts, TkRemoteRuleRepository remoteRules,
             TkPunchRepository punches, TkDayRepository days, AdminSupport support, SchoolSetupCache setups,
-            CompanySettingsService companySettings) {
+            CompanySettingsService companySettings, TkSchoolPunchRepository schoolPunches) {
+        this.schoolPunches = schoolPunches;
         this.companySettings = companySettings;
         this.setups = setups;
         this.sites = sites;
@@ -128,7 +131,8 @@ public class SiteShiftConfigService {
     public void deleteSite(String tenantId, SchoolScope scope, String actorId, String id) {
         TkSite row = sites.findByIdAndTenantId(id, tenantId).orElseThrow(siteNotFound());
         scope.require(row.getSchoolId());
-        boolean used = punches.existsByTenantIdAndSiteId(tenantId, id);
+        boolean used = punches.existsByTenantIdAndSiteId(tenantId, id)
+                || schoolPunches.existsByTenantIdAndSiteId(tenantId, id);
         if (used) {
             row.setActive(false);
         } else {
