@@ -201,7 +201,15 @@ public class GrantAdminService {
         return assignment.getId();
     }
 
+    /**
+     * Class lists, chat and the timetable find teachers and students by the role on the account itself. A group cannot
+     * give those two roles, so those lists never miss anyone.
+     */
+    private static final java.util.Set<String> PER_PERSON_ROLE_IDS = java.util.Set.of(
+            BusinessRoleCatalog.TEACHER, BusinessRoleCatalog.STUDENT, "role_lms_subject_teacher");
+
     private String saveGroupGrant(AccessCaller caller, NewGrant request, Terms terms) {
+        if (PER_PERSON_ROLE_IDS.contains(terms.role().id())) throw new AccessException(Code.ROLE_NOT_FOR_GROUPS);
         IamGroupGrant grant = new IamGroupGrant();
         grant.setId(IdGenerator.newId());
         grant.setTenantId(caller.tenantId());

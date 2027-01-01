@@ -23,6 +23,8 @@ public final class AccessException extends ApiException {
                 "Vai trò này sửa được dữ liệu; cấp cho người ngoài công ty cần Admin hệ thống xác nhận"),
         ROLE_HELD_BY_EXTERNAL(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Vai trò này đang có người ngoài công ty giữ nên chỉ được xem. Hãy thu hồi của họ trước khi bật quyền sửa"),
+        ROLE_NOT_FOR_GROUPS(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Giáo viên và Học sinh phải cấp cho từng người, không cấp qua nhóm"),
         GRANT_EXCEEDS_OWN_ACCESS(HttpStatus.FORBIDDEN, "Bạn không thể cấp quyền mà chính bạn không có"),
         SELF_GRANT_NOT_ALLOWED(HttpStatus.FORBIDDEN, "Bạn không thể tự đổi quyền của mình"),
         EXCLUSIVE_ROLE_CONFLICT(HttpStatus.CONFLICT, "Vai trò này không được kèm vai trò khác"),

@@ -2,6 +2,7 @@ package com.erg.ergspringboot.platform.graphql;
 
 import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
+import com.erg.ergspringboot.platform.security.GrantReach;
 import com.erg.ergspringboot.platform.security.ErgPolicyService;
 import com.erg.ergspringboot.platform.security.AuthorizationCapabilityPolicy;
 import com.erg.ergspringboot.platform.security.AccessScopeAssembler;
@@ -44,6 +45,7 @@ public class GraphQlAccessSupport {
             throw new ForbiddenException("GraphQL field requires an authenticated principal.");
         }
         if (isAllowed(principal, allowedPermissions)) {
+            GrantReach.open(principal, Arrays.asList(allowedPermissions));
             return;
         }
         throw new ForbiddenException("GraphQL field permission is missing.");
@@ -179,8 +181,7 @@ public class GraphQlAccessSupport {
      */
     public boolean runsElearningForTenant(ErgPrincipal principal) {
         if (isWildcardPrincipal(principal)) return true;
-        return isAllowed(principal, "elearning.manage", "*") && com.erg.ergspringboot.platform.security.AccessScopeAssembler
-                .values(principal, com.erg.ergspringboot.platform.security.AccessScopeAssembler.MANAGED_EDUCATION_UNIT_IDS).contains("*");
+        return isAllowed(principal, "elearning.manage", "*") && GrantReach.unitsOf(principal, "elearning.manage").contains("*");
     }
 
     private String firstAttribute(ErgPrincipal principal, String... keys) {

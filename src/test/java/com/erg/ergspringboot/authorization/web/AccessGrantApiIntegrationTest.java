@@ -56,6 +56,34 @@ class AccessGrantApiIntegrationTest extends AccessConsoleTestSupport {
     }
 
     @Test
+    void aRoleCountsOnlyWhereItWasGiven() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String schoolA = unit("erg", "school", null);
+        String schoolB = unit("erg", "school", null);
+        String person = staff(null);
+        assertThat(grant(admin, "USER", person, JobRoleCatalog.CENTER_MANAGER, "SCHOOL", schoolA, null).status()).isEqualTo(201);
+        assertThat(grant(admin, "USER", person, PARTNER, "SCHOOL", schoolB, null).status()).isEqualTo(201);
+
+        // The account reaches both schools, but the manager's rights were given at A only: holding a view-only role at B
+        // must not let them hand out roles there.
+        assertThat(units(person)).containsExactlyInAnyOrder(schoolA, schoolB);
+        String manager = token(person);
+        assertThat(grant(manager, "USER", staff(null), JobRoleCatalog.CENTER_MANAGER, "SCHOOL", schoolA, null).status()).isEqualTo(201);
+        assertThat(grant(manager, "USER", staff(null), JobRoleCatalog.CENTER_MANAGER, "SCHOOL", schoolB, null).code())
+                .isEqualTo("GRANT_EXCEEDS_OWN_ACCESS");
+    }
+
+    @Test
+    void teachersAndStudentsAreNamedOneByOneNotThroughAGroup() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String school = unit("erg", "school", null);
+        String group = group(admin, "Nhóm thử " + java.util.UUID.randomUUID());
+        assertThat(grant(admin, "GROUP", group, BusinessRoleCatalog.TEACHER, "SCHOOL", school, null).code())
+                .isEqualTo("ROLE_NOT_FOR_GROUPS");
+        assertThat(grant(admin, "GROUP", group, JobRoleCatalog.CENTER_MANAGER, "SCHOOL", school, null).status()).isEqualTo(201);
+    }
+
+    @Test
     void aConsoleRoleOnACenterReachesItsSchools() throws Exception {
         String admin = token(staff("role_super_admin"));
         String center = unit("erg", "center", null);

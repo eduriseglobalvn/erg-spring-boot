@@ -25,10 +25,9 @@ public class MethodAuthorizationEvaluator {
                 || principal.tenantId().isBlank()) {
             return false;
         }
-        return authorization.isAllowedAny(
-                principal,
-                null,
-                principal.tenantId(),
-                permissions == null ? java.util.List.of() : Arrays.asList(permissions));
+        java.util.List<String> asked = permissions == null ? java.util.List.of() : Arrays.asList(permissions);
+        boolean allowed = authorization.isAllowedAny(principal, null, principal.tenantId(), asked);
+        if (allowed) GrantReach.open(principal, asked);
+        return allowed;
     }
 }

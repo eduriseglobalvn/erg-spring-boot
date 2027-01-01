@@ -37,7 +37,7 @@ record PrincipalDerived(List<String> grants, List<String> denies, List<SimpleGra
         return new PrincipalDerived(expand(principal.permissions()), expand(principal.deniedPermissions()), authorities);
     }
 
-    private static List<String> expand(List<String> permissions) {
+    static List<String> expand(List<String> permissions) {
         return permissions.stream().flatMap(permission -> expanded(permission, 0)).distinct().toList();
     }
 
