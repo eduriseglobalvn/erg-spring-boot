@@ -10,6 +10,7 @@ import com.erg.ergspringboot.ams.AmsViews.BlankLabelBatch;
 import com.erg.ergspringboot.ams.AmsViews.CaptureRowInput;
 import com.erg.ergspringboot.ams.AmsViews.CaptureSession;
 import com.erg.ergspringboot.ams.AmsViews.Category;
+import com.erg.ergspringboot.ams.AmsViews.CategoryInput;
 import com.erg.ergspringboot.ams.AmsViews.CreateBlankLabels;
 import com.erg.ergspringboot.ams.AmsViews.CreateCaptureSession;
 import com.erg.ergspringboot.ams.AmsViews.CreateLot;
@@ -28,10 +29,12 @@ import com.erg.ergspringboot.ams.authorization.AmsChartRead;
 import com.erg.ergspringboot.ams.authorization.AmsLabelManage;
 import com.erg.ergspringboot.ams.authorization.AmsLotManage;
 import com.erg.ergspringboot.ams.authorization.AmsLotRead;
+import com.erg.ergspringboot.ams.authorization.AmsSettingsManage;
 import com.erg.ergspringboot.common.response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -59,6 +62,19 @@ public class AmsStockController {
     @AmsCategoryRead
     public ApiResponse<List<Category>> listCategories(HttpServletRequest request) {
         return ok("Categories loaded", ams.categories(principal()), request);
+    }
+
+    @PostMapping("/categories")
+    @AmsSettingsManage
+    public ApiResponse<Category> createCategory(@RequestBody CategoryInput input, HttpServletRequest request) {
+        return ok("Category created", ams.createCategory(principal(), input), request);
+    }
+
+    @PatchMapping("/categories/{id}")
+    @AmsSettingsManage
+    public ApiResponse<Category> patchCategory(@PathVariable String id, @RequestBody CategoryInput input,
+            HttpServletRequest request) {
+        return ok("Category updated", ams.patchCategory(principal(), id, input), request);
     }
 
     @GetMapping("/lots")

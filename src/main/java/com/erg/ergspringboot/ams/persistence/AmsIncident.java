@@ -53,6 +53,17 @@ public class AmsIncident extends BaseEntity {
     @Column(name = "resolved_at")
     private OffsetDateTime resolvedAt;
 
+    /** Where the asset stood when the incident was reported. */
+    @Column(name = "school_id")
+    private String schoolId;
+
+    /** Whole VND spent on the repair, when there was a cost. */
+    @Column(name = "repair_cost")
+    private Long repairCost;
+
+    @Column(name = "resolution")
+    private String resolution;
+
     @Version
     @Column(name = "version", nullable = false)
     private Long version;

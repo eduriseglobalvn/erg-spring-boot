@@ -62,6 +62,10 @@ public class AmsAsset extends BaseEntity {
     @Column(name = "owner_user_name")
     private String ownerUserName;
 
+    /** The staff account behind {@link #ownerUserName}, when the holder was picked from the accounts. */
+    @Column(name = "owner_user_id")
+    private String ownerUserId;
+
     @Column(name = "purchase_date")
     private LocalDate purchaseDate;
 
@@ -76,6 +80,10 @@ public class AmsAsset extends BaseEntity {
 
     @Column(name = "warranty_until")
     private LocalDate warrantyUntil;
+
+    /** The day the asset left the books: lost, retired or sold. Null while it is still ours. */
+    @Column(name = "disposed_on")
+    private LocalDate disposedOn;
 
     @Column(name = "label_state", nullable = false)
     private String labelState;
