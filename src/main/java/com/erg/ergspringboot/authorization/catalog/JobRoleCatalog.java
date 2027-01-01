@@ -82,7 +82,7 @@ public final class JobRoleCatalog {
             "account.self.password.change", "account.self.read", "account.self.recovery_email.update",
             "account.self.sessions.read", "account.self.update", "ai-content.use", "cms.categories.create",
             "cms.categories.update", "cms.posts.create", "cms.posts.update", "content.lifecycle.submit",
-            "crm.analytics.read", "crm.workspace.access", "media.upload", "profile.self", "timekeeping.self"));
+            "crm.analytics.read", "crm.school.read", "crm.workspace.access", "media.upload", "profile.self", "timekeeping.self"));
 
     private static final BusinessRole SEO_MANAGER_ROLE = new BusinessRole(SEO_MANAGER, "seo.manager", "Quản lý SEO",
             "Mọi việc của SEO, thêm duyệt, xuất bản, gỡ, xoá bài và cấu hình SEO.",
@@ -94,7 +94,7 @@ public final class JobRoleCatalog {
             "cms.categories.delete", "cms.categories.update", "cms.posts.create", "cms.posts.delete",
             "cms.posts.update", "content.lifecycle.approve", "content.lifecycle.archive",
             "content.lifecycle.publish", "content.lifecycle.rollback", "content.lifecycle.submit", "crawler.manage",
-            "crm.analytics.read", "crm.workspace.access", "media.delete", "media.upload", "profile.self",
+            "crm.analytics.read", "crm.school.read", "crm.workspace.access", "media.delete", "media.upload", "profile.self",
             "public-disclosure.manage", "seo.manage", "timekeeping.self"));
 
     private static final BusinessRole IT_SOFTWARE_ROLE = new BusinessRole(IT_SOFTWARE, "it.software", "IT phần mềm",

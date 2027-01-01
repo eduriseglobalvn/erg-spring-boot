@@ -163,6 +163,7 @@ cms.posts.create
 cms.posts.update
 content.lifecycle.submit
 crm.analytics.read
+crm.school.read
 crm.workspace.access
 media.upload
 profile.self
@@ -188,6 +189,7 @@ content.lifecycle.rollback
 content.lifecycle.submit
 crawler.manage
 crm.analytics.read
+crm.school.read
 crm.workspace.access
 media.delete
 media.upload
