@@ -433,6 +433,47 @@ class AccessGrantApiIntegrationTest extends AccessConsoleTestSupport {
         assertThat(get("/members?external=true&query=" + mail, admin).<Integer>read("$.data.total")).isEqualTo(1);
     }
 
+    @Test
+    void aCentreManagerRunsTheTeacherAccountsOfTheirCentreAlone() throws Exception {
+        String admin = token(staff("role_super_admin"));
+        String center = unit("erg", "center", null);
+        String school = unit("erg", "school", center);
+        String elsewhere = unit("erg", "school", null);
+        String person = staff(null);
+        assertThat(grant(admin, "USER", person, JobRoleCatalog.CENTER_MANAGER, "CENTER", center, null).status()).isEqualTo(201);
+        String manager = token(person);
+        String mine = teacherAt(school);
+        String theirs = teacherAt(elsewhere);
+        String active = "{\"status\":\"ACTIVE\"}";
+
+        assertThat(put("/api/v1/admin/users/" + mine + "/status", manager, active)).isEqualTo(200);
+        assertThat(put("/api/v1/admin/users/" + theirs + "/status", manager, active)).isEqualTo(403);
+        assertThat(put("/api/v1/admin/users/" + staff(BusinessRoleCatalog.TEACHER) + "/status", manager, active))
+                .as("a teacher tied to no unit is not the centre's").isEqualTo(403);
+        assertThat(put("/api/v1/admin/users/" + staff("role_pdt_operator") + "/status", manager, active)).isEqualTo(403);
+
+        String mail = "gv-" + java.util.UUID.randomUUID().toString().substring(0, 8) + "@example.test";
+        String body = "{\"primaryEmail\":\"" + mail + "\",\"fullName\":\"Giáo viên mới\",\"policies\":[],"
+                + "\"credentialDelivery\":\"EMAIL_INVITE\",\"roleGroupIds\":[\"";
+        assertThat(createUser(manager, body + "lms.instructor\"]}")).isBetween(200, 201);
+        assertThat(jdbc.queryForList("select s.education_unit_id from user_access_scopes s join users u on u.id = s.user_id"
+                + " where u.email = ?", String.class, mail)).containsExactly(school);
+        assertThat(createUser(manager, body.replace(mail, "x" + mail) + "pdt_operator\"]}")).isEqualTo(403);
+    }
+
+    private String teacherAt(String unit) {
+        String id = staff(BusinessRoleCatalog.TEACHER);
+        commit(() -> jdbc.update("insert into user_access_scopes (id, user_id, education_unit_id, role, modules, created_at, updated_at)"
+                + " values (?, ?, ?, 'lms.instructor', '', now(), now())", "scope_" + id, id, unit));
+        return id;
+    }
+
+    private int put(String path, String token, String body) throws Exception {
+        return mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+                .header("Authorization", "Bearer " + token).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(body)).andReturn().getResponse().getStatus();
+    }
+
     private int createUser(String token, String body) throws Exception {
         return mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/users")
                 .header("Authorization", "Bearer " + token).contentType(org.springframework.http.MediaType.APPLICATION_JSON)

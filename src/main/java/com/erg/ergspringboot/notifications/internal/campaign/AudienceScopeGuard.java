@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 public class AudienceScopeGuard {
 
     private static final String NOTIFICATIONS_MANAGE = "notifications.manage";
+    private static final String CAMPAIGN_SEND = "notification.campaign.send";
 
     private final LmsAudienceReadPort lms;
     private final UserAuthorizationPort authorizations;
@@ -86,9 +87,13 @@ public class AudienceScopeGuard {
                 List.copyOf(actor.roles()), actor.permissions(), actor.deniedPermissions());
     }
 
-    /** Unit-scoped admin: {@code notifications.manage} without the tenant-wide wildcard; reach comes from their units. */
+    /**
+     * Unit-scoped admin: {@code notifications.manage}, or the right to send together with {@code lms.class.manage}
+     * (the rule for who runs a unit), without the tenant-wide wildcard; reach comes from their units.
+     */
     public boolean isUnitAdmin(CampaignActor actor) {
-        return !isAdmin(actor) && holds(actor, NOTIFICATIONS_MANAGE);
+        return !isAdmin(actor) && (holds(actor, NOTIFICATIONS_MANAGE)
+                || (holds(actor, CAMPAIGN_SEND) && holds(actor, com.erg.ergspringboot.platform.security.AccessScopeAssembler.CLASS_MANAGE_PERMISSION)));
     }
 
     /** Every class of the units a unit-scoped admin manages; empty for anyone else. */

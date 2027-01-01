@@ -69,6 +69,13 @@ public class UserProvisioningUseCase {
         this.grants = grants;
     }
 
+    private com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository units;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEducationUnits(com.erg.ergspringboot.users.persistence.organization.EducationUnitRepository units) {
+        this.units = units;
+    }
+
     @Transactional
     public UserCreatedResponse create(AdminCreateUserRequest request, UserAuditContext audit, ErgPrincipal actor) {
         String email = request.primaryEmail().trim().toLowerCase();
@@ -98,12 +105,13 @@ public class UserProvisioningUseCase {
         user.setAccountType(request.external() ? ExternalAccounts.EXTERNAL : "erg"); user.setTenantId(actor == null ? DEFAULT_TENANT : tenant(actor.tenantId()));
         user.setIsProfileCompleted(!blank(user.getFullName()) && !blank(user.getPhone()));
         user.setLoginCount(0L); user.setRoles(new LinkedHashSet<>(assignedRoles)); users.save(user);
-        List<UserAccessScope> savedScopes = request.policies().stream().map(policy -> {
+        List<UserAccessScope> namedScopes = request.policies().stream().map(policy -> {
             UserAccessScope scope = new UserAccessScope(); scope.setId(IdGenerator.newId()); scope.setUserId(user.getId());
             scope.setEducationUnitId(policy.scopeId().trim()); scope.setRole(policy.roleGroup().trim());
             scope.setModules(policy.modules().stream().map(String::trim).filter(v -> !v.isBlank()).distinct()
                     .collect(Collectors.joining(","))); return scope;
         }).toList();
+        List<UserAccessScope> savedScopes = withCreatorsUnits(actor, user, assignedRoles, requestedRoles, namedScopes);
         scopes.saveAll(savedScopes);
         mail.sendTeacherInvite(email, user.getFullName(), credential);
         record(user, audit, "TEACHER_ACCOUNT_PROVISIONED", "Teacher account provisioned", Map.of(),
@@ -112,6 +120,31 @@ public class UserProvisioningUseCase {
         return new UserCreatedResponse(new ProvisionedUserResponse(user.getId(), email, user.getFullName(), user.getStatus()),
                 lifecycle(user), "EMAIL_INVITE".equals(delivery) ? "QUEUED_FOR_DELIVERY" : "READY",
                 "ONE_TIME_PASSWORD".equals(delivery) ? credential : null);
+    }
+
+    /**
+     * Someone who runs only some units (a centre manager) creates teachers and students for those units alone: units named
+     * in the request must be theirs, and with none named the account is tied to all of theirs.
+     */
+    private List<UserAccessScope> withCreatorsUnits(ErgPrincipal actor, User user, List<Role> assignedRoles,
+            List<String> requestedRoles, List<UserAccessScope> named) {
+        if (actor == null || assignedRoles.stream().noneMatch(role ->
+                com.erg.ergspringboot.platform.security.AccountActionGuard.givesFrontLine(actor, role.getId()))) return named;
+        List<String> units = com.erg.ergspringboot.platform.security.AccountActionGuard.unitsForNewFrontLineAccount(actor);
+        if (units.isEmpty()) return named;
+        if (named.stream().anyMatch(scope -> !units.contains(scope.getEducationUnitId()))) {
+            throw new com.erg.ergspringboot.exception.ForbiddenException(
+                    com.erg.ergspringboot.platform.security.AccountActionGuard.DENIED_MESSAGE);
+        }
+        if (!named.isEmpty()) return named;
+        // The schools, not the centre above them: a teacher's own unit is a school.
+        List<String> schools = this.units == null ? units : this.units
+                .findByTenantIdAndIdInOrderByNameAsc(user.getTenantId(), units, org.springframework.data.domain.Pageable.unpaged())
+                .stream().filter(unit -> "school".equalsIgnoreCase(unit.getType())).map(unit -> unit.getId()).toList();
+        return (schools.isEmpty() ? units : schools).stream().map(unit -> {
+            UserAccessScope scope = new UserAccessScope(); scope.setId(IdGenerator.newId()); scope.setUserId(user.getId());
+            scope.setEducationUnitId(unit); scope.setRole(requestedRoles.get(0)); scope.setModules(""); return scope;
+        }).toList();
     }
 
     @Transactional

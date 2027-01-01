@@ -56,6 +56,12 @@ public class AccountActionGuard {
     static final Set<String> EXCLUSIVE_ROLE_IDS = BusinessRoleCatalog.all().stream()
             .filter(BusinessRole::exclusive).map(BusinessRole::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
     private static final Set<String> UNIT_SCOPE_TYPES = Set.of("CENTER", "SCHOOL", "CLASS");
+    /**
+     * Teacher and student accounts: whoever holds {@code users.manage} runs them inside their own units without holding
+     * a teacher's own rights (a centre manager does not enter scores, yet creates and locks the centre's teachers).
+     */
+    private static final Set<String> FRONT_LINE_ROLE_IDS = Set.of(BusinessRoleCatalog.TEACHER, BusinessRoleCatalog.STUDENT);
+    private static final String USERS_MANAGE = "users.manage";
     private static final Set<AccountAction> REMOVES_ACCESS = Set.of(AccountAction.LOCK, AccountAction.DELETE, AccountAction.PURGE);
 
     private final UserRepository users;
@@ -97,7 +103,7 @@ public class AccountActionGuard {
             throw new ForbiddenException(DENIED_MESSAGE);
         }
         assertNotSelf(actor, target);
-        assertWithinActor(actor, new TreeSet<>(grants.resolve(target, active).granted()));
+        assertMayRun(actor, target, active);
         if (REMOVES_ACCESS.contains(action) && roleIds(target, active).contains(SUPER_ADMIN_ROLE_ID)) {
             assertAnotherActiveSuperAdmin(actor, target);
         }
@@ -175,12 +181,16 @@ public class AccountActionGuard {
     private void checkAssign(ErgPrincipal actor, User target, List<UserRoleAssignment> held, OffsetDateTime now,
             Set<String> after, List<Role> afterRoles, String scopeType, String scopeId) {
         assertNotSelf(actor, target);
-        assertWithinActor(actor, new TreeSet<>(grants.resolve(target, held).granted()));
+        assertMayRun(actor, target, held);
         if (afterRoles.size() != after.size()) {
             throw new BadRequestException("one or more roles were not found");
         }
         RoleAdjustments adjustments = grants.adjustments(target.getTenantId());
-        afterRoles.forEach(role -> assertWithinActor(actor, adjustments.apply(role.getId(), permissionNames(role))));
+        boolean frontLine = managesAccounts(actor);
+        afterRoles.forEach(role -> {
+            if (frontLine && FRONT_LINE_ROLE_IDS.contains(role.getId())) return;
+            assertWithinActor(actor, adjustments.apply(role.getId(), permissionNames(role)));
+        });
         Set<String> added = new LinkedHashSet<>(after);
         added.removeAll(roleIds(target, held));
         assertNotConsoleOnly(added);
@@ -227,9 +237,11 @@ public class AccountActionGuard {
     @Transactional(readOnly = true)
     public List<AssignableRole> assignableRoles(ErgPrincipal actor) {
         RoleAdjustments adjustments = grants.adjustments(actor.tenantId());
+        boolean frontLine = managesAccounts(actor);
         return rolePermissions.entries().stream()
                 .filter(role -> !JobRoleCatalog.isConsoleOnly(role.id()))
-                .filter(role -> withinActor(actor, adjustments.apply(role.id(), role.permissionNames())))
+                .filter(role -> (frontLine && FRONT_LINE_ROLE_IDS.contains(role.id()))
+                        || withinActor(actor, adjustments.apply(role.id(), role.permissionNames())))
                 .map(role -> {
                     BusinessRole meta = BusinessRoleCatalog.all().stream()
                             .filter(r -> r.id().equals(role.id())).findFirst().orElse(null);
@@ -275,6 +287,61 @@ public class AccountActionGuard {
                     .map(name -> name.trim().toLowerCase(Locale.ROOT)).forEach(names::add);
         }
         return names;
+    }
+
+    /** Everything the target may do lies within the actor's own rights, or the target is a front-line account of the actor's units. */
+    private void assertMayRun(ErgPrincipal actor, User target, List<UserRoleAssignment> active) {
+        if (withinActor(actor, new TreeSet<>(grants.resolve(target, active).granted()))) return;
+        if (!managesAccounts(actor) || !frontLineInActorsUnits(actor, target, active)) {
+            throw new ForbiddenException(DENIED_MESSAGE);
+        }
+    }
+
+    /** Whether {@code roleId} is one an account manager gives without holding its rights: teacher or student. */
+    public static boolean givesFrontLine(ErgPrincipal actor, String roleId) {
+        return actor != null && managesAccounts(actor) && FRONT_LINE_ROLE_IDS.contains(roleId);
+    }
+
+    /**
+     * The units a new teacher or student account is tied to when its creator runs only some units: all of the creator's,
+     * so the creator can go on managing it. Empty for whoever runs every unit.
+     */
+    public static List<String> unitsForNewFrontLineAccount(ErgPrincipal actor) {
+        List<String> units = AccessScopeAssembler.values(actor, AccessScopeAssembler.MANAGED_EDUCATION_UNIT_IDS);
+        return units.contains("*") ? List.of() : units;
+    }
+
+    private static boolean managesAccounts(ErgPrincipal actor) {
+        return actor.permissions() != null && actor.permissions().contains(USERS_MANAGE)
+                && (actor.deniedPermissions() == null || !actor.deniedPermissions().contains(USERS_MANAGE));
+    }
+
+    /** Only teacher or student roles, and every unit the account is tied to is one the actor reaches; no unit at all is not enough. */
+    private boolean frontLineInActorsUnits(ErgPrincipal actor, User target, List<UserRoleAssignment> active) {
+        Set<String> held = roleIds(target, active);
+        if (held.isEmpty() || !FRONT_LINE_ROLE_IDS.containsAll(held)) return false;
+        if (AccessScopeAssembler.values(actor, AccessScopeAssembler.MANAGED_EDUCATION_UNIT_IDS).contains("*")) return true;
+        Set<String> units = new LinkedHashSet<>();
+        if (target.getAccessScopes() != null) {
+            target.getAccessScopes().forEach(scope -> units.add(scope.getEducationUnitId()));
+        }
+        boolean tied = false;
+        for (UserRoleAssignment grant : active) {
+            String type = grant.getScopeType() == null ? "" : grant.getScopeType().trim().toUpperCase(Locale.ROOT);
+            // A teacher role held for the whole tenant names no unit: the account's own units below decide.
+            if (!UNIT_SCOPE_TYPES.contains(type) || grant.getScopeId() == null) continue;
+            if (!reaches(actor, type, grant.getScopeId())) return false;
+            tied = true;
+        }
+        units.remove(null);
+        if (units.isEmpty() && !tied) return false;
+        return units.stream().allMatch(unit -> reaches(actor, "SCHOOL", unit));
+    }
+
+    /** The actor's unit list holds centres, schools and the schools below a centre; classes have a list of their own. */
+    private static boolean reaches(ErgPrincipal actor, String scopeType, String scopeId) {
+        String key = "CLASS".equals(scopeType) ? AccessScopeAssembler.MANAGED_CLASS_IDS : AccessScopeAssembler.MANAGED_EDUCATION_UNIT_IDS;
+        return AccessScopeAssembler.values(actor, key).contains(scopeId.trim());
     }
 
     private void assertWithinActor(ErgPrincipal actor, Collection<String> permissions) {
