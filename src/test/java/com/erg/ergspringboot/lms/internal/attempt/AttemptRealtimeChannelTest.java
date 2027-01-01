@@ -89,7 +89,7 @@ class AttemptRealtimeChannelTest {
     }
 
     @Test
-    void theDeadlineFrameCarriesTheAssignmentsOwnMinutes() {
+    void theTimingFrameCarriesTheAssignmentsOwnMinutes() {
         attempt.setAssignmentId("asg");
         for (Integer minutes : new Integer[] {45, null, 0}) {
             when(policy.assignment("t1", "asg")).thenReturn(assignment(minutes));

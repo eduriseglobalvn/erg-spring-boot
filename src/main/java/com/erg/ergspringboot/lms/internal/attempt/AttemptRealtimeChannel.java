@@ -87,7 +87,7 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
             Map<String, Object> frame = new HashMap<>();
             frame.put("topic", PREFIX + ":" + attemptId);
             frame.put("type", TIMING);
-            frame.put("data", deadline(attempt, assignment));
+            frame.put("data", timing(attempt, assignment));
             sink.send(mapper.writeValueAsString(frame));
             // The open subscription is the student's presence on the exam; its messages and close feed the teacher.
             return hold(attempt, caller.principal().sessionId(), sink, progress.studentJoined(attempt, data));
@@ -95,10 +95,10 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
         return RealtimeSubscription.NONE;
     }
 
-    /** Pushes the deadline in force to every running attempt of {@code assignment}, after the current commit. */
+    /** Pushes {@code timing} (deadline in force, own minutes) to every running attempt of {@code assignment}, after commit. */
     public void timingChanged(String tenantId, Assignment assignment) {
         for (Attempt attempt : attempts.findInProgressByAssignment(tenantId, assignment.getId())) {
-            hub.publishAfterCommit(PREFIX + ":" + attempt.getId(), TIMING, deadline(attempt, assignment));
+            hub.publishAfterCommit(PREFIX + ":" + attempt.getId(), TIMING, timing(attempt, assignment));
         }
     }
 
@@ -139,7 +139,7 @@ public class AttemptRealtimeChannel implements RealtimeChannel {
         }
     }
 
-    private Map<String, Object> deadline(Attempt attempt, Assignment assignment) {
+    private Map<String, Object> timing(Attempt attempt, Assignment assignment) {
         OffsetDateTime at = deadlines.effectiveDeadline(attempt, assignment);
         Map<String, Object> data = new HashMap<>();
         data.put("deadlineAt", at == null ? null : at.toString());

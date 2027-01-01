@@ -1,8 +1,10 @@
 package com.erg.ergspringboot.lms.internal.attempt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.erg.ergspringboot.platform.realtime.RealtimeChannel;
+import com.erg.ergspringboot.platform.realtime.RealtimeRejection;
 import com.erg.ergspringboot.platform.realtime.RealtimeSink;
 import com.erg.ergspringboot.platform.security.ErgPrincipal;
 import java.sql.Connection;
@@ -49,7 +51,8 @@ class AttemptRealtimeTenantIT {
         // Foreign keys are off for these three rows only: the socket reads nothing else about them.
         owner("set session_replication_role = replica",
                 "insert into lms_students (id, created_at, updated_at, tenant_id, auth_user_id, status)"
-                        + " values ('stu-1', now(), now(), 'erg', 'user-1', 'active')",
+                        + " values ('stu-1', now(), now(), 'erg', 'user-1', 'active'),"
+                        + " ('stu-2', now(), now(), 'erg', 'user-2', 'active')",
                 "insert into lms_assignments (id, created_at, updated_at, academic_class_id, tenant_id, status)"
                         + " values ('asg-1', now(), now(), 'class-1', 'erg', 'active')",
                 "insert into lms_attempts (id, tenant_id, student_id, assignment_id, status, started_at)"
@@ -59,12 +62,22 @@ class AttemptRealtimeTenantIT {
             @Override public void send(String frame) { frames.add(frame); }
             @Override public void close() { }
         };
-        ErgPrincipal student = ErgPrincipal.authenticated("user-1", "session-1", "erg", List.of(), List.of(), List.of(),
-                List.of("elearning"), null, null, Map.of());
 
-        channel.subscribe(new RealtimeChannel.Caller(student, null), "att-1", null, sink);
+        channel.subscribe(student("user-1", "erg"), "att-1", null, sink);
 
         assertThat(frames).singleElement().asString().contains("\"type\":\"timing\"");
+
+        // Nobody else: a classmate, and the same user id signed in under another tenant.
+        for (RealtimeChannel.Caller stranger : List.of(student("user-2", "erg"), student("user-1", "other"))) {
+            assertThatThrownBy(() -> channel.subscribe(stranger, "att-1", null, sink))
+                    .isInstanceOf(RealtimeRejection.class);
+        }
+        assertThat(frames).hasSize(1);
+    }
+
+    private static RealtimeChannel.Caller student(String userId, String tenantId) {
+        return new RealtimeChannel.Caller(ErgPrincipal.authenticated(userId, "session-" + userId, tenantId, List.of(),
+                List.of(), List.of(), List.of("elearning"), null, null, Map.of()), null);
     }
 
     private static void owner(String... statements) throws Exception {
