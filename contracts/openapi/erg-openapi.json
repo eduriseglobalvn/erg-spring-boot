@@ -10009,6 +10009,12 @@
       },
       "ButtonView": {
         "properties": {
+          "also": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "code": {
             "type": "string"
           },
@@ -21826,6 +21832,15 @@
           },
           "portalLabel": {
             "type": "string"
+          },
+          "requires": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
           },
           "roles": {
             "items": {
