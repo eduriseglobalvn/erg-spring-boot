@@ -6,6 +6,7 @@ import com.erg.ergspringboot.users.persistence.UserRoleNameProjection;
 import com.erg.ergspringboot.users.UserAuthorizationPort;
 import com.erg.ergspringboot.users.UserAuthorizationProjection;
 import com.erg.ergspringboot.platform.security.AccessScopeAssembler;
+import com.erg.ergspringboot.platform.security.EffectiveGrants;
 import com.erg.ergspringboot.platform.security.EffectivePermissionResolver;
 import com.erg.ergspringboot.users.persistence.authorization.Role;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignment;
@@ -27,7 +28,7 @@ public class UserAuthorizationAdapter implements UserAuthorizationPort {
 
     private final UserRepository users;
     private final UserAccessScopeRepository accessScopes;
-    private final UserRoleAssignmentRepository assignments;
+    private EffectiveGrants grants;
     private final EducationUnitRepository units;
 
     public UserAuthorizationAdapter(
@@ -35,8 +36,13 @@ public class UserAuthorizationAdapter implements UserAuthorizationPort {
             UserRoleAssignmentRepository assignments, EducationUnitRepository units) {
         this.users = users;
         this.accessScopes = accessScopes;
-        this.assignments = assignments;
         this.units = units;
+        this.grants = new EffectiveGrants(assignments);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEffectiveGrants(EffectiveGrants grants) {
+        this.grants = grants;
     }
 
     @Override
@@ -54,7 +60,7 @@ public class UserAuthorizationAdapter implements UserAuthorizationPort {
         }
         return users.findByIdAndTenantId(userId, scopedTenant).map(user -> {
             OffsetDateTime now = OffsetDateTime.now();
-            List<UserRoleAssignment> active = assignments.findActiveForUser(userId, scopedTenant, now);
+            List<UserRoleAssignment> active = grants.of(userId, scopedTenant, now);
             Set<String> roleNames = new LinkedHashSet<>();
             java.util.stream.Stream.concat(
                             user.getRoles() == null ? java.util.stream.Stream.<Role>empty() : user.getRoles().stream(),
@@ -64,7 +70,7 @@ public class UserAuthorizationAdapter implements UserAuthorizationPort {
                     .filter(this::nonBlank)
                     .map(name -> name.trim().toLowerCase(java.util.Locale.ROOT))
                     .forEach(roleNames::add);
-            EffectivePermissionResolver.Result resolved = EffectivePermissionResolver.resolve(user, active, now);
+            EffectivePermissionResolver.Result resolved = grants.resolve(user, active);
             return new UserAuthorizationProjection(userId, scopedTenant, List.copyOf(roleNames), resolved.granted(),
                     List.of(), resolved.denied());
         });
@@ -76,7 +82,7 @@ public class UserAuthorizationAdapter implements UserAuthorizationPort {
         if (userId == null || users.findByIdAndTenantId(userId, scopedTenant).isEmpty()) {
             return List.of();
         }
-        List<UserRoleAssignment> active = assignments.findActiveForUser(userId, scopedTenant, OffsetDateTime.now());
+        List<UserRoleAssignment> active = grants.of(userId, scopedTenant, OffsetDateTime.now());
         List<String> roleNames = new java.util.ArrayList<>(users.findRoleNamesByUserIds(List.of(userId)).stream()
                 .map(UserRoleNameProjection::roleName).toList());
         active.stream().map(UserRoleAssignment::getRole).filter(java.util.Objects::nonNull)

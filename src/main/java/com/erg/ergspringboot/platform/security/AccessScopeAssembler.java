@@ -7,11 +7,14 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Compatibility boundary between legacy principal attributes and {@link AccessScopeSet}. */
 public final class AccessScopeAssembler {
 
     public static final String MANAGED_EDUCATION_UNIT_IDS = "managedEducationUnitIds";
+    /** Present only for an account that looks at more schools than it may act on; see {@link #writableUnitIds}. */
+    public static final String WRITABLE_EDUCATION_UNIT_IDS = "writableEducationUnitIds";
     public static final String MANAGED_CLASS_IDS = "managedClassIds";
     public static final String CURRENT_EDUCATION_UNIT_ID = "currentEducationUnitId";
     public static final String CURRENT_CLASS_ID = "currentClassId";
@@ -98,6 +101,12 @@ public final class AccessScopeAssembler {
         if (baseAttributes != null) merged.putAll(baseAttributes);
         merged.putAll(toLegacyAttributes(scopes));
         return Map.copyOf(merged);
+    }
+
+    /** The schools a write may touch when the account's reading reach is wider; empty when both are the same. */
+    public static Optional<List<String>> writableUnitIds(ErgPrincipal principal) {
+        return principal == null || principal.attributes() == null || !principal.attributes().containsKey(WRITABLE_EDUCATION_UNIT_IDS)
+                ? Optional.empty() : Optional.of(values(principal, WRITABLE_EDUCATION_UNIT_IDS));
     }
 
     public static List<String> values(ErgPrincipal principal, String key) {

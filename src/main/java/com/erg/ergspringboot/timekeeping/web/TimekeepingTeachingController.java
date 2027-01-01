@@ -14,9 +14,9 @@ import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingConfirmationView;
 import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingExport;
 import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingMonthSheet;
 import com.erg.ergspringboot.timekeeping.TeachingViews.TeachingPeriodPage;
-import com.erg.ergspringboot.timekeeping.authorization.TimekeepingApprove;
 import com.erg.ergspringboot.timekeeping.authorization.TimekeepingManage;
 import com.erg.ergspringboot.timekeeping.authorization.TimekeepingSelf;
+import com.erg.ergspringboot.timekeeping.authorization.TimekeepingTeachingRead;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -70,7 +70,7 @@ public class TimekeepingTeachingController {
     }
 
     @GetMapping(TimekeepingPaths.ADMIN_TEACHING + "/periods")
-    @TimekeepingApprove
+    @TimekeepingTeachingRead
     public ApiResponse<TeachingPeriodPage> periods(@RequestParam(defaultValue = "MAIN") String role,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -83,7 +83,7 @@ public class TimekeepingTeachingController {
     }
 
     @GetMapping(TimekeepingPaths.ADMIN_TEACHING + "/months/{month}")
-    @TimekeepingApprove
+    @TimekeepingTeachingRead
     public ApiResponse<TeachingMonthSheet> monthSheet(@PathVariable String month,
             @RequestParam(defaultValue = "MAIN") String role, HttpServletRequest request) {
         return ok("Teaching month loaded", teaching.monthSheet(principal(), month, role), request);
@@ -106,7 +106,7 @@ public class TimekeepingTeachingController {
     }
 
     @GetMapping(TimekeepingPaths.ADMIN_TEACHING + "/export")
-    @TimekeepingApprove
+    @TimekeepingTeachingRead
     public ApiResponse<TeachingExport> teachingExport(@RequestParam int year, @RequestParam(required = false) String schoolId,
             @RequestParam(required = false) Integer month, @RequestParam(required = false) String teacherType,
             HttpServletRequest request) {

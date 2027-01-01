@@ -83,6 +83,12 @@ public class AuditOutboxWriter {
         merged.put("roles", principal.roles());
         merged.put("capturedAt", OffsetDateTime.now().toString());
         if (details != null) merged.putAll(details);
+        // An administrator working inside this account: the row stays the account's, and names who really acted.
+        String administrator = com.erg.ergspringboot.platform.security.EnteredSession.by(principal);
+        if (administrator != null) {
+            merged.put("enteredBy", administrator);
+            merged.put("enteredByName", com.erg.ergspringboot.platform.security.EnteredSession.byName(principal));
+        }
         return new AuditRecord(tenantId, principal.userId(), "TENANT", tenantId,
                 cut(action, 128), cut(resourceType, 96), resourceId == null || resourceId.isBlank() ? null : cut(resourceId, 96), outcome, requestId, requestId, null, merged,
                 null, OffsetDateTime.now(), null);

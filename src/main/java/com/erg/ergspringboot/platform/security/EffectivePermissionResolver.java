@@ -59,21 +59,25 @@ public final class EffectivePermissionResolver {
             Collection<UserRoleAssignment> activeAssignments,
             OffsetDateTime now
     ) {
+        return resolve(roles, activeAssignments, RoleAdjustments.NONE);
+    }
+
+    /** Same rule with the tenant's switches of the built-in roles applied to each role before the union. */
+    public static Result resolve(
+            Collection<Role> roles, Collection<UserRoleAssignment> activeAssignments, RoleAdjustments adjustments) {
         Set<String> granted = new TreeSet<>();
         Stream<Role> assignedRoles = activeAssignments == null ? Stream.empty()
                 : activeAssignments.stream().filter(Objects::nonNull).map(UserRoleAssignment::getRole);
         Stream.concat(roles == null ? Stream.empty() : roles.stream(), assignedRoles)
                 .filter(Objects::nonNull)
-                .flatMap(role -> role.getPermissions() == null ? Stream.empty() : role.getPermissions().stream())
-                .filter(Objects::nonNull)
-                .map(Permission::getName)
-                .map(EffectivePermissionResolver::normalize)
-                .filter(Objects::nonNull)
-                .forEach(granted::add);
+                .map(role -> adjustments.apply(role.getId(), role.getPermissions() == null ? List.of()
+                        : role.getPermissions().stream().filter(Objects::nonNull).map(Permission::getName)
+                                .filter(Objects::nonNull).toList()))
+                .forEach(granted::addAll);
         return new Result(List.copyOf(granted), List.of());
     }
 
-    private static String normalize(String value) {
+    static String normalize(String value) {
         return value == null || value.isBlank() ? null : value.trim().toLowerCase(Locale.ROOT);
     }
 

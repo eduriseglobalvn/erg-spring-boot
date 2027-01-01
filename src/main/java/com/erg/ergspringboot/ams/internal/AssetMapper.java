@@ -27,7 +27,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
-/** Entity to view, resolving names in bulk (one query per kind, not per asset). Money only for ams.finance. */
+/** Entity to view, resolving names in bulk (one query per kind, not per asset). Money only for who may read costs. */
 @Component
 class AssetMapper {
 
@@ -82,7 +82,7 @@ class AssetMapper {
                     a.getRoomId(), roomNames.get(a.getRoomId()), a.getSeatNo(), a.getContractId(),
                     contractCodes.get(a.getContractId()), a.getLotId(), lotCodes.get(a.getLotId()),
                     a.getOwnerUserName(), a.getPurchaseDate(), a.getAcceptanceDate(),
-                    actor.finance() ? a.getCost() : null, actor.finance() ? bookValue(a, category, now) : null,
+                    actor.costRead() ? a.getCost() : null, actor.costRead() ? bookValue(a, category, now) : null,
                     a.getWarrantyUntil(), a.getLabelState(), a.getNote(), accessoryByAsset.getOrDefault(a.getId(), List.of()));
         }).toList();
     }

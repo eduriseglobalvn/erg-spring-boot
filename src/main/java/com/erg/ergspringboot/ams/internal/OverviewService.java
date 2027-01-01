@@ -66,7 +66,7 @@ public class OverviewService {
     public Dashboard dashboard(Actor actor) {
         String tenant = actor.tenantId();
         Long bookValue = null;
-        if (actor.finance()) {
+        if (actor.totals()) {
             Map<String, AmsCategory> cats = categories.findByTenantIdOrderByCodeAsc(tenant).stream()
                     .collect(Collectors.toMap(AmsCategory::getId, c -> c));
             YearMonth now = YearMonth.now(clock.withZone(AssetMapper.VIETNAM));
@@ -77,7 +77,7 @@ public class OverviewService {
         }
         long schoolsTotal = schools.findByTenantIdOrderByNameAsc(tenant).stream()
                 .filter(s -> "school".equalsIgnoreCase(s.getType())).count();
-        List<AssetEvent> recent = events.findTop5ByTenantIdOrderByAtDescCreatedAtDesc(tenant).stream()
+        List<AssetEvent> recent = !actor.rights().assetRead() ? List.of() : events.findTop5ByTenantIdOrderByAtDescCreatedAtDesc(tenant).stream()
                 .map(e -> new AssetEvent(e.getId(), e.getAssetId(), e.getAt(), e.getKind(), e.getTitle(),
                         e.getActorName(), e.getRefCode())).toList();
         return new Dashboard(assets.countByTenantId(tenant),

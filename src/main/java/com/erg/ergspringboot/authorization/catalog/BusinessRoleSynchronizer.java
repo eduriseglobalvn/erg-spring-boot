@@ -15,8 +15,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Writes {@link PermissionCatalog} and {@link BusinessRoleCatalog} into the database at startup.
- * Roles outside the catalog are left alone (the V160 migration removes them) unless {@code erg.rbac.strict=true},
+ * Writes {@link PermissionCatalog} and every role of {@link JobRoleCatalog} (which includes
+ * {@link BusinessRoleCatalog}) into the database at startup. Custom roles ({@code role_c_...}) belong to a tenant and
+ * are never touched. Other roles outside the catalog are left alone (the V160 migration removes them) unless {@code erg.rbac.strict=true},
  * which stops startup instead. Permissions outside the catalog are never deleted here.
  */
 @Component
@@ -58,11 +59,15 @@ public class BusinessRoleSynchronizer {
         return changed;
     }
 
+    private static List<BusinessRole> roles() {
+        return JobRoleCatalog.all().stream().map(JobRoleCatalog.JobRole::role).toList();
+    }
+
     private void checkForeignRoles() {
         Set<String> known = new HashSet<>();
-        BusinessRoleCatalog.all().forEach(role -> known.add(role.id()));
+        roles().forEach(role -> known.add(role.id()));
         List<String> foreign = jdbc.queryForList("select id from roles", String.class).stream()
-                .filter(id -> !known.contains(id)).toList();
+                .filter(id -> !known.contains(id) && !id.startsWith(JobRoleCatalog.CUSTOM_ROLE_PREFIX)).toList();
         if (foreign.isEmpty()) {
             return;
         }
@@ -89,7 +94,7 @@ public class BusinessRoleSynchronizer {
 
     private boolean syncRoles() {
         boolean changed = false;
-        for (BusinessRole role : BusinessRoleCatalog.all()) {
+        for (BusinessRole role : roles()) {
             changed |= jdbc.update("""
                     insert into roles (id, created_at, updated_at, name, description, is_default)
                     values (?, now(), now(), ?, ?, false)

@@ -17,6 +17,14 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, String> 
 
     Optional<AuditEvent> findTopByTenantIdOrderByOccurredAtDescIdDesc(String tenantId);
 
+    /** [day in Vietnam time, events, denied events] since {@code from}; days without an event have no row. */
+    @Query(value = """
+            select to_char(occurred_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as day, count(*),
+                   count(*) filter (where outcome = 'DENIED')
+            from audit_events where tenant_id = :tenantId and occurred_at >= :from group by 1 order by 1
+            """, nativeQuery = true)
+    List<Object[]> countByDay(@Param("tenantId") String tenantId, @Param("from") OffsetDateTime from);
+
     /** {@code from}/{@code to} must be non-null: a null Instant binds untyped and Postgres rejects {@code ? is null} (42P18). */
     String SEARCH_FILTER = """
             where e.tenantId = :tenantId

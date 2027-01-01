@@ -199,7 +199,7 @@ public class AssetService {
         activity.record(actor, "asset.bulk", "asset", "bulk", "Sửa hàng loạt " + found.size() + " tài sản: " + String.join(", ", changed));
     }
 
-    /** Fields editable one by one and in bulk. Money fields need ams.finance. */
+    /** Fields editable one by one and in bulk. Money fields need ams.cost.edit (or the older ams.finance). */
     private void applyShared(Actor actor, AmsAsset asset, String ownership, String ownerUserName, String contractId,
             LocalDate warrantyUntil, Long cost, Integer depreciationMonths, String note, List<String> changed) {
         if (ownership != null) {
@@ -248,7 +248,7 @@ public class AssetService {
     }
 
     static void requireFinance(Actor actor) {
-        if (!actor.finance()) {
+        if (!actor.costEdit()) {
             throw new AmsException(HttpStatus.FORBIDDEN, "AMS_FINANCE_REQUIRED", "Cần quyền tài chính để sửa giá trị");
         }
     }

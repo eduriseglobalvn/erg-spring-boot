@@ -191,7 +191,7 @@ public class StudentEngagementGraphQlController {
     public List<QuestionThreadResponse> teacherQuestionThreads(@Argument String status, @Argument String tenantId,
                                                              @Argument Boolean includeCorrectAnswer) {
         DiscussionModerator teacher = moderator(tenantId);
-        return questionThreads.list(teacher.tenantId(), teacher.userId(), teacher.tenantWide(), true, status,
+        return questionThreads.list(teacher.tenantId(), teacher.userId(), admin(), true, status,
                 !Boolean.FALSE.equals(includeCorrectAnswer));
     }
 
@@ -199,7 +199,7 @@ public class StudentEngagementGraphQlController {
     @ElearningDiscussionModerate
     public QuestionThreadResponse teacherQuestionThread(@Argument String id, @Argument String tenantId) {
         DiscussionModerator teacher = moderator(tenantId);
-        return questionThreads.detail(teacher.tenantId(), teacher.userId(), teacher.tenantWide(), id);
+        return questionThreads.detail(teacher.tenantId(), teacher.userId(), admin(), id);
     }
 
     @MutationMapping
@@ -230,7 +230,7 @@ public class StudentEngagementGraphQlController {
     @ElearningDiscussionModerate
     public QuestionThreadResponse answerQuestionThread(@Argument SendQuestionThreadMessageInput input) {
         DiscussionModerator teacher = moderator(input.tenantId());
-        return questionThreads.send(teacher.tenantId(), teacher.userId(), teacher.tenantWide(), input.threadId(), input.message(),
+        return questionThreads.send(teacher.tenantId(), teacher.userId(), admin(), input.threadId(), input.message(),
                 safe(input.attachmentIds()));
     }
 
@@ -513,7 +513,7 @@ public class StudentEngagementGraphQlController {
     @ElearningLeaderboardManage
     public int runStudentTierUpdate(@Argument String tenantId) {
         LeaderboardManager admin = manager(tenantId);
-        if (!admin.tenantWide()) throw new ForbiddenException("Running the tier update requires a tenant-wide admin.");
+        if (!admin()) throw new ForbiddenException("Running the tier update requires a tenant-wide admin.");
         return tiers.runTierUpdate(admin.tenantId());
     }
 
@@ -551,12 +551,15 @@ public class StudentEngagementGraphQlController {
         return new LeaderboardManager(scope.tenantId(), scope.userId(), scope.tenantWide());
     }
 
-    /** Only the platform-wide principal opens every class; the permission holders below only their taught classes. */
+    /** Whoever runs e-learning for the tenant opens every class; the permission holders below only their taught classes. */
     private DiscussionModerator scope(String requestedTenantId, String permission) {
         ErgPrincipal principal = requirePrincipal(permission);
-        boolean tenantWide = accessSupport.isWildcardPrincipal(principal);
+        boolean tenantWide = accessSupport.runsElearningForTenant(principal);
         return new DiscussionModerator(accessSupport.verifiedTenantId(principal, requestedTenantId), principal.userId(), tenantWide);
     }
+
+    /** The platform-wide admin: private question threads and the tier update stay theirs. */
+    private boolean admin() { return accessSupport.isWildcardPrincipal(accessSupport.currentPrincipal()); }
 
     private ErgPrincipal requirePrincipal(String permission) {
         ErgPrincipal principal = accessSupport.currentPrincipal();

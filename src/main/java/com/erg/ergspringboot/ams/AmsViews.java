@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Request/response shapes of {@code /api/v1/ams}. Field names, enum spellings (lower_snake) and page shape are the
- * portal's contract (erg-system {@code ams-types.ts}); money is whole VND and {@code null} without {@code ams.finance}.
+ * portal's contract (erg-system {@code ams-types.ts}); money is whole VND and {@code null} without the right to read costs.
  */
 public final class AmsViews {
 
@@ -108,7 +108,7 @@ public final class AmsViews {
 
     // ---- schools, rooms, contracts ----
 
-    /** {@code onboardState}: not_started, in_book, labelling, reconciled. Money is null without ams.finance. */
+    /** {@code onboardState}: not_started, in_book, labelling, reconciled. Money is null without the right to read costs. */
     public record School(
             String id, String name, String address, int roomCount, long assetCount, Long bookValue, int contractCount,
             long openIncidents, String onboardState) {}

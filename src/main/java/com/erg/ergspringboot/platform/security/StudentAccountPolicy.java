@@ -28,7 +28,11 @@ public final class StudentAccountPolicy {
 
     /** Resolves roles from both the legacy {@code user_roles} set and the active scoped assignments. */
     public static boolean isStudentOnly(User user, Collection<UserRoleAssignment> activeAssignments, OffsetDateTime now) {
-        EffectivePermissionResolver.Result resolved = EffectivePermissionResolver.resolve(user, activeAssignments, now);
+        return isStudentOnly(user, activeAssignments, EffectivePermissionResolver.resolve(user, activeAssignments, now));
+    }
+
+    static boolean isStudentOnly(User user, Collection<UserRoleAssignment> activeAssignments,
+            EffectivePermissionResolver.Result resolved) {
         Stream<Role> legacy = user.getRoles() == null ? Stream.empty() : user.getRoles().stream();
         List<String> roles = Stream.concat(legacy, activeAssignments.stream().map(UserRoleAssignment::getRole))
                 .filter(Objects::nonNull).map(Role::getName).filter(Objects::nonNull).toList();
