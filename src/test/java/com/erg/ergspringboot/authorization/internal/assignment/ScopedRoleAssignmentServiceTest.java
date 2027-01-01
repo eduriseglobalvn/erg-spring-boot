@@ -18,6 +18,7 @@ import com.erg.ergspringboot.users.persistence.UserRepository;
 import com.erg.ergspringboot.users.persistence.authorization.RoleRepository;
 import com.erg.ergspringboot.users.persistence.authorization.UserRoleAssignmentRepository;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,7 +49,7 @@ class ScopedRoleAssignmentServiceTest {
         User user = new User(); user.setId("user-1"); user.setTenantId("tenant-a");
         Role role = new Role(); role.setId("role-teacher"); role.setName("lms_teacher");
         ErgPrincipal actor = new ErgPrincipal("admin-1", "session-1", "tenant-a", List.of("admin"), List.of("rbac.role.assign"), List.of(), List.of("lcms"), "erg", "admin", Map.of());
-        OffsetDateTime expiresAt = OffsetDateTime.parse("2027-01-01T00:00:00Z");
+        OffsetDateTime expiresAt = OffsetDateTime.now(ZoneOffset.UTC).plusYears(1).withNano(0);
         when(userRepository.findByIdAndTenantId("user-1", "tenant-a")).thenReturn(Optional.of(user));
         when(roleRepository.findById("role-teacher")).thenReturn(Optional.of(role));
         when(assignmentRepository.save(any(UserRoleAssignment.class))).thenAnswer(invocation -> invocation.getArgument(0));
