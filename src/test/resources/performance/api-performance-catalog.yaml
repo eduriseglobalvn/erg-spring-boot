@@ -2,7 +2,7 @@ version: 2
 profiles:
   runtime-union: test + erg.auth.bff-enabled=true + erg.process-local.enabled=true
 rest:
-  route-count: 366
+  route-count: 374
   routes:
     - route: DELETE /api/content/items/{contentItemId} => com.erg.ergspringboot.controller.learningcontent.LearningContentController.deleteContentItem
       classification: persistent-write
@@ -2878,6 +2878,14 @@ rest:
       state-owner: postgresql-outbox
       cache-policy: post-commit-tenant-generation
       pagination-policy: none
+    - route: PUT /api/v1/timekeeping/admin/school-assignments/{id} => com.erg.ergspringboot.timekeeping.web.SchoolPunchController.updateSchoolAssignment
+      classification: persistent-write
+      statement-budget: 25
+      row-budget: 500
+      payload-budget-bytes: 65536
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
     - route: GET /api/v1/enterprise-connectors => com.erg.ergspringboot.controller.enterpriseconnectors.EnterpriseConnectorController.connectors
       classification: persistent-read
       statement-budget: 8
@@ -2891,6 +2899,38 @@ rest:
       statement-budget: 6
       row-budget: 1
       payload-budget-bytes: 1048576
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: GET /api/v1/timekeeping/admin/school-assignments => com.erg.ergspringboot.timekeeping.web.SchoolPunchController.schoolAssignments
+      classification: persistent-read
+      statement-budget: 10
+      row-budget: 2000
+      payload-budget-bytes: 262144
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: GET /api/v1/timekeeping/admin/school-assignments/candidates => com.erg.ergspringboot.timekeeping.web.SchoolPunchController.schoolPunchCandidates
+      classification: persistent-read
+      statement-budget: 10
+      row-budget: 2000
+      payload-budget-bytes: 262144
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: GET /api/v1/timekeeping/admin/school-assignments/period-options => com.erg.ergspringboot.timekeeping.web.SchoolPunchController.schoolPeriodOptions
+      classification: persistent-read
+      statement-budget: 10
+      row-budget: 500
+      payload-budget-bytes: 131072
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: GET /api/v1/timekeeping/admin/school-punches => com.erg.ergspringboot.timekeeping.web.SchoolPunchController.schoolPunchTracking
+      classification: persistent-read
+      statement-budget: 20
+      row-budget: 2000
+      payload-budget-bytes: 262144
       state-owner: postgresql
       cache-policy: none
       pagination-policy: none
@@ -2933,6 +2973,30 @@ rest:
       payload-budget-bytes: 1048576
       state-owner: postgresql-outbox-provider-adapter
       cache-policy: post-commit-tenant-generation
+      pagination-policy: none
+    - route: POST /api/v1/timekeeping/admin/school-assignments => com.erg.ergspringboot.timekeeping.web.SchoolPunchController.createSchoolAssignment
+      classification: persistent-write
+      statement-budget: 20
+      row-budget: 500
+      payload-budget-bytes: 65536
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: POST /api/v1/timekeeping/admin/school-assignments/{id}/stop => com.erg.ergspringboot.timekeeping.web.SchoolPunchController.stopSchoolAssignment
+      classification: persistent-write
+      statement-budget: 15
+      row-budget: 200
+      payload-budget-bytes: 65536
+      state-owner: postgresql
+      cache-policy: none
+      pagination-policy: none
+    - route: POST /api/v1/timekeeping/me/school-punches => com.erg.ergspringboot.timekeeping.web.SchoolPunchController.schoolPunch
+      classification: persistent-write
+      statement-budget: 30
+      row-budget: 200
+      payload-budget-bytes: 65536
+      state-owner: postgresql
+      cache-policy: none
       pagination-policy: none
 graphql:
   mapped-method-count: 45

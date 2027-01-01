@@ -33,7 +33,7 @@ public final class JpaRegistrationCatalog {
             owned("outbox", "auth", 1, 1),
             owned("reporting", 1, 1),
             owned("school", 3, 4),
-            owned("timekeeping", 19, 19),
+            owned("timekeeping", 21, 21),
             owned("users", 20, 19)
     );
 
