@@ -34,7 +34,7 @@ public class AdminService {
     private static final Map<String, String> ROLES = new LinkedHashMap<>();
 
     static {
-        ROLES.put("ams_admin", "admin");
+        ROLES.put("system.super_admin", "admin");
         ROLES.put("ams_manager", "manager");
         ROLES.put("ams_staff", "it_staff");
     }

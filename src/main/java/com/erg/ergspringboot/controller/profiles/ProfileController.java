@@ -49,7 +49,7 @@ public class ProfileController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ProfileResponse> createProfile(@Valid @RequestBody CreateProfileRequest body, HttpServletRequest request) {
-        ErgPrincipal principal = requireOwnProfileOrManage(body.userId());
+        ErgPrincipal principal = requireEditableProfile(body.userId());
         return ApiResponse.success(201, "Profile created",
                 profileService.createProfile(body, principal.tenantId(), seesInternalNote(principal, body.userId())),
                 request.getRequestURI(), requestId(request));
@@ -61,14 +61,14 @@ public class ProfileController {
             @Valid @RequestBody UpdateProfileRequest body,
             HttpServletRequest request
     ) {
-        ErgPrincipal principal = requireOwnProfileOrManage(userId);
+        ErgPrincipal principal = requireEditableProfile(userId);
         return ok("Profile updated",
                 profileService.updateProfile(userId, body, principal.tenantId(), seesInternalNote(principal, userId)), request);
     }
 
     @DeleteMapping("/{userId}")
     public ApiResponse<Void> deleteProfile(@PathVariable String userId, HttpServletRequest request) {
-        ErgPrincipal principal = requireOwnProfileOrManage(userId);
+        ErgPrincipal principal = requireEditableProfile(userId);
         profileService.deleteProfile(userId, principal.tenantId());
         return ok("Profile deleted", null, request);
     }
@@ -77,6 +77,16 @@ public class ProfileController {
         ErgPrincipal principal = SecurityUtils.requirePrincipal();
         if (!userId.equals(principal.userId()) && !canManage(principal)) {
             throw new ForbiddenException("You can only access your own profile");
+        }
+        return principal;
+    }
+
+    /** Writing one's own profile follows the same switch as PATCH /users/me. */
+    private ErgPrincipal requireEditableProfile(String userId) {
+        ErgPrincipal principal = requireOwnProfileOrManage(userId);
+        if (!canManage(principal)
+                && !policyService.isAllowed(principal, "account.self.update", null, principal.tenantId())) {
+            throw new ForbiddenException("Your account may not edit its profile");
         }
         return principal;
     }

@@ -15,6 +15,11 @@ public class ErgPolicyService {
     // the verified principal, not by withholding the permission itself.
     private static final Set<String> BASELINE_PERMISSIONS = Set.of("profile.self");
 
+    // An account still on its first login must verify its e-mail and set a password before anything else opens,
+    // whatever its role switches say; ErgAuthenticationFilter keeps such a request on the own-account routes.
+    private static final Set<String> FIRST_LOGIN_PERMISSIONS =
+            Set.of("account.self.password.change", "account.self.recovery_email.update");
+
     Map<String, Object> decide(ErgPrincipal principal, String permission, String portal, String tenantId) {
         PrincipalDerived derived = PrincipalDerived.of(principal);
         boolean portalAllowed = capabilityPolicy.hasWorkspace(principal, portal);
@@ -42,7 +47,10 @@ public class ErgPolicyService {
     }
 
     private boolean isGranted(ErgPrincipal principal, PrincipalDerived derived, String permission, boolean denied) {
-        return !denied && (BASELINE_PERMISSIONS.contains(permission) || matchesAny(principal, derived.grants(), permission));
+        return !denied && (BASELINE_PERMISSIONS.contains(permission)
+                || (FIRST_LOGIN_PERMISSIONS.contains(permission)
+                        && Boolean.TRUE.equals(principal.attributes().get("lifecycleRestricted")))
+                || matchesAny(principal, derived.grants(), permission));
     }
 
     /**

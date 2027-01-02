@@ -24,7 +24,7 @@ class BusinessRoleCatalogTest {
         assertThat(BusinessRoleCatalog.all()).extracting(BusinessRole::id).containsExactly(
                 "role_super_admin", "role_director", "role_pdt_operator", "role_operations",
                 "role_lms_teacher", "role_lms_student", "role_admissions",
-                "role_ams_admin", "role_ams_manager", "role_ams_staff");
+                "role_ams_manager", "role_ams_staff");
         assertThat(BusinessRoleCatalog.all()).filteredOn(BusinessRole::exclusive)
                 .extracting(BusinessRole::id).containsExactlyInAnyOrder("role_director", "role_operations");
     }
@@ -34,8 +34,8 @@ class BusinessRoleCatalogTest {
         assertThat(role("role_pdt_operator").permissions()).noneMatch(n -> n.startsWith("ams."));
         assertThat(role("role_director").permissions()).contains("ams.read")
                 .doesNotContain("ams.manage", "ams.workspace.access");
-        assertThat(role("role_ams_admin").permissions())
-                .contains("ams.read", "ams.manage", "ams.delete", "ams.finance", "ams.admin", "ams.workspace.access");
+        // The AMS settings belong to the system admin alone; there is no AMS admin role (owner, 02/01/2027).
+        assertThat(role("role_super_admin").permissions()).contains("*");
         assertThat(role("role_ams_manager").permissions())
                 .contains("ams.read", "ams.manage", "ams.delete", "ams.finance").doesNotContain("ams.admin");
         assertThat(role("role_ams_staff").permissions()).contains("ams.read", "ams.manage", "timekeeping.self")

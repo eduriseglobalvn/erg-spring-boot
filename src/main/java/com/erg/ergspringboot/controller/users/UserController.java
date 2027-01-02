@@ -49,6 +49,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import com.erg.ergspringboot.authorization.authorization.UserSelfPasswordChange;
 import com.erg.ergspringboot.authorization.authorization.UserSelfRead;
+import com.erg.ergspringboot.authorization.authorization.UserSelfRecoveryEmail;
 import com.erg.ergspringboot.authorization.authorization.UserSelfSessionsRead;
 import com.erg.ergspringboot.authorization.authorization.UserSelfUpdate;
 import com.erg.ergspringboot.authorization.authorization.UsersManage;
@@ -92,7 +93,7 @@ public class UserController {
     }
 
     @PostMapping("/me/recovery-email/challenges")
-    @UserSelfUpdate
+    @UserSelfRecoveryEmail
     public ResponseEntity<ApiResponse<RecoveryEmailChallengeResponse>> requestRecoveryEmailChallenge(
             @Valid @RequestBody RecoveryEmailChallengeRequest request,
             HttpServletRequest servletRequest
@@ -105,7 +106,7 @@ public class UserController {
     }
 
     @PostMapping("/me/recovery-email/verify")
-    @UserSelfUpdate
+    @UserSelfRecoveryEmail
     public ResponseEntity<ApiResponse<RecoveryEmailVerificationResponse>> verifyRecoveryEmailChallenge(
             @Valid @RequestBody RecoveryEmailVerifyRequest request,
             HttpServletRequest servletRequest
