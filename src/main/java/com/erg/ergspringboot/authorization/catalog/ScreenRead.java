@@ -88,6 +88,7 @@ public record ScreenRead(String api, List<String> anyOf, List<String> also) {
     static final ScreenRead IAM_CATALOG = read("GET /api/v1/iam/catalog", "rbac.role.read");
     static final ScreenRead IAM_OVERVIEW = read("GET /api/v1/iam/overview", "rbac.role.read");
     static final ScreenRead AUDIT_EVENTS = read("GET /api/v1/audit/events", "audit.read", "audit.manage");
+    static final ScreenRead CHAT_REPORTS = read("elearning.chatReports", "support.ticket.manage");
     static final ScreenRead SUPPORT_QUEUE = read("elearning.chatSupportQueue", "support.ticket.manage");
     static final ScreenRead CONNECTORS = read("GET /api/v1/enterprise-connectors", "enterprise.connectors.read", "enterprise.connectors.manage");
 

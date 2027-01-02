@@ -8,6 +8,7 @@ import static com.erg.ergspringboot.elearning.internal.chat.ChatSql.UNREAD;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.AttachmentView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MemberLockView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ParticipantView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReactionView;
@@ -69,6 +70,7 @@ public class ChatService {
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ChatAccessPolicy policy;
     private final ChatMembership membership;
+    private final ChatWordFilter words;
     private final ApplicationEventPublisher events;
     private final ObjectMapper mapper;
 
@@ -78,6 +80,7 @@ public class ChatService {
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
         this.policy = policy;
         this.membership = new ChatMembership(jdbc, policy, identities);
+        this.words = new ChatWordFilter(jdbc);
         this.events = events;
         this.mapper = mapper;
     }
@@ -217,6 +220,10 @@ public class ChatService {
             return sent;
         }
         requireWritable(actor, row);
+        // Not in a ticket: a student may have to quote what someone wrote.
+        if (!SUPPORT.equals(row.kind()) && policy.isStudent(actor.tenantId(), actor.userId())) {
+            draft = draft.withBody(words.check(actor.tenantId(), draft.body()));
+        }
         requireOwnImages(actor, draft.attachmentIds());
         requireWithinRate(actor);
         if (SUPPORT.equals(row.kind()) && actor.supportStaff() && !actor.userId().equals(row.createdBy())) {
@@ -351,9 +358,9 @@ public class ChatService {
                 this::mapConversation));
     }
 
-    /** Same, for messages: {@code tail} continues the {@code where} on {@code chat_messages m}. No access check. */
+    /** Same, for messages, hidden ones in full: {@code tail} continues the {@code where} on {@code chat_messages m}. */
     List<MessageView> messagesWhere(ChatActor actor, String tail, Map<String, ?> values) {
-        return namedJdbc.query(MESSAGE_SELECT + tail, params(actor).addValues(values), this::mapMessage);
+        return namedJdbc.query(MESSAGE_SELECT + tail, params(actor).addValues(values), this::mapAnyMessage);
     }
 
     static OffsetDateTime parseCursor(String cursor) {
@@ -435,6 +442,8 @@ public class ChatService {
                         .collect(Collectors.toSet());
         Set<String> locked = policy.lockedConversations(actor.tenantId(), actor.userId(),
                 rows.stream().map(ConversationRow::id).toList());
+        MemberLockView memberLock = locked.isEmpty() ? null
+                : ChatSanctions.lockOf(jdbc, actor.tenantId(), actor.userId());
         return rows.stream().map(row -> {
             List<ParticipantView> people = participants.getOrDefault(row.id(), List.of());
             boolean direct = DIRECT.equals(row.kind());
@@ -447,7 +456,8 @@ public class ChatService {
             return new ConversationView(row.id(), row.kind(), title, people, last.get(row.id()),
                     unread.getOrDefault(row.id(), 0), row.supportStatus(), row.assigneeUserId(),
                     locked.contains(row.id()) || direct && !writable.contains(titleUser), row.lastMessageAt(),
-                    GROUP.equals(row.kind()) ? row.createdBy() : null, locked.contains(row.id()));
+                    GROUP.equals(row.kind()) ? row.createdBy() : null, locked.contains(row.id()),
+                    named && locked.contains(row.id()) ? memberLock : null);
         }).toList();
     }
 
@@ -553,7 +563,14 @@ public class ChatService {
                 rs.getObject("last_message_at", OffsetDateTime.class).toInstant(), rs.getString("title"));
     }
 
+    /** A hidden message keeps its place and its time, not its content. */
     private MessageView mapMessage(ResultSet rs, int rowNumber) throws SQLException {
+        MessageView message = mapAnyMessage(rs, rowNumber);
+        return !message.hidden() ? message : new MessageView(message.id(), message.conversationId(), message.senderId(),
+                "", List.of(), List.of(), null, 0, false, message.createdAt(), List.of(), null, true);
+    }
+
+    private MessageView mapAnyMessage(ResultSet rs, int rowNumber) throws SQLException {
         String link = rs.getString("link");
         return new MessageView(rs.getString("id"), rs.getString("conversation_id"), rs.getString("sender_id"),
                 rs.getString("body"), mapper.readValue(rs.getString("attachment_ids"), new TypeReference<List<String>>() { }),
@@ -561,11 +578,15 @@ public class ChatService {
                 link == null ? null : mapper.readTree(link), rs.getInt("heart_count"), rs.getBoolean("hearted"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 mapper.readValue(rs.getString("reactions"), new TypeReference<List<ReactionView>>() { }),
-                rs.getString("my_reaction"));
+                rs.getString("my_reaction"), rs.getBoolean("hidden"));
     }
 
     private record ConversationRow(String id, String kind, String supportStatus, String assigneeUserId, String createdBy,
             Instant lastMessageAt, String title) { }
 
-    private record Draft(String body, List<String> attachmentIds, String attachmentsJson, String linkJson, String key) { }
+    private record Draft(String body, List<String> attachmentIds, String attachmentsJson, String linkJson, String key) {
+        Draft withBody(String text) {
+            return new Draft(text, attachmentIds, attachmentsJson, linkJson, key);
+        }
+    }
 }
