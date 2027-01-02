@@ -18,7 +18,6 @@ public final class BusinessRoleCatalog {
     public static final String TEACHER = "role_lms_teacher";
     public static final String STUDENT = "role_lms_student";
     public static final String ADMISSIONS = "role_admissions";
-    public static final String AMS_ADMIN = "role_ams_admin";
     public static final String AMS_MANAGER = "role_ams_manager";
     public static final String AMS_STAFF = "role_ams_staff";
 
@@ -117,24 +116,17 @@ public final class BusinessRoleCatalog {
                     List.of("Truy cập LMS, nhật ký, phân quyền"), false,
                     union(select(d -> d.function() == PermissionFunction.CRM && d.kind() != PermissionKind.WORKSPACE),
                             Set.of("crm.workspace.access"), SELF_SERVICE)),
-            new BusinessRole(AMS_ADMIN, "ams_admin", "Quản trị tài sản IT",
-                    "Toàn quyền cổng tài sản IT: tài sản, cấp phát, khấu hao, nhật ký, người dùng và quy tắc danh mục.",
-                    List.of("Quản lý tài sản, lô mua, tem QR, cấp phát, sự cố, kiểm kê", "Xoá tài sản", "Xem giá trị và khấu hao",
-                            "Xem nhật ký, quản lý người dùng và quy tắc danh mục"),
-                    List.of("Dùng LMS, CRM hay phân quyền hệ thống"), false,
-                    union(amsPermissions(true, true, true, true),
-                            Set.of("ams.workspace.access", "timekeeping.self", "timekeeping.approve"), SELF_SERVICE)),
             new BusinessRole(AMS_MANAGER, "ams_manager", "Quản lý tài sản IT",
                     "Quản lý tài sản IT kể cả xoá và tài chính, không xem nhật ký hay quản lý người dùng.",
                     List.of("Quản lý tài sản, lô mua, tem QR, cấp phát, sự cố, kiểm kê", "Xoá tài sản", "Xem giá trị và khấu hao"),
                     List.of("Xem nhật ký, quản lý người dùng và quy tắc danh mục"), false,
-                    union(amsPermissions(true, true, true, false),
+                    union(amsPermissions(true, true),
                             Set.of("ams.workspace.access", "timekeeping.self", "timekeeping.approve"), SELF_SERVICE)),
             new BusinessRole(AMS_STAFF, "ams_staff", "Nhân viên IT",
                     "Làm việc hằng ngày với tài sản IT: thêm, sửa, cấp phát, quét tem, báo và xử lý sự cố.",
                     List.of("Thêm, sửa tài sản và cấp phát", "Ghép tem QR, kiểm kê, xử lý sự cố"),
                     List.of("Xoá tài sản", "Xem giá trị và khấu hao", "Xem nhật ký hay quản lý người dùng"), false,
-                    union(amsPermissions(true, false, false, false),
+                    union(amsPermissions(false, false),
                             Set.of("ams.workspace.access", "timekeeping.self"), SELF_SERVICE)));
 
     private BusinessRoleCatalog() {
@@ -162,13 +154,11 @@ public final class BusinessRoleCatalog {
         return best;
     }
 
-    /** {@code ams.read} always, plus {@code ams.manage} and the optional delete, finance and admin grants. */
-    private static Set<String> amsPermissions(boolean manage, boolean delete, boolean finance, boolean admin) {
-        Set<String> names = new HashSet<>(Set.of("ams.read"));
-        if (manage) names.add("ams.manage");
+    /** {@code ams.read} and {@code ams.manage}, plus the optional delete and finance grants; {@code ams.admin} is the system admin's. */
+    private static Set<String> amsPermissions(boolean delete, boolean finance) {
+        Set<String> names = new HashSet<>(Set.of("ams.read", "ams.manage"));
         if (delete) names.add("ams.delete");
         if (finance) names.add("ams.finance");
-        if (admin) names.add("ams.admin");
         return names;
     }
 
