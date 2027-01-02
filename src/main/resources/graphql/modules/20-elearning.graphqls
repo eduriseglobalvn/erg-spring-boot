@@ -77,7 +77,7 @@ type PetHatchStats { onTime: Int!, averageScore: Float, early: Int! }
 "earnedToday of dailyCap: coins from hand-ins and self-study today (streak rewards are outside the cap). owned, worn: wearable keys len, witch, crown, bow (hat), glass (face), scarf (neck), sweater, cape (body); worn has at most one per slot"
 type StudentWallet { coins: Int!, gems: Int!, earnedToday: Int!, dailyCap: Int!, owned: [String!]!, worn: [String!]!, "Newest first, at most 20" recent: [WalletEvent!]! }
 "kind: EARN (first hand-in), REDO (improving redo), PRACTICE (self-study; assignmentTitle is the quiz title), STREAK or BUY (item, negative deltas)"
-type WalletEvent { id: ID!, kind: String!, assignmentTitle: String, item: String, coinsDelta: Int!, gemsDelta: Int!, at: String! }
+type WalletEvent { id: ID!, kind: String!, assignmentTitle: String, item: String, coinsDelta: Int!, gemsDelta: Int!, at: String!, "Why a hand-in earned 0 coins: NO_CORRECT, NOT_BETTER, DAILY_CAP or RUSHED; null on every other row" zeroReason: String }
 "days: from the hatch to the leaving day"
 type PetLeft { species: String, name: String, stage: Int!, days: Int!, at: String! }
 "kind: SUBMIT, MISSED, PRACTICE (a self-study run, egg only), STREAK, FEED or LEFT; streak: the streak length on a STREAK row"
@@ -138,7 +138,9 @@ type RankSeriesBackfill { applied: Boolean!, from: String!, students: Int!, chan
 type RankSettings { resets: [RankReset!]!, events: [RankEvent!]!, "The admin paused the rank (no XP gained or lost)" rankPaused: Boolean!, "The admin paused the PET (hidden, nothing gained or lost)" petPaused: Boolean! }
 type StudentRankHistory { studentId: String!, name: String, tierKey: String, division: Int, lp: Int!, placementRemaining: Int!, placementWins: Int!, season: RankSeason!, "Newest first, every season, at most 3000" changes: [RankLpChange!]!, "Newest first" moves: [RankMove!]! }
 "companion: raised now, resting: swapped out; species: every one ever hatched, oldest first"
-type PetRosterStudent { studentId: String!, name: String, classId: String!, companion: String, resting: String, species: [PetRosterSpecies!]! }
+type PetRosterStudent { studentId: String!, name: String, classId: String!, companion: String, resting: String, species: [PetRosterSpecies!]!, "Not hatched yet" eggs: [PetRosterEgg!]!, "When an egg last got warmer" lastWarmAt: String }
+"rarity null: the first egg, whose species the student picks"
+type PetRosterEgg { rarity: String, warmth: Int!, need: Int!, incubating: Boolean! }
 type PetRosterSpecies { species: String!, firstAt: String! }
 input StudentRankHistoryInput { tenantId: String, classId: String!, studentId: String! }
 
