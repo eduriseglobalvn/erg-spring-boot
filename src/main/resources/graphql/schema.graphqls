@@ -1510,7 +1510,10 @@ extend type ElearningQuery {
   chatSupportMembers(tenantId: String): [ChatSupportMember!]!
   chatMyPresenceHidden(tenantId: String): Boolean!
   "Whether students may message each other: the classes the caller teaches, or with admin the tenant, its schools and the locked classes"
-  chatPeerLocks(tenantId: String, admin: Boolean = false): [ChatPeerLock!]!
+  chatPeerLocks(tenantId: String, admin: Boolean = false, "Every open class of this school instead; for those who may use admin" schoolId: ID): [ChatPeerLock!]!
+  "What was done about reported messages, newest first: everyone for support staff, the homeroom class for its teacher"
+  chatSanctions(tenantId: String, activeOnly: Boolean = false): [ChatSanction!]!
+  chatBannedWords(tenantId: String): ChatBannedWords!
 }
 
 extend type Mutation {
@@ -1530,6 +1533,11 @@ extend type Mutation {
   chatUpdateSupport(input: ChatUpdateSupportInput!): ChatConversation!
   chatResolveReport(input: ChatResolveReportInput!): Boolean!
   chatSetPresenceHidden(input: ChatSetPresenceHiddenInput!): Boolean!
+  "Settles every open report of the message. action: one of ChatReportDetail.actions; days (1, 3 or 7) only with LOCK"
+  chatHandleReport(input: ChatHandleReportInput!): Boolean!
+  chatLiftLock(input: ChatLiftLockInput!): Boolean!
+  "Each field is optional and leaves that part alone when null"
+  chatUpdateBannedWords(input: ChatUpdateBannedWordsInput!): ChatBannedWords!
   chatSetPeerLock(input: ChatSetPeerLockInput!): Boolean!
   "Admins only: puts someone on or off the IT support list; their role does not change"
   chatSetSupportMember(input: ChatSetSupportMemberInput!): Boolean!
@@ -1551,23 +1559,32 @@ input ChatResolveReportInput { tenantId: String, reportId: ID! }
 input ChatSetPresenceHiddenInput { tenantId: String, hidden: Boolean! }
 input ChatSetSupportMemberInput { tenantId: String, userId: ID!, listed: Boolean! }
 "scope: CLASS, SCHOOL or TENANT (scopeId is ignored for TENANT)"
+input ChatHandleReportInput { tenantId: String, reportId: ID!, action: String!, days: Int, note: String }
+input ChatLiftLockInput { tenantId: String, sanctionId: ID! }
+input ChatUpdateBannedWordsInput { tenantId: String, add: [String!], remove: String, mode: String }
 input ChatSetPeerLockInput { tenantId: String, scope: String!, scopeId: ID, locked: Boolean! }
 
 "kind: DIRECT, SUPPORT, GROUP (made by a user, managed by ownerUserId) or ROOM (one per class); supportStatus: OPEN, IN_PROGRESS or DONE (SUPPORT only)"
-type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String!, ownerUserId: ID, "Read-only because chat between students is locked" peerLocked: Boolean! }
+type ChatConversation { id: ID!, kind: String!, title: String!, participants: [ChatParticipant!]!, lastMessage: ChatMessage, unreadCount: Int!, supportStatus: String, assigneeUserId: ID, readOnly: Boolean!, lastMessageAt: String!, ownerUserId: ID, "Read-only because chat between students is locked" peerLocked: Boolean!, "The caller's own lock, when that is why" memberLock: ChatMemberLock }
+"until: null means until someone lifts it; note was written for the student"
+type ChatMemberLock { until: String, note: String! }
 type ChatParticipant { userId: ID!, displayName: String!, role: String!, lastReadMessageId: ID, "A student's class and school" classLabel: String, schoolName: String }
-type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String!, "Per emoji, most used first" reactions: [ChatReaction!]!, myReaction: String }
+type ChatMessage { id: ID!, conversationId: ID!, senderId: ID!, body: String!, attachmentIds: [String!]!, attachments: [ChatAttachment!]!, "JSON object as text" link: String, heartCount: Int!, heartedByMe: Boolean!, createdAt: String!, "Per emoji, most used first" reactions: [ChatReaction!]!, myReaction: String, "Broke the chat rules: its content is gone except for those who handle reports" hidden: Boolean! }
 type ChatReaction { emoji: String!, count: Int! }
 type ChatAttachment { id: ID!, url: String, width: Int, height: Int }
 type ChatContact { userId: ID!, displayName: String, role: String!, academicClassId: ID, classLabel: String }
-type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID!, "Who wrote the message; null once their account is deleted" sender: ChatReportPerson, "Null once their account is deleted" reporter: ChatReportPerson }
+type ChatReport { id: ID!, reason: String!, reporterId: ID!, createdAt: String!, resolvedBy: ID, resolvedAt: String, message: ChatMessage!, conversationId: ID!, "Who wrote the message; null once their account is deleted" sender: ChatReportPerson, "Null once their account is deleted" reporter: ChatReportPerson, "Which time this is for a student, 1 = first; null for anyone else or once handled" offenceNo: Int }
 "A student's current class and school; null for everyone else"
 type ChatReportPerson { userId: ID!, displayName: String!, classLabel: String, schoolName: String }
 type ChatSupportStaff { userId: ID!, displayName: String! }
 type ChatSupportMember { userId: ID!, displayName: String!, listed: Boolean! }
 "scope: CLASS, SCHOOL or TENANT; lockedAbove: SCHOOL or TENANT when a wider lock already closes it"
-type ChatPeerLock { scope: String!, scopeId: ID!, name: String!, schoolId: ID, schoolName: String, locked: Boolean!, lockedByName: String, lockedAt: String, lockedAbove: String }
-type ChatReportDetail { report: ChatReport!, context: [ChatMessage!]!, "Whoever wrote a message of the context" people: [ChatReportPerson!]! }
+type ChatPeerLock { scope: String!, scopeId: ID!, name: String!, schoolId: ID, schoolName: String, locked: Boolean!, lockedByName: String, lockedAt: String, lockedAbove: String, "Open classes of a SCHOOL" classCount: Int, lockedClassCount: Int }
+"kind: DISMISS, REMIND or LOCK; a LOCK without lockedUntil lasts until lifted"
+type ChatSanction { id: ID!, person: ChatReportPerson!, kind: String!, days: Int, reason: String!, note: String!, offenceNo: Int, createdAt: String!, createdByName: String!, lockedUntil: String, active: Boolean!, liftedAt: String, liftedByName: String, canLift: Boolean! }
+"mode: BLOCK refuses a student's message with one of the words, MASK sends it with them as ***"
+type ChatBannedWords { words: [String!]!, mode: String! }
+type ChatReportDetail { report: ChatReport!, context: [ChatMessage!]!, "Whoever wrote a message of the context" people: [ChatReportPerson!]!, reportCount: Int!, homeroomName: String, "What was done about the sender before, newest first" history: [ChatSanction!]!, "What the caller may do: DISMISS, REMIND, LOCK, LOCK_OPEN" actions: [String!]!, suggested: String!, suggestedDays: Int }
 
 extend type Mutation {
   createSchoolClass(input: CreateSchoolClassInput!): OperationalClassResponse!

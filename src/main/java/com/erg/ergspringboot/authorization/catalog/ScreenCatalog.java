@@ -20,6 +20,7 @@ import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AMS_SHEETS;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.APPROVALS;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.AUDIT_EVENTS;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.CALENDAR;
+import static com.erg.ergspringboot.authorization.catalog.ScreenRead.CHAT_REPORTS;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.CLASS_ROSTERS;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.CLASS_SCORE_BOARD;
 import static com.erg.ergspringboot.authorization.catalog.ScreenRead.CLASS_WORKSPACE;
@@ -229,6 +230,9 @@ public final class ScreenCatalog {
                 widget("admin.lesson_reports.kpis", "Chỉ số ghi sổ đầu bài", "lms.class_log.read")));
         add(list, portal, "Học tập", "admin.discussion", "Thảo luận", "/admin/discussion", open("elearning.discussion.moderate"),
                 reads(DISCUSSION_CLASSES), List.of(button("moderate", "Ẩn, xoá bài viết", "elearning.discussion.moderate")), List.of());
+        add(list, portal, "Học tập", "admin.chat", "Quản lý chat", "/admin/chat", open("support.ticket.manage"),
+                reads(CHAT_REPORTS), List.of(
+                button("sanction", "Khoá chat học sinh, trường; sửa từ cấm", "elearning.manage")), List.of());
         add(list, portal, "Học tập", "admin.leaderboard", "Thi đua, Sự kiện, PET học sinh", "/admin/leaderboard",
                 open("elearning.leaderboard.manage"),
                 reads(LEADERBOARD_CLASSES, RANK_SETTINGS), List.of(

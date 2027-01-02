@@ -48,7 +48,7 @@ class ScreenCatalogTest {
     @Test
     void knownPathsAreTheFrontendRoutes() {
         assertThat(ScreenCatalog.knownPaths()).containsExactly(
-                "/admin", "/admin/access", "/admin/calendar", "/admin/content/quiz-bank", "/admin/content/resources",
+                "/admin", "/admin/access", "/admin/calendar", "/admin/chat", "/admin/content/quiz-bank", "/admin/content/resources",
                 "/admin/discussion", "/admin/employees", "/admin/employees/access-logs",
                 "/admin/employees/teaching-hours", "/admin/employees/timekeeping",
                 "/admin/employees/timekeeping-settings", "/admin/employees/timesheet",

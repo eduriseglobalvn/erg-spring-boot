@@ -4,12 +4,14 @@ import com.erg.ergspringboot.elearning.ChatOperations;
 import com.erg.ergspringboot.elearning.authorization.ElearningChatAccess;
 import com.erg.ergspringboot.elearning.authorization.ElearningSupportQueueManage;
 import com.erg.ergspringboot.elearning.internal.chat.ChatContact;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.BannedWordsView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.PeerLockView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SanctionView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.exception.BadRequestException;
@@ -100,12 +102,14 @@ public class ChatGraphQlController {
         return chat.presenceHidden(actor(tenantId));
     }
 
-    /** {@code admin}: the tenant-wide view, for those who manage e-learning; otherwise the classes the caller teaches. */
+    /** {@code admin}: the tenant-wide view, for those who manage e-learning; otherwise the classes the caller teaches.
+     *  {@code schoolId}: every open class of that school instead. */
     @SchemaMapping(typeName = "ElearningQuery", field = "chatPeerLocks")
     @ElearningChatAccess
-    public List<PeerLockView> chatPeerLocks(@Argument String tenantId, @Argument Boolean admin) {
-        boolean wide = Boolean.TRUE.equals(admin);
-        if (wide) accessSupport.assertPermission(accessSupport.currentPrincipal(), LOCK_ADMIN);
+    public List<PeerLockView> chatPeerLocks(@Argument String tenantId, @Argument Boolean admin, @Argument String schoolId) {
+        boolean wide = Boolean.TRUE.equals(admin) || schoolId != null;
+        if (wide) requireLockAdmin();
+        if (schoolId != null) return chat.peerLocksOfSchool(actor(tenantId), schoolId);
         return chat.peerLocks(actor(tenantId), wide);
     }
 
@@ -196,6 +200,45 @@ public class ChatGraphQlController {
         return true;
     }
 
+    /** Support staff see every sanction, a homeroom teacher those of their class; the module refuses everyone else. */
+    @SchemaMapping(typeName = "ElearningQuery", field = "chatSanctions")
+    @ElearningChatAccess
+    public List<SanctionView> chatSanctions(@Argument String tenantId, @Argument Boolean activeOnly) {
+        return chat.sanctions(actor(tenantId), Boolean.TRUE.equals(activeOnly));
+    }
+
+    @SchemaMapping(typeName = "ElearningQuery", field = "chatBannedWords")
+    @ElearningChatAccess
+    public BannedWordsView chatBannedWords(@Argument String tenantId) {
+        requireLockAdmin();
+        return chat.bannedWords(actor(tenantId));
+    }
+
+    @MutationMapping
+    @ElearningChatAccess
+    public boolean chatHandleReport(@Argument ChatHandleReportInput input) {
+        chat.handleReport(actor(input.tenantId()), input.reportId(), input.action(), input.days(), input.note());
+        return true;
+    }
+
+    @MutationMapping
+    @ElearningChatAccess
+    public boolean chatLiftLock(@Argument ChatLiftLockInput input) {
+        chat.liftLock(actor(input.tenantId()), input.sanctionId());
+        return true;
+    }
+
+    @MutationMapping
+    @ElearningChatAccess
+    public BannedWordsView chatUpdateBannedWords(@Argument ChatUpdateBannedWordsInput input) {
+        requireLockAdmin();
+        ChatActor admin = actor(input.tenantId());
+        if (input.add() != null) chat.addBannedWords(admin, input.add());
+        if (input.remove() != null) chat.removeBannedWord(admin, input.remove());
+        if (input.mode() != null) chat.setBannedWordMode(admin, input.mode());
+        return chat.bannedWords(admin);
+    }
+
     @MutationMapping
     @ElearningChatAccess
     public boolean chatSetPresenceHidden(@Argument ChatSetPresenceHiddenInput input) {
@@ -225,7 +268,12 @@ public class ChatGraphQlController {
         accessSupport.assertPermission(principal, "elearning.discussion.write_self", "elearning.discussion.moderate",
                 "support.ticket.manage", "*");
         return new ChatActor(accessSupport.verifiedTenantId(principal, requestedTenantId), principal.userId(),
-                accessSupport.isAllowed(principal, "support.ticket.manage", "*"));
+                accessSupport.isAllowed(principal, "support.ticket.manage", "*"),
+                accessSupport.isAllowed(principal, LOCK_ADMIN));
+    }
+
+    private void requireLockAdmin() {
+        accessSupport.assertPermission(accessSupport.currentPrincipal(), LOCK_ADMIN);
     }
 
     /** Size and shape are checked by the module. */
@@ -266,6 +314,12 @@ public class ChatGraphQlController {
     public record ChatSetPresenceHiddenInput(String tenantId, boolean hidden) { }
 
     public record ChatSetSupportMemberInput(String tenantId, String userId, boolean listed) { }
+
+    public record ChatHandleReportInput(String tenantId, String reportId, String action, Integer days, String note) { }
+
+    public record ChatLiftLockInput(String tenantId, String sanctionId) { }
+
+    public record ChatUpdateBannedWordsInput(String tenantId, List<String> add, String remove, String mode) { }
 
     public record ChatSetPeerLockInput(String tenantId, String scope, String scopeId, boolean locked) { }
 }

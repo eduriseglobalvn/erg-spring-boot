@@ -82,7 +82,8 @@ public class ChatAccessPolicy {
      * The conversations (of :ids) where student :userId may not write to other students: private chats and groups a
      * student owns (made before 31/12/2026) always (with no teacher in it, ChatService hides it as well);
      * the class room and a teacher's group under a lock. A group is
-     * locked as soon as one of its students is in a locked class. Teachers and tickets are never locked.
+     * locked as soon as one of its students is in a locked class. A student locked by {@link ChatSanctions} may write in
+     * no room or group. Teachers and tickets are never locked.
      */
     private static final String LOCKED_FOR_STUDENT = """
             select v.id from chat_conversations v
@@ -91,6 +92,8 @@ public class ChatAccessPolicy {
             where v.tenant_id = :tenantId and v.id in (:ids) and (
               (v.kind = 'ROOM' and exists (select 1 from academic_classes c
                  where c.tenant_id = v.tenant_id and c.id = v.academic_class_id and %1$s))
+              or (v.kind in ('ROOM', 'GROUP') and exists (select 1 from chat_sanctions x
+                 where x.tenant_id = v.tenant_id and x.user_id = me.user_id and %2$s))
               or (v.kind in ('DIRECT', 'GROUP')
                 and exists (select 1 from chat_participants o where o.tenant_id = v.tenant_id
                    and o.conversation_id = v.id and o.role = 'STUDENT' and o.user_id <> me.user_id)
@@ -101,7 +104,7 @@ public class ChatAccessPolicy {
                    join lms_students s on s.tenant_id = p.tenant_id and s.auth_user_id = p.user_id
                    join academic_classes c on c.tenant_id = s.tenant_id and c.id = s.academic_class_id
                    where p.tenant_id = v.tenant_id and p.conversation_id = v.id and p.role = 'STUDENT' and %1$s))))
-            """.formatted(LOCKED_CLASS);
+            """.formatted(LOCKED_CLASS, ChatSanctions.ACTIVE);
 
     private static final String CLASSMATES = """
             select s.auth_user_id as user_id, s.full_name as name, 'STUDENT' as role, c.id as class_id, c.name as label
