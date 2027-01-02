@@ -102,7 +102,7 @@ class PetEngineTest {
     }
 
     @Test
-    void missedMakesTheHatchedPetSadAndHungrierUntilTheNextHandInWhichGetsNoBonus() {
+    void missedMakesTheHatchedPetSadUntilTheNextHandInWhichGetsNoBonusAndTakesNoFullness() {
         State pet = hatched(50, false, 100);
         Result result = PetEngine.run(pet, List.of(
                 Event.missed("m", at(1)),
@@ -111,7 +111,7 @@ class PetEngineTest {
         assertThat(result.rows()).extracting(Row::bonusPct).containsExactly(0, 0, 5);
         assertThat(result.rows()).extracting(Row::growthDelta).containsExactly(0, 18, 18);
         assertThat(result.state().sad()).isFalse();
-        assertThat(result.state().fullness()).isEqualTo(80);
+        assertThat(result.state().fullness()).isEqualTo(100);
         assertThat(PetEngine.run(pet, List.of(Event.missed("m", at(1))), Set.of()).state().sad()).isTrue();
     }
 

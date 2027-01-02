@@ -21,8 +21,8 @@ import java.util.Set;
  * to {@link #need}; a MISSED changes nothing on the egg. Full, it hatches; then each hand-in grows the PET by its score x 2 EXP
  * and self-study by 1 EXP a correct answer up to {@link #PRACTICE_EXP_PER_DAY} a day,
  * through six stages, each with an LP bonus on positive SUBMIT deltas. The streak counts assignment hand-in days (STREAK rows). A
- * MISSED makes the hatched PET sad (no bonus) until the next hand-in and costs {@link #HUNGER_PER_DAY} fullness. Fullness also drops
- * that much at the end of each day with open work ({@link #hunger}); below {@link #HUNGRY_BELOW} there is no bonus, and after
+ * MISSED makes the hatched PET sad (no bonus) until the next hand-in. Fullness drops {@link #HUNGER_PER_DAY} at the end of each day with
+ * open work ({@link #hunger}), the due day included, so a MISSED takes no fullness of its own; below {@link #HUNGRY_BELOW} there is no bonus, and after
  * {@link #SLEEP_AFTER_DAYS} such days at 0 the PET sleeps until the next hand-in (owner 24/12/2026: it no longer leaves).
  * Seeds come from on-time hand-ins and feed the PET,
  * without growth. Answers an egg cannot take pour on into the bought eggs, then into a small bank ({@link #fill}).
@@ -302,7 +302,7 @@ final class PetEngine {
         int warmth = state.warmth() + row.warmthDelta();
         Instant hatchedAt = state.hatched() ? state.hatchedAt() : warmth >= state.need() ? event.at() : null;
         boolean sad = state.hatched() && (missed || state.sad() && !"SUBMIT".equals(event.kind()));
-        int fullness = !state.hatched() ? 100 : missed ? Math.max(0, state.fullness() - HUNGER_PER_DAY) : state.fullness();
+        int fullness = state.hatched() ? state.fullness() : 100;
         return new State(warmth, state.need(), hatchedAt, state.growth() + row.growthDelta(), state.seeds() + row.seedsDelta(), sad, fullness,
                 state.streak(), state.streakDay());
     }

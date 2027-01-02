@@ -183,12 +183,15 @@ public class StudentPetService {
         State state = result.state();
         Hunger hunger = new Hunger(state.fullness(), stored.hungryDays());
         LocalDate settled = null;
+        List<LocalDate> hungry = List.of();
         if (state.hatched()) {
             LocalDate after = start.hatched() ? hungerDay : PetEngine.day(state.hatchedAt());
             // Hunger waits until the student has met the PET: a backfill can hatch it days ago.
             if (start.hatched() && stored.species() != null) {
-                hunger = PetEngine.hunger(state.fullness(), stored.hungryDays(),
-                        open.stream().filter(d -> d.isAfter(after) && !d.isAfter(yesterday)).count());
+                List<LocalDate> openDays = open.stream().filter(d -> d.isAfter(after) && !d.isAfter(yesterday)).sorted().toList();
+                hunger = PetEngine.hunger(state.fullness(), stored.hungryDays(), openDays.size());
+                // The days that took something, until the PET is at 0.
+                hungry = openDays.stream().limit(Math.ceilDiv(state.fullness(), PetEngine.HUNGER_PER_DAY)).toList();
             } else if (!start.hatched()) {
                 hunger = new Hunger(100, 0);
             }
@@ -211,6 +214,11 @@ public class StudentPetService {
                     .addValue("early", false).addValue("warmth", 0).addValue("growth", 0).addValue("seeds", 0)
                     .addValue("bonus", 0).addValue("at", offset(back)).addValue("streak", null));
         }
+        // So the student sees why the fullness dropped: one row a day, at its last second.
+        jdbc.batchUpdate("insert into student_pet_ledger (id, tenant_id, student_id, kind, at) values (:id, :t, :s, 'HUNGER', "
+                + "cast(:at as timestamptz)) on conflict (id) do nothing", hungry.stream().map(d -> new MapSqlParameterSource(key.getValues())
+                .addValue("id", StudentRankService.id(tenantId, studentId, "pet", "hunger", d.toString()))
+                .addValue("at", offset(d.plusDays(1).atStartOfDay(LeaderboardXp.ZONE).toInstant().minusSeconds(1)))).toArray(SqlParameterSource[]::new));
         jdbc.batchUpdate("""
                 insert into student_pet_ledger (id, tenant_id, student_id, assignment_id, kind, score10, late, early, warmth_delta,
                     growth_delta, seeds_delta, bonus_pct, at, streak)
@@ -408,10 +416,14 @@ public class StudentPetService {
         return read(tenantId, studentId);
     }
 
-    /** One seed: +25 fullness (only when not full), no growth; it ends a run of hungry days. */
+    /**
+     * One seed: +25 fullness (only when not full), no growth; it ends a run of hungry days. The ended days are settled first, like
+     * food from the shop: on a page left open overnight the seed would fill the PET and the next read take yesterday's hunger.
+     */
     @Transactional
     public StudentPetResponse feed(String tenantId, String userId) {
         String studentId = requireStudent(tenantId, userId);
+        refresh(tenantId, studentId, Season.at(clock.instant()));
         MapSqlParameterSource key = key(tenantId, studentId);
         Instant now = clock.instant();
         int[] pet = jdbc.query("select fullness, seeds " + ROW + " and hatched_at is not null for update", key,
