@@ -74,8 +74,14 @@ public final class TimekeepingViews {
             PunchStatus verdict, PunchView punch, boolean alreadyPunched, Integer minutesVsShift,
             PeriodView nextPeriod, String messageVi) {}
 
-    /** {@code flags}: REMOTE, FLAGGED, PENDING_REVIEW. {@code leaveKind}: null unless the day is a leave day. */
-    public record MonthDayView(LocalDate date, DayStatus status, BigDecimal units, List<String> flags, LeaveKind leaveKind) {}
+    /**
+     * {@code flags}: REMOTE, FLAGGED, PENDING_REVIEW. {@code leaveKind}: null unless the day is a leave day.
+     * {@code inTime} / {@code outTime}: the first real IN and the last real OUT, null without that punch even when an
+     * approved explanation stands in for it. {@code periodCount}: lessons taught that day.
+     */
+    public record MonthDayView(
+            LocalDate date, DayStatus status, BigDecimal units, List<String> flags, LeaveKind leaveKind, Instant inTime,
+            Instant outTime, int periodCount) {}
 
     public record MonthView(
             String period,
