@@ -28,6 +28,18 @@ class WalletEngineTest {
         assertThat(WalletEngine.capped(33, 100)).isZero();
     }
 
+    /** The history told "0 xu" for all of these alike (erg-system#338). */
+    @Test
+    void aHandInWithoutCoinsSaysWhy() {
+        assertThat(WalletEngine.zeroReason("EARN", 0, 0, null, 0)).isEqualTo("NO_CORRECT");
+        assertThat(WalletEngine.zeroReason("EARN", 0, 6, null, 40)).isEqualTo("RUSHED");
+        assertThat(WalletEngine.zeroReason("EARN", 0, 6, null, 100)).isEqualTo("DAILY_CAP");
+        assertThat(WalletEngine.zeroReason("REDO", 0, 6, 6, 100)).isEqualTo("NOT_BETTER");
+        assertThat(WalletEngine.zeroReason("PRACTICE", 0, 8, 6, 100)).isEqualTo("DAILY_CAP");
+        assertThat(WalletEngine.zeroReason("EARN", 15, 6, null, 15)).isNull();
+        assertThat(WalletEngine.zeroReason("STREAK", 0, 7, null, 0)).isNull();
+    }
+
     @Test
     void aGemAtEverySeventhStreakDay() {
         assertThat(java.util.stream.IntStream.of(0, 6, 7, 8, 14, 20, 21).map(WalletEngine::streakGems).toArray())

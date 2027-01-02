@@ -106,7 +106,7 @@ public final class StudentEngagementResponses {
     }
 
     /** schoolName: tells same-named classes of different schools apart in the admin picker; null for the teacher list. */
-    public record StudentDiscussionModerationClassResponse(String id, String name, String schoolName) {
+    public record StudentDiscussionModerationClassResponse(String id, String name, String schoolName, int postCount, int hiddenCount) {
     }
 
     public record StudentDiscussionModerationResponse(String targetType, String targetId, boolean hidden, boolean deleted) {
@@ -274,7 +274,11 @@ public final class StudentEngagementResponses {
 
     /** companion: the species raised now, resting: the one swapped out; species: every one ever hatched, oldest first (teacher view). */
     public record PetRosterStudentResponse(String studentId, String name, String classId, String companion, String resting,
-                                           List<PetRosterSpeciesResponse> species) {
+                                           List<PetRosterSpeciesResponse> species, List<PetRosterEggResponse> eggs, String lastWarmAt) {
+    }
+
+    /** An egg not hatched yet, as the student sees it; rarity null: the first egg, whose species the student picks. */
+    public record PetRosterEggResponse(String rarity, int warmth, int need, boolean incubating) {
     }
 
     public record PetRosterSpeciesResponse(String species, String firstAt) {
@@ -318,7 +322,8 @@ public final class StudentEngagementResponses {
     }
 
     /** kind: EARN, REDO, STREAK or BUY. */
-    public record WalletEventResponse(String id, String kind, String assignmentTitle, String item, int coinsDelta, int gemsDelta, String at) {
+    public record WalletEventResponse(String id, String kind, String assignmentTitle, String item, int coinsDelta, int gemsDelta, String at,
+                                      String zeroReason) {
     }
 
     public record PetLeftResponse(String species, String name, int stage, int days, String at) {

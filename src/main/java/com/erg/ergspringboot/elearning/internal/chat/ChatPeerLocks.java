@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,8 +63,11 @@ public class ChatPeerLocks {
 
     private final JdbcTemplate jdbc;
 
-    public ChatPeerLocks(JdbcTemplate jdbc) {
+    private final ApplicationEventPublisher events;
+
+    public ChatPeerLocks(JdbcTemplate jdbc, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
+        this.events = events;
     }
 
     /** The classes the actor teaches, locked or not. */
@@ -106,6 +110,7 @@ public class ChatPeerLocks {
             jdbc.update("delete from chat_peer_locks where tenant_id = ? and scope = ? and scope_id = ?",
                     tenantId, scope, id);
         }
+        events.publishEvent(new ChatPeerLockChanged(tenantId, admin ? null : actor.userId()));
     }
 
     private boolean exists(String sql, Object... args) {

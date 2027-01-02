@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.WalletEventResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticePartResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
@@ -1219,6 +1220,9 @@ class StudentRankIntegrationTest {
         wallets.myWallet(TENANT, "usr-s-b");
         jdbc.update("update student_wallet_ledger set coins_delta = 0 where tenant_id = ? and student_id = 's-b' and assignment_id in ('f1', 'f2')", TENANT);
         int before = wallets.myWallet(TENANT, "usr-s-b").coins();
+        // f2 stays at 0 and says why (erg-system#338).
+        assertThat(wallets.myWalletHistory(TENANT, "usr-s-b")).filteredOn(row -> row.zeroReason() != null)
+                .extracting(WalletEventResponse::zeroReason).containsOnly("RUSHED");
         String coins = "select coalesce(sum(coins_delta), 0) from student_wallet_ledger where tenant_id = ? and student_id = 's-b' and assignment_id = ?";
         assertThat(jdbc.queryForObject(coins, Integer.class, TENANT, "f1")).isEqualTo(15);
         assertThat(jdbc.queryForObject(coins, Integer.class, TENANT, "f2")).isZero();
@@ -1230,5 +1234,27 @@ class StudentRankIntegrationTest {
                 + "select 'old-' || n, ?, 's-b', 'BUY', 0, 0, date '2026-10-01', timestamptz '2026-10-01 10:00+07' from generate_series(1, 25) n", TENANT);
         assertThat(wallets.myWallet(TENANT, "usr-s-b").recent()).hasSize(20);
         assertThat(wallets.myWalletHistory(TENANT, "usr-s-b")).filteredOn(row -> row.id().startsWith("old-")).hasSize(25);
+    }
+
+    /** erg-system#343: a tab left open before the admin paused the PET could still feed, hatch and change it. */
+    @Test
+    void everyPetActionIsRefusedWhileThePetIsPaused() {
+        pets.myPet(TENANT, "usr-s-b");
+        jdbc.update("update student_pet set hatched_at = now(), species = 'rong', fullness = 20, seeds = 3 where tenant_id = ? and student_id = 's-b'", TENANT);
+        jdbc.update("insert into student_wallet (tenant_id, student_id, coins) values (?, 's-b', 500) on conflict (tenant_id, student_id) do update set coins = 500", TENANT);
+        jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, warmth, species) values ('egg-p', ?, 's-b', 'lua', 'C', 20, 20, 'tho')", TENANT);
+        jdbc.update("insert into engagement_pause (tenant_id, scope, starts_at) values (?, 'PET', now() - interval '1 hour')", TENANT);
+
+        List<org.assertj.core.api.ThrowableAssert.ThrowingCallable> actions = List.of(
+                () -> pets.feed(TENANT, "usr-s-b"), () -> pets.incubateEgg(TENANT, "usr-s-b", "egg-p"),
+                () -> pets.openEgg(TENANT, "usr-s-b", "egg-p", null), () -> pets.raisePet(TENANT, "usr-s-b", "egg-p"),
+                () -> pets.show(TENANT, "usr-s-b", null, false), () -> pets.choose(TENANT, "usr-s-b", "ronglua", null),
+                () -> wallets.buy(TENANT, "usr-s-b", "food"), () -> wallets.buy(TENANT, "usr-s-b", "len"),
+                () -> wallets.buyEgg(TENANT, "usr-s-b", "egg_c"), () -> wallets.wear(TENANT, "usr-s-b", List.of()));
+        assertThat(actions).allSatisfy(action -> assertThatThrownBy(action).hasMessageContaining("paused"));
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(500);
+
+        jdbc.update("update engagement_pause set ends_at = now() - interval '1 minute' where tenant_id = ?", TENANT);
+        assertThat(pets.openEgg(TENANT, "usr-s-b", "egg-p", null).collected()).contains("tho");
     }
 }

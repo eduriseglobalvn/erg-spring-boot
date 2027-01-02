@@ -112,6 +112,7 @@ public class StudentWalletService {
     @Transactional
     public StudentWalletResponse buy(String tenantId, String userId, String item) {
         String studentId = requireStudent(tenantId, userId);
+        pets.requireOpen(tenantId);
         append(tenantId, studentId);
         MapSqlParameterSource key = key(tenantId, studentId);
         boolean food = WalletEngine.FOOD.equals(item);
@@ -172,6 +173,7 @@ public class StudentWalletService {
     @Transactional
     public StudentWalletResponse wear(String tenantId, String userId, List<String> items) {
         String studentId = requireStudent(tenantId, userId);
+        pets.requireOpen(tenantId);
         MapSqlParameterSource key = key(tenantId, studentId);
         List<String> wanted = items == null ? List.of() : items.stream().distinct().toList();
         Set<String> owned = new HashSet<>(jdbc.queryForList("select item from student_pet_item where tenant_id = :t and student_id = :s", key,
@@ -407,9 +409,15 @@ public class StudentWalletService {
                 worn((String) wallet[2]), events(tenantId, studentId, RECENT));
     }
 
+    /** day_coins: the day's hand-in coins up to this row; best_before: the most correct answers of an earlier run of the same work. */
     private List<WalletEventResponse> events(String tenantId, String studentId, int limit) {
         return jdbc.query("""
-                select l.id, l.kind, l.assignment_id, l.attempt_id, coalesce(a.title, q.title) as title, l.item, l.coins_delta, l.gems_delta, l.at
+                select l.id, l.kind, l.assignment_id, l.attempt_id, coalesce(a.title, q.title) as title, l.item, l.coins_delta, l.gems_delta, l.at,
+                       l.correct,
+                       sum(l.coins_delta) filter (where l.kind in ('EARN', 'REDO', 'PRACTICE', 'PRACFIX'))
+                           over (partition by l.day order by l.at, l.id) as day_coins,
+                       max(l.correct) over (partition by coalesce(l.assignment_id, pa.quiz_id || '|' || coalesce(pa.policy_snapshot ->> 'part', '0'))
+                           order by l.at, l.id rows between unbounded preceding and 1 preceding) as best_before
                 from student_wallet_ledger l
                 left join lms_assignments a on a.tenant_id = l.tenant_id and a.id = l.assignment_id
                 left join lms_attempts pa on pa.tenant_id = l.tenant_id and pa.id = l.attempt_id and l.kind in ('PRACTICE', 'PRACFIX')
@@ -421,7 +429,9 @@ public class StudentWalletService {
             String refund = StudentRankService.id(tenantId, studentId, "wallet", "RUSHFIX", rs.getString("assignment_id"), rs.getString("attempt_id"));
             return new WalletEventResponse(rs.getString("id"), refund.equals(rs.getString("id")) ? "RUSHFIX" : rs.getString("kind"),
                     rs.getString("title"), rs.getString("item"), rs.getInt("coins_delta"), rs.getInt("gems_delta"),
-                    offset(instant(rs, "at")).toString());
+                    offset(instant(rs, "at")).toString(),
+                    WalletEngine.zeroReason(rs.getString("kind"), rs.getInt("coins_delta"), rs.getInt("correct"),
+                            rs.getObject("best_before", Integer.class), rs.getInt("day_coins")));
         });
     }
 
