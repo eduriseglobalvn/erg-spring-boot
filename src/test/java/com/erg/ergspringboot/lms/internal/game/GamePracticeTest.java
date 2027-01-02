@@ -15,6 +15,9 @@ import com.erg.ergspringboot.platform.realtime.RealtimeSink;
 import com.erg.ergspringboot.platform.security.UserAccessContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
+import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,8 +32,11 @@ import tools.jackson.databind.ObjectMapper;
 class GamePracticeTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
+    // Seeded: on free dice a machine player got every question right in about 1 of 25 runs.
+    private long seed = 7;
+    private final Supplier<RandomGenerator> dice = () -> new Random(seed++);
     private final GameRoomManager manager = new GameRoomManager(new GradingEngine(), new GameBalance(), mapper,
-            mock(GameSnapshotStore.class), mock(GameResultWriter.class));
+            mock(GameSnapshotStore.class), mock(GameResultWriter.class), dice);
     private final GamePractice practice = new GamePractice(manager, mapper);
     private final UserAccessContext teacher = new UserAccessContext("t1", "tenant", List.of(), List.of(), null, null);
     private final List<JsonNode> received = new ArrayList<>();
@@ -40,6 +46,7 @@ class GamePracticeTest {
     @BeforeEach
     void clock() {
         manager.clock = () -> now;
+        practice.random = dice;
     }
 
     private Room enter(String type) {

@@ -25,8 +25,11 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -53,12 +56,9 @@ public class GameRoomManager {
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final Map<String, String> codes = new ConcurrentHashMap<>();
     private final GameEngine engine;
-    // Not ThreadLocalRandom.current(): beaches are dug from socket threads, not the one that builds this bean.
     private final DigEngine dig = new DigEngine();
-    // Not ThreadLocalRandom.current(): the mazes are dealt by the ticker thread, not the one that builds this bean.
-    private final PopEngine pop = new PopEngine(new java.util.Random());
-    // Not ThreadLocalRandom.current(): the groups are moved by the ticker thread, not the one that builds this bean.
-    private final SeaEngine sea = new SeaEngine(new java.util.Random());
+    private final PopEngine pop;
+    private final SeaEngine sea;
     private final TownEngine town;
     private final TownMessages townMessages;
     private final GameBalance balance;
@@ -72,17 +72,19 @@ public class GameRoomManager {
     });
     LongSupplier clock = System::currentTimeMillis;
 
-    public GameRoomManager(
-            GradingEngine grading,
-            GameBalance balance,
-            ObjectMapper mapper,
-            GameSnapshotStore store,
-            GameResultWriter writer
-    ) {
+    @Autowired
+    public GameRoomManager(GradingEngine grading, GameBalance balance, ObjectMapper mapper, GameSnapshotStore store, GameResultWriter writer) {
+        this(grading, balance, mapper, store, writer, java.util.Random::new);
+    }
+
+    /** {@code dice}: one source per engine, seeded in a test. Not ThreadLocalRandom.current(): other threads than this one roll them. */
+    GameRoomManager(GradingEngine grading, GameBalance balance, ObjectMapper mapper, GameSnapshotStore store, GameResultWriter writer,
+            Supplier<RandomGenerator> dice) {
         this.balance = balance;
-        this.engine = new GameEngine(balance, grading::grade, ThreadLocalRandom.current());
-        // Not ThreadLocalRandom.current(): the tables are moved by the ticker thread, not the one that builds this bean.
-        this.town = new TownEngine(grading::grade, new java.util.Random());
+        this.engine = new GameEngine(balance, grading::grade, dice.get());
+        this.town = new TownEngine(grading::grade, dice.get());
+        this.pop = new PopEngine(dice.get());
+        this.sea = new SeaEngine(dice.get());
         this.townMessages = new TownMessages(town, mapper);
         this.mapper = mapper;
         this.store = store;

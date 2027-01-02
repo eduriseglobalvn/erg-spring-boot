@@ -19,6 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -73,6 +75,8 @@ public class GamePractice {
 
     private record Sample(String kind, String title, Map<String, Object> body, Map<String, Object> key, String solution) { }
 
+    /** One source per machine player; a test sets a seeded one. */
+    Supplier<RandomGenerator> random = Random::new;
     private final GameRoomManager manager;
     private final ObjectMapper mapper;
     private final Map<String, Match> matches = new ConcurrentHashMap<>();
@@ -152,7 +156,7 @@ public class GamePractice {
         int count = BOTS.getOrDefault(match.room.gameType, 0);
         for (int i = 0; i < count; i++) {
             Conn conn = manager.connect(NOWHERE, match.room, "bot-" + i);
-            match.bots.add(new PracticeBot(conn, i, new Random()));
+            match.bots.add(new PracticeBot(conn, i, random.get()));
         }
     }
 

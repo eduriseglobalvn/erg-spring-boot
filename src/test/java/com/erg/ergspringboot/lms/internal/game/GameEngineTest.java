@@ -372,4 +372,18 @@ class GameEngineTest {
                 Map.of("correctChoiceId", "a"), BigDecimal.ONE);
         assertThat(graded.correct()).isTrue();
     }
+
+    @Test
+    void coinsStopGrowingBeforeAStealOrATripleGoesNegative() {
+        Room room = room(3, "FIXED");
+        Player player = started(room);
+        player.coins = GameEngine.MAX_COINS;
+        player.screen = GameModel.Screen.LOOT_PICK;
+        player.slots.clear();
+        player.slots.add(new GameModel.Loot("TRIPLE", 0));
+        engine.pick(room, player, 0, now);
+        assertThat(player.coins).isEqualTo(GameEngine.MAX_COINS);
+        assertThat((long) GameEngine.MAX_COINS * balance.getStealPercent()).isLessThan(Integer.MAX_VALUE);
+        assertThat(GameEngine.MAX_COINS * 40L).as("a team of 40").isLessThan(Integer.MAX_VALUE);
+    }
 }
