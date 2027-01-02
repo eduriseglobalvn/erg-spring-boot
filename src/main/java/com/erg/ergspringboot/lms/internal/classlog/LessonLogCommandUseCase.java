@@ -101,6 +101,8 @@ public class LessonLogCommandUseCase {
                 continue;
             }
             LessonLogEntry entry = row.entry() != null ? row.entry() : newEntry(tenantId, actorId, row);
+            entry.setPpctPeriod(p.ppctPeriod()); // as shown to the teacher, kept from now on
+            entry.setActualPeriod(p.actualPeriod());
             entry.setStatus("CONFIRMED");
             entry.setConfirmedAt(now);
             entry.setConfirmedBy(actorId);
@@ -263,7 +265,11 @@ public class LessonLogCommandUseCase {
         String extra = extraPeriods == null ? oldExtra : stored(actualPeriod, extraPeriods);
         boolean extraChanged = !Objects.equals(extra, oldExtra);
         // before the version: the same save arriving twice (its first answer got lost) is done, not a conflict
-        if (!isNew && !actualChanged && !commentChanged && !extraChanged) return entry;
+        // the plan may have moved since this was saved; store what the teacher sees
+        boolean moved = !entry.getPpctPeriod().equals(p.ppctPeriod()) || !entry.getActualPeriod().equals(p.actualPeriod());
+        entry.setPpctPeriod(p.ppctPeriod());
+        entry.setActualPeriod(p.actualPeriod());
+        if (!isNew && !actualChanged && !commentChanged && !extraChanged) return moved ? entries.saveAndFlush(entry) : entry;
         if (expectedVersion != null && expectedVersion != p.version()) throw LessonLogException.staleVersion();
 
         entry.setActualPeriod(actualPeriod);

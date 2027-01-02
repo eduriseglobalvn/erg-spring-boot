@@ -34,6 +34,9 @@ class LessonLogReviewIT extends TeachingScheduleITBase {
         String tenant = id();
         String school = school(tenant, "THCS Nguyen Du");
         String elsewhere = school(tenant, "THCS Tran Phu");
+        // the school year begins with the timetable, so the first lesson is period 1 of the plan
+        write("insert into school_academic_years (id, tenant_id, school_id, start_year, end_year, status, starts_on)"
+                + " values (?, ?, ?, 2026, 2027, 'CURRENT', cast(? as date))", id(), tenant, school, LAST_MONDAY);
         String classId = classroom(tenant, school, "6A6");
         String otherClass = classroom(tenant, elsewhere, "7B");
         String subject = subject(tenant, "Tin hoc");
