@@ -162,6 +162,27 @@ class ClimbRoomTest {
     }
 
     @Test
+    void theLevelOfTheTeacherSetsTheQuestionsOfARound() {
+        connect("s0");
+        assertThat(room.options.getOrDefault("level", "easy")).isEqualTo("easy");
+        send("teacher", "host.settings", Map.of("mode", "SOLO", "minutes", 10, "options", Map.of("map", "forest", "level", "insane")));
+        assertThat(lastError("teacher")).isEqualTo("BAD_SETTINGS");
+        send("teacher", "host.settings", Map.of("mode", "SOLO", "minutes", 10, "options", Map.of("map", "forest", "level", "hard")));
+        start();
+        send("s0", "round.request", Map.of("kind", "START"));
+        for (int i = 0; i < 6; i++) answer("s0", true);
+        assertThat(room.players.get("s0").round.open).isTrue();
+        answer("s0", false);
+        assertThat(room.players.get("s0").round.open).isFalse();
+        assertThat(room.players.get("s0").round.total).isEqualTo(7);
+
+        send("s0", "round.request", Map.of("kind", "PULL"));
+        answer("s0", true);
+        assertThat(room.players.get("s0").round.total).isEqualTo(1);
+        assertThat(room.players.get("s0").round.open).isFalse();
+    }
+
+    @Test
     void theQuestionsNeverRunOut() {
         connect("s0");
         start();

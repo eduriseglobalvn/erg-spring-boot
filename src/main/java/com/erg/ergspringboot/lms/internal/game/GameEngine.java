@@ -326,8 +326,7 @@ public final class GameEngine {
     /** Opens a set of questions. Asking again while one is open changes nothing: the first reply may have got lost. */
     public void openRound(Room room, Player player, String kind, long now) {
         requireRunning(room, now);
-        Map<String, Integer> rounds = room.definition().rounds();
-        Integer total = rounds == null ? null : rounds.get(kind);
+        Integer total = room.definition().roundSize(kind, room.options.get("level"));
         if (total == null) throw new GameException("BAD_ROUND", "This game has no such round");
         if (inRound(player)) return;
         Round round = new Round();

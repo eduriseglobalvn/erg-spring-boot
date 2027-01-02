@@ -355,7 +355,7 @@ final class RankEngine {
             List<Reason> reasons = new ArrayList<>();
             LocalDate day = event.at().atZone(LeaderboardXp.ZONE).toLocalDate();
             boolean v4 = !event.at().isBefore(V4_START);
-            boolean practiceGame = "PRACTICE".equals(event.kind())
+            boolean practiceGame = "PRACTICE".equals(event.kind()) && !RankTopicGames.applies(event)
                     && (v4 ? event.better() && paid.gameDays().add(day) : practiceDays.add(day))
                     && (practiceCounted.contains(event.assignmentId()) || practiceGames != PracticeGames.OFF
                     && !event.at().isBefore(PRACTICE_GAMES_START) && (practiceGames == PracticeGames.ON || event.score10() >= SERIES_WIN_SCORE));
@@ -471,9 +471,10 @@ final class RankEngine {
         int boost = (int) Math.round(gained * (multiplier - 1));
         if (gained > 0 && boost > 0) reasons.add(new Reason("EVENT_BONUS", boost));
         int delta = sum(reasons);
-        // A series game: a first hand-in or a missed deadline; a redo or a hand-in after its MISSED is not a new game.
-        boolean game = practiceGame || !"REDO".equals(event.kind()) && !"PRACTICE".equals(event.kind()) && !wasMissed;
-        boolean won = ("SUBMIT".equals(event.kind()) || practiceGame) && event.score10() >= SERIES_WIN_SCORE;
+        // A series game: a first hand-in or a missed deadline, not a redo or a hand-in after its MISSED; from rank v7 a completed topic.
+        Double topic = paid.game(event);
+        boolean game = RankTopicGames.applies(event) ? topic != null : practiceGame || !wasMissed && !Set.of("REDO", "PRACTICE").contains(event.kind());
+        boolean won = game && (topic != null ? topic : event.score10()) >= SERIES_WIN_SCORE;
         // Marks the game in the history (0 XP), so the student and the teacher see why the series moved.
         if (game && state.series()) reasons.add(new Reason(won ? "SERIES_WIN" : "SERIES_LOSS", 0));
         return move(state, delta, game, won, event.at());

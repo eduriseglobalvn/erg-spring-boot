@@ -176,6 +176,29 @@ class StudentRankIntegrationTest {
         assertThat(again.recentChanges()).usingRecursiveComparison().isEqualTo(rank.recentChanges());
     }
 
+    /** #201: the topic of the class has two more assignments; the series moves only with the last of them, and keeps the win it had. */
+    @Test
+    void fromV7ASeriesGameIsTheWholeAssignedTopic() {
+        OffsetDateTime day = OffsetDateTime.ofInstant(RankTopicGames.V7_START, ZoneOffset.ofHours(7));
+        ranks.recompute(TENANT, "s-b", NOW.toInstant());
+        jdbc.update("update student_rank set tier_key = 'bk', division = 1, lp = 1500, in_series = true, series_wins = 1, series_losses = 0 "
+                + "where tenant_id = ? and student_id = 's-b'", TENANT);
+        assignment("t1", LATER);
+        assignment("t2", LATER);
+        entityManager.flush();
+        jdbc.update("update lms_assignments set created_at = ?, start_at = null where tenant_id = ? and id in ('t1', 't2')", NOW, TENANT);
+        attempt("s-b", "t1", 10, day.plusHours(8));
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", day.plusHours(8).toInstant());
+        String series = "select series_wins || '-' || series_losses from student_rank where tenant_id = ? and student_id = 's-b' and in_series";
+        assertThat(jdbc.queryForList(series, String.class, TENANT)).as("t2 is still open").containsExactly("1-0");
+        attempt("s-b", "t2", 6, day.plusHours(9));
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", day.plusHours(9).toInstant());
+        assertThat(jdbc.queryForObject("select tier_key from student_rank where tenant_id = ? and student_id = 's-b'", String.class, TENANT))
+                .as("the topic averages 8: the second win").isEqualTo("lb");
+    }
+
     @Test
     void aReplayNeverRefoldsTheSeasonOrMovesTheRank() {
         Season season = Season.at(NOW.toInstant());
