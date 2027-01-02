@@ -330,11 +330,13 @@ class AccessGrantApiIntegrationTest extends AccessConsoleTestSupport {
         assertThat(overview.<Integer>read("$.data.grants.expiringIn30Days")).isPositive();
         assertThat(overview.<List<Map<String, Object>>>read("$.data.activity")).hasSize(14);
         assertThat(overview.<Integer>read("$.data.activity[13].actions")).isPositive();
-        assertThat(overview.<List<String>>read("$.data.review[*].code")).contains("GRANTS_EXPIRING", "ADMIN_HOLDERS", "ROLES_UNUSED");
+        assertThat(overview.<List<String>>read("$.data.review[*].code")).contains("GRANTS_EXPIRING", "ADMIN_HOLDERS");
         assertThat(overview.<List<Object>>read("$.data.matrix.roles[0].cells")).hasSize(overview.<List<Object>>read("$.data.matrix.products").size());
 
         Answer other = get("/overview", otherAdmin);
         assertThat(other.<Integer>read("$.data.members")).isEqualTo(1);
+        // Asked of the new tenant, where only the admin role is held: in "erg" other tests may hold every role by now.
+        assertThat(other.<List<String>>read("$.data.review[*].code")).contains("ROLES_UNUSED").doesNotContain("GRANTS_EXPIRING");
         assertThat(other.<Integer>read("$.data.grants.total")).isEqualTo(1);
         assertThat(other.<Integer>read("$.data.groups")).isZero();
         assertThat(get("/groups/" + groupId, otherAdmin).status()).isEqualTo(404);
