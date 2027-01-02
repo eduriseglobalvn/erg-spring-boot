@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.time.ZoneId;
 import java.util.List;
@@ -55,8 +56,9 @@ public final class CalendarTeacherPeriodsQueryUseCase {
                 .collect(Collectors.toMap(Classroom::getId, Classroom::getName, (a, b) -> a));
         Map<String, String> subjectNames = subjects.findAllById(ids(found, CalendarEvent::getSubjectId)).stream()
                 .collect(Collectors.toMap(CurriculumSubject::getId, CurriculumSubject::getName, (a, b) -> a));
+        // A HashMap, as Map.of() throws on get(null) and a period may have no level.
         Set<String> levelIds = ids(found, CalendarEvent::getLevelId);
-        Map<String, String> levelNames = levelIds.isEmpty() ? Map.of() : levels.findAllById(levelIds).stream()
+        Map<String, String> levelNames = levelIds.isEmpty() ? new HashMap<>() : levels.findAllById(levelIds).stream()
                 .collect(Collectors.toMap(CurriculumLevel::getId, CurriculumLevel::getName, (a, b) -> a));
         // One query for the roles of this teacher on every found event (MAIN or ASSISTANT).
         Map<String, String> roles = eventTeachers.findByTenantIdAndEventIdIn(tenantId, ids(found, CalendarEvent::getId))
