@@ -14005,6 +14005,14 @@
           "d": {
             "format": "int32",
             "type": "integer"
+          },
+          "excuse": {
+            "enum": [
+              "LATE",
+              "EARLY",
+              "BOTH"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -14048,6 +14056,9 @@
             "format": "date",
             "type": "string"
           },
+          "earlyApproved": {
+            "type": "boolean"
+          },
           "earlyMinutes": {
             "format": "int32",
             "type": "integer"
@@ -14064,6 +14075,9 @@
           },
           "in": {
             "$ref": "#/components/schemas/DayPunchView"
+          },
+          "lateApproved": {
+            "type": "boolean"
           },
           "lateMinutes": {
             "format": "int32",
@@ -14209,6 +14223,9 @@
             "format": "date",
             "type": "string"
           },
+          "earlyApproved": {
+            "type": "boolean"
+          },
           "earlyMinutes": {
             "format": "int32",
             "type": "integer"
@@ -14216,6 +14233,9 @@
           "in": {
             "format": "date-time",
             "type": "string"
+          },
+          "lateApproved": {
+            "type": "boolean"
           },
           "lateMinutes": {
             "format": "int32",
@@ -17249,6 +17269,14 @@
         "properties": {
           "date": {
             "format": "date",
+            "type": "string"
+          },
+          "excuse": {
+            "enum": [
+              "LATE",
+              "EARLY",
+              "BOTH"
+            ],
             "type": "string"
           },
           "flags": {
@@ -24577,6 +24605,9 @@
           "lastOut": {
             "format": "date-time",
             "type": "string"
+          },
+          "lateApproved": {
+            "type": "boolean"
           },
           "lateMinutes": {
             "format": "int32",

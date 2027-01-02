@@ -35,8 +35,10 @@ public final class TimekeepingAdminViews {
     /** Today's published lessons of someone not punched in: one starts in 30 minutes, another time today, or none. */
     public enum TodayPeriodNote { SOON, TODAY, NONE }
 
+    /** {@code lateApproved}: late, with an approved explanation, so not in the dashboard's late counts. */
     public record TodayPerson(String userId, String name, String schoolId, TodayPersonStatus status,
-            Instant firstIn, Instant lastOut, int lateMinutes, boolean canRemind, TodayPeriodNote periodNote) {}
+            Instant firstIn, Instant lastOut, int lateMinutes, boolean canRemind, TodayPeriodNote periodNote,
+            boolean lateApproved) {}
 
     /** One admin press of the day; {@code punchedInAt} is the person's counted IN, if any. */
     public record PunchReminder(String userId, String name, Instant at, String remindedBy, Instant punchedInAt) {}
@@ -53,9 +55,13 @@ public final class TimekeepingAdminViews {
 
     // ---- A02 timesheet
 
-    /** {@code code}: X, M, ½, P, Ô, CT, KC, KP, L (holiday) or "" (no shift / no row). */
-    public record DayCell(int d, String code) {}
+    /**
+     * {@code code}: X, M, ½, P, Ô, CT, KC, KP, L (holiday) or "" (no shift / no row). {@code excuse}: an M day whose
+     * late / early time is all approved; null otherwise.
+     */
+    public record DayCell(int d, String code, TimingExcuse excuse) {}
 
+    /** {@code late}: days late without an approved explanation. */
     public record TimesheetRow(
             String userId, String name, String employeeCode, String team, List<DayCell> days, BigDecimal work,
             int late, BigDecimal leave, BigDecimal kpKc, int periods, int deductMinutes) {}
@@ -114,7 +120,7 @@ public final class TimekeepingAdminViews {
     public record DayRecord(String userId, String name, String schoolId, LocalDate date, DayStatus status, String code,
             BigDecimal units, int lateMinutes, int earlyMinutes, Missing missing, LocalTime shiftStart, LocalTime shiftEnd,
             Instant in, Instant out, List<DayPunch> punches, List<PunchAttempt> attempts, List<RequestView> requests,
-            List<DayChange> changes, String blockCode) {}
+            List<DayChange> changes, String blockCode, boolean lateApproved, boolean earlyApproved) {}
 
     public record RevokeCommand(String reason) {}
 
