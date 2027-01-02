@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankBoardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.RankLpReasonResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetEggResponse;
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.WalletEventResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.SelfPracticePartResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentPetResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.StudentWalletResponse;
@@ -173,6 +174,29 @@ class StudentRankIntegrationTest {
         StudentRankResponse again = reader.myRank(TENANT, "usr-s-a");
         assertThat(again.pendingMove()).isNull();
         assertThat(again.recentChanges()).usingRecursiveComparison().isEqualTo(rank.recentChanges());
+    }
+
+    /** #201: the topic of the class has two more assignments; the series moves only with the last of them, and keeps the win it had. */
+    @Test
+    void fromV7ASeriesGameIsTheWholeAssignedTopic() {
+        OffsetDateTime day = OffsetDateTime.ofInstant(RankTopicGames.V7_START, ZoneOffset.ofHours(7));
+        ranks.recompute(TENANT, "s-b", NOW.toInstant());
+        jdbc.update("update student_rank set tier_key = 'bk', division = 1, lp = 1500, in_series = true, series_wins = 1, series_losses = 0 "
+                + "where tenant_id = ? and student_id = 's-b'", TENANT);
+        assignment("t1", LATER);
+        assignment("t2", LATER);
+        entityManager.flush();
+        jdbc.update("update lms_assignments set created_at = ?, start_at = null where tenant_id = ? and id in ('t1', 't2')", NOW, TENANT);
+        attempt("s-b", "t1", 10, day.plusHours(8));
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", day.plusHours(8).toInstant());
+        String series = "select series_wins || '-' || series_losses from student_rank where tenant_id = ? and student_id = 's-b' and in_series";
+        assertThat(jdbc.queryForList(series, String.class, TENANT)).as("t2 is still open").containsExactly("1-0");
+        attempt("s-b", "t2", 6, day.plusHours(9));
+        entityManager.flush();
+        ranks.recompute(TENANT, "s-b", day.plusHours(9).toInstant());
+        assertThat(jdbc.queryForObject("select tier_key from student_rank where tenant_id = ? and student_id = 's-b'", String.class, TENANT))
+                .as("the topic averages 8: the second win").isEqualTo("lb");
     }
 
     @Test
@@ -1078,6 +1102,31 @@ class StudentRankIntegrationTest {
         assertThat(part()).extracting(p -> p.runsThisWeek(), p -> p.bestPercent(), p -> p.weekXpLeft()).containsExactly(3, 60.0, max - 900);
     }
 
+    /** erg-system#590: a topic made from 04/01/2027 has parts of up to 50; older ones, and old quizzes moved into it, keep 30. */
+    @Test
+    void onlyNewTopicsHaveTheLargerSelfStudyParts() {
+        practiceQuiz();
+        for (int i = 10; i < 45; i++) practiceQuestion(i);
+        jdbc.update("insert into curriculum_subjects (id, tenant_id, code, name, created_at, updated_at) values ('sub-r', ?, 'sub-r', 'S', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_levels (id, tenant_id, subject_id, code, name, created_at, updated_at) values ('lev-r', ?, 'sub-r', 'lev-r', 'L', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_topics (id, tenant_id, level_id, code, name, created_at, updated_at) values ('top-r', ?, 'lev-r', 'top-r', 'T', now(), now())", TENANT);
+        jdbc.update("update lms_quizzes set subject_id = 'sub-r', level_id = 'lev-r', category_id = 'top-r' where id = 'qz-self'");
+        jdbc.update("update quiz_versions set is_active = true where id = 'qz-self-v1'");
+
+        assertThat(partSizes("2027-01-03 23:59+07", "2027-01-03 23:59+07")).containsExactly(23, 22);
+        assertThat(partSizes("2027-01-04 00:00+07", "2027-01-03 23:59+07")).containsExactly(23, 22);
+        assertThat(partSizes("2027-01-04 00:00+07", "2027-01-04 00:00+07")).containsExactly(45);
+    }
+
+    /** The catalog's parts, checked against the questions the player gets. */
+    private List<Integer> partSizes(String topicMade, String quizMade) {
+        jdbc.update("update curriculum_topics set created_at = cast(? as timestamptz) where id = 'top-r'", topicMade);
+        jdbc.update("update lms_quizzes set created_at = cast(? as timestamptz) where id = 'qz-self'", quizMade);
+        List<SelfPracticePartResponse> parts = reader.selfPracticeCatalog(TENANT, "usr-s-b").quizzes().getFirst().parts();
+        assertThat(parts).allSatisfy(p -> assertThat(reader.selfPracticePartQuestionIds(TENANT, "usr-s-b", "qz-self", p.part())).hasSize(p.questionCount()));
+        return parts.stream().map(SelfPracticePartResponse::questionCount).toList();
+    }
+
     private SelfPracticePartResponse part() {
         return reader.selfPracticeCatalog(TENANT, "usr-s-b").quizzes().getFirst().parts().getFirst();
     }
@@ -1091,13 +1140,15 @@ class StudentRankIntegrationTest {
                 insert into quiz_versions (id, created_at, updated_at, quiz_id, tenant_id, version_label, version_number)
                 values ('qz-self-v1', now(), now(), 'qz-self', ?, 'v1', 1)
                 """, TENANT);
-        for (int i = 0; i < 10; i++) {
-            jdbc.update("""
-                    insert into quiz_version_questions (id, created_at, updated_at, quiz_version_id, tenant_id, runtime_question_id,
-                      kind, order_index, body, answer_key)
-                    values (?, now(), now(), 'qz-self-v1', ?, ?, 'single_choice', ?, cast('{}' as jsonb), cast('{}' as jsonb))
-                    """, "qz-self-q" + i, TENANT, "rq" + i, i);
-        }
+        for (int i = 0; i < 10; i++) practiceQuestion(i);
+    }
+
+    private void practiceQuestion(int i) {
+        jdbc.update("""
+                insert into quiz_version_questions (id, created_at, updated_at, quiz_version_id, tenant_id, runtime_question_id,
+                  kind, order_index, body, answer_key)
+                values (?, now(), now(), 'qz-self-v1', ?, ?, 'single_choice', ?, cast('{}' as jsonb), cast('{}' as jsonb))
+                """, "qz-self-q" + i, TENANT, "rq" + i, i);
     }
 
     /** A graded self-study hand-in (no assignment) of 10 questions with `correct` right answers. */
@@ -1219,6 +1270,9 @@ class StudentRankIntegrationTest {
         wallets.myWallet(TENANT, "usr-s-b");
         jdbc.update("update student_wallet_ledger set coins_delta = 0 where tenant_id = ? and student_id = 's-b' and assignment_id in ('f1', 'f2')", TENANT);
         int before = wallets.myWallet(TENANT, "usr-s-b").coins();
+        // f2 stays at 0 and says why (erg-system#338).
+        assertThat(wallets.myWalletHistory(TENANT, "usr-s-b")).filteredOn(row -> row.zeroReason() != null)
+                .extracting(WalletEventResponse::zeroReason).containsOnly("RUSHED");
         String coins = "select coalesce(sum(coins_delta), 0) from student_wallet_ledger where tenant_id = ? and student_id = 's-b' and assignment_id = ?";
         assertThat(jdbc.queryForObject(coins, Integer.class, TENANT, "f1")).isEqualTo(15);
         assertThat(jdbc.queryForObject(coins, Integer.class, TENANT, "f2")).isZero();
@@ -1230,5 +1284,28 @@ class StudentRankIntegrationTest {
                 + "select 'old-' || n, ?, 's-b', 'BUY', 0, 0, date '2026-10-01', timestamptz '2026-10-01 10:00+07' from generate_series(1, 25) n", TENANT);
         assertThat(wallets.myWallet(TENANT, "usr-s-b").recent()).hasSize(20);
         assertThat(wallets.myWalletHistory(TENANT, "usr-s-b")).filteredOn(row -> row.id().startsWith("old-")).hasSize(25);
+    }
+
+    /** erg-system#343: a tab left open before the admin paused the PET could still feed, hatch and change it. */
+    @Test
+    void everyPetActionIsRefusedWhileThePetIsPaused() {
+        pets.myPet(TENANT, "usr-s-b");
+        jdbc.update("update student_pet set hatched_at = now(), species = 'rong', fullness = 20, seeds = 3 where tenant_id = ? and student_id = 's-b'", TENANT);
+        jdbc.update("insert into student_wallet (tenant_id, student_id, coins) values (?, 's-b', 500) on conflict (tenant_id, student_id) do update set coins = 500", TENANT);
+        jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, warmth, species) values ('egg-p', ?, 's-b', 'lua', 'C', 20, 20, 'tho')", TENANT);
+        int coins = wallets.myWallet(TENANT, "usr-s-b").coins(); // settles earlier hand-ins first
+        jdbc.update("insert into engagement_pause (tenant_id, scope, starts_at) values (?, 'PET', now() - interval '1 hour')", TENANT);
+
+        List<org.assertj.core.api.ThrowableAssert.ThrowingCallable> actions = List.of(
+                () -> pets.feed(TENANT, "usr-s-b"), () -> pets.incubateEgg(TENANT, "usr-s-b", "egg-p"),
+                () -> pets.openEgg(TENANT, "usr-s-b", "egg-p", null), () -> pets.raisePet(TENANT, "usr-s-b", "egg-p"),
+                () -> pets.show(TENANT, "usr-s-b", null, false), () -> pets.choose(TENANT, "usr-s-b", "ronglua", null),
+                () -> wallets.buy(TENANT, "usr-s-b", "food"), () -> wallets.buy(TENANT, "usr-s-b", "len"),
+                () -> wallets.buyEgg(TENANT, "usr-s-b", "egg_c"), () -> wallets.wear(TENANT, "usr-s-b", List.of()));
+        assertThat(actions).allSatisfy(action -> assertThatThrownBy(action).hasMessageContaining("paused"));
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(coins);
+
+        jdbc.update("update engagement_pause set ends_at = now() - interval '1 minute' where tenant_id = ?", TENANT);
+        assertThat(pets.openEgg(TENANT, "usr-s-b", "egg-p", null).collected()).contains("tho");
     }
 }

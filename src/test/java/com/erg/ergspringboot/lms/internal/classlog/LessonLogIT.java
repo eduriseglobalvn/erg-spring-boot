@@ -114,6 +114,58 @@ class LessonLogIT extends TeachingScheduleITBase {
                 .extracting(LessonLogPeriod::late).containsExactly(true, false);
     }
 
+    private void year(String school, String startsOn) {
+        write("insert into school_academic_years (id, tenant_id, school_id, start_year, end_year, status, starts_on)"
+                + " values (?, ?, ?, 2026, 2027, 'CURRENT', cast(? as date))", id(), tenant, school, startsOn);
+    }
+
+    @Test
+    void withoutASchoolTheWeekCountsFromTheDayMostSchoolsShare() {
+        setUp();
+        year(schoolId, "2026-09-07");
+        year(school(tenant, "THCS B"), "2026-09-07");
+        String late = school(tenant, "THCS C");
+        year(late, "2026-10-05");
+
+        assertThat(queries.weekNo(tenant, null, MONDAY)).as("the one late school does not decide").isEqualTo(10);
+        assertThat(queries.weekNo(tenant, late, MONDAY)).isEqualTo(6);
+    }
+
+    @Test
+    void ppctCountsFromTheSchoolYearWhenTheSubjectHasNoPlanDateOfItsOwn() {
+        setUp();
+        write("delete from curriculum_teaching_plan_settings where tenant_id = ?", tenant);
+        assertThat(queries.teacherDayPeriods(tenant, teacher, MONDAY).get(0).ppctPeriod())
+                .as("nine weeks of nine periods from 1 September, held at the end of the KCT").isEqualTo(20);
+
+        year(schoolId, "2026-10-24"); // a Saturday: one week of nine periods before the timetable
+        assertThat(queries.teacherDayPeriods(tenant, teacher, MONDAY)).extracting(LessonLogPeriod::ppctPeriod).containsExactly(19, 20);
+        assertThat(queries.weekNo(tenant, schoolId, "2026-10-26")).isEqualTo(1);
+        assertThat(queries.weekNo(tenant, schoolId, "2026-10-19")).isZero();
+    }
+
+    /** Owner 02/01/2027: a new way of counting moves the periods still open, never a confirmed one or a lesson the teacher picked. */
+    @Test
+    void whenThePlanMovesOnlyOpenPeriodsFollowIt() {
+        setUp();
+        commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 10, null, "chi nhan xet", 0);
+        write("update curriculum_teaching_plan_settings set start_date = date '2026-10-26' where tenant_id = ?", tenant);
+
+        LessonLogPeriod open = queries.teacherDayPeriods(tenant, teacher, MONDAY).get(0);
+        assertThat(open.ppctPeriod()).isEqualTo(19);
+        assertThat(open.actualPeriod()).isEqualTo(19);
+        assertThat(open.lessonTitle()).isEqualTo("KCT 19");
+        LessonLogPeriod same = commands.update(tenant, teacher, mondayFirst, MONDAY, 1, 19, null, "chi nhan xet", open.version());
+        assertThat(same.actualPeriod()).isEqualTo(19);
+        assertThat(same.version()).isEqualTo(queries.teacherDayPeriods(tenant, teacher, MONDAY).get(0).version());
+
+        commands.update(tenant, teacher, mondaySecond, MONDAY, 2, 8, null, null, null);
+        commands.confirmWeek(tenant, teacher, MONDAY);
+        write("update curriculum_teaching_plan_settings set start_date = date '2026-11-02' where tenant_id = ?", tenant);
+        assertThat(queries.teacherDayPeriods(tenant, teacher, MONDAY)).extracting(p -> p.ppctPeriod() + "/" + p.actualPeriod())
+                .containsExactly("19/19", "20/8");
+    }
+
     private String codeOf(Runnable action) {
         return ((ApiException) org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, action::run)).getCode();
     }
@@ -182,6 +234,7 @@ class LessonLogIT extends TeachingScheduleITBase {
     void aTimetableSubjectWithoutAProgramReadsTheKctOfTheSubjectAllocatedToTheClass() {
         setUp();
         String other = subject(tenant, "Tieng Anh");
+        year(schoolId, "2026-11-02"); // the other subject has no plan date of its own
         write("update teaching_schedule_events set subject_id = ?, level_id = null where tenant_id = ?", other, tenant);
 
         assertThat(queries.teacherWeek(tenant, teacher, MONDAY, null, null).days().get(0).periods().get(0).lessonTitle()).isNull();

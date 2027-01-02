@@ -116,6 +116,7 @@ class LessonLogCommandUseCaseTest {
         LessonLogEntry confirmed = new LessonLogEntry();
         confirmed.setId("entry-1");
         confirmed.setStatus("CONFIRMED");
+        confirmed.setPpctPeriod(10);
         confirmed.setActualPeriod(8);
         given(row(confirmed, 10, 8, 4, "cu"));
 
@@ -136,6 +137,7 @@ class LessonLogCommandUseCaseTest {
         LessonLogEntry entry = new LessonLogEntry();
         entry.setId("entry-1");
         entry.setStatus("PENDING");
+        entry.setPpctPeriod(10);
         entry.setActualPeriod(8);
         given(row(entry, 10, 8, 1, null));
 
@@ -155,6 +157,7 @@ class LessonLogCommandUseCaseTest {
         LessonLogEntry entry = new LessonLogEntry();
         entry.setId("entry-1");
         entry.setStatus("PENDING");
+        entry.setPpctPeriod(10);
         entry.setActualPeriod(8);
         entry.setExtraPeriods("9,10");
         given(row(entry, 10, 8, 1, null));
@@ -179,6 +182,8 @@ class LessonLogCommandUseCaseTest {
     void anUnchangedEditDoesNotBumpTheVersion() {
         LessonLogEntry entry = new LessonLogEntry();
         entry.setStatus("PENDING");
+        entry.setPpctPeriod(10);
+        entry.setActualPeriod(8);
         given(row(entry, 10, 8, 1, "x"));
 
         useCase.update("tn", "t1", "e1", "2026-11-09", 1, 8, null, " x ", 1);

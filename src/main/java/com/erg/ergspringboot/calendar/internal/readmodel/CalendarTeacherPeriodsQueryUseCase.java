@@ -7,12 +7,15 @@ import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
 import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
+import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
+import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
 import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
 import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.time.ZoneId;
 import java.util.List;
@@ -31,14 +34,16 @@ public final class CalendarTeacherPeriodsQueryUseCase {
     private final CalendarEventTeacherRepository eventTeachers;
     private final ClassroomRepository classes;
     private final CurriculumSubjectRepository subjects;
+    private final CurriculumLevelRepository levels;
 
     public CalendarTeacherPeriodsQueryUseCase(
             CalendarEventRepository events, CalendarEventTeacherRepository eventTeachers,
-            ClassroomRepository classes, CurriculumSubjectRepository subjects) {
+            ClassroomRepository classes, CurriculumSubjectRepository subjects, CurriculumLevelRepository levels) {
         this.events = events;
         this.eventTeachers = eventTeachers;
         this.classes = classes;
         this.subjects = subjects;
+        this.levels = levels;
     }
 
     public List<TeacherPeriod> teacherPeriods(String tenantId, String teacherUserId, LocalDate from, LocalDate to) {
@@ -51,6 +56,10 @@ public final class CalendarTeacherPeriodsQueryUseCase {
                 .collect(Collectors.toMap(Classroom::getId, Classroom::getName, (a, b) -> a));
         Map<String, String> subjectNames = subjects.findAllById(ids(found, CalendarEvent::getSubjectId)).stream()
                 .collect(Collectors.toMap(CurriculumSubject::getId, CurriculumSubject::getName, (a, b) -> a));
+        // A HashMap, as Map.of() throws on get(null) and a period may have no level.
+        Set<String> levelIds = ids(found, CalendarEvent::getLevelId);
+        Map<String, String> levelNames = levelIds.isEmpty() ? new HashMap<>() : levels.findAllById(levelIds).stream()
+                .collect(Collectors.toMap(CurriculumLevel::getId, CurriculumLevel::getName, (a, b) -> a));
         // One query for the roles of this teacher on every found event (MAIN or ASSISTANT).
         Map<String, String> roles = eventTeachers.findByTenantIdAndEventIdIn(tenantId, ids(found, CalendarEvent::getId))
                 .stream().filter(t -> teacherUserId.equals(t.getTeacherUserId()))
@@ -60,7 +69,8 @@ public final class CalendarTeacherPeriodsQueryUseCase {
                         classNames.get(e.getAcademicClassId()), subjectNames.get(e.getSubjectId()), e.getRoomName(),
                         e.getId(), e.getAcademicClassId(), e.getSubjectId(), e.getSchoolId(), e.getLevelId(),
                         e.getPeriodStart() == null ? 1 : e.getPeriodStart(),
-                        e.getPeriodCount() == null ? 1 : e.getPeriodCount(), roles.getOrDefault(e.getId(), "MAIN")))
+                        e.getPeriodCount() == null ? 1 : e.getPeriodCount(), roles.getOrDefault(e.getId(), "MAIN"),
+                        levelNames.get(e.getLevelId())))
                 .toList();
     }
 

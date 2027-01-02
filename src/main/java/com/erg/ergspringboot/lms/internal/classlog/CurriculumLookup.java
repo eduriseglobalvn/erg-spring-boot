@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** Reads the curriculum plan (PPCT start date) and the curriculum framework rows (KCT) for the class log. */
@@ -23,19 +24,31 @@ class CurriculumLookup {
     private final CurriculumProgramRepository programs;
     private final CurriculumProgramRowRepository rows;
     private final CurriculumClassSubjectAllocationRepository allocations;
+    private final JdbcTemplate jdbc;
 
     CurriculumLookup(CurriculumTeachingPlanSettingRepository settings, CurriculumProgramRepository programs,
-                     CurriculumProgramRowRepository rows, CurriculumClassSubjectAllocationRepository allocations) {
+                     CurriculumProgramRowRepository rows, CurriculumClassSubjectAllocationRepository allocations,
+                     JdbcTemplate jdbc) {
         this.settings = settings;
         this.programs = programs;
         this.rows = rows;
         this.allocations = allocations;
+        this.jdbc = jdbc;
     }
 
     /** "2026-2027" for a date in Sep 2026 - Aug 2027 (school years start in September). */
     static String academicYear(LocalDate date) {
         int start = date.getMonthValue() >= 9 ? date.getYear() : date.getYear() - 1;
         return start + "-" + (start + 1);
+    }
+
+    /** First day of the school year beginning in {@code startYear} as the school entered it, else 1 September. */
+    private LocalDate yearStart(String tenantId, String schoolId, int startYear) {
+        return jdbc.query("""
+                select starts_on from school_academic_years
+                where tenant_id = ? and school_id = ? and start_year = ? and starts_on is not null and status <> 'ARCHIVED'
+                """, (rs, i) -> rs.getObject(1, LocalDate.class), tenantId, schoolId, startYear)
+                .stream().findFirst().orElseGet(() -> LocalDate.of(startYear, 9, 1));
     }
 
     /** Memoises the lookups of one request; not shared between requests. */
@@ -46,6 +59,7 @@ class CurriculumLookup {
     final class Scope {
         private final String tenantId;
         private final Map<String, LocalDate> starts = new HashMap<>();
+        private final Map<String, LocalDate> yearStarts = new HashMap<>();
         private final Map<String, TreeMap<Integer, CurriculumProgramRow>> framework = new HashMap<>();
         private final Map<String, TreeMap<Integer, CurriculumProgramRow>> allocated = new HashMap<>();
         private final Map<String, String> allocatedSubject = new HashMap<>();
@@ -55,13 +69,17 @@ class CurriculumLookup {
             this.tenantId = tenantId;
         }
 
-        /** Plan start date of (school, subject) for the school year of {@code date}; Sep 1 when the plan is not set up. */
+        /**
+         * Plan start date of (school, subject) for the school year of {@code date}: the plan's own date, else the first day of
+         * the school year entered for the school (what the school weeks count from), else 1 September.
+         */
         LocalDate planStart(String schoolId, String subjectId, LocalDate date) {
             String year = academicYear(date);
             return starts.computeIfAbsent(schoolId + '|' + subjectId + '|' + year, k ->
                     settings.findByTenantIdAndSchoolIdAndSubjectIdAndAcademicYear(tenantId, schoolId, subjectId, year)
                             .map(s -> s.getStartDate())
-                            .orElseGet(() -> LocalDate.of(Integer.parseInt(year.substring(0, 4)), 9, 1)));
+                            .orElseGet(() -> yearStarts.computeIfAbsent(schoolId + '|' + year,
+                                    y -> yearStart(tenantId, schoolId, Integer.parseInt(year.substring(0, 4))))));
         }
 
         /**

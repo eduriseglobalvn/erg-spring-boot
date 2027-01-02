@@ -1,5 +1,6 @@
 package com.erg.ergspringboot.elearning.internal.engagement;
 
+import com.erg.ergspringboot.exception.ConflictException;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Boost;
 import com.erg.ergspringboot.elearning.internal.engagement.RankEngine.Season;
 import java.time.Instant;
@@ -60,6 +61,11 @@ public class RankSeasons {
 
     public boolean pausedNow(String tenantId, String scope) {
         return paused(pauses(tenantId, scope), Instant.now());
+    }
+
+    /** While an admin has paused the PET, a tab left open must not play on: every action is refused, only reads go through. */
+    void requirePetOpen(String tenantId) {
+        if (pausedNow(tenantId, PET)) throw new ConflictException("The PET is paused.");
     }
 
     /** Kinds of admin event: XP boosts the rank, the EGG_* ones only the PET eggs (V254). */

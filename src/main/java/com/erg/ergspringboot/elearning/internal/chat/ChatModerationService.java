@@ -76,10 +76,11 @@ public class ChatModerationService {
     private final LmsStudentIdentityLookup identities;
     private final UserRepository users;
     private final ApplicationEventPublisher events;
+    private final ChatSanctions sanctions;
 
     public ChatModerationService(JdbcTemplate jdbc, ChatService chat, ChatAccessPolicy policy,
             LmsStudentIdentityLookup identities,
-            UserRepository users, ApplicationEventPublisher events) {
+            UserRepository users, ApplicationEventPublisher events, ChatSanctions sanctions) {
         this.jdbc = jdbc;
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
         this.chat = chat;
@@ -87,6 +88,7 @@ public class ChatModerationService {
         this.identities = identities;
         this.users = users;
         this.events = events;
+        this.sanctions = sanctions;
     }
 
     /** Newest first, 30 a page. {@code cursor} is the previous page's last {@code lastMessageAt}. */
@@ -215,13 +217,25 @@ public class ChatModerationService {
                    (select t.created_at, t.id from chat_messages t where t.tenant_id = :tenantId and t.id = :messageId)
                  order by m.created_at %s, m.id %2$s limit 10
                 """;
+        String sender = report.message().senderId();
+        List<String> actions = sanctions.allowed(actor, sender);
+        ChatSanctions.Step step = ChatSanctions.suggest(actions, report.offenceNo());
         List<MessageView> context = new ArrayList<>(
                 chat.messagesWhere(actor, around.formatted("<", "desc"), at).reversed());
         context.add(report.message());
         context.addAll(chat.messagesWhere(actor, around.formatted(">", "asc"), at));
         List<ReportPersonView> people = List.copyOf(
                 people(actor, context.stream().map(MessageView::senderId).toList()).values());
-        return new ReportDetail(report, context, people);
+        return new ReportDetail(report, context, people, sanctions.reportsOf(actor.tenantId(), row.messageId()),
+                sanctions.homeroomName(actor.tenantId(), sender), sanctions.historyOf(actor, sender), actions,
+                step.action(), step.days());
+    }
+
+    /** Settles a report and every other open one about the same message; the action must be one of the report's own. */
+    @Transactional
+    public void handleReport(ChatActor actor, String reportId, String action, Integer days, String note) {
+        ReportRow row = requireReport(actor, reportId);
+        sanctions.apply(actor, row.messageId(), row.reason(), action, days, note);
     }
 
     /** Keeps the first resolver. */
@@ -270,11 +284,14 @@ public class ChatModerationService {
                 .stream().collect(Collectors.toMap(MessageView::id, Function.identity()));
         Map<String, ReportPersonView> people = people(actor, rows.stream()
                 .flatMap(row -> Stream.of(row.reporterId(), messages.get(row.messageId()).senderId())).toList());
+        Map<String, Integer> offences = sanctions.offences(actor.tenantId(),
+                messages.values().stream().map(MessageView::senderId).collect(Collectors.toSet()));
         return rows.stream().map(row -> {
             MessageView message = messages.get(row.messageId());
             return new ReportView(row.id(), row.reason(), row.reporterId(), row.createdAt(), row.resolvedBy(),
                     row.resolvedAt(), message, row.conversationId(), people.get(message.senderId()),
-                    people.get(row.reporterId()));
+                    people.get(row.reporterId()),
+                    row.resolvedAt() == null && offences.containsKey(message.senderId()) ? offences.get(message.senderId()) + 1 : null);
         }).toList();
     }
 

@@ -240,6 +240,7 @@ class ScreenAccessIntegrationTest extends AccessConsoleTestSupport {
             case "elearning.leaderboardClasses" -> "leaderboardClasses { id }";
             case "elearning.rankSettings" -> "rankSettings { rankPaused }";
             case "elearning.chatSupportQueue" -> "chatSupportQueue { id }";
+            case "elearning.chatReports" -> "chatReports { id }";
             default -> throw new IllegalStateException("Write the call for the new read " + api + " here");
         };
         String root = api.substring(0, api.indexOf('.'));

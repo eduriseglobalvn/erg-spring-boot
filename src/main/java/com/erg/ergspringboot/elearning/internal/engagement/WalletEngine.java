@@ -71,6 +71,18 @@ final class WalletEngine {
         return correct > bestBefore ? (int) Math.round(RETRY_RATE * first(correct, score10, beforeDue, rushed)) : 0;
     }
 
+    /**
+     * Why a hand-in earned no coin, for the student's history (erg-system#338); null on a row that is not such a zero.
+     * The ledger keeps no reason: it is read back from what the rules above leave at 0, in their order.
+     */
+    static String zeroReason(String kind, int coins, int correct, Integer bestBefore, int dayCoins) {
+        boolean retry = "REDO".equals(kind) || "PRACTICE".equals(kind);
+        if (coins != 0 || !retry && !"EARN".equals(kind)) return null;
+        if (correct <= 0) return "NO_CORRECT";
+        if (retry && bestBefore != null && correct <= bestBefore) return "NOT_BETTER";
+        return dayCoins >= DAILY_CAP ? "DAILY_CAP" : "RUSHED";
+    }
+
     /** What is left of a day's cap. */
     static int capped(int coins, int earnedThatDay) {
         return Math.max(0, Math.min(coins, DAILY_CAP - earnedThatDay));

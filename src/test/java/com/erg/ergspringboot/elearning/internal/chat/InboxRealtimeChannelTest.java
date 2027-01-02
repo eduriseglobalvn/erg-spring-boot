@@ -140,6 +140,26 @@ class InboxRealtimeChannelTest {
         due.forEach(Runnable::run);
     }
 
+    /** erg-system#698: a room left open kept saying "locked" after the teacher had opened it. */
+    @Test
+    void aLockIsToldToTheTeachersStudentsAndAnAdminsToEveryone() {
+        when(policy.contacts("t", "c")).thenReturn(List.of(contact("teacher")));
+        Tab student = new Tab("c");
+        Tab elsewhere = new Tab("a");
+        Tab staff = new Tab("it");
+        Tab otherTenant = new Tab("t2", "c");
+
+        channel.peerLockChanged(new ChatPeerLockChanged("t", "teacher"));
+        assertThat(student.data("locks")).hasSize(1);
+        assertThat(elsewhere.data("locks")).isEmpty();
+
+        channel.peerLockChanged(new ChatPeerLockChanged("t", null));
+        assertThat(student.data("locks")).hasSize(2);
+        assertThat(elsewhere.data("locks")).hasSize(1);
+        assertThat(staff.data("locks")).isEmpty();
+        assertThat(otherTenant.data("locks")).isEmpty();
+    }
+
     @Test
     void onlyTheMeKeyExists() {
         assertThatThrownBy(() -> channel.subscribe(caller("a"), "b", null, mock(RealtimeSink.class)))

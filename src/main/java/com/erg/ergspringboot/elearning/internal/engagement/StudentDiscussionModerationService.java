@@ -11,7 +11,9 @@ import com.erg.ergspringboot.exception.ForbiddenException;
 import com.erg.ergspringboot.exception.ResourceNotFoundException;
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -38,15 +40,38 @@ public class StudentDiscussionModerationService {
 
     @Transactional(readOnly = true)
     public List<StudentDiscussionModerationClassResponse> classes(Moderator moderator) {
+        Map<String, int[]> counts = counts(moderator.tenantId());
         if (moderator.tenantWide()) {
             return jdbc.query("select c.id, c.name, "
                     + "(select u.name from education_units u where u.id = c.school_id and u.tenant_id = c.tenant_id) as school_name "
                             + "from academic_classes c where c.tenant_id = ? order by c.name, c.id",
-                    (rs, row) -> new StudentDiscussionModerationClassResponse(rs.getString("id"), rs.getString("name"), rs.getString("school_name")),
+                    (rs, row) -> new StudentDiscussionModerationClassResponse(rs.getString("id"), rs.getString("name"), rs.getString("school_name"),
+                            count(counts, rs.getString("id"), 0), count(counts, rs.getString("id"), 1)),
                     moderator.tenantId());
         }
         return classrooms.findTeacherClassOptions(moderator.tenantId(), moderator.userId()).stream()
-                .map(option -> new StudentDiscussionModerationClassResponse(option.id(), option.name(), null)).toList();
+                .map(option -> new StudentDiscussionModerationClassResponse(option.id(), option.name(), null,
+                        count(counts, option.id(), 0), count(counts, option.id(), 1))).toList();
+    }
+
+    /** Class id -> its posts, and its hidden posts and comments. */
+    private Map<String, int[]> counts(String tenantId) {
+        Map<String, int[]> counts = new HashMap<>();
+        jdbc.query("""
+                select t.academic_class_id, count(*) as posts, count(t.hidden_at) + coalesce(sum(c.hidden), 0) as hidden
+                from student_discussion_threads t
+                left join (select post_id, count(*) as hidden from student_discussion_comments
+                           where tenant_id = ? and hidden_at is not null group by post_id) c on c.post_id = t.id
+                where t.tenant_id = ? group by t.academic_class_id
+                """, rs -> {
+            counts.put(rs.getString(1), new int[] {rs.getInt(2), rs.getInt(3)});
+        }, tenantId, tenantId);
+        return counts;
+    }
+
+    private static int count(Map<String, int[]> counts, String classId, int which) {
+        int[] found = counts.get(classId);
+        return found == null ? 0 : found[which];
     }
 
     @Transactional(readOnly = true)

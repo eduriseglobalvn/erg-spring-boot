@@ -59,6 +59,9 @@ public final class GameEngine {
     private final Grader grader;
     private final RandomGenerator random;
 
+    /** Doubling and tripling has no end: above this, a steal (coins times percent) and the sum of a team leave the int range and go negative. */
+    static final int MAX_COINS = 50_000_000;
+
     public GameEngine(GameBalance balance, Grader grader, RandomGenerator random) {
         this.balance = balance;
         this.grader = grader;
@@ -323,8 +326,7 @@ public final class GameEngine {
     /** Opens a set of questions. Asking again while one is open changes nothing: the first reply may have got lost. */
     public void openRound(Room room, Player player, String kind, long now) {
         requireRunning(room, now);
-        Map<String, Integer> rounds = room.definition().rounds();
-        Integer total = rounds == null ? null : rounds.get(kind);
+        Integer total = room.definition().roundSize(kind, room.options.get("level"));
         if (total == null) throw new GameException("BAD_ROUND", "This game has no such round");
         if (inRound(player)) return;
         Round round = new Round();
@@ -418,7 +420,7 @@ public final class GameEngine {
             picked = new Loot(picked.kind(), player.coins * ("DOUBLE".equals(picked.kind()) ? 1 : 2));
             player.slots.set(slot, picked);
         }
-        player.coins += picked.coins();
+        player.coins = Math.min(MAX_COINS, player.coins + picked.coins());
         List<Player> targets = "HACK_COMMAND".equals(picked.kind()) ? GameViews.hackTargets(room, player) : List.of();
         player.screen = Screen.LOOT_RESULT;
         player.hackResult = null;
@@ -485,7 +487,7 @@ public final class GameEngine {
         int amount = right ? target.coins * balance.getStealPercent() / 100 : 0;
         if (right) {
             target.coins -= amount;
-            player.coins += amount;
+            player.coins = Math.min(MAX_COINS, player.coins + amount);
             room.hackWins++;
             feed(room, now, player.displayName + " hack " + target.displayName + " lấy " + amount + " xu", "hack");
         }

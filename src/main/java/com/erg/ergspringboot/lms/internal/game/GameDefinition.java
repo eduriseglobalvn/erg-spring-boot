@@ -16,13 +16,14 @@ import tools.jackson.databind.ObjectMapper;
  * @param questionKinds kinds the game can show; null for every kind that can be graded
  * @param rounds        questions come in sets the client asks for: name of the set to its size. Null: one question
  *                      after another, each right one followed by a loot pick
+ * @param levels        questions in a set for each value of the host's option {@code level}; a set of one question stays one. Null: no levels
  * @param progress      the client reports how far the player got, and the best is the score; null when it does not
  * @param modes         ways to play; a mode with {@code sizes} plays in random groups, the first size is the default
- * @param options       choices of the host that only the clients use: name to allowed values, the first is the default
+ * @param options       choices of the host, read by the clients (and {@code level} here): name to allowed values, the first is the default
  * @param turns         the groups sit at tables and play in rounds under {@link TownEngine}; absent in the other games
  */
-public record GameDefinition(String type, Set<String> questionKinds, Map<String, Integer> rounds, Progress progress,
-                             Map<String, Mode> modes, Map<String, List<String>> options, Boolean turns) {
+public record GameDefinition(String type, Set<String> questionKinds, Map<String, Integer> rounds, Map<String, Integer> levels,
+                             Progress progress, Map<String, Mode> modes, Map<String, List<String>> options, Boolean turns) {
 
     public static final String SOLO = "SOLO";
 
@@ -53,6 +54,12 @@ public record GameDefinition(String type, Set<String> questionKinds, Map<String,
 
     public boolean plays(String questionKind) {
         return questionKinds == null || questionKinds.contains(questionKind);
+    }
+
+    /** Questions in the set {@code kind} on the level the host chose; null when the game has no such set. */
+    public Integer roundSize(String kind, String level) {
+        Integer size = rounds == null ? null : rounds.get(kind);
+        return size == null || size == 1 || levels == null || level == null ? size : levels.getOrDefault(level, size);
     }
 
     /** Group sizes to choose from; empty when everybody plays alone. */

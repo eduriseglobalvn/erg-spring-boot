@@ -13,6 +13,8 @@ import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacher;
 import com.erg.ergspringboot.calendar.persistence.CalendarEventTeacherRepository;
 import com.erg.ergspringboot.lms.persistence.Classroom;
 import com.erg.ergspringboot.lms.persistence.ClassroomRepository;
+import com.erg.ergspringboot.curriculum.persistence.CurriculumLevel;
+import com.erg.ergspringboot.curriculum.persistence.CurriculumLevelRepository;
 import com.erg.ergspringboot.curriculum.persistence.CurriculumSubject;
 import com.erg.ergspringboot.curriculum.persistence.CurriculumSubjectRepository;
 import java.time.Instant;
@@ -28,6 +30,7 @@ class CalendarTeacherPeriodsQueryTest {
     private final CalendarEventTeacherRepository eventTeachers = mock(CalendarEventTeacherRepository.class);
     private final ClassroomRepository classes = mock(ClassroomRepository.class);
     private final CurriculumSubjectRepository subjects = mock(CurriculumSubjectRepository.class);
+    private final CurriculumLevelRepository levels = mock(CurriculumLevelRepository.class);
 
     @Test
     void publishedPeriodsOfTheTeacherInVietnamDaysWithClassSubjectAndRoom() {
@@ -57,12 +60,17 @@ class CalendarTeacherPeriodsQueryTest {
         when(classes.findAllById(any())).thenReturn(List.of(classroom));
         when(subjects.findAllById(any())).thenReturn(List.of(subject));
 
-        List<TeacherPeriod> periods = new CalendarTeacherPeriodsQueryUseCase(events, eventTeachers, classes, subjects)
+        CurriculumLevel level = new CurriculumLevel();
+        level.setId("level-1");
+        level.setName("Cấp 1");
+        when(levels.findAllById(any())).thenReturn(List.of(level));
+
+        List<TeacherPeriod> periods = new CalendarTeacherPeriodsQueryUseCase(events, eventTeachers, classes, subjects, levels)
                 .teacherPeriods("tenant-a", "teacher-1", LocalDate.of(2026, 11, 12), LocalDate.of(2026, 11, 12));
 
         assertThat(periods).containsExactly(new TeacherPeriod(
                 Instant.parse("2026-11-12T01:00:00Z"), Instant.parse("2026-11-12T01:45:00Z"), "7A", "Toán", "P201",
-                "event-1", "class-7a", "math", "school-1", "level-1", 3, 2, "ASSISTANT"));
+                "event-1", "class-7a", "math", "school-1", "level-1", 3, 2, "ASSISTANT", "Cấp 1"));
         // [from 00:00, to next day 00:00) in Asia/Ho_Chi_Minh, published events only.
         verify(events).findTeacherCalendarEvents("tenant-a", "teacher-1",
                 OffsetDateTime.of(2026, 11, 13, 0, 0, 0, 0, ZoneOffset.ofHours(7)),
@@ -74,7 +82,7 @@ class CalendarTeacherPeriodsQueryTest {
     void noEventsGivesAnEmptyListWithoutLookups() {
         when(events.findTeacherCalendarEvents(any(), any(), any(), any(), any())).thenReturn(List.of());
 
-        assertThat(new CalendarTeacherPeriodsQueryUseCase(events, eventTeachers, classes, subjects)
+        assertThat(new CalendarTeacherPeriodsQueryUseCase(events, eventTeachers, classes, subjects, levels)
                 .teacherPeriods("tenant-a", "teacher-1", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
                 .isEmpty();
     }

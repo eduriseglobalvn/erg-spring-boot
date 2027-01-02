@@ -382,7 +382,7 @@ class ChatServiceIntegrationTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
         try {
-            new ElearningMediaController(lcms, new ChatOperations(chat, null, null))
+            new ElearningMediaController(lcms, new ChatOperations(chat, null, null, null, null))
                     .presign(body, new MockHttpServletRequest());
         } finally {
             SecurityContextHolder.clearContext();
@@ -591,7 +591,7 @@ class ChatServiceIntegrationTest {
 
     @Test
     void lockClosesChatBetweenStudentsButNotWithTeachersOrIt() {
-        ChatPeerLocks locks = new ChatPeerLocks(jdbc);
+        ChatPeerLocks locks = new ChatPeerLocks(jdbc, event -> { });
         ChatActor teacher = new ChatActor("t", "t1", false);
         String withTeacher = chat.openDirect(A, "t1").id();
         String group = chat.createGroup(teacher, "Nhóm Toán", List.of("a", "b")).id();
@@ -620,7 +620,7 @@ class ChatServiceIntegrationTest {
 
     @Test
     void teachersLockOnlyTheirClassesAndCannotOpenAnAdminLock() {
-        ChatPeerLocks locks = new ChatPeerLocks(jdbc);
+        ChatPeerLocks locks = new ChatPeerLocks(jdbc, event -> { });
         ChatActor teacher = new ChatActor("t", "t1", false);
         String room = chat.list(A, "ROOM", null, 0).getFirst().id();
 
