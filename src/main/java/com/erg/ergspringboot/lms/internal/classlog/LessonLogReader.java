@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.time.temporal.TemporalAdjusters;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -113,7 +112,10 @@ class LessonLogReader {
                 int periodNo = slot.periodStart() + k;
                 LessonLogEntry entry = saved.get(key(slot.eventId(), (short) periodNo));
                 int position = positions.getOrDefault(new PeriodKey(slot.eventId(), periodNo), 1);
-                int actual = entry == null ? position : entry.getActualPeriod();
+                if (kctSize != null) position = Math.min(position, kctSize); // the plan ends with the KCT
+                // a confirmed period keeps the number it was confirmed with
+                if (entry != null && "CONFIRMED".equals(entry.getStatus())) position = entry.getPpctPeriod();
+                int actual = entry == null || followsPlan(entry) ? position : entry.getActualPeriod();
                 List<Integer> extra = entry == null ? List.of() : extraPeriods(entry.getExtraPeriods());
                 Marks mark = marks.getOrDefault(absentKey(slot.classId(), slot.subjectId(), slot.date(), periodNo), Marks.NONE);
                 result.add(new Row(slot, entry, new LessonLogPeriod(slot.eventId(), slot.date(), periodNo, slot.classId(),
@@ -130,6 +132,12 @@ class LessonLogReader {
         result.sort(Comparator.comparing((Row r) -> r.period().date()).thenComparingInt(r -> r.period().periodNo())
                 .thenComparing(r -> r.period().className()));
         return result;
+    }
+
+    /** Saved (a comment, the attendance) without anybody choosing another lesson than the plan's: the lesson moves with the plan. */
+    private static boolean followsPlan(LessonLogEntry entry) {
+        return !"CONFIRMED".equals(entry.getStatus()) && entry.getActualPeriod().equals(entry.getPpctPeriod())
+                && extraPeriods(entry.getExtraPeriods()).isEmpty();
     }
 
     /** Highest KCT period of the slot's program, 0 when the KCT is not set up. */
@@ -186,23 +194,27 @@ class LessonLogReader {
 
     /**
      * School week of {@code monday}: week 1 is the week (Monday to Sunday) that contains the first day of the school year,
-     * whenever the school started entering data. Breaks are not subtracted.
+     * or the next one when that day is a Saturday or Sunday (owner 02/01/2027), whenever the school started entering data.
+     * Breaks are not subtracted; the week before week 1 is 0.
      */
     static int weekNo(LocalDate yearStart, LocalDate monday) {
-        return (int) ChronoUnit.WEEKS.between(yearStart.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), monday) + 1;
+        return (int) ChronoUnit.WEEKS.between(PpctCounter.firstMonday(yearStart), monday) + 1;
     }
 
     /**
-     * First day of the school year the week of {@code monday} belongs to: the latest academic year of the school (of any
-     * school of the tenant when {@code schoolId} is null) that has started by that week, else 1 September.
+     * First day of the school year the week of {@code monday} belongs to: the latest academic year of the school that has
+     * started by that week, else 1 September. Without a school, the first day most schools of the tenant share: one school
+     * with a later or mistyped date must not move the week number of everybody.
      */
     LocalDate yearStart(String tenantId, String schoolId, LocalDate monday) {
         LocalDate sunday = monday.plusDays(6);
         List<LocalDate> found = jdbc.query("""
-                select starts_on from school_academic_years
-                where tenant_id = ? and (cast(? as varchar) is null or school_id = ?) and starts_on <= ?
-                  and status <> 'ARCHIVED'
-                order by starts_on desc limit 1
+                select starts_on from (
+                    select distinct on (school_id) starts_on from school_academic_years
+                    where tenant_id = ? and (cast(? as varchar) is null or school_id = ?) and starts_on <= ?
+                      and status <> 'ARCHIVED'
+                    order by school_id, starts_on desc) latest
+                group by starts_on order by count(*) desc, starts_on desc limit 1
                 """, (rs, i) -> rs.getObject(1, LocalDate.class), tenantId, schoolId, schoolId, sunday);
         if (!found.isEmpty()) return found.get(0);
         return LocalDate.of(Integer.parseInt(CurriculumLookup.academicYear(sunday).substring(0, 4)), 9, 1);
@@ -363,19 +375,22 @@ class LessonLogReader {
         return classId + "|" + subjectId + "|" + date + "|" + lessonIndex;
     }
 
-    /** PPCT position per period: one count query per distinct plan start date. */
+    /** PPCT position per period: one count query per school and distinct plan start date. */
     private Map<PeriodKey, Integer> positions(String tenantId, List<LessonSlot> slots, CurriculumLookup.Scope kct) {
-        Map<LocalDate, Set<String>> classIds = new HashMap<>();
-        Map<LocalDate, Set<String>> subjectIds = new HashMap<>();
-        Map<LocalDate, LocalDate> last = new HashMap<>();
+        record Plan(String schoolId, LocalDate start) {}
+        Map<Plan, List<LessonSlot>> plans = new HashMap<>();
         for (LessonSlot s : slots) {
-            LocalDate start = kct.planStart(s.schoolId(), s.subjectId(), s.date());
-            classIds.computeIfAbsent(start, k -> new HashSet<>()).add(s.classId());
-            subjectIds.computeIfAbsent(start, k -> new HashSet<>()).add(s.subjectId());
-            last.merge(start, s.date(), (a, b) -> a.isAfter(b) ? a : b);
+            plans.computeIfAbsent(new Plan(s.schoolId(), kct.planStart(s.schoolId(), s.subjectId(), s.date())), k -> new ArrayList<>()).add(s);
         }
         Map<PeriodKey, Integer> result = new HashMap<>();
-        last.forEach((start, to) -> result.putAll(ppct.positions(tenantId, classIds.get(start), subjectIds.get(start), start, to)));
+        plans.forEach((plan, own) -> {
+            LocalDate last = own.stream().map(LessonSlot::date).max(Comparator.naturalOrder()).orElseThrow();
+            Set<LocalDate> off = daysOff(tenantId, plan.schoolId() == null ? List.of() : List.of(plan.schoolId()), plan.start(), last)
+                    .entrySet().stream().filter(d -> "CANCEL".equals(d.getValue().teachingAction())).map(Map.Entry::getKey)
+                    .collect(Collectors.toSet());
+            result.putAll(ppct.positions(tenantId, own.stream().map(LessonSlot::classId).collect(Collectors.toSet()),
+                    own.stream().map(LessonSlot::subjectId).collect(Collectors.toSet()), plan.start(), last, off));
+        });
         return result;
     }
 

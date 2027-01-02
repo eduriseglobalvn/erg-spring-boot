@@ -58,12 +58,14 @@ class LessonLogReaderTest {
     }
 
     @Test
-    void weekOneIsTheWeekThatHoldsTheFirstDayOfTheSchoolYear() {
-        // the year starts on Saturday 05/09/2026: its week (31/08 - 06/09) is week 1 however late the school enters data
+    void weekOneHoldsTheFirstDayOfTheSchoolYearOrFollowsItsWeekend() {
+        // owner 02/01/2027: the year starts on Saturday 05/09/2026, so week 1 is 07/09 - 13/09 however late the school enters data
         LocalDate start = LocalDate.of(2026, 9, 5);
-        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 8, 31))).isEqualTo(1);
-        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 9, 7))).isEqualTo(2);
-        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 11, 30))).isEqualTo(14);
+        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 8, 31))).isZero();
+        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 9, 7))).isEqualTo(1);
+        assertThat(LessonLogReader.weekNo(start, LocalDate.of(2026, 12, 28))).isEqualTo(17);
+        // a year that starts within the week, or without a date entered (1 September, a Tuesday)
+        assertThat(LessonLogReader.weekNo(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 8, 31))).isEqualTo(1);
         // a year that starts on a Monday
         assertThat(LessonLogReader.weekNo(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 9, 7))).isEqualTo(1);
     }
