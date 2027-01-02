@@ -148,8 +148,7 @@ public final class JobRoleCatalog {
             new JobRole(IT_SOFTWARE_ROLE, "IT phần mềm", TENANT),
             running(BusinessRoleCatalog.ADMISSIONS, "Tuyển sinh", TENANT),
             running(BusinessRoleCatalog.OPERATIONS, "Vận hành", TENANT),
-            running(BusinessRoleCatalog.AMS_MANAGER, "Quản lý tài sản IT", TENANT),
-            running(BusinessRoleCatalog.AMS_ADMIN, "Quản trị tài sản IT", TENANT));
+            running(BusinessRoleCatalog.AMS_MANAGER, "Quản lý tài sản IT", TENANT));
 
     private static final Set<String> CONSOLE_ROLE_IDS =
             consoleRoles().stream().map(BusinessRole::id).collect(Collectors.toUnmodifiableSet());
