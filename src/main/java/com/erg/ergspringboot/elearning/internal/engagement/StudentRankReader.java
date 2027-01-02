@@ -171,7 +171,8 @@ public class StudentRankReader {
         Map<String, Integer> moduleQuestions = budget.moduleQuestions(tenantId, ids);
         List<SelfPracticeQuizResponse> quizzes = jdbc.query("""
                 select q.id, q.title, s.name as subject_name, l.name as level_name, t.name as topic_name, n.number as topic_number,
-                       (select count(*) from quiz_version_questions vq where vq.quiz_version_id = v.id) as questions
+                       (select count(*) from quiz_version_questions vq where vq.quiz_version_id = v.id) as questions,
+                       %s as roomy
                 from lms_quizzes q
                 join quiz_versions v on v.tenant_id = q.tenant_id and v.quiz_id = q.id and v.is_active
                 left join curriculum_subjects s on s.tenant_id = q.tenant_id and s.id = q.subject_id
@@ -182,15 +183,16 @@ public class StudentRankReader {
                            from curriculum_topics where tenant_id = :t and lower(coalesce(status, '')) <> 'archived') n on n.id = t.id
                 where q.tenant_id = :t and q.id in (:ids)
                 order by s.name nulls last, l.sort_order, l.name, t.sort_order, t.code, q.title
-                """, params, (rs, n) -> {
+                """.formatted(SelfPracticeParts.ROOMY_SQL), params, (rs, n) -> {
             int questions = rs.getInt("questions");
             Map<Integer, Double> scores = best.getOrDefault(rs.getString("id"), Map.of());
-            int count = SelfPracticeParts.count(questions);
+            boolean roomy = rs.getBoolean("roomy");
+            int count = SelfPracticeParts.count(questions, roomy);
             List<SelfPracticePartResponse> parts = new ArrayList<>(count);
             for (int part = 1; part <= count; part++) {
                 Double score = scores.get(part);
                 if (count == 1 && scores.containsKey(0)) score = Math.max(score == null ? 0 : score, scores.get(0));
-                int size = SelfPracticeParts.slice(Collections.nCopies(questions, 0), part).size();
+                int size = SelfPracticeParts.slice(Collections.nCopies(questions, 0), part, roomy).size();
                 String work = rs.getString("id") + "|" + part;
                 int max = RankTopicXp.practiceWeekMax(size, moduleQuestions.get(rs.getString("id")), Instant.now());
                 parts.add(new SelfPracticePartResponse(part, size, score, runs.getOrDefault(work, 0), max,
@@ -208,12 +210,17 @@ public class StudentRankReader {
     public List<String> selfPracticePartQuestionIds(String tenantId, String userId, String quizId, int part) {
         StudentIdentity student = requireStudent(tenantId, userId);
         if (!assignments.selfPracticeQuizIds(tenantId, student.toStudent(tenantId)).contains(quizId)) return List.of();
+        MapSqlParameterSource quiz = new MapSqlParameterSource("t", tenantId).addValue("q", quizId);
         List<String> all = jdbc.queryForList("""
                 select vq.runtime_question_id from quiz_version_questions vq
                 join quiz_versions v on v.id = vq.quiz_version_id and v.tenant_id = :t and v.quiz_id = :q and v.is_active
                 order by vq.order_index
-                """, new MapSqlParameterSource("t", tenantId).addValue("q", quizId), String.class);
-        return SelfPracticeParts.slice(all, part);
+                """, quiz, String.class);
+        boolean roomy = Boolean.TRUE.equals(jdbc.queryForObject("""
+                select %s from lms_quizzes q left join curriculum_topics t on t.tenant_id = q.tenant_id and t.id = q.category_id
+                where q.tenant_id = :t and q.id = :q
+                """.formatted(SelfPracticeParts.ROOMY_SQL), quiz, Boolean.class));
+        return SelfPracticeParts.slice(all, part, roomy);
     }
 
     /** The stored rank of the season; before the sweep writes it, what the roll-over from last season will be. */

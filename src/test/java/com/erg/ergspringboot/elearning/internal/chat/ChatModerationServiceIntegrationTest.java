@@ -278,7 +278,7 @@ class ChatModerationServiceIntegrationTest {
     @Test
     void homeroomStillSeesReportsWhileTheClassIsLocked() {
         reportedDirect();
-        ChatPeerLocks locks = new ChatPeerLocks(jdbc);
+        ChatPeerLocks locks = new ChatPeerLocks(jdbc, event -> { });
         locks.set(IT, true, "TENANT", null, true);
         try {
             ReportView report = moderation.reports(T1, true).getFirst();

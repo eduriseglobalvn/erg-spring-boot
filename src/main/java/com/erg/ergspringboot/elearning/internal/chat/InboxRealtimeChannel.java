@@ -35,7 +35,8 @@ import tools.jackson.databind.ObjectMapper;
  * Topic {@code inbox:me}, one per tab; an open one is what "online" means. Frames: {@code snapshot {online, lastSeen}} on
  * subscribe, {@code presence {userId, online, lastSeenAt}} about the subscriber's contacts (and, for anyone who is not
  * support staff, about support staff), and {@code conversation {conversationId, lastMessage, unreadDelta}} for a new
- * message. A user who hides their presence is never announced, except as going offline at the moment they hide.
+ * message, {@code locks} when chat between students is locked or opened. A user who hides
+  * their presence is never announced, except as going offline at the moment they hide.
  * Every frame goes to one subscriber's sink: the topic name is the same for everybody, so publishing to it would reach
  * them all.
  *
@@ -175,6 +176,18 @@ public class InboxRealtimeChannel implements RealtimeChannel {
             } catch (ResourceNotFoundException revoked) {
                 LOG.debug("Inbox frame withheld: recipient may no longer read {}", event.conversationId());
             }
+        }
+    }
+
+    /**
+     * {@code locks}: chat between students was locked or opened, so an open room changes at once. A teacher's lock goes to the people
+     * they may message (their students among them), an admin's to everyone but support staff. It carries nothing; the client reads its list again.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void peerLockChanged(ChatPeerLockChanged event) {
+        for (Subscriber subscriber : subscribers) {
+            if (subscriber.support || !subscriber.tenantId().equals(event.tenantId())) continue;
+            if (event.teacherId() == null || subscriber.contacts.contains(event.teacherId())) send(subscriber, "locks", Map.of());
         }
     }
 

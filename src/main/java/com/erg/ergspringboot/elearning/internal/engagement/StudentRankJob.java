@@ -186,7 +186,7 @@ public class StudentRankJob {
                     done++;
                 } catch (RuntimeException error) {
                     failed++;
-                    log.warn("Wallet sync failed for student {} of tenant {}: {}", studentId, tenantId, error.getMessage());
+                    log.warn("Wallet sync failed for student {} of tenant {}", studentId, tenantId, error);
                 }
             }
             ranks.markReplayed(tenantId, WALLET_REPLAY, season, done);
@@ -213,7 +213,7 @@ public class StudentRankJob {
                     xp += added;
                 } catch (RuntimeException error) {
                     failed++;
-                    log.warn("Rank make-up {} failed for student {} of tenant {}: {}", name, studentId, tenantId, error.getMessage());
+                    log.warn("Rank make-up {} failed for student {} of tenant {}", name, studentId, tenantId, error);
                 }
             }
             ranks.markReplayed(tenantId, name, season, students);
@@ -229,7 +229,7 @@ public class StudentRankJob {
             return true;
         } catch (RuntimeException error) {
             // One broken student must not stop the others; the next sweep picks them up again.
-            log.warn("Rank recompute failed for student {} of tenant {}: {}", studentId, tenantId, error.getMessage());
+            log.warn("Rank recompute failed for student {} of tenant {}", studentId, tenantId, error);
             return false;
         }
     }

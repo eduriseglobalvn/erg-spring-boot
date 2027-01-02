@@ -217,6 +217,14 @@ class StudentDiscussionModerationIntegrationTest {
         when(classrooms.findTeacherClassOptions(tenantId, TEACHER_USER))
                 .thenReturn(List.of(new ClassOptionProjection(classId, null, "Lớp", null, null, "ACTIVE")));
         assertThat(moderation.classes(teacher)).extracting(StudentDiscussionModerationClassResponse::id).containsExactly(classId);
+        int posts = moderation.classes(teacher).getFirst().postCount();
+        moderation.setHidden(teacher, "COMMENT", "s-child", true);
+        insertPost("post-second");
+        assertThat(moderation.classes(teacher).getFirst()).satisfies(row -> {
+            assertThat(row.postCount()).isEqualTo(posts + 1);
+            assertThat(row.hiddenCount()).isPositive();
+        });
+        moderation.setHidden(teacher, "COMMENT", "s-child", false);
         moderation.delete(teacher, "COMMENT", "s-root");
 
         // A student's comment is soft deleted: the row and its reply stay, everyone sees the placeholder instead of the text.

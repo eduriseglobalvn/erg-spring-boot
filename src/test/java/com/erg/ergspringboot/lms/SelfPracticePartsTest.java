@@ -12,14 +12,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 class SelfPracticePartsTest {
 
     @ParameterizedTest
-    @CsvSource({"10,10", "30,30", "31,16 15", "35,18 17", "40,20 20", "61,21 20 20", "90,30 30 30"})
-    void splitsEvenlyIntoPartsOfAtMostThirty(int questions, String sizes) {
+    @CsvSource({"false,10,10", "false,30,30", "false,31,16 15", "false,35,18 17", "false,40,20 20", "false,61,21 20 20", "false,90,30 30 30",
+            "true,31,31", "true,50,50", "true,51,26 25", "true,100,50 50", "true,101,34 34 33", "true,160,54 53 53"})
+    void splitsEvenlyIntoParts(boolean roomy, int questions, String sizes) {
         List<Integer> ids = IntStream.rangeClosed(1, questions).boxed().toList();
-        int parts = SelfPracticeParts.count(questions);
+        int parts = SelfPracticeParts.count(questions, roomy);
         List<Integer> joined = new ArrayList<>();
         List<Integer> actual = new ArrayList<>();
         for (int part = 1; part <= parts; part++) {
-            List<Integer> slice = SelfPracticeParts.slice(ids, part);
+            List<Integer> slice = SelfPracticeParts.slice(ids, part, roomy);
             actual.add(slice.size());
             joined.addAll(slice);
         }
@@ -29,9 +30,9 @@ class SelfPracticePartsTest {
 
     @Test
     void noPartOutsideTheRange() {
-        assertThat(SelfPracticeParts.count(0)).isZero();
-        assertThat(SelfPracticeParts.slice(List.of("a", "b"), 0)).isEmpty();
-        assertThat(SelfPracticeParts.slice(List.of("a", "b"), 2)).isEmpty();
-        assertThat(SelfPracticeParts.slice(List.of(), 1)).isEmpty();
+        assertThat(SelfPracticeParts.count(0, false)).isZero();
+        assertThat(SelfPracticeParts.slice(List.of("a", "b"), 0, false)).isEmpty();
+        assertThat(SelfPracticeParts.slice(List.of("a", "b"), 2, true)).isEmpty();
+        assertThat(SelfPracticeParts.slice(List.of(), 1, true)).isEmpty();
     }
 }

@@ -3,6 +3,7 @@ package com.erg.ergspringboot.elearning.internal.engagement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.PetRosterEggResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardEntryResponse;
 import com.erg.ergspringboot.common.response.elearning.StudentEngagementResponses.ClassLeaderboardResponse;
 import com.erg.ergspringboot.elearning.internal.engagement.ClassLeaderboardService.Manager;
@@ -249,6 +250,16 @@ class ClassLeaderboardIntegrationTest {
         entityManager.createNativeQuery("update lms_students set preview = true where id = 's-dung'").executeUpdate();
         Manager teacher = new Manager(TENANT, TEACHER, false);
 
+        // Bình still hatches the first egg; An has a bought one under way (erg-system#286).
+        entityManager.createNativeQuery("insert into student_pet (tenant_id, student_id, warmth) values (:t, 's-binh', 7)")
+                .setParameter("t", TENANT).executeUpdate();
+        entityManager.createNativeQuery("update student_pet set hatched_at = now() where tenant_id = :t and student_id = 's-an'")
+                .setParameter("t", TENANT).executeUpdate();
+        entityManager.createNativeQuery("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, warmth, incubating, species)"
+                + " values ('egg-an', :t, 's-an', 'lua', 'B', 30, 12, true, 'tho')").setParameter("t", TENANT).executeUpdate();
+        entityManager.createNativeQuery("insert into student_pet_ledger (id, tenant_id, student_id, kind, warmth_delta, at)"
+                + " values ('warm-binh', :t, 's-binh', 'PRACTICE', 1, timestamptz '2026-12-06T00:00:00Z')").setParameter("t", TENANT).executeUpdate();
+
         var members = petRoster.roster(teacher, CLASS_A);
         assertThat(members).extracting(row -> row.name()).containsExactlyInAnyOrder("An", "Bình", "Cường", "Em"); // Dũng is a test student
         assertThat(members).filteredOn(row -> row.studentId().equals("s-an")).singleElement().satisfies(an -> {
@@ -257,7 +268,13 @@ class ClassLeaderboardIntegrationTest {
             assertThat(an.species().getFirst().firstAt()).isEqualTo("2026-12-01T00:00:00Z");
         });
         assertThat(members).filteredOn(row -> row.studentId().equals("s-binh")).singleElement()
-                .satisfies(binh -> assertThat(binh.species()).isEmpty());
+                .satisfies(binh -> {
+                    assertThat(binh.species()).isEmpty();
+                    assertThat(binh.eggs()).containsExactly(new PetRosterEggResponse(null, 7, PetEngine.need(null), true));
+                    assertThat(binh.lastWarmAt()).isEqualTo("2026-12-06T00:00:00Z");
+                });
+        assertThat(members).filteredOn(row -> row.studentId().equals("s-an")).singleElement()
+                .satisfies(an -> assertThat(an.eggs()).containsExactly(new PetRosterEggResponse("B", 12, 30, true)));
 
         assertThatThrownBy(() -> petRoster.roster(teacher, CLASS_B)).isInstanceOf(ForbiddenException.class);
         assertThat(petRoster.roster(teacher, null)).extracting(row -> row.studentId()).containsExactlyInAnyOrder("s-an", "s-em");

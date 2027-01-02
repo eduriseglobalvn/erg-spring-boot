@@ -300,6 +300,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse choose(String tenantId, String userId, String species, String name) {
         String studentId = requireStudent(tenantId, userId);
+        seasons.requirePetOpen(tenantId);
         String trimmed = petName(name);
         MapSqlParameterSource key = key(tenantId, studentId);
         Egg egg = jdbc.query("select egg_element, egg_rarity " + ROW + " and hatched_at is not null and species is null for update", key,
@@ -339,7 +340,7 @@ public class StudentPetService {
     PetEggResponse addEgg(String tenantId, String studentId, boolean tet, String rarity) {
         if (tet && !PetEngine.tetOnSale(PetEngine.day(clock.instant()))) throw new ConflictException("The Tet egg is not on sale.");
         MapSqlParameterSource key = key(tenantId, studentId);
-        if (seasons.pausedNow(tenantId, RankSeasons.PET)) throw new ConflictException("The PET is paused.");
+        seasons.requirePetOpen(tenantId);
         int held = jdbc.queryForObject("select count(*) " + ROW + " and hatched_at is null", key, Integer.class)
                 + jdbc.queryForObject("select count(*) " + EGG, key, Integer.class);
         if (held >= PetEngine.EGG_SLOTS) throw new ConflictException("The egg slots are full.");
@@ -355,6 +356,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse incubateEgg(String tenantId, String userId, String eggId) {
         String studentId = requireStudent(tenantId, userId);
+        seasons.requirePetOpen(tenantId);
         append(tenantId, studentId, Season.at(clock.instant()));
         MapSqlParameterSource key = key(tenantId, studentId).addValue("id", eggId);
         if (jdbc.queryForList("select 1 " + ROW + " and hatched_at is not null", key).isEmpty()) {
@@ -371,6 +373,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse openEgg(String tenantId, String userId, String eggId, String name) {
         String studentId = requireStudent(tenantId, userId);
+        seasons.requirePetOpen(tenantId);
         String trimmed = petName(name);
         MapSqlParameterSource key = key(tenantId, studentId).addValue("id", eggId);
         // The PET row before the egg, as append and pour lock them: the other order deadlocks with a hand-in.
@@ -403,6 +406,7 @@ public class StudentPetService {
     }
 
     private StudentPetResponse raise(String tenantId, String studentId, String petId) {
+        seasons.requirePetOpen(tenantId);
         append(tenantId, studentId, Season.at(clock.instant()));
         kept.raise(key(tenantId, studentId), petId, LocalDate.now(clock.withZone(LeaderboardXp.ZONE)).minusDays(1));
         return read(tenantId, studentId);
@@ -412,6 +416,7 @@ public class StudentPetService {
     @Transactional
     public StudentPetResponse show(String tenantId, String userId, String petId, boolean shown) {
         String studentId = requireStudent(tenantId, userId);
+        seasons.requirePetOpen(tenantId);
         kept.show(key(tenantId, studentId), petId, shown);
         return read(tenantId, studentId);
     }
@@ -429,7 +434,7 @@ public class StudentPetService {
         int[] pet = jdbc.query("select fullness, seeds " + ROW + " and hatched_at is not null for update", key,
                 rs -> rs.next() ? new int[] {rs.getInt(1), rs.getInt(2)} : null);
         if (pet == null) throw new ConflictException("The PET is not hatched yet.");
-        if (seasons.pausedNow(tenantId, RankSeasons.PET)) throw new ConflictException("The PET is paused.");
+        seasons.requirePetOpen(tenantId);
         if (pet[1] < 1) throw new ConflictException("No seeds left.");
         if (pet[0] >= 100) throw new ConflictException("The PET is full.");
         jdbc.update("""
