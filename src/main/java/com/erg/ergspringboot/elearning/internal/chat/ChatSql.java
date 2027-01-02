@@ -19,7 +19,7 @@ final class ChatSql {
 
     static final String MESSAGE_SELECT = """
             select m.id, m.conversation_id, m.sender_id, m.body, m.attachment_ids::text attachment_ids, m.link::text link,
-                   m.created_at,
+                   m.created_at, m.hidden_at is not null hidden,
                    (select coalesce(json_agg(json_build_object('id', a.id, 'url', a.url, 'width', a.width,
                             'height', a.height) order by x.ord), '[]')::text
                       from jsonb_array_elements_text(m.attachment_ids) with ordinality x(id, ord)

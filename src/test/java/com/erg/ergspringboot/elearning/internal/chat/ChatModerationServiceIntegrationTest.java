@@ -9,12 +9,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.erg.ergspringboot.config.persistence.FlywayConfig;
+import com.erg.ergspringboot.elearning.ElearningNotice;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportPersonView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SanctionView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
 import com.erg.ergspringboot.exception.BadRequestException;
@@ -57,10 +59,12 @@ class ChatModerationServiceIntegrationTest {
     static final ChatActor T2 = new ChatActor("t", "t2", false);
     static final ChatActor T3 = new ChatActor("t", "t3", false);
     static final ChatActor IT = new ChatActor("t", "it", true);
+    static final ChatActor ADMIN = new ChatActor("t", "boss", true, true);
 
     static JdbcTemplate jdbc;
     static ChatService chat;
     static ChatModerationService moderation;
+    static ChatSanctions sanctions;
     static final List<Object> events = new ArrayList<>();
 
     @BeforeAll
@@ -106,13 +110,17 @@ class ChatModerationServiceIntegrationTest {
         when(users.findActiveUserIdsHoldingPermission(eq("t"), eq("support.ticket.manage"), any()))
                 .thenReturn(List.of("it"));
         when(users.findActiveUserIdsHoldingRole("t", "system.super_admin")).thenReturn(List.of("boss"));
-        moderation = new ChatModerationService(jdbc, chat, policy, identities, users, events::add);
+        moderation = new ChatModerationService(jdbc, chat, policy, identities, users, events::add,
+                sanctions = new ChatSanctions(jdbc, policy, events::add));
     }
 
     @BeforeEach
     void clean() {
         jdbc.update("delete from chat_conversations");
         jdbc.update("delete from chat_user_settings");
+        jdbc.update("delete from chat_sanctions");
+        jdbc.update("delete from chat_banned_words");
+        jdbc.update("delete from chat_word_settings");
         jdbc.update("update lms_students set academic_class_id = '9A1'");
         events.clear();
     }
@@ -355,6 +363,143 @@ class ChatModerationServiceIntegrationTest {
         assertThatThrownBy(() -> chat.messages(IT, id, null, 30)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(moderation.supportQueue(IT, null, null, null)).isEmpty();
         assertThat(moderation.reports(IT, false)).isEmpty();
+    }
+
+    /** A bad message of A in the class room, reported by B; returns the report. */
+    private static String reportedInRoom(String key) {
+        String room = chat.list(A, "ROOM", null, 0).getFirst().id();
+        chat.list(B, "ROOM", null, 0);
+        String message = chat.send(A, room, "bậy " + key, null, null, key).id();
+        chat.report(B, message, "nói tục");
+        return moderation.reports(IT, true).getFirst().id();
+    }
+
+    private static ReportDetail detail(ChatActor actor, String reportId) {
+        return moderation.reportDetail(actor, reportId);
+    }
+
+    @Test
+    void theStepsGrowWithEachOffenceAndOnlyAsFarAsTheActorMayGo() {
+        String[] steps = {"REMIND", "LOCK", "LOCK", "LOCK_OPEN"};
+        Integer[] days = {null, 1, 7, null};
+        for (int time = 0; time < steps.length; time++) {
+            String report = reportedInRoom("k" + time);
+            ReportDetail asAdmin = detail(ADMIN, report);
+            assertThat(asAdmin.report().offenceNo()).isEqualTo(time + 1);
+            assertThat(asAdmin.actions()).containsExactly("DISMISS", "REMIND", "LOCK", "LOCK_OPEN");
+            assertThat(asAdmin.suggested()).isEqualTo(steps[time]);
+            assertThat(asAdmin.suggestedDays()).isEqualTo(days[time]);
+            assertThat(asAdmin.history()).hasSize(time);
+            assertThat(asAdmin.homeroomName()).isEqualTo("Name t1");
+            assertThat(detail(T1, report).actions()).containsExactly("DISMISS", "REMIND", "LOCK");
+            assertThat(detail(T1, report).suggested()).isEqualTo(time == 3 ? "LOCK" : steps[time]);
+            assertThat(detail(IT, report).actions()).containsExactly("DISMISS");
+            moderation.handleReport(ADMIN, report, steps[time], days[time], null);
+            // The next message needs an open room again.
+            sanctions.list(ADMIN, true).forEach(lock -> sanctions.lift(ADMIN, lock.id()));
+        }
+        assertThat(sanctions.list(T1, false)).extracting(SanctionView::offenceNo).containsExactly(4, 3, 2, 1);
+        assertThat(sanctions.list(T2, false)).isEmpty();
+        assertThatThrownBy(() -> sanctions.list(T3, false)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> sanctions.list(A, false)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void aLockHidesTheMessageAndClosesRoomsButNotTheTeacher() {
+        String report = reportedInRoom("k");
+        String room = detail(ADMIN, report).report().conversationId();
+        String messageId = detail(ADMIN, report).report().message().id();
+        String teacher = chat.openDirect(A, "t1").id();
+        events.clear();
+
+        moderation.handleReport(T1, report, "LOCK", 1, "Em nhắn lịch sự nhé");
+
+        assertThat(chat.messages(B, room, null, 0)).singleElement().satisfies(message -> {
+            assertThat(message.hidden()).isTrue();
+            assertThat(message.body()).isEmpty();
+        });
+        assertThat(detail(ADMIN, report).report().message().body()).isEqualTo("bậy k");
+        assertThatThrownBy(() -> chat.send(A, room, "x", null, null, "x")).isInstanceOf(ForbiddenException.class);
+        assertThat(chat.send(A, teacher, "em xin lỗi", null, null, "y").body()).isEqualTo("em xin lỗi");
+        assertThat(chat.send(B, room, "ok", null, null, "z").body()).isEqualTo("ok");
+        ConversationView mine = chat.list(A, "ROOM", null, 0).getFirst();
+        assertThat(mine.readOnly()).isTrue();
+        assertThat(mine.memberLock().note()).isEqualTo("Em nhắn lịch sự nhé");
+        assertThat(mine.memberLock().until()).isNotNull();
+        assertThat(chat.list(B, "ROOM", null, 0).getFirst().memberLock()).isNull();
+        assertThat(events).contains(new ChatMessageHidden("t", room, messageId), new ChatStudentLockChanged("t", "a"));
+        // The student is told, without the name of who reported; the homeroom teacher did it, so only the student.
+        assertThat(events.stream().filter(ElearningNotice.class::isInstance).map(ElearningNotice.class::cast)
+                .filter(notice -> notice.eventType().equals("CHAT_SANCTION"))).singleElement().satisfies(notice -> {
+                    assertThat(notice.recipientUserIds()).containsExactly("a");
+                    assertThat(notice.title()).startsWith("Em bị khoá chat đến ");
+                    assertThat(notice.preview()).contains("Em nhắn lịch sự nhé").doesNotContain("Name b");
+                });
+        assertThat(moderation.reports(IT, true)).isEmpty();
+        assertThatThrownBy(() -> moderation.handleReport(ADMIN, report, "DISMISS", null, null))
+                .isInstanceOf(BadRequestException.class).hasMessage("CHAT_REPORT_HANDLED");
+
+        // Over by itself once the time has passed.
+        jdbc.update("update chat_sanctions set locked_until = now() - interval '1 second'");
+        assertThat(sanctions.list(ADMIN, true)).isEmpty();
+        assertThat(chat.send(A, room, "em chào", null, null, "later").body()).isEqualTo("em chào");
+    }
+
+    @Test
+    void whoMayLockAndLift() {
+        String report = reportedInRoom("k");
+        assertThatThrownBy(() -> moderation.handleReport(T1, report, "LOCK_OPEN", null, null)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> moderation.handleReport(IT, report, "REMIND", null, null)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> moderation.handleReport(T2, report, "DISMISS", null, null)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> moderation.handleReport(ADMIN, report, "LOCK", 30, null)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> moderation.handleReport(ADMIN, report, "REMIND", 1, null)).isInstanceOf(BadRequestException.class);
+        moderation.handleReport(ADMIN, report, "LOCK_OPEN", null, null);
+
+        SanctionView lock = sanctions.list(T1, true).getFirst();
+        assertThat(lock.lockedUntil()).isNull();
+        assertThat(lock.canLift()).isFalse();
+        assertThatThrownBy(() -> sanctions.lift(T1, lock.id())).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> sanctions.lift(new ChatActor("other", "boss", true, true), lock.id()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        sanctions.lift(ADMIN, lock.id());
+        sanctions.lift(ADMIN, lock.id());
+        assertThat(sanctions.list(ADMIN, true)).isEmpty();
+
+        String second = reportedInRoom("k2");
+        moderation.handleReport(T1, second, "LOCK", 7, null);
+        assertThat(sanctions.list(T1, true).getFirst().canLift()).isTrue();
+        sanctions.lift(T1, sanctions.list(T1, true).getFirst().id());
+        assertThat(sanctions.list(T1, true)).isEmpty();
+    }
+
+    @Test
+    void nothingWrongLeavesTheMessageAndTellsNobody() {
+        String report = reportedInRoom("k");
+        String room = detail(ADMIN, report).report().conversationId();
+        events.clear();
+        moderation.handleReport(IT, report, "DISMISS", null, null);
+
+        assertThat(chat.messages(B, room, null, 0).getFirst().body()).isEqualTo("bậy k");
+        assertThat(events).isEmpty();
+        assertThat(sanctions.list(ADMIN, false)).singleElement().extracting(SanctionView::offenceNo).isNull();
+    }
+
+    @Test
+    void bannedWordsStopOrMaskStudentsOnly() {
+        ChatWordFilter words = new ChatWordFilter(jdbc);
+        words.add(ADMIN, List.of(" Đồ  Ngốc ", "xyz"));
+        String room = chat.list(A, "ROOM", null, 0).getFirst().id();
+
+        assertThatThrownBy(() -> chat.send(A, room, "đồ ngốc", null, null, "1")).hasMessage("CHAT_BANNED_WORD");
+        assertThat(chat.send(T1, chat.openDirect(T1, "a").id(), "đồ ngốc", null, null, "2").body()).isEqualTo("đồ ngốc");
+        assertThat(chat.createSupport(A, "bạn nói xyz", null, null, "3").lastMessage().body()).contains("xyz");
+        words.setMode(ADMIN, "MASK");
+        assertThat(chat.send(A, room, "Mày là DO NGOC à, x.y.z!", null, null, "4").body()).isEqualTo("Mày là *** à, ***!");
+        words.remove(ADMIN, "xyz");
+        assertThat(words.list(ADMIN).words()).containsExactly("đồ ngốc");
+        assertThat(words.list(new ChatActor("other", "x", true, true)).words()).isEmpty();
+        assertThatThrownBy(() -> words.add(ADMIN, List.of("a"))).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> words.setMode(ADMIN, "x")).isInstanceOf(BadRequestException.class);
     }
 
     private static String reportedDirect() {

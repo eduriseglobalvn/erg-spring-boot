@@ -22,7 +22,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Topic {@code chat:<conversationId>}, followed by whoever may read the conversation ({@link ChatService}). Server
- * frames: {@code message}, {@code read {userId, messageId}}, {@code reaction {messageId, heartCount, userId, on, reactions, emoji}} and
+ * frames: {@code message}, {@code hidden {messageId}}, {@code read {userId, messageId}},
+ * {@code reaction {messageId, heartCount, userId, on, reactions, emoji}} and
  * {@code typing {userId}}; the client sends {@code typing}, relayed at most once per two seconds per user.
  */
 @Component
@@ -85,6 +86,11 @@ public class ChatRealtimeChannel implements RealtimeChannel {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void messageSent(ChatMessageSent event) {
         hub.publish(topic(event.conversationId()), "message", event.message());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void messageHidden(ChatMessageHidden event) {
+        hub.publish(topic(event.conversationId()), "hidden", Map.of("messageId", event.messageId()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

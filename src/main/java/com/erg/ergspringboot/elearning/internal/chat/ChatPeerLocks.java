@@ -23,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ChatPeerLocks {
 
+    private static final String NO_COUNTS = " null::int class_count, null::int locked_classes,";
+
     private static final String LOCK_COLUMNS = """
              k.scope_id is not null locked, u.full_name locked_by_name, k.locked_at
             """;
@@ -33,7 +35,7 @@ public class ChatPeerLocks {
                         then 'TENANT'
                         when exists (select 1 from chat_peer_locks x where x.tenant_id = c.tenant_id and x.scope = 'SCHOOL'
                              and x.scope_id = c.school_id) then 'SCHOOL' end locked_above,
-            """ + LOCK_COLUMNS + """
+            """ + NO_COUNTS + LOCK_COLUMNS + """
             from academic_classes c
             left join education_units e on e.tenant_id = c.tenant_id and e.id = c.school_id
             left join chat_peer_locks k on k.tenant_id = c.tenant_id and k.scope = 'CLASS' and k.scope_id = c.id
@@ -45,7 +47,12 @@ public class ChatPeerLocks {
             select 'SCHOOL' scope, e.id scope_id, e.name, e.id school_id, e.name school_name,
                    case when exists (select 1 from chat_peer_locks x where x.tenant_id = e.tenant_id and x.scope = 'TENANT')
                         then 'TENANT' end locked_above,
-            """ + LOCK_COLUMNS + """
+                   (select count(*)::int from academic_classes c where c.tenant_id = e.tenant_id and c.school_id = e.id and
+            """ + ChatAccessPolicy.OPEN_CLASS + """
+            ) class_count, (select count(*)::int from academic_classes c
+                     join chat_peer_locks x on x.tenant_id = c.tenant_id and x.scope = 'CLASS' and x.scope_id = c.id
+                     where c.tenant_id = e.tenant_id and c.school_id = e.id and
+            """ + ChatAccessPolicy.OPEN_CLASS + ") locked_classes," + LOCK_COLUMNS + """
             from education_units e
             left join chat_peer_locks k on k.tenant_id = e.tenant_id and k.scope = 'SCHOOL' and k.scope_id = e.id
             left join users u on u.tenant_id = k.tenant_id and u.id = k.locked_by
@@ -55,7 +62,7 @@ public class ChatPeerLocks {
 
     private static final String TENANT_ROW = """
             select 'TENANT' scope, t.id scope_id, '' as name, null school_id, null school_name, null locked_above,
-            """ + LOCK_COLUMNS + """
+            """ + NO_COUNTS + LOCK_COLUMNS + """
             from (select cast(? as varchar) id) t
             left join chat_peer_locks k on k.tenant_id = t.id and k.scope = 'TENANT'
             left join users u on u.tenant_id = k.tenant_id and u.id = k.locked_by
@@ -90,6 +97,13 @@ public class ChatPeerLocks {
         return rows;
     }
 
+    /** Every open class of one school, locked or not. */
+    @Transactional(readOnly = true)
+    public List<PeerLockView> ofSchool(ChatActor actor, String schoolId) {
+        return jdbc.query(CLASS_ROWS + " and c.school_id = ? order by c.name, c.id", ChatPeerLocks::map, actor.tenantId(),
+                schoolId);
+    }
+
     @Transactional
     public void set(ChatActor actor, boolean admin, String scope, String scopeId, boolean locked) {
         String tenantId = actor.tenantId();
@@ -121,6 +135,7 @@ public class ChatPeerLocks {
         OffsetDateTime at = rs.getObject("locked_at", OffsetDateTime.class);
         return new PeerLockView(rs.getString("scope"), rs.getString("scope_id"), rs.getString("name"),
                 rs.getString("school_id"), rs.getString("school_name"), rs.getBoolean("locked"),
-                rs.getString("locked_by_name"), at == null ? null : at.toInstant(), rs.getString("locked_above"));
+                rs.getString("locked_by_name"), at == null ? null : at.toInstant(), rs.getString("locked_above"),
+                rs.getObject("class_count", Integer.class), rs.getObject("locked_classes", Integer.class));
     }
 }

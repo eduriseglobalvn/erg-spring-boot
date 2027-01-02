@@ -382,7 +382,7 @@ class ChatServiceIntegrationTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
         try {
-            new ElearningMediaController(lcms, new ChatOperations(chat, null, null))
+            new ElearningMediaController(lcms, new ChatOperations(chat, null, null, null, null))
                     .presign(body, new MockHttpServletRequest());
         } finally {
             SecurityContextHolder.clearContext();

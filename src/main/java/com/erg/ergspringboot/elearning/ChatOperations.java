@@ -3,15 +3,19 @@ package com.erg.ergspringboot.elearning;
 import com.erg.ergspringboot.elearning.internal.chat.ChatContact;
 import com.erg.ergspringboot.elearning.internal.chat.ChatModerationService;
 import com.erg.ergspringboot.elearning.internal.chat.ChatPeerLocks;
+import com.erg.ergspringboot.elearning.internal.chat.ChatSanctions;
 import com.erg.ergspringboot.elearning.internal.chat.ChatService;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.BannedWordsView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ChatActor;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ConversationView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.MessageView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.PeerLockView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportDetail;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.ReportView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SanctionView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportMemberView;
 import com.erg.ergspringboot.elearning.internal.chat.ChatViews.SupportStaffView;
+import com.erg.ergspringboot.elearning.internal.chat.ChatWordFilter;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -26,10 +30,50 @@ public class ChatOperations {
 
     private final ChatPeerLocks locks;
 
-    public ChatOperations(ChatService chat, ChatModerationService moderation, ChatPeerLocks locks) {
+    private final ChatSanctions sanctions;
+
+    private final ChatWordFilter words;
+
+    public ChatOperations(ChatService chat, ChatModerationService moderation, ChatPeerLocks locks,
+            ChatSanctions sanctions, ChatWordFilter words) {
         this.chat = chat;
         this.moderation = moderation;
         this.locks = locks;
+        this.sanctions = sanctions;
+        this.words = words;
+    }
+
+    /** {@code admin} of the whole tenant only: the open classes of one school. */
+    public List<PeerLockView> peerLocksOfSchool(ChatActor actor, String schoolId) {
+        return locks.ofSchool(actor, schoolId);
+    }
+
+    public void handleReport(ChatActor actor, String reportId, String action, Integer days, String note) {
+        moderation.handleReport(actor, reportId, action, days, note);
+    }
+
+    public List<SanctionView> sanctions(ChatActor actor, boolean activeOnly) {
+        return sanctions.list(actor, activeOnly);
+    }
+
+    public void liftLock(ChatActor actor, String sanctionId) {
+        sanctions.lift(actor, sanctionId);
+    }
+
+    public BannedWordsView bannedWords(ChatActor admin) {
+        return words.list(admin);
+    }
+
+    public void addBannedWords(ChatActor admin, List<String> added) {
+        words.add(admin, added);
+    }
+
+    public void removeBannedWord(ChatActor admin, String word) {
+        words.remove(admin, word);
+    }
+
+    public void setBannedWordMode(ChatActor admin, String mode) {
+        words.setMode(admin, mode);
     }
 
     /** {@code admin}: the tenant, its schools and the locked classes; otherwise the classes the actor teaches. */

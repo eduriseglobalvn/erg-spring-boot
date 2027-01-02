@@ -179,6 +179,16 @@ public class InboxRealtimeChannel implements RealtimeChannel {
         }
     }
 
+    /** {@code locks}: whether this student may write changed, so their open room follows at once. They read their list again. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void studentLockChanged(ChatStudentLockChanged event) {
+        for (Subscriber subscriber : subscribers) {
+            if (subscriber.tenantId().equals(event.tenantId()) && subscriber.userId().equals(event.userId())) {
+                send(subscriber, "locks", Map.of());
+            }
+        }
+    }
+
     /**
      * {@code locks}: chat between students was locked or opened, so an open room changes at once. A teacher's lock goes to the people
      * they may message (their students among them), an admin's to everyone but support staff. It carries nothing; the client reads its list again.
