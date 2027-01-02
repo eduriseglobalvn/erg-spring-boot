@@ -90,7 +90,7 @@ public class SelfViewService {
     public TodayView today(String tenantId, String userId) {
         Instant now = clock.instant();
         LocalDate date = LocalDate.ofInstant(now, WorkContextResolver.ZONE);
-        List<PeriodView> periods = periods(tenantId, userId, date, date);
+        List<PeriodView> periods = dayPeriods(tenantId, userId, date);
         boolean consented = consents.hasConsent(tenantId, userId);
         Optional<String> school = context.schoolOf(tenantId, userId, date);
         // remote=true and requireFace=false so the current frontend skips GPS and camera; punches are not marked remote
@@ -205,7 +205,7 @@ public class SelfViewService {
                 p.getPhotoKey() == null ? null : photos.photoUrl(principal, p.getId()).map(Object::toString).orElse(null),
                 p.getPhotoPurgedAt() != null);
         ApprovedTiming timing = new ApprovedTiming(requests.findApprovedOnForUser(tenantId, userId, date));
-        List<PeriodView> periods = periods(tenantId, userId, date, date);
+        List<PeriodView> periods = dayPeriods(tenantId, userId, date);
         Missing missing = day.map(TkDay::getMissing).orElse(null);
         YearMonth month = YearMonth.from(date);
         long usedExplanations = requests.countActiveExplanations(tenantId, userId, month.atDay(1), month.atEndOfMonth());
@@ -224,6 +224,14 @@ public class SelfViewService {
                 flags(day.map(TkDay::getRemote).orElse(false), dayPunches),
                 day.map(TkDay::getLeaveKind).orElse(null),
                 day.map(timing::lateApproved).orElse(false), day.map(timing::earlyApproved).orElse(false));
+    }
+
+    private List<PeriodView> dayPeriods(String tenantId, String userId, LocalDate date) {
+        List<TeacherPeriod> found = calendar.teacherPeriods(tenantId, userId, date, date);
+        if (found.isEmpty()) return List.of();
+        Map<String, String> schools = context.schoolNames(tenantId);
+        return found.stream().map(p -> new PeriodView(p.start(), p.end(), p.className(), p.subject(), p.room(),
+                p.schoolId() == null ? null : schools.get(p.schoolId()), p.levelName())).toList();
     }
 
     private List<PeriodView> periods(String tenantId, String userId, LocalDate from, LocalDate to) {
