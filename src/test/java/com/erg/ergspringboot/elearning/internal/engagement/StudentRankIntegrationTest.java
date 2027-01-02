@@ -1079,6 +1079,31 @@ class StudentRankIntegrationTest {
         assertThat(part()).extracting(p -> p.runsThisWeek(), p -> p.bestPercent(), p -> p.weekXpLeft()).containsExactly(3, 60.0, max - 900);
     }
 
+    /** erg-system#590: a topic made from 04/01/2027 has parts of up to 50; older ones, and old quizzes moved into it, keep 30. */
+    @Test
+    void onlyNewTopicsHaveTheLargerSelfStudyParts() {
+        practiceQuiz();
+        for (int i = 10; i < 45; i++) practiceQuestion(i);
+        jdbc.update("insert into curriculum_subjects (id, tenant_id, code, name, created_at, updated_at) values ('sub-r', ?, 'sub-r', 'S', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_levels (id, tenant_id, subject_id, code, name, created_at, updated_at) values ('lev-r', ?, 'sub-r', 'lev-r', 'L', now(), now())", TENANT);
+        jdbc.update("insert into curriculum_topics (id, tenant_id, level_id, code, name, created_at, updated_at) values ('top-r', ?, 'lev-r', 'top-r', 'T', now(), now())", TENANT);
+        jdbc.update("update lms_quizzes set subject_id = 'sub-r', level_id = 'lev-r', category_id = 'top-r' where id = 'qz-self'");
+        jdbc.update("update quiz_versions set is_active = true where id = 'qz-self-v1'");
+
+        assertThat(partSizes("2027-01-03 23:59+07", "2027-01-03 23:59+07")).containsExactly(23, 22);
+        assertThat(partSizes("2027-01-04 00:00+07", "2027-01-03 23:59+07")).containsExactly(23, 22);
+        assertThat(partSizes("2027-01-04 00:00+07", "2027-01-04 00:00+07")).containsExactly(45);
+    }
+
+    /** The catalog's parts, checked against the questions the player gets. */
+    private List<Integer> partSizes(String topicMade, String quizMade) {
+        jdbc.update("update curriculum_topics set created_at = cast(? as timestamptz) where id = 'top-r'", topicMade);
+        jdbc.update("update lms_quizzes set created_at = cast(? as timestamptz) where id = 'qz-self'", quizMade);
+        List<SelfPracticePartResponse> parts = reader.selfPracticeCatalog(TENANT, "usr-s-b").quizzes().getFirst().parts();
+        assertThat(parts).allSatisfy(p -> assertThat(reader.selfPracticePartQuestionIds(TENANT, "usr-s-b", "qz-self", p.part())).hasSize(p.questionCount()));
+        return parts.stream().map(SelfPracticePartResponse::questionCount).toList();
+    }
+
     private SelfPracticePartResponse part() {
         return reader.selfPracticeCatalog(TENANT, "usr-s-b").quizzes().getFirst().parts().getFirst();
     }
@@ -1092,13 +1117,15 @@ class StudentRankIntegrationTest {
                 insert into quiz_versions (id, created_at, updated_at, quiz_id, tenant_id, version_label, version_number)
                 values ('qz-self-v1', now(), now(), 'qz-self', ?, 'v1', 1)
                 """, TENANT);
-        for (int i = 0; i < 10; i++) {
-            jdbc.update("""
-                    insert into quiz_version_questions (id, created_at, updated_at, quiz_version_id, tenant_id, runtime_question_id,
-                      kind, order_index, body, answer_key)
-                    values (?, now(), now(), 'qz-self-v1', ?, ?, 'single_choice', ?, cast('{}' as jsonb), cast('{}' as jsonb))
-                    """, "qz-self-q" + i, TENANT, "rq" + i, i);
-        }
+        for (int i = 0; i < 10; i++) practiceQuestion(i);
+    }
+
+    private void practiceQuestion(int i) {
+        jdbc.update("""
+                insert into quiz_version_questions (id, created_at, updated_at, quiz_version_id, tenant_id, runtime_question_id,
+                  kind, order_index, body, answer_key)
+                values (?, now(), now(), 'qz-self-v1', ?, ?, 'single_choice', ?, cast('{}' as jsonb), cast('{}' as jsonb))
+                """, "qz-self-q" + i, TENANT, "rq" + i, i);
     }
 
     /** A graded self-study hand-in (no assignment) of 10 questions with `correct` right answers. */

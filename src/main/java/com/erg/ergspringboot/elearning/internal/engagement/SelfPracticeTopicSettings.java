@@ -34,17 +34,18 @@ public class SelfPracticeTopicSettings {
         List<String> bank = assignments.selfPracticeBankQuizIds(tenantId);
         if (!bank.isEmpty()) {
             jdbc.query("""
-                    select q.category_id, count(vq.id) as questions
+                    select q.category_id, count(vq.id) as questions, %s as roomy
                     from lms_quizzes q
                     join quiz_versions v on v.tenant_id = q.tenant_id and v.quiz_id = q.id and v.is_active
                     left join quiz_version_questions vq on vq.quiz_version_id = v.id
+                    left join curriculum_topics t on t.tenant_id = q.tenant_id and t.id = q.category_id
                     where q.tenant_id = :t and q.id in (:ids)
-                    group by q.id, q.category_id
-                    """, new MapSqlParameterSource("t", tenantId).addValue("ids", bank), rs -> {
+                    group by q.id, q.category_id, q.created_at, t.id, t.created_at
+                    """.formatted(SelfPracticeParts.ROOMY_SQL), new MapSqlParameterSource("t", tenantId).addValue("ids", bank), rs -> {
                 int questions = rs.getInt("questions");
                 int[] topic = counts.computeIfAbsent(rs.getString("category_id"), k -> new int[2]);
                 topic[0] += questions;
-                topic[1] += SelfPracticeParts.count(questions); // parts are cut per quiz, never across quizzes
+                topic[1] += SelfPracticeParts.count(questions, rs.getBoolean("roomy")); // parts are cut per quiz, never across quizzes
             });
         }
         return jdbc.query("""

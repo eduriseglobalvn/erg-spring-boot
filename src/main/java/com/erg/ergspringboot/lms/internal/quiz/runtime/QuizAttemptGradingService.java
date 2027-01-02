@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.ConnectionCallback;
+import com.erg.ergspringboot.lms.SelfPracticeParts;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -206,6 +207,16 @@ public class QuizAttemptGradingService {
 
     /** Runtime question ids of a published version; submitted answers are filtered to this set. */
     @Transactional(value = "postgresTransactionManager", readOnly = true)
+    /** Whether the quiz of this version has the larger "Tự ôn" parts of a new topic ({@link SelfPracticeParts}). */
+    public boolean roomyParts(String quizVersionId) {
+        return jdbc != null && jdbc.queryForList("""
+                select %s from quiz_versions v
+                join lms_quizzes q on q.tenant_id = v.tenant_id and q.id = v.quiz_id
+                left join curriculum_topics t on t.tenant_id = q.tenant_id and t.id = q.category_id
+                where v.id = ?
+                """.formatted(SelfPracticeParts.ROOMY_SQL), Boolean.class, quizVersionId).contains(true);
+    }
+
     public java.util.Set<String> runtimeQuestionIds(String quizVersionId) {
         if (quizVersionId == null || quizVersionId.isBlank()) return java.util.Set.of();
         java.util.Set<String> ids = new java.util.LinkedHashSet<>();

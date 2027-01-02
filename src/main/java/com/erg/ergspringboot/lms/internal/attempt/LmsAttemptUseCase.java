@@ -525,7 +525,8 @@ public class LmsAttemptUseCase {
     private Set<String> practiceQuestionIds(Attempt attempt) {
         Set<String> all = grading.runtimeQuestionIds(attempt.getQuizVersionId());
         int part = practicePart(attempt);
-        return part == 0 ? all : new LinkedHashSet<>(SelfPracticeParts.slice(List.copyOf(all), part));
+        if (part == 0) return all;
+        return new LinkedHashSet<>(SelfPracticeParts.slice(List.copyOf(all), part, grading.roomyParts(attempt.getQuizVersionId())));
     }
 
     private static int practicePart(Attempt attempt) {
