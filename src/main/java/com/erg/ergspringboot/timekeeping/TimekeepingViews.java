@@ -28,7 +28,14 @@ public final class TimekeepingViews {
 
     public record ShiftView(String id, String name, LocalTime start, LocalTime end, BigDecimal workUnits) {}
 
-    public record PeriodView(Instant start, Instant end, String className, String subject, String room) {}
+    /** {@code schoolName}, {@code levelName}: only in today and the day detail, null elsewhere. */
+    public record PeriodView(
+            Instant start, Instant end, String className, String subject, String room, String schoolName, String levelName) {
+
+        public PeriodView(Instant start, Instant end, String className, String subject, String room) {
+            this(start, end, className, subject, room, null, null);
+        }
+    }
 
     /** {@code method}: WEB or REMOTE; older punches GPS, GPS_FACE or REMOTE_FACE. */
     public record PunchView(
