@@ -61,6 +61,20 @@ class TodayDashboardServiceIT extends TodaySampleITBase {
     }
 
     @Test
+    void anApprovedLateArrivalLeavesTheLateCountsButKeepsItsMinutes() {
+        approvedLate(T, SCHOOL, u(0), TODAY);
+
+        var today = dashboard.today(T, SCHOOL, TODAY);
+
+        assertThat(today.late()).isEqualTo(5);
+        assertThat(today.lateMinutesTotal()).isEqualTo(37);
+        assertThat(today.bySite()).singleElement().satisfies(s -> assertThat(s.late()).isEqualTo(5));
+        assertThat(person(today, u(0)).lateMinutes()).isEqualTo(10);
+        assertThat(person(today, u(0)).lateApproved()).isTrue();
+        assertThat(person(today, u(1)).lateApproved()).isFalse();
+    }
+
+    @Test
     void listsPeopleWithTheirDashboardStatusesAndCountedTimes() {
         secondSchool();
         request(T, SCHOOL, u(128), "BUSINESS", null, TODAY, TODAY, "APPROVED");

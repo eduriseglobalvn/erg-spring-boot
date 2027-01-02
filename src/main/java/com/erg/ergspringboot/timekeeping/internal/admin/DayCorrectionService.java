@@ -12,6 +12,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.DayPunch;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.DayRecord;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.PunchAttempt;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
+import com.erg.ergspringboot.timekeeping.internal.day.ApprovedTiming;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.punch.PunchCodeGenerator;
 import com.erg.ergspringboot.timekeeping.internal.request.RequestNotifier;
@@ -205,6 +206,7 @@ public class DayCorrectionService {
         TkDay row = days.findByTenantIdAndUserIdAndWorkDate(tenantId, userId, date).orElse(null);
         TkShift shift = context.shiftFor(tenantId, schoolId, date).orElse(null);
         List<TkRequest> approved = requests.findApprovedOnForUser(tenantId, userId, date);
+        ApprovedTiming timing = new ApprovedTiming(approved);
         List<TkAuditLog> changes = row == null ? List.of()
                 : audits.findByTenantIdAndTargetTypeAndTargetIdOrderByAtDesc(tenantId, TARGET, row.getId());
         Set<String> people = new HashSet<>(Set.of(userId));
@@ -226,7 +228,8 @@ public class DayCorrectionService {
                         .toList(),
                 requestViews.many(tenantId, approved),
                 changes.stream().map(c -> new DayChange(c.getAt(), names.get(c.getActorId()), c.getAction(), c.getDetail())).toList(),
-                blockCode(tenantId, schoolId, date, shift, approved));
+                blockCode(tenantId, schoolId, date, shift, approved),
+                row != null && timing.lateApproved(row), row != null && timing.earlyApproved(row));
     }
 
     /** The school the day counts for (a punch's school wins, as in the aggregation); 404 outside the tenant, 403 outside the scope. */

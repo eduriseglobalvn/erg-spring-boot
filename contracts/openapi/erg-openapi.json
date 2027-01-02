@@ -14005,6 +14005,14 @@
           "d": {
             "format": "int32",
             "type": "integer"
+          },
+          "excuse": {
+            "enum": [
+              "LATE",
+              "EARLY",
+              "BOTH"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -14048,6 +14056,9 @@
             "format": "date",
             "type": "string"
           },
+          "earlyApproved": {
+            "type": "boolean"
+          },
           "earlyMinutes": {
             "format": "int32",
             "type": "integer"
@@ -14064,6 +14075,9 @@
           },
           "in": {
             "$ref": "#/components/schemas/DayPunchView"
+          },
+          "lateApproved": {
+            "type": "boolean"
           },
           "lateMinutes": {
             "format": "int32",
@@ -14209,6 +14223,9 @@
             "format": "date",
             "type": "string"
           },
+          "earlyApproved": {
+            "type": "boolean"
+          },
           "earlyMinutes": {
             "format": "int32",
             "type": "integer"
@@ -14216,6 +14233,9 @@
           "in": {
             "format": "date-time",
             "type": "string"
+          },
+          "lateApproved": {
+            "type": "boolean"
           },
           "lateMinutes": {
             "format": "int32",
@@ -17251,11 +17271,23 @@
             "format": "date",
             "type": "string"
           },
+          "excuse": {
+            "enum": [
+              "LATE",
+              "EARLY",
+              "BOTH"
+            ],
+            "type": "string"
+          },
           "flags": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "inTime": {
+            "format": "date-time",
+            "type": "string"
           },
           "leaveKind": {
             "enum": [
@@ -17265,6 +17297,14 @@
               "UNPAID"
             ],
             "type": "string"
+          },
+          "outTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodCount": {
+            "format": "int32",
+            "type": "integer"
           },
           "status": {
             "enum": [
@@ -24577,6 +24617,9 @@
           "lastOut": {
             "format": "date-time",
             "type": "string"
+          },
+          "lateApproved": {
+            "type": "boolean"
           },
           "lateMinutes": {
             "format": "int32",

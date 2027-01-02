@@ -14,6 +14,8 @@ import com.erg.ergspringboot.timekeeping.TimekeepingViews.MonthView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PeriodView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.ShiftView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.TodayView;
+import com.erg.ergspringboot.timekeeping.TimingExcuse;
+import com.erg.ergspringboot.timekeeping.internal.day.ApprovedTiming;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.request.LeaveBalanceService;
 import com.erg.ergspringboot.timekeeping.internal.evidence.FaceConsentService;
@@ -157,11 +159,17 @@ public class SelfViewService {
         Map<LocalDate, List<TkPunch>> punchesByDay = punches
                 .findByTenantIdAndUserIdAndWorkDateBetweenOrderByServerTimeAscCodeAsc(tenantId, userId, from, to).stream()
                 .collect(Collectors.groupingBy(TkPunch::getWorkDate));
-        List<MonthDayView> dayViews = dayRows.stream().map(d -> new MonthDayView(d.getWorkDate(), d.getStatus(),
-                d.getWorkUnits(), flags(d.getRemote(), punchesByDay.getOrDefault(d.getWorkDate(), List.of())), d.getLeaveKind())).toList();
+        ApprovedTiming timing = new ApprovedTiming(requests.findApprovedBetween(tenantId, List.of(userId), from, to));
+        List<PeriodView> periods = periods(tenantId, userId, from, to);
+        Map<LocalDate, Long> periodsByDay = periods.stream()
+                .collect(Collectors.groupingBy(p -> LocalDate.ofInstant(p.start(), WorkContextResolver.ZONE), Collectors.counting()));
+        List<MonthDayView> dayViews = dayRows.stream()
+                .map(d -> monthDay(d, punchesByDay.getOrDefault(d.getWorkDate(), List.of()),
+                        periodsByDay.getOrDefault(d.getWorkDate(), 0L).intValue(), timing.excuse(d)))
+                .toList();
         BigDecimal actual = dayRows.stream().map(TkDay::getWorkUnits).reduce(BigDecimal.ZERO, BigDecimal::add);
-        int lateCount = (int) dayRows.stream().filter(d -> d.getLateMinutes() > 0).count();
-        int lateMinutes = dayRows.stream().mapToInt(TkDay::getLateMinutes).sum();
+        int lateCount = (int) dayRows.stream().filter(timing::countsLate).count();
+        int lateMinutes = dayRows.stream().filter(timing::countsLate).mapToInt(TkDay::getLateMinutes).sum();
 
         Optional<String> school = context.schoolOf(tenantId, userId, to);
         LocalDate lockMonth = period.plusMonths(1).atDay(1);
@@ -173,8 +181,14 @@ public class SelfViewService {
         int lockDay = Math.min(policy.getLockDayOfMonth(), period.plusMonths(1).lengthOfMonth());
         return new MonthView(period.toString(), WorkContextResolver.units(actual), WorkContextResolver.units(standard), lateCount, lateMinutes,
                 leaveRemaining, requests.countByTenantIdAndUserIdAndStatus(tenantId, userId, RequestStatus.PENDING),
-                periods(tenantId, userId, from, to).size(), dayViews, period.plusMonths(1).atDay(lockDay),
+                periods.size(), dayViews, period.plusMonths(1).atDay(lockDay),
                 school.map(s -> context.isLocked(tenantId, s, from)).orElse(false));
+    }
+
+    private static MonthDayView monthDay(TkDay day, List<TkPunch> dayPunches, int periodCount, TimingExcuse excuse) {
+        return new MonthDayView(day.getWorkDate(), day.getStatus(), day.getWorkUnits(), flags(day.getRemote(), dayPunches),
+                day.getLeaveKind(), DayAggregationService.firstIn(dayPunches).map(TkPunch::getServerTime).orElse(null),
+                DayAggregationService.latestOut(dayPunches).map(TkPunch::getServerTime).orElse(null), periodCount, excuse);
     }
 
     public DayDetailView day(ErgPrincipal principal, LocalDate date) {
@@ -190,6 +204,7 @@ public class SelfViewService {
                 PunchService.view(p, siteNames.get(p.getSiteId())),
                 p.getPhotoKey() == null ? null : photos.photoUrl(principal, p.getId()).map(Object::toString).orElse(null),
                 p.getPhotoPurgedAt() != null);
+        ApprovedTiming timing = new ApprovedTiming(requests.findApprovedOnForUser(tenantId, userId, date));
         List<PeriodView> periods = periods(tenantId, userId, date, date);
         Missing missing = day.map(TkDay::getMissing).orElse(null);
         YearMonth month = YearMonth.from(date);
@@ -207,7 +222,8 @@ public class SelfViewService {
                 shift == null ? null : ExplanationSuggester.suggestOut(shift.getEndTime(), lastPeriodEnd),
                 (int) Math.max(0, policy.getExplanationsPerMonth() - usedExplanations),
                 flags(day.map(TkDay::getRemote).orElse(false), dayPunches),
-                day.map(TkDay::getLeaveKind).orElse(null));
+                day.map(TkDay::getLeaveKind).orElse(null),
+                day.map(timing::lateApproved).orElse(false), day.map(timing::earlyApproved).orElse(false));
     }
 
     private List<PeriodView> periods(String tenantId, String userId, LocalDate from, LocalDate to) {

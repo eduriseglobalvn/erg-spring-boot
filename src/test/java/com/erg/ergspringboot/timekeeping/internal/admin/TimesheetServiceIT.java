@@ -9,6 +9,8 @@ import com.erg.ergspringboot.timekeeping.TimekeepingViews.MonthDayView;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.DayCell;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.Timesheet;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetRow;
+import com.erg.ergspringboot.timekeeping.TimingExcuse;
+import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
 import com.erg.ergspringboot.timekeeping.internal.request.RequestServiceIT.Fixture;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -22,6 +24,8 @@ class TimesheetServiceIT extends AdminITBase {
 
     @Autowired TimesheetService sheets;
     @Autowired TimekeepingOperations operations;
+    @Autowired ApprovalInboxService inbox;
+    @Autowired DayCorrectionService corrections;
 
     private Fixture f;
 
@@ -82,6 +86,39 @@ class TimesheetServiceIT extends AdminITBase {
         assertThat(days).filteredOn(d -> d.date().equals(nov(2))).extracting(MonthDayView::leaveKind).containsNull();
         assertThat(operations.day(me, nov(5)).leaveKind()).isEqualTo(LeaveKind.UNPAID);
         assertThat(operations.day(me, nov(2)).leaveKind()).isNull();
+    }
+
+    @Test // owner, 02/01/2027
+    void aLateDayWithAnApprovedExplanationIsNotCountedOnAnyScreen() {
+        String teacher = f.teacher();
+        day(T, f.school(), teacher, nov(11), "LATE_EARLY", "1.0", 20, null); // late too, not explained
+        String request = approvedLate(T, f.school(), teacher, nov(3));
+        var me = principal(T, teacher);
+
+        var month = operations.month(me, "2026-11");
+        assertThat(month.lateCount()).isEqualTo(1);
+        assertThat(month.lateMinutes()).isEqualTo(20);
+        assertThat(month.days()).filteredOn(d -> d.excuse() != null).singleElement().satisfies(d -> {
+            assertThat(d.date()).isEqualTo(nov(3));
+            assertThat(d.excuse()).isEqualTo(TimingExcuse.LATE);
+        });
+        assertThat(operations.day(me, nov(3)).lateApproved()).isTrue();
+        assertThat(operations.day(me, nov(3)).lateMinutes()).isEqualTo(10); // the real minutes stay
+        assertThat(operations.day(me, nov(11)).lateApproved()).isFalse();
+
+        TimesheetRow row = sheets.timesheet(T, f.school(), "2026-11", null, "TÊN RQ_T", 0, 50).rows().get(0);
+        assertThat(row.late()).isEqualTo(1);
+        assertThat(row.days().get(2)).isEqualTo(new DayCell(3, "M", TimingExcuse.LATE));
+        assertThat(row.days().get(10)).isEqualTo(new DayCell(11, "M", null));
+        assertThat(sheets.all(T, SchoolScope.TENANT, "2026-11", null, "TÊN RQ_T").rows()).singleElement()
+                .satisfies(r -> assertThat(r.late()).isEqualTo(1));
+
+        assertThat(corrections.day(T, SchoolScope.TENANT, teacher, nov(3)).lateApproved()).isTrue();
+        assertThat(inbox.detail(principal(T, "admin", "timekeeping.manage"), request).context().lateCount()).isEqualTo(1);
+
+        jdbc.update("update tk_requests set status = 'CANCELLED' where id = ?", request); // taken back
+        entityManager.clear();
+        assertThat(operations.month(me, "2026-11").lateCount()).isEqualTo(2);
     }
 
     @Test

@@ -213,4 +213,14 @@ public abstract class AdminITBase {
                 status);
         return id;
     }
+
+    /** An approved "giải trình đi muộn" of {@code user} for {@code date}, written directly. */
+    protected String approvedLate(String tenant, String school, String user, LocalDate date) {
+        String id = UUID.randomUUID().toString();
+        jdbc.update("insert into tk_requests (id, tenant_id, school_id, code, user_id, type, work_date, proposed_in, part,"
+                + " status, current_step, submitted_at) values (?, ?, ?, ?, ?, 'EXPLANATION', ?, '08:31', 'FULL',"
+                + " 'APPROVED', 1, now())", id, tenant, school, "DT-L-" + id.substring(0, 8), user,
+                java.sql.Date.valueOf(date));
+        return id;
+    }
 }
