@@ -35,7 +35,8 @@ import tools.jackson.databind.ObjectMapper;
  * Topic {@code inbox:me}, one per tab; an open one is what "online" means. Frames: {@code snapshot {online, lastSeen}} on
  * subscribe, {@code presence {userId, online, lastSeenAt}} about the subscriber's contacts (and, for anyone who is not
  * support staff, about support staff), and {@code conversation {conversationId, lastMessage, unreadDelta}} for a new
- * message, {@code locks} when chat between students is locked or opened. A user who hides their presence is never announced, except as going offline at the moment they hide.
+ * message, {@code locks} when chat between students is locked or opened. A user who hides
+  * their presence is never announced, except as going offline at the moment they hide.
  * Every frame goes to one subscriber's sink: the topic name is the same for everybody, so publishing to it would reach
  * them all.
  *

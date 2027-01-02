@@ -49,14 +49,17 @@ public class StudentWalletService {
 
     private final LmsStudentIdentityLookup identities;
     private final StudentPetService pets;
+    private final RankSeasons seasons;
     private final NamedParameterJdbcTemplate jdbc;
     private final StudentFactStamps stamps;
     // Coins count from the rank start (owner 13/12/2026: backfill the school year; was 12/12/2026).
     private Instant coinStart = RankEngine.RANK_START;
 
-    public StudentWalletService(LmsStudentIdentityLookup identities, StudentPetService pets, JdbcTemplate jdbc, Clock clock) {
+    public StudentWalletService(LmsStudentIdentityLookup identities, StudentPetService pets, RankSeasons seasons, JdbcTemplate jdbc,
+                                Clock clock) {
         this.identities = identities;
         this.pets = pets;
+        this.seasons = seasons;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.stamps = new StudentFactStamps(this.jdbc, clock);
     }
@@ -112,7 +115,7 @@ public class StudentWalletService {
     @Transactional
     public StudentWalletResponse buy(String tenantId, String userId, String item) {
         String studentId = requireStudent(tenantId, userId);
-        pets.requireOpen(tenantId);
+        seasons.requirePetOpen(tenantId);
         append(tenantId, studentId);
         MapSqlParameterSource key = key(tenantId, studentId);
         boolean food = WalletEngine.FOOD.equals(item);
@@ -173,7 +176,7 @@ public class StudentWalletService {
     @Transactional
     public StudentWalletResponse wear(String tenantId, String userId, List<String> items) {
         String studentId = requireStudent(tenantId, userId);
-        pets.requireOpen(tenantId);
+        seasons.requirePetOpen(tenantId);
         MapSqlParameterSource key = key(tenantId, studentId);
         List<String> wanted = items == null ? List.of() : items.stream().distinct().toList();
         Set<String> owned = new HashSet<>(jdbc.queryForList("select item from student_pet_item where tenant_id = :t and student_id = :s", key,

@@ -1243,6 +1243,7 @@ class StudentRankIntegrationTest {
         jdbc.update("update student_pet set hatched_at = now(), species = 'rong', fullness = 20, seeds = 3 where tenant_id = ? and student_id = 's-b'", TENANT);
         jdbc.update("insert into student_wallet (tenant_id, student_id, coins) values (?, 's-b', 500) on conflict (tenant_id, student_id) do update set coins = 500", TENANT);
         jdbc.update("insert into student_pet_egg (id, tenant_id, student_id, element, rarity, need, warmth, species) values ('egg-p', ?, 's-b', 'lua', 'C', 20, 20, 'tho')", TENANT);
+        int coins = wallets.myWallet(TENANT, "usr-s-b").coins(); // settles earlier hand-ins first
         jdbc.update("insert into engagement_pause (tenant_id, scope, starts_at) values (?, 'PET', now() - interval '1 hour')", TENANT);
 
         List<org.assertj.core.api.ThrowableAssert.ThrowingCallable> actions = List.of(
@@ -1252,7 +1253,7 @@ class StudentRankIntegrationTest {
                 () -> wallets.buy(TENANT, "usr-s-b", "food"), () -> wallets.buy(TENANT, "usr-s-b", "len"),
                 () -> wallets.buyEgg(TENANT, "usr-s-b", "egg_c"), () -> wallets.wear(TENANT, "usr-s-b", List.of()));
         assertThat(actions).allSatisfy(action -> assertThatThrownBy(action).hasMessageContaining("paused"));
-        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(500);
+        assertThat(wallets.myWallet(TENANT, "usr-s-b").coins()).isEqualTo(coins);
 
         jdbc.update("update engagement_pause set ends_at = now() - interval '1 minute' where tenant_id = ?", TENANT);
         assertThat(pets.openEgg(TENANT, "usr-s-b", "egg-p", null).collected()).contains("tho");
