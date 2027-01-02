@@ -287,7 +287,10 @@ class TimekeepingSelfControllerIT {
                 .andExpect(jsonPath("$.data.periods").value(1))
                 .andExpect(jsonPath("$.data.reviewUntil").value("2026-12-01"))
                 .andExpect(jsonPath("$.data.days[0].date").value("2026-11-12"))
-                .andExpect(jsonPath("$.data.days[0].status").value("LATE_EARLY"));
+                .andExpect(jsonPath("$.data.days[0].status").value("LATE_EARLY"))
+                .andExpect(jsonPath("$.data.days[0].inTime").value(NOW.toString()))
+                .andExpect(jsonPath("$.data.days[0].outTime").doesNotExist())
+                .andExpect(jsonPath("$.data.days[0].periodCount").value(1));
         mvc.perform(teacher(get(ME + "/month").param("period", "2026-13"))).andExpect(status().isBadRequest());
     }
 

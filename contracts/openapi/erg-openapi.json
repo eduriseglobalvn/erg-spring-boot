@@ -17257,6 +17257,10 @@
             },
             "type": "array"
           },
+          "inTime": {
+            "format": "date-time",
+            "type": "string"
+          },
           "leaveKind": {
             "enum": [
               "ANNUAL",
@@ -17265,6 +17269,14 @@
               "UNPAID"
             ],
             "type": "string"
+          },
+          "outTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodCount": {
+            "format": "int32",
+            "type": "integer"
           },
           "status": {
             "enum": [
