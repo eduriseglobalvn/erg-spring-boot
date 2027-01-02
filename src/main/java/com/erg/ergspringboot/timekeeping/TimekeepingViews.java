@@ -76,10 +76,13 @@ public final class TimekeepingViews {
 
     /**
      * {@code flags}: REMOTE, FLAGGED, PENDING_REVIEW. {@code leaveKind}: null unless the day is a leave day.
+     * {@code inTime} / {@code outTime}: the first real IN and the last real OUT, null without that punch even when an
+     * approved explanation stands in for it. {@code periodCount}: lessons taught that day.
      * {@code excuse}: null unless an approved explanation covers all its late / early time.
      */
-    public record MonthDayView(LocalDate date, DayStatus status, BigDecimal units, List<String> flags, LeaveKind leaveKind,
-            TimingExcuse excuse) {}
+    public record MonthDayView(
+            LocalDate date, DayStatus status, BigDecimal units, List<String> flags, LeaveKind leaveKind, Instant inTime,
+            Instant outTime, int periodCount, TimingExcuse excuse) {}
 
     /** {@code lateCount}, {@code lateMinutes}: without the days whose late arrival has an approved explanation. */
     public record MonthView(
