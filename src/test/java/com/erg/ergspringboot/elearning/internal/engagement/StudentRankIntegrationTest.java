@@ -520,10 +520,10 @@ class StudentRankIntegrationTest {
         ranks.recompute(TENANT, "s-a", NOW.toInstant());
         assertThat(jdbc.queryForObject("select reasons from student_rank_lp_change where tenant_id = ? and student_id = 's-a' and assignment_id = 'b8'",
                 String.class, TENANT)).isEqualTo("ACCURACY:200,ON_TIME:20,PET_BONUS:11");
-        // EXP is the first hand-in's score x 2: p1 20, p2 20, p3 18, b8 20 and x4 16; then m5 MISSED makes it sad and -20% full.
+        // EXP is the first hand-in's score x 2: p1 20, p2 20, p3 18, b8 20 and x4 16; then m5 MISSED makes it sad.
         StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
         assertThat(pet).extracting(StudentPetResponse::stage, StudentPetResponse::sad, StudentPetResponse::bonusPct, StudentPetResponse::seeds,
-                StudentPetResponse::fullness).containsExactly(2, true, 0, 12, 80); // 94 EXP: stage 2 from 50
+                StudentPetResponse::fullness).containsExactly(2, true, 0, 12, 100); // 94 EXP: stage 2 from 50
         assertThat(pet.growth()).isEqualTo(94);
 
         // BUG-097: the first pick is one of the four starters.
@@ -539,6 +539,7 @@ class StudentRankIntegrationTest {
         assertThat(pets.choose(TENANT, "usr-s-a", "sutu", null)).extracting(StudentPetResponse::species, StudentPetResponse::name)
                 .containsExactly("sutu", "Cú");
         // A seed: +25% up to 100, no growth.
+        jdbc.update("update student_pet set fullness = 80 where tenant_id = ? and student_id = 's-a'", TENANT);
         StudentPetResponse fed = pets.feed(TENANT, "usr-s-a");
         assertThat(fed).extracting(StudentPetResponse::fullness, StudentPetResponse::seeds, StudentPetResponse::growth)
                 .containsExactly(100, 11, pet.growth());
@@ -547,6 +548,47 @@ class StudentRankIntegrationTest {
         // A later egg's species is drawn on the server from its element and rarity; the client's species is ignored.
         jdbc.update("update student_pet set species = null, egg_element = 'sam', egg_rarity = 'A' where tenant_id = ? and student_id = 's-a'", TENANT);
         assertThat(pets.choose(TENANT, "usr-s-a", "kylan", null).species()).isEqualTo("hotrang");
+    }
+
+    /** An's PET with every earlier fact written, {@code fullness} full and settled up to {@code settled}. */
+    private void hatchedPet(int fullness, java.time.LocalDate settled) {
+        jdbc.update("insert into student_pet (tenant_id, student_id, warmth, hatched_at, species) values (?, 's-a', 30, ?, 'hotrang')", TENANT,
+                NOW.minusDays(30));
+        pets.myPet(TENANT, "usr-s-a");
+        jdbc.update("update student_pet set fullness = ?, sad = false, seeds = 3, hungry_days = 0, hunger_day = ? where tenant_id = ? "
+                + "and student_id = 's-a'", fullness, settled, TENANT);
+    }
+
+    private void openedAt(String assignmentId, OffsetDateTime at) {
+        entityManager.flush();
+        jdbc.update("update lms_assignments set start_at = ? where id = ?", at, assignmentId);
+    }
+
+    @Test
+    void feedingTakesYesterdaysHungerFirstSoTheFullnessShownDoesNotDropAfterwards() {
+        // The page was open since yesterday: nothing has settled that day, which ended with open work.
+        hatchedPet(80, NOW.toLocalDate().minusDays(2));
+        assignment("open", LATER);
+        openedAt("open", NOW.minusDays(1));
+
+        StudentPetResponse fed = pets.feed(TENANT, "usr-s-a");
+
+        assertThat(fed).extracting(StudentPetResponse::fullness, StudentPetResponse::seeds).containsExactly(85, 2);
+        assertThat(pets.myPet(TENANT, "usr-s-a").fullness()).isEqualTo(85);
+        // The student sees what took it: one row for the day, written once.
+        assertThat(fed.recent().stream().filter(e -> "HUNGER".equals(e.kind())).map(e -> e.at().substring(0, 10)))
+                .containsExactly(NOW.toLocalDate().minusDays(1).toString());
+    }
+
+    @Test
+    void aMissedDueDayCostsFullnessOnce() {
+        hatchedPet(80, NOW.toLocalDate().minusDays(2));
+        assignment("gone", NOW.minusDays(1).withHour(20));
+        openedAt("gone", NOW.minusDays(1).withHour(8));
+
+        StudentPetResponse pet = pets.myPet(TENANT, "usr-s-a");
+
+        assertThat(pet).extracting(StudentPetResponse::fullness, StudentPetResponse::sad).containsExactly(60, true);
     }
 
     @Test
