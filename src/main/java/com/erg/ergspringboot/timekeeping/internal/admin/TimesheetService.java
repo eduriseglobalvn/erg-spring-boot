@@ -11,7 +11,9 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetIssues;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetRow;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetSchool;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TimesheetSchoolPart;
+import com.erg.ergspringboot.timekeeping.TimingExcuse;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
+import com.erg.ergspringboot.timekeeping.internal.day.ApprovedTiming;
 import com.erg.ergspringboot.timekeeping.internal.schedule.ShiftRules;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.internal.teaching.TeachingHoursService;
@@ -104,8 +106,9 @@ public class TimesheetService {
                 : days.findByTenantIdAndSchoolIdAndUserIdInAndWorkDateBetween(tenantId, schoolId, pageIds, from, to)
                         .stream().collect(Collectors.groupingBy(TkDay::getUserId));
         Function<String, List<TkShift>> shiftsOf = shiftsOf(tenantId);
+        ApprovedTiming timing = new ApprovedTiming(requests.findApprovedTiming(tenantId, from, to));
         List<TimesheetRow> rows = pageIds.stream().map(u -> row(u, names.get(u), profileOf.get(u),
-                rowsOf.getOrDefault(u, List.of()), month, shiftsOf)).toList();
+                rowsOf.getOrDefault(u, List.of()), month, shiftsOf, timing)).toList();
 
         PeriodStage stage = stage(tenantId, schoolId, from, to, today);
         LocalDate lockDay = month.plusMonths(1).atDay(1);
@@ -157,6 +160,7 @@ public class TimesheetService {
         Map<String, String> names = support.names(tenantId, ids);
         Map<String, EmployeeProfile> profileOf = profilesOf(tenantId, ids);
         Function<String, List<TkShift>> shiftsOf = shiftsOf(tenantId);
+        ApprovedTiming timing = new ApprovedTiming(requests.findApprovedTiming(tenantId, from, to));
         List<TimesheetAllRow> rows = people(ids, names, profileOf, team, q).stream().map(u -> {
             List<TkDay> mine = rowsOf.getOrDefault(u, List.of());
             Map<String, int[]> periods = taught.getOrDefault(u, Map.of());
@@ -164,12 +168,12 @@ public class TimesheetService {
                     .filter(s -> rosterOf.getOrDefault(s, Set.of()).contains(u))
                     .map(s -> {
                         TimesheetRow at = row(u, null, null, mine.stream().filter(d -> s.equals(d.getSchoolId())).toList(), month,
-                                shiftsOf);
+                                shiftsOf, timing);
                         int[] p = periods.getOrDefault(s, new int[2]);
                         return new TimesheetSchoolPart(s, at.work(), at.late(), at.leave(), at.kpKc(), p[0], p[1],
                                 at.deductMinutes());
                     }).toList();
-            TimesheetRow total = row(u, names.get(u), profileOf.get(u), mine, month, shiftsOf);
+            TimesheetRow total = row(u, names.get(u), profileOf.get(u), mine, month, shiftsOf, timing);
             return new TimesheetAllRow(u, total.name(), total.employeeCode(), total.team(), total.work(), total.late(),
                     total.leave(), total.kpKc(), parts.stream().mapToInt(TimesheetSchoolPart::periods).sum(),
                     parts.stream().mapToInt(TimesheetSchoolPart::assistantPeriods).sum(), total.deductMinutes(), parts);
@@ -240,11 +244,13 @@ public class TimesheetService {
     }
 
     private static TimesheetRow row(String userId, String name, EmployeeProfile profile, List<TkDay> rows,
-            YearMonth month, Function<String, List<TkShift>> shiftsOf) {
+            YearMonth month, Function<String, List<TkShift>> shiftsOf, ApprovedTiming timing) {
         Map<Integer, String> codes = rows.stream()
                 .collect(Collectors.toMap(d -> d.getWorkDate().getDayOfMonth(), TimesheetService::code, (a, b) -> a));
+        Map<Integer, TimingExcuse> excuses = new HashMap<>();
+        rows.forEach(d -> excuses.putIfAbsent(d.getWorkDate().getDayOfMonth(), timing.excuse(d)));
         List<DayCell> cells = new ArrayList<>();
-        for (int d = 1; d <= month.lengthOfMonth(); d++) cells.add(new DayCell(d, codes.getOrDefault(d, "")));
+        for (int d = 1; d <= month.lengthOfMonth(); d++) cells.add(new DayCell(d, codes.getOrDefault(d, ""), excuses.get(d)));
         BigDecimal work = BigDecimal.ZERO;
         BigDecimal leave = BigDecimal.ZERO;
         BigDecimal kpKc = BigDecimal.ZERO;
@@ -255,7 +261,7 @@ public class TimesheetService {
             work = work.add(day.getWorkUnits());
             periods += day.getPeriods();
             deduct += day.getDeductMinutes();
-            if (day.getLateMinutes() > 0) late++; // same rule as the today dashboard
+            if (timing.countsLate(day)) late++; // same rule as the today dashboard
             boolean unpaid = day.getLeaveKind() == LeaveKind.UNPAID;
             // a day without a shift weighs 1, as a school-shift day does
             BigDecimal units = ShiftRules.shiftOn(shiftsOf.apply(day.getSchoolId()), day.getWorkDate())

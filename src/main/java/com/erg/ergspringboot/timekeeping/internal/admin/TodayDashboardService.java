@@ -14,6 +14,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPeriodNote;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPerson;
 import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TodayPersonStatus;
 import com.erg.ergspringboot.timekeeping.internal.SchoolScope;
+import com.erg.ergspringboot.timekeeping.internal.day.ApprovedTiming;
 import com.erg.ergspringboot.timekeeping.internal.day.DayAggregationService;
 import com.erg.ergspringboot.timekeeping.internal.schedule.WorkContextResolver;
 import com.erg.ergspringboot.timekeeping.persistence.TkAuditLog;
@@ -118,11 +119,13 @@ public class TodayDashboardService {
         Map<String, String> presentAt = new TreeMap<>(); // user -> school of the first counted IN
         counted.stream().filter(p -> p.getDirection() == PunchDirection.IN)
                 .forEach(p -> presentAt.putIfAbsent(p.getUserId(), p.getSchoolId()));
-        List<TkDay> late = (schools.isEmpty() ? List.<TkDay>of()
-                : days.findByTenantIdAndSchoolIdInAndWorkDate(tenantId, schools, day)).stream()
-                .filter(d -> d.getLateMinutes() > 0).toList();
+        List<TkRequest> approved = requests.findApprovedOn(tenantId, day);
+        ApprovedTiming timing = new ApprovedTiming(approved);
+        List<TkDay> dayRows = schools.isEmpty() ? List.of()
+                : days.findByTenantIdAndSchoolIdInAndWorkDate(tenantId, schools, day);
+        List<TkDay> late = dayRows.stream().filter(timing::countsLate).toList();
 
-        Map<RequestType, Set<String>> away = requests.findApprovedOn(tenantId, day).stream()
+        Map<RequestType, Set<String>> away = approved.stream()
                 .filter(r -> schools.contains(r.getSchoolId()) && r.getType() != RequestType.EXPLANATION)
                 .collect(Collectors.groupingBy(TkRequest::getType, Collectors.mapping(TkRequest::getUserId,
                         Collectors.toSet())));
@@ -195,7 +198,7 @@ public class TodayDashboardService {
                 lateBySchool.getOrDefault(s, 0L).intValue())).toList();
 
         List<TodayPerson> dashboardPeople = people(rosterAndPresentIds, names, schoolOf, presentAt, onBusiness,
-                onLeave, notPunched, counted, late, canRemind, notes);
+                onLeave, notPunched, counted, dayRows, timing, canRemind, notes);
 
         return new TodayDashboard(day, roster.size(), presentAt.size(), late.size(),
                 late.stream().mapToInt(TkDay::getLateMinutes).sum(), notPunched.size(), periodSoon.size(),
@@ -207,10 +210,13 @@ public class TodayDashboardService {
     /** The dashboard's list: status group first, then full name in Vietnamese order. */
     private static List<TodayPerson> people(Set<String> ids, Map<String, String> names, Map<String, String> schoolOf,
             Map<String, String> presentAt, Set<String> onBusiness, Set<String> onLeave, Set<String> notPunched,
-            List<TkPunch> counted, List<TkDay> late, Set<String> canRemind, Map<String, TodayPeriodNote> notes) {
+            List<TkPunch> counted, List<TkDay> dayRows, ApprovedTiming timing, Set<String> canRemind,
+            Map<String, TodayPeriodNote> notes) {
         Map<String, List<TkPunch>> punchesOf = counted.stream().collect(Collectors.groupingBy(TkPunch::getUserId));
-        Map<String, Integer> lateMinutes = late.stream().collect(Collectors.toMap(TkDay::getUserId,
+        Map<String, Integer> lateMinutes = dayRows.stream().collect(Collectors.toMap(TkDay::getUserId,
                 TkDay::getLateMinutes, Integer::sum));
+        Set<String> lateApproved = dayRows.stream().filter(timing::lateApproved).map(TkDay::getUserId)
+                .collect(Collectors.toSet());
         Collator collator = Collator.getInstance(Locale.forLanguageTag("vi"));
         return ids.stream().map(u -> {
             List<TkPunch> own = punchesOf.getOrDefault(u, List.of());
@@ -218,7 +224,7 @@ public class TodayDashboardService {
                     personStatus(u, presentAt, onBusiness, onLeave, notPunched),
                     DayAggregationService.firstIn(own).map(TkPunch::getServerTime).orElse(null),
                     DayAggregationService.latestOut(own).map(TkPunch::getServerTime).orElse(null),
-                    lateMinutes.getOrDefault(u, 0), canRemind.contains(u), notes.get(u));
+                    lateMinutes.getOrDefault(u, 0), canRemind.contains(u), notes.get(u), lateApproved.contains(u));
         }).sorted(Comparator.comparing(TodayPerson::status)
                 .thenComparing(TodayPerson::name, Comparator.nullsLast(collator))
                 .thenComparing(TodayPerson::userId)).toList();

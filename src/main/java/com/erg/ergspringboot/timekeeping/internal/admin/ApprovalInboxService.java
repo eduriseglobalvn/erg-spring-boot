@@ -23,6 +23,7 @@ import com.erg.ergspringboot.timekeeping.TimekeepingAdminViews.TeammateLeave;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.FormFile;
 import com.erg.ergspringboot.timekeeping.TimekeepingRequestViews.RequestView;
 import com.erg.ergspringboot.timekeeping.TimekeepingViews.PeriodView;
+import com.erg.ergspringboot.timekeeping.internal.day.ApprovedTiming;
 import com.erg.ergspringboot.timekeeping.internal.request.AffectedPeriodsService;
 import com.erg.ergspringboot.timekeeping.internal.request.ApprovalService;
 import com.erg.ergspringboot.timekeeping.internal.request.LeaveBalanceService;
@@ -165,9 +166,11 @@ public class ApprovalInboxService {
         boolean decides = decidesAny(me);
         boolean open = r.getStatus() == RequestStatus.PENDING && !me.userId().equals(r.getUserId());
         YearMonth month = YearMonth.from(from);
+        ApprovedTiming timing = new ApprovedTiming(requests.findApprovedBetween(tenantId, List.of(r.getUserId()),
+                month.atDay(1), month.atEndOfMonth()));
         MonthContext context = new MonthContext(
-                (int) days.countByTenantIdAndUserIdAndLateMinutesGreaterThanAndWorkDateBetween(tenantId, r.getUserId(),
-                        0, month.atDay(1), month.atEndOfMonth()),
+                (int) days.findByTenantIdAndUserIdAndWorkDateBetweenOrderByWorkDateAsc(tenantId, r.getUserId(),
+                        month.atDay(1), month.atEndOfMonth()).stream().filter(timing::countsLate).count(),
                 (int) requests.countApprovedExplanations(tenantId, r.getUserId(), month.atDay(1), month.atEndOfMonth()));
         return new ApprovalDetail(items(tenantId, List.of(r), support.clock().instant()).get(0), affected, context,
                 teammatesOnLeave(r, from, to), open && (approver || decides), open && !approver && decides,

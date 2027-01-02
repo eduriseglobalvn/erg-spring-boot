@@ -78,11 +78,13 @@ public final class TimekeepingViews {
      * {@code flags}: REMOTE, FLAGGED, PENDING_REVIEW. {@code leaveKind}: null unless the day is a leave day.
      * {@code inTime} / {@code outTime}: the first real IN and the last real OUT, null without that punch even when an
      * approved explanation stands in for it. {@code periodCount}: lessons taught that day.
+     * {@code excuse}: null unless an approved explanation covers all its late / early time.
      */
     public record MonthDayView(
             LocalDate date, DayStatus status, BigDecimal units, List<String> flags, LeaveKind leaveKind, Instant inTime,
-            Instant outTime, int periodCount) {}
+            Instant outTime, int periodCount, TimingExcuse excuse) {}
 
+    /** {@code lateCount}, {@code lateMinutes}: without the days whose late arrival has an approved explanation. */
     public record MonthView(
             String period,
             BigDecimal actualUnits,
@@ -99,6 +101,7 @@ public final class TimekeepingViews {
     /** {@code photoUrl} is a 5-minute signed URL; {@code photoPurged} once the 60-day retention removed it. */
     public record DayPunchView(PunchView punch, String photoUrl, boolean photoPurged) {}
 
+    /** {@code lateApproved} / {@code earlyApproved}: an approved explanation covers that side; the minutes stay the real ones. */
     public record DayDetailView(
             LocalDate date,
             DayStatus status,
@@ -116,7 +119,9 @@ public final class TimekeepingViews {
             LocalTime suggestedOut,
             int explanationsRemaining,
             List<String> flags,
-            LeaveKind leaveKind) {}
+            LeaveKind leaveKind,
+            boolean lateApproved,
+            boolean earlyApproved) {}
 
     /** Bytes of a locally stored punch photo, for the dev-only signed file endpoint. */
     public record PhotoFile(byte[] bytes, String contentType) {}

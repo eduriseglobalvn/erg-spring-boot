@@ -44,6 +44,17 @@ public interface TkRequestRepository extends JpaRepository<TkRequest, String> {
             """)
     List<TkRequest> findApprovedOn(@Param("tenantId") String tenantId, @Param("date") LocalDate date);
 
+    /** Approved late / early explanations of the whole tenant for the days of a range. */
+    @Query("""
+            select r from TkRequest r
+            where r.tenantId = :tenantId
+              and r.type = com.erg.ergspringboot.timekeeping.RequestType.EXPLANATION
+              and r.status = com.erg.ergspringboot.timekeeping.RequestStatus.APPROVED
+              and r.explanationReason is null and r.workDate between :from and :to
+            """)
+    List<TkRequest> findApprovedTiming(@Param("tenantId") String tenantId, @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
     /** {@link #findApprovedOn} for some people over a whole range (month close); the caller picks the day. */
     @Query("""
             select r from TkRequest r
