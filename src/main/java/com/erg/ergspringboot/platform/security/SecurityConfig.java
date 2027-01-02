@@ -163,19 +163,24 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me/avatar").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me")
                         .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.read", "profile.self", "*")))
+                        // The switches of "Tài khoản của chính mình" decide from here on: profile.self is a baseline every
+                        // account holds, so naming it beside one of them would leave the switch without effect.
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/users/me")
-                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.update", "profile.self", "*")))
+                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.update", "*")))
                         .requestMatchers(HttpMethod.POST, "/api/v1/users/me/recovery-email/**")
-                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.recovery_email.update", "profile.self", "*")))
+                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.recovery_email.update", "*")))
                         .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/password")
-                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.password.change", "profile.self", "*")))
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me/sessions", "/api/v1/sessions/**", "/api/v1/session/**")
+                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.password.change", "*")))
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me/sessions")
+                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.sessions.read", "*")))
+                        // The session of this very request (bootstrap, identity, scope), not the list of devices.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/sessions/**", "/api/v1/session/**")
                         .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.sessions.read", "account.self.read", "profile.self", "*")))
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me/sessions/**")
-                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.sessions.read", "profile.self", "*")))
+                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.sessions.read", "*")))
                         // Onboarding is a self-service action; /api/v1/users/onboarding is the deprecated alias.
                         .requestMatchers(HttpMethod.POST, "/api/v1/users/me/onboarding", "/api/v1/users/onboarding")
-                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.update", "profile.self", "*")))
+                        .access((auth, context) -> permissions.requireAny(auth, context, List.of("account.self.update", "*")))
                         .requestMatchers("/api/v1/users/me/**")
                         .access((auth, context) -> permissions.require("profile.self", auth, context))
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/users/security-feed", "/api/v1/admin/users/*/activity",

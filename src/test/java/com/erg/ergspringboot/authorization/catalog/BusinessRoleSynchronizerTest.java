@@ -67,6 +67,13 @@ class BusinessRoleSynchronizerTest {
     }
 
     @Test
+    void theDroppedAmsAdminRoleIsGoneAndDoesNotComeBack() {
+        new BusinessRoleSynchronizer(jdbc, mock(PrincipalCache.class), true).sync();
+        assertThat(jdbc.queryForObject("select count(*) from roles where id = 'role_ams_admin'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from permissions where name = 'ams.admin'", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
     void syncFailsOnUnknownRoleInDb() {
         jdbc.update("insert into roles (id, created_at, updated_at, name) values ('role_legacy_x', now(), now(), 'legacy.x')");
         try {

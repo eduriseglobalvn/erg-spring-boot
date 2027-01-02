@@ -494,13 +494,13 @@ class AmsOperationsIT extends AdminITBase {
         mvc.perform(as(get(BASE + "/activity-log").param("from", "2026-11-13"), ADMIN)).andExpect(jsonPath("$.data.total").value(0));
         mvc.perform(as(get(BASE + "/activity-log").param("to", "2026-11-11"), ADMIN)).andExpect(jsonPath("$.data.total").value(0));
         mvc.perform(as(get(BASE + "/activity-log").param("from", "yesterday"), ADMIN)).andExpect(status().isBadRequest());
-        mvc.perform(get(BASE + "/activity-log").header("X-Tenant-ID", "ams-other").header("X-User-ID", "x").header("X-Roles", "ams_admin")
+        mvc.perform(get(BASE + "/activity-log").header("X-Tenant-ID", "ams-other").header("X-User-ID", "x").header("X-Roles", "ams_manager")
                 .header("X-Permissions", ADMIN)).andExpect(jsonPath("$.data.total").value(0));
     }
 
     @Test
     void roleUsersAndSheetLinksAreForAdminsOnly() throws Exception {
-        for (String[] u : new String[][] {{"u-admin", "An Admin", "role_ams_admin"}, {"u-mgr", "Bình Manager", "role_ams_manager"},
+        for (String[] u : new String[][] {{"u-admin", "An Admin", "role_super_admin"}, {"u-mgr", "Bình Manager", "role_ams_manager"},
                 {"u-staff", "Cường Staff", "role_ams_staff"}, {"u-both", "Dũng Both", "role_ams_staff"}}) {
             jdbc.update("insert into users (id, tenant_id, email, full_name, status, created_at, updated_at)"
                     + " values (?, ?, ?, ?, 'active', now(), now())", u[0], T, u[0] + "@example.test", u[1]);
