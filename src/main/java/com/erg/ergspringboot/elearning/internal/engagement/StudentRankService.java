@@ -46,10 +46,12 @@ public class StudentRankService {
     private final StudentPetService pets;
     private final RankSeasons seasons;
     private final RankModuleBudget budget;
+    private final RankTopicGames topicGames;
 
     public StudentRankService(JdbcTemplate jdbc, StudentPetService pets, RankSeasons seasons) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.budget = new RankModuleBudget(this.jdbc);
+        this.topicGames = new RankTopicGames(this.jdbc);
         this.seasons = seasons;
         this.pets = pets;
     }
@@ -95,7 +97,8 @@ public class StudentRankService {
         Set<String> missed = written.stream().filter(w -> w.endsWith("|MISSED")).map(w -> w.substring(0, w.indexOf('|'))).collect(Collectors.toSet());
         // A MISSED after the SUBMIT was written is late news about a counted assignment: skip it (pending() does the same).
         Map<String, String> work = new java.util.HashMap<>();
-        List<Event> events = events(tenantId, studentId, season, work).stream().filter(e -> !written.contains(factKey(e))
+        List<Event> facts = events(tenantId, studentId, season, work);
+        List<Event> events = facts.stream().filter(e -> !written.contains(factKey(e))
                 && ("REDO".equals(e.kind()) || !written.contains(e.assignmentId() + "|SUBMIT"))).toList();
         if (!created && events.isEmpty()) return;
         Map<LocalDate, Integer> practiced = new java.util.HashMap<>();
@@ -106,7 +109,7 @@ public class StudentRankService {
             practiced.put(rs.getObject(1, LocalDate.class), rs.getInt(2));
         });
         Result result = RankEngine.run(start, placement[0], seasons.boosts(tenantId, RankSeasons.XP), missed, practiced, events, RankEngine.PracticeGames.ON,
-                Set.of(), paid(key, work));
+                Set.of(), paid(key, work).withGames(topicGames.of(tenantId, studentId, start.tier(), facts, work)));
 
         List<SqlParameterSource> changeRows = new ArrayList<>();
         List<SqlParameterSource> moveRows = new ArrayList<>();

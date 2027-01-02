@@ -56,13 +56,26 @@ final class RankTopicXp {
     /**
      * What the ledger already paid, for rank v4. {@code work}: self-study attempt -> its quiz and part; {@code paid}: XP of that work
      * per {@link #weekKey}, without event XP; {@code bonus}: assignments whose 90% bonus was paid; {@code gameDays}: days whose
-     * self-study series game was played.
+     * self-study series game was played; {@code games}: the series games of rank v7 ({@link RankTopicGames#games}).
      */
-    record Paid(Map<String, String> work, Map<String, Integer> paid, Set<String> bonus, Set<LocalDate> gameDays) {
+    record Paid(Map<String, String> work, Map<String, Integer> paid, Set<String> bonus, Set<LocalDate> gameDays, Map<String, Double> games) {
         static final Paid NONE = new Paid(Map.of(), Map.of(), Set.of(), Set.of());
 
+        Paid(Map<String, String> work, Map<String, Integer> paid, Set<String> bonus, Set<LocalDate> gameDays) {
+            this(work, paid, bonus, gameDays, Map.of());
+        }
+
+        Paid withGames(Map<String, Double> topicGames) {
+            return new Paid(work, paid, bonus, gameDays, topicGames);
+        }
+
+        /** The score of the topic {@code event} completes, null when it is no series game (rank v7). */
+        Double game(Event event) {
+            return games.get(StudentRankService.factKey(event));
+        }
+
         Paid copy() {
-            return new Paid(work, new HashMap<>(paid), new HashSet<>(bonus), new HashSet<>(gameDays));
+            return new Paid(work, new HashMap<>(paid), new HashSet<>(bonus), new HashSet<>(gameDays), games);
         }
 
         String weekKey(String attemptId, Instant at) {
