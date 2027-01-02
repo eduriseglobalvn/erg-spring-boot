@@ -18386,7 +18386,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "levelName": {
+            "type": "string"
+          },
           "room": {
+            "type": "string"
+          },
+          "schoolName": {
             "type": "string"
           },
           "start": {

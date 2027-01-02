@@ -77,7 +77,7 @@ public class CalendarReadUseCase implements CalendarReadPort {
                 educationUnitRepository, classroomRepository, subjectRepository,
                 levelRepository, legacyUserRepository);
         this.teacherPeriods = new CalendarTeacherPeriodsQueryUseCase(
-                eventRepository, eventTeacherRepository, classroomRepository, subjectRepository);
+                eventRepository, eventTeacherRepository, classroomRepository, subjectRepository, levelRepository);
         this.eventDetails = new CalendarEventDetailQueryUseCase(
                 eventRepository, eventTeacherRepository, referenceQueries, eventResponses);
         CalendarFullCatalogQueryUseCase fullCatalogQueries = new CalendarFullCatalogQueryUseCase(

@@ -122,7 +122,8 @@ class TimekeepingSelfControllerIT {
         jdbc.update("insert into tk_face_consents (id, tenant_id, user_id, consented_at, created_at, updated_at)"
                 + " values ('consent-tk-it', ?, ?, now(), now(), now())", TENANT, TEACHER);
         when(calendar.teacherPeriods(eq(TENANT), eq(TEACHER), any(), any())).thenReturn(List.of(new TeacherPeriod(
-                Instant.parse("2026-11-12T01:00:00Z"), Instant.parse("2026-11-12T01:45:00Z"), "7A", "Toán", "P201")));
+                Instant.parse("2026-11-12T01:00:00Z"), Instant.parse("2026-11-12T01:45:00Z"), "7A", "Toán", "P201",
+                "event-1", "class-7a", "math", SCHOOL, "level-1", 1, 1, "MAIN", "Cấp 1")));
     }
 
     @Test
@@ -141,7 +142,9 @@ class TimekeepingSelfControllerIT {
                 .andExpect(jsonPath("$.data.requireFace").value(false))
                 .andExpect(jsonPath("$.data.faceConsented").value(true))
                 .andExpect(jsonPath("$.data.periods[0].className").value("7A"))
-                .andExpect(jsonPath("$.data.periods[0].room").value("P201"));
+                .andExpect(jsonPath("$.data.periods[0].room").value("P201"))
+                .andExpect(jsonPath("$.data.periods[0].schoolName").value("Trường TK"))
+                .andExpect(jsonPath("$.data.periods[0].levelName").value("Cấp 1"));
         mvc.perform(teacher(get(ME + "/clock")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.serverTime").value(containsString("2026-11-12T00:40")));
